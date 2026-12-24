@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AIRMODE dev: vegetation</title>
+<style>
+html, body { margin: 0; height: 100%; background: #10130f; overflow: hidden; font: 12px/1.5 system-ui, sans-serif; color: #dfe4da; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; left: 10px; top: 8px; padding: 6px 10px; background: rgb(12 15 11 / .72); border-radius: 6px; white-space: pre; pointer-events: none; }
+#hud:empty { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"></div>
+<script type="module" src="./vegetation.ts"></script>
+</body>
+</html>

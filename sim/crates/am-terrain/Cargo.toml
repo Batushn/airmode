@@ -1,0 +1,8 @@
+[package]
+name = "am-terrain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+am-core = { path = "../am-core" }

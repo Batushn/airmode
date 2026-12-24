@@ -1,0 +1,133 @@
+// Prefabs of trees and shrubs: three levels of detail, light shadows, wood colliders.
+import * as THREE from 'three';
+import type { ParamSpec, PrefabContext, PrefabDef, PrefabParams, PrefabPart, PrefabResult } from '../../core/types';
+import { settings } from '../../core/store';
+import { sprites } from './bake';
+import { barkMaterial } from './bark';
+import { type LeafLookup, leafMaterial } from './foliage';
+import { growPlant } from './growth';
+import { ImpostorAtlas } from './impostor';
+import { Canopy, leafGeometry, woodCollider, woodGeometry } from './mesh';
+import { SPECIES, type Season, type Species, rgb } from './species';
+import type { TwigAtlas } from './twigs';
+
+/** Materials and atlases that all trees of one species, season and snow level share. */
+interface Kit { leaves: TwigAtlas; leafMaterial: THREE.Material; bark: THREE.Material; far: ImpostorAtlas[]; look: LeafLookup; users: WeakSet<object> }
+const kits = new Map<string, Kit>();
+let recent: object[] = [];
+
+function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): Kit {
+  // A new context means a new map. Atlases of maps before the previous one are given back.
+  if (recent[0] !== ctx) {
+    recent = [ctx, ...recent.filter((c) => c !== ctx)].slice(0, 2);
+    for (const [key, k] of kits) if (!recent.some((c) => k.users.has(c))) {
+      k.leaves.target.dispose(); k.leafMaterial.dispose(); k.bark.dispose();
+      for (const f of k.far) f.dispose();
+      kits.delete(key);
+    }
+  }
+  const quality = settings.value.graphics.quality;
+  const key = `${s.id}|${season}|${snow}|${quality}`;
+  let k = kits.get(key);
+  if (!k) {
+    const l = s.leaf;
+    const bare = season === 'winter';
+    const look: LeafLookup = { through: new THREE.Vector3(...(bare ? [0, 0, 0] as const : l.through)), round: bare ? 0.3 : l.round, roughness: bare ? 0.9 : l.roughness, self: bare ? 0.1 : l.self, snow };
+    const leaves = s.twig(season)();
+    k = { leaves, leafMaterial: leafMaterial(ctx, leaves.target, look), bark: barkMaterial(ctx, s.bark, snow), far: [], look, users: new WeakSet() };
+    kits.set(key, k);
+  }
+  k.users.add(ctx);
+  return k;
+}
+
+const TILE_SCALE = { low: 0.5, medium: 0.75, high: 1, ultra: 1 } as const;
+const PER_ATLAS = 4;
+
+/** Distances are measured from the bounding sphere of the plant and scaled by the quality settings of the world. */
+interface Lod { near: number; mid: number; shadows: boolean }
+
+export function buildTree(ctx: PrefabContext, s: Species, p: { variant: number; height: number; season: Season; snow: number }): PrefabResult {
+  const kit = kitFor(ctx, s, p.season, p.snow);
+  const plant = growPlant(s.habit, p.variant * 7919 + 13, p.height);
+  const canopy = new Canopy(plant.cards, s.leaf.area);
+  const big = p.height > 3.5;
+  const lod: Lod = big ? { near: 11, mid: 42, shadows: true } : { near: 9, mid: 30, shadows: p.height > 0.8 };
+  const sway = s.sway;
+  const wood = woodGeometry(plant, {
+    minRadius: big ? 0.0032 : 0.0024, repeat: s.repeat, sway, canopy, flare: s.flare, ridges: s.flare > 0.3 ? 5 : 0, sink: big ? 0.5 : 0.1,
+    sides: (r) => (r > 0.16 ? 14 : r > 0.09 ? 10 : r > 0.045 ? 7 : r > 0.02 ? 5 : 3),
+    dirt: (q, r) => 0.45 * Math.exp(-Math.max(0, q[1]) / 0.35) * (r > 0.05 ? 1 : 0.3),
+  });
+  const cells = kit.leaves.cells;
+  const leaves = leafGeometry(plant, { cells, canopy, sway, keep: 1, grow: 1, segments: s.leaf.segments, droop: s.leaf.droop });
+  const midWood = woodGeometry(plant, { minRadius: big ? 0.013 : 0.007, repeat: s.repeat, sway, canopy, skip: 2, sink: big ? 0.5 : 0.1, flare: s.flare, sides: (r) => (r > 0.1 ? 7 : r > 0.04 ? 4 : 3) });
+  const midLeaves = leafGeometry(plant, { cells, canopy, sway, keep: s.mid, grow: 0.94 / Math.sqrt(s.mid), segments: 1, droop: 0 });
+
+  const box = new THREE.Box3();
+  for (const g of [wood, leaves]) if (g.boundingBox && !g.boundingBox.isEmpty()) box.union(g.boundingBox);
+  box.min.y = 0;
+  let radius = 0;
+  for (const g of [wood, leaves]) { const a = g.getAttribute('position'); for (let i = 0; i < a.count; i++) radius = Math.max(radius, Math.hypot(a.getX(i), a.getZ(i))); }
+  const half = box.max.y / 2;
+  const k = TILE_SCALE[settings.value.graphics.quality];
+  let atlas = kit.far[kit.far.length - 1];
+  if (!atlas || atlas.full) kit.far.push((atlas = new ImpostorAtlas(ctx, PER_ATLAS, [s.tile[0] * k, s.tile[1] * k], kit.look)));
+  const card = atlas.add([{ geometry: wood, atlas: null, color: rgb(s.barkFar) }, { geometry: leaves, atlas: kit.leaves.target, color: new THREE.Color(1, 1, 1) }], { radius: radius * 1.01, half: half * 1.01, center: half });
+
+  const parts: PrefabPart[] = [
+    { geometry: wood, material: kit.bark, castShadow: true, receiveShadow: true, range: [0, lod.near] },
+    { geometry: leaves, material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [0, lod.near] },
+    { geometry: midWood, material: kit.bark, castShadow: false, receiveShadow: true, range: [lod.near, lod.mid] },
+    { geometry: midLeaves, material: kit.leafMaterial, castShadow: false, receiveShadow: true, range: [lod.near, lod.mid] },
+    { geometry: card, material: atlas.material, castShadow: lod.shadows, receiveShadow: true, range: [lod.mid, Infinity] },
+  ];
+  if (lod.shadows) parts.push({ geometry: card, material: atlas.shadowMaterial, castShadow: true, receiveShadow: false, range: [lod.near, lod.mid] });
+  // Spacing and picking use the crown, not the longest twig
+  const r = radius * 0.86;
+  return { parts, colliders: big ? woodCollider(plant, 0.035, 1.5) : p.height > 1.8 ? woodCollider(plant, 0.012, 0.6) : [], bounds: new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, box.max.y, r)) };
+}
+
+const SEASONS: ParamSpec = {
+  key: 'season', label: { en: 'Season', tr: 'Mevsim' }, type: 'select', default: 'summer',
+  options: [{ value: 'summer', label: { en: 'Summer', tr: 'Yaz' } }, { value: 'autumn', label: { en: 'Autumn', tr: 'Sonbahar' } }, { value: 'winter', label: { en: 'Winter', tr: 'Kış' } }],
+};
+const SNOW: ParamSpec = { key: 'snow', label: { en: 'Snow', tr: 'Kar' }, type: 'bool', default: false };
+
+function prefab(id: string, s: Species, o: { height?: [number, number, number]; name?: { en: string; tr: string }; tags?: string[]; step?: number } = {}): PrefabDef {
+  const [def, min, max] = o.height ?? s.height;
+  const params: ParamSpec[] = [
+    { key: 'variant', label: { en: 'Variant', tr: 'Varyant' }, type: 'number', default: 1, min: 1, max: s.variants, step: 1 },
+    { key: 'height', label: { en: 'Height (m)', tr: 'Boy (m)' }, type: 'number', default: def, min, max, step: o.step ?? (max > 5 ? 1 : 0.1) },
+  ];
+  if (s.seasons) params.push(SEASONS);
+  if (s.snow) params.push(SNOW);
+  return {
+    id, name: o.name ?? s.name, category: 'tree', tags: ['vegetation', 'variants', ...(o.tags ?? [])], params,
+    needs: () => { void sprites('leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
+    build: (ctx, q: PrefabParams) => buildTree(ctx, s, { variant: Number(q.variant ?? 1), height: Number(q.height ?? def), season: (q.season as Season | undefined) ?? 'summer', snow: q.snow === true ? 1 : 0 }),
+  };
+}
+
+const S = SPECIES as Record<'pine' | 'spruce' | 'birch' | 'oak' | 'broadleaf' | 'poplar' | 'willow' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'blossom' | 'scrub', Species>;
+export const TREE_PREFABS: PrefabDef[] = [
+  prefab('tree_pine', S.pine, { tags: ['conifer', 'forest'] }),
+  prefab('tree_spruce', S.spruce, { tags: ['conifer', 'forest', 'mountain'] }),
+  prefab('tree_birch', S.birch, { tags: ['deciduous', 'forest'] }),
+  prefab('tree_oak', S.oak, { tags: ['deciduous', 'forest', 'park'] }),
+  prefab('tree_linden', S.broadleaf, { tags: ['deciduous', 'park', 'street'] }),
+  prefab('tree_poplar', S.poplar, { tags: ['deciduous', 'field'] }),
+  prefab('tree_willow', S.willow, { tags: ['deciduous', 'river'] }),
+  prefab('tree_olive', S.olive, { tags: ['dry', 'mediterranean'] }),
+  prefab('tree_acacia', S.acacia, { tags: ['dry', 'savanna'] }),
+  prefab('tree_dead', S.dead, { tags: ['dead'] }),
+  prefab('tree_snag', S.snag, { tags: ['dead', 'conifer'] }),
+  prefab('sapling_pine', S.pine, { height: [3, 1.6, 6], step: 0.5, name: { en: 'Young pine', tr: 'Genç çam' }, tags: ['young'] }),
+  prefab('sapling_spruce', S.spruce, { height: [2.4, 1, 5], step: 0.2, name: { en: 'Young spruce', tr: 'Genç ladin' }, tags: ['young'] }),
+  prefab('sapling_birch', S.birch, { height: [4, 2, 6], step: 0.5, name: { en: 'Young birch', tr: 'Genç huş' }, tags: ['young'] }),
+  prefab('sapling_oak', S.oak, { height: [4, 2.5, 6.5], step: 0.5, name: { en: 'Young oak', tr: 'Genç meşe' }, tags: ['young'] }),
+  prefab('bush_a', S.bush, { tags: ['shrub'] }),
+  prefab('bush_b', S.hazel, { tags: ['shrub', 'forest'] }),
+  prefab('bush_flower', S.blossom, { tags: ['shrub', 'garden'] }),
+  prefab('bush_dry', S.scrub, { tags: ['shrub', 'dry'] }),
+];

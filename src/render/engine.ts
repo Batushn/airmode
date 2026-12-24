@@ -1,0 +1,511 @@
+// The renderer behind everything: owns the WebGL context and turns the scene into the picture in the goggles.
+import * as THREE from 'three';
+import { Assets } from '../core/assets-loader';
+import type { EnvDef, GraphicsSettings, SkyId } from '../core/types';
+import type { ProbeVolumeData } from '../sim/api';
+import { Feed, type FeedOpts } from './feed';
+import { FrameBlock } from './frame';
+import { GpuTimer } from './gpu-timer';
+import { Lens, clampFov, type LensDef } from './lens';
+import { LightPool, type Lamp } from './lights';
+import { gradeLut } from './lut';
+import { Materials } from './materials';
+import { noiseTexture } from './noise';
+import type { PatchShared } from './patch';
+import { Post, Screen, type DepthMode, type PostQuality } from './post';
+import { SunShadows } from './shadows';
+import { Sky } from './sky';
+
+export { LAYER_SHADOW_ONLY } from './shadows';
+export type { Lamp, LampDef } from './lights';
+export type { LensDef } from './lens';
+export type { FeedOpts } from './feed';
+
+export interface EngineStats { fps: number; frameMs: number; gpuMs: number; calls: number; triangles: number; scale: number }
+/** A lamp of a map. color already contains the intensity (linear, 1 = a bright LED bar). */
+export interface MapLight { type: 'point' | 'spot'; pos: THREE.Vector3; dir?: THREE.Vector3; color: THREE.Color; range: number; angle?: number }
+
+interface Tier { dpr: number; anisotropy: number; bloomDivider: number; bloomLevels: number; shafts: boolean; taps: number; lights: number; edge: number }
+const TIERS: Record<GraphicsSettings['quality'], Tier> = {
+  low: { dpr: 1, anisotropy: 2, bloomDivider: 2, bloomLevels: 4, shafts: false, taps: 4, lights: 3, edge: 0.7 },
+  medium: { dpr: 1.5, anisotropy: 4, bloomDivider: 1, bloomLevels: 6, shafts: true, taps: 6, lights: 6, edge: 0.9 },
+  high: { dpr: 2, anisotropy: 8, bloomDivider: 1, bloomLevels: 6, shafts: true, taps: 8, lights: 8, edge: 1 },
+  ultra: { dpr: 2, anisotropy: 16, bloomDivider: 1, bloomLevels: 7, shafts: true, taps: 12, lights: 8, edge: 1.15 },
+};
+const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const;
+const MIN_SCALE = 0.5;
+const SKY_FALLBACK: EnvDef = { sky: '' };
+
+function hdrTarget(w: number, h: number, samples: number): THREE.WebGLRenderTarget {
+  const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
+  depth.format = THREE.DepthFormat;
+  depth.minFilter = depth.magFilter = THREE.NearestFilter;
+  return new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+}
+
+export class Engine {
+  readonly scene = new THREE.Scene();
+  /** Set its transform before render(). The field of view follows the lens; without a lens (setLens(null)) `fov` is yours. */
+  readonly camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.03, 4000);
+  readonly stats: EngineStats = { fps: 0, frameMs: 0, gpuMs: 0, calls: 0, triangles: 0, scale: 1 };
+  readonly materials: Materials;
+  /** Real-time lamps besides the ones of the map: landing lights, sparks. */
+  readonly lights: LightPool;
+  settings: GraphicsSettings;
+  env: EnvDef = SKY_FALLBACK;
+  /** Size of the picture in device pixels. */
+  readonly size = new THREE.Vector2(1, 1);
+  contextLost = false;
+
+  private frame: FrameBlock;
+  private sky: Sky;
+  private shadows: SunShadows;
+  private screen: Screen;
+  private post: Post;
+  private feed: Feed;
+  private timer: GpuTimer;
+  private lens = new Lens();
+  private lensDef: LensDef | null = null;
+  private lensDirty = true;
+  private sizeDirty = true;
+  private rect = { x: 0, y: 0, w: 1, h: 1 };
+  private views: THREE.WebGLRenderTarget[] = [];
+  private shared: PatchShared;
+  private probes: THREE.Data3DTexture;
+  private lut: THREE.Data3DTexture;
+  private time = 0;
+  private dyn = 1;
+  private slow = 0;
+  private fast = 0;
+  private ceiling = 1;
+  private ceilingUntil = 0;
+  private sinceScale = 0;
+  private lastTick = 0;
+  private prevWorld = new THREE.Matrix4();
+  private havePrev = false;
+  private motion = new THREE.Matrix4();
+  private adapt = 0;
+  private adaptTarget = 0;
+  private meterWait = 0;
+  private meterBusy = false;
+  private meterData = new Uint8Array(48 * 18 * 4);
+  private mapLamps: Lamp[] = [];
+  private envCall = 0;
+  private observer: ResizeObserver | null = null;
+  private listeners = new Set<(state: 'lost' | 'restored') => void>();
+  private shaft = new THREE.Color();
+  private tmp = new THREE.Vector3();
+
+  /** Creates the renderer on a canvas and loads the asset manifest. */
+  static async create(canvas: HTMLCanvasElement, settings: GraphicsSettings): Promise<Engine> {
+    const attributes: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false };
+    const gl = canvas.getContext('webgl2', attributes);
+    if (!gl) throw new Error('WebGL 2 is not available');
+    // Reversed depth keeps a prop at 3 cm and a ridge at 4 km apart without any cost. Without the extension depth is logarithmic.
+    const reversed = !!gl.getExtension('EXT_clip_control');
+    const renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed });
+    const assets = await Assets.load(renderer);
+    const engine = new Engine(renderer, assets, settings, reversed ? 'reversed' : 'log');
+    await engine.setEnvironment(SKY_FALLBACK);
+    return engine;
+  }
+
+  private constructor(readonly renderer: THREE.WebGLRenderer, readonly assets: Assets, settings: GraphicsSettings, mode: DepthMode) {
+    const r = renderer;
+    this.settings = { ...settings };
+    r.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade already writes display values
+    r.toneMapping = THREE.NoToneMapping;
+    r.autoClear = false;
+    r.info.autoReset = false;
+    r.setPixelRatio(1);
+    this.scene.matrixWorldAutoUpdate = false;
+    this.camera.matrixWorldAutoUpdate = false;
+    this.frame = new FrameBlock();
+    this.lights = new LightPool(this.frame);
+    this.probes = new THREE.Data3DTexture(new Uint16Array(4), 1, 1, 1);
+    this.probes.type = THREE.HalfFloatType;
+    this.probes.needsUpdate = true;
+    this.shared = {
+      frame: this.frame, shadow: 0, quality: 0, logDepth: mode === 'log',
+      uniforms: { amEnvMap: { value: null }, amShadowMap: { value: null }, amBlockerMap: { value: null }, amProbeMap: { value: this.probes }, amNoise: { value: noiseTexture() } },
+    };
+    this.materials = new Materials(assets, this.shared);
+    this.sky = new Sky(r, this.scene, this.frame);
+    this.shadows = new SunShadows(r, this.frame);
+    this.scene.add(this.shadows.light);
+    this.timer = new GpuTimer(r.getContext() as WebGL2RenderingContext);
+    this.screen = new Screen(r, this.frame);
+    this.post = new Post(this.screen, this.timer, mode);
+    this.feed = new Feed(this.screen);
+    this.lut = gradeLut();
+    this.post.lut = this.lut;
+    this.applySettings(settings);
+    r.domElement.addEventListener('webglcontextlost', this.onLost);
+    r.domElement.addEventListener('webglcontextrestored', this.onRestored);
+    if (typeof ResizeObserver !== 'undefined') { this.observer = new ResizeObserver(() => { this.sizeDirty = true; }); this.observer.observe(r.domElement); }
+  }
+
+  // ── what the world sets
+
+  /** Sky, sun, haze, exposure, grade and weather. Resolves when the sky is on screen. The last call wins. */
+  async setEnvironment(env: EnvDef): Promise<void> {
+    const call = ++this.envCall;
+    const sky = await this.assets.sky(env.sky as SkyId);
+    if (call !== this.envCall) return;
+    this.env = env;
+    const s = this.sky.apply(sky, env);
+    this.shared.uniforms.amEnvMap.value = this.sky.environment!.texture;
+    // Hazy light has soft shadows, a clear sun has an angular size of half a degree. Both a bit larger than real, because the filter is small.
+    this.shadows.setSun(s.sunDir, s.info.kind === 'overcast' ? 0.12 : s.info.kind === 'night' ? 0.03 : 0.022);
+    gradeLut(env.grade, this.lut);
+    this.frame.setAt('expo', 2, env.wetness ?? 0);
+    this.setWind(env.wind?.x ?? 1.2, env.wind?.z ?? 0.5, env.wind?.turbulence ?? 0.2, env.wind?.gust ?? 0.2);
+    this.adapt = this.adaptTarget = 0;
+    this.meterWait = 0;
+  }
+  /** Changes the wind without touching the rest. m/s, turbulence and gust 0..1. */
+  setWind(x: number, z: number, turbulence: number, gust: number): void { this.frame.set('wind', x, turbulence, z, gust); }
+  /** 0..1, for weather that changes while flying. */
+  setWetness(v: number): void { this.frame.setAt('expo', 2, v); }
+  /** Mean colour of the ground, for the light that comes from below. */
+  setGround(c: THREE.Color): void { this.sky.setGround(c); this.shared.uniforms.amEnvMap.value = this.sky.environment!.texture; }
+  /** Direction towards the sun or moon, its irradiance in scene units and the light of the sky. For bakers and custom shaders. */
+  get sun(): { dir: THREE.Vector3; color: THREE.Color; visible: boolean } { const s = this.sky.state!; return { dir: s.sunDir, color: this.sky.irradiance, visible: s.hasSun }; }
+  /** The nine SH coefficients of the sky light in world space (sky_rotation and ambient_intensity applied), basis of THREE.SphericalHarmonics3. */
+  get environmentSh(): number[][] { return this.sky.sh; }
+  /** Scene units (candela) of a PrefabLight with colour 1 and intensity 1. Lamps and the probe baker share it. */
+  get lampScale(): number { return this.sky.state!.lampScale; }
+  /** Scene units -> display units (1 = white paper in the sun), including the adaptation of the eye. */
+  get exposure(): number { return this.frame.get('expo', 0); }
+
+  /** Baked light of the map, null for none. */
+  setProbes(v: ProbeVolumeData | null): void {
+    const f = this.frame, old = this.probes;
+    if (!v) { f.set('prMin', 0, 0, 0, 0); return; }
+    const [x, y, z] = v.dims, n = x * y * z * 4;
+    const data = new Uint16Array(n * 3);
+    data.set(v.r.subarray(0, n), 0); data.set(v.g.subarray(0, n), n); data.set(v.b.subarray(0, n), 2 * n);
+    const t = new THREE.Data3DTexture(data, x, y, z * 3);
+    t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    this.probes = t;
+    this.shared.uniforms.amProbeMap.value = t;
+    old.dispose();
+    const size = [0, 1, 2].map((i) => v.max[i]! - v.min[i]!);
+    const cell = Math.min(...size.map((s, i) => s / Math.max(1, v.dims[i]! - 1)));
+    f.set('prMin', v.min[0], v.min[1], v.min[2], this.settings.probes ? 1 : 0);
+    f.set('prInv', 1 / size[0]!, 1 / size[1]!, 1 / size[2]!, cell);
+    f.set('prDim', x, y, z, 0);
+  }
+  /** Real-time lamps of the map. The nearest ones light the scene. Replaces the previous list. */
+  setLights(list: MapLight[]): void {
+    for (const l of this.mapLamps) this.lights.remove(l);
+    this.mapLamps = list.map((l) => this.lights.add({ ...l, intensity: 1 }));
+  }
+  /** Forces new shadows, after something large appeared or vanished. */
+  invalidateShadows(): void { this.shadows.invalidate(); }
+
+  // ── what the camera sets
+
+  /**
+   * Lens of the current camera. fovDeg is the diagonal field of view, fisheye 0 = flat, 0.5 = typical FPV lens, 1 = strongest.
+   * `aspect` letterboxes the picture. null: flat picture with the `fov` of `camera`.
+   */
+  setLens(l: LensDef | null): void {
+    const a = this.lensDef;
+    if (a === l || (a && l && a.fovDeg === l.fovDeg && a.fisheye === l.fisheye && a.aspect === l.aspect)) return;
+    this.lensDef = l && { ...l };
+    this.lensDirty = true;
+  }
+  /** Look of the goggles. signal 1 = perfect, below about 0.5 the picture suffers, 0 = lost. */
+  setFeed(f: FeedOpts): void { Object.assign(this.feed.opts, f); }
+  /** Call when the camera jumps, so that nothing smears across the cut. */
+  cut(): void { this.havePrev = false; }
+
+  /** World position -> picture, x and y 0..1 from the top left. Returns false behind the camera. */
+  project(p: THREE.Vector3, out: THREE.Vector2): boolean {
+    const v = this.tmp.copy(p).applyMatrix4(this.camera.matrixWorldInverse);
+    let ok = true;
+    if (this.lens.flat) {
+      ok = v.z < -1e-4;
+      const e = this.camera.projectionMatrix.elements;
+      out.set((v.x * e[0]!) / Math.max(-v.z, 1e-4), (v.y * e[5]!) / Math.max(-v.z, 1e-4));
+    } else ok = this.lens.picture(v, out);
+    const c = this.canvasSize;
+    out.set((this.rect.x + (out.x * 0.5 + 0.5) * this.rect.w) / c.x, 1 - (this.rect.y + (out.y * 0.5 + 0.5) * this.rect.h) / c.y);
+    return ok;
+  }
+  /** View ray through a point of the picture, x and y 0..1 from the top left. */
+  ray(x: number, y: number, out: THREE.Ray): THREE.Ray {
+    const c = this.canvasSize, px = ((x * c.x - this.rect.x) / this.rect.w) * 2 - 1, py = (((1 - y) * c.y - this.rect.y) / this.rect.h) * 2 - 1;
+    const e = this.camera.projectionMatrix.elements, d = out.direction;
+    if (this.lens.flat) d.set(px / e[0]!, py / e[5]!, -1); else this.lens.direction(px, py, d);
+    out.origin.setFromMatrixPosition(this.camera.matrixWorld);
+    d.transformDirection(this.camera.matrixWorld);
+    return out;
+  }
+
+  // ── settings and size
+
+  applySettings(g: GraphicsSettings): void {
+    this.settings = { ...g };
+    const tier = TIERS[g.quality];
+    this.shadows.configure(g.shadows, g.view_distance);
+    this.shared.uniforms.amShadowMap.value = this.shadows.target?.depthTexture ?? null;
+    this.shared.uniforms.amBlockerMap.value = this.shadows.blockers?.texture ?? null;
+    if (this.shared.shadow !== this.shadows.filter || this.shared.quality !== LEVEL[g.quality]) {
+      this.shared.shadow = this.shadows.filter;
+      this.shared.quality = LEVEL[g.quality];
+      this.materials.recompile();
+    }
+    this.lights.limit = tier.lights;
+    const q: PostQuality = {
+      ao: g.ao, bloomLevels: g.bloom > 0 ? tier.bloomLevels : 0, bloomDivider: tier.bloomDivider, shafts: tier.shafts && g.bloom > 0,
+      motionTaps: g.motion_blur > 0 ? tier.taps : 0, aa: g.antialias === 'msaa' ? 'off' : g.antialias,
+    };
+    this.post.configure(q);
+    this.frame.setAt('prMin', 3, g.probes && this.probes.image.width > 1 ? 1 : 0);
+    this.dyn = 1; this.ceiling = 1; this.sinceScale = 0;
+    this.sizeDirty = true;
+  }
+  /** Reads the size of the canvas again. The engine also watches the element itself. */
+  resize(): void { this.sizeDirty = true; }
+
+  private canvasSize = new THREE.Vector2(1, 1);
+  private forced: { w: number; h: number } | null = null;
+
+  private layout(): void {
+    const g = this.settings, tier = TIERS[g.quality], c = this.renderer.domElement;
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, tier.dpr);
+    const k = dpr * Math.min(1, g.resolution_scale);
+    const max = this.renderer.capabilities.maxTextureSize;
+    const w = Math.min(max, this.forced?.w ?? Math.max(1, Math.round((c.clientWidth || c.width) * k)));
+    const h = Math.min(max, this.forced?.h ?? Math.max(1, Math.round((c.clientHeight || c.height) * k)));
+    if (w !== this.canvasSize.x || h !== this.canvasSize.y || c.width !== w || c.height !== h) this.renderer.setSize(w, h, false);
+    this.canvasSize.set(w, h);
+    const aspect = this.lensDef?.aspect;
+    let rw = w, rh = h;
+    if (aspect && Math.abs(aspect / (w / h) - 1) > 0.01) { if (aspect < w / h) rw = Math.round(h * aspect); else rh = Math.round(w / aspect); }
+    this.rect = { x: (w - rw) >> 1, y: (h - rh) >> 1, w: rw, h: rh };
+    this.size.set(rw, rh);
+    this.post.resize(rw, rh);
+    this.feed.resize(rw, rh);
+
+    const scale = Math.max(1, g.resolution_scale) * (this.forced ? 1 : this.dyn);
+    this.stats.scale = scale * Math.min(1, g.resolution_scale);
+    const cam = this.camera;
+    this.lens.setup(this.lensDef, rw, rh, cam.near, cam.far, scale * scale * tier.edge);
+    const sizes = this.lens.flat ? [{ width: Math.round(rw * scale), height: Math.round(rh * scale) }] : this.lens.views;
+    const samples = g.antialias === 'msaa' ? 4 : 0;
+    this.views.splice(sizes.length).forEach(free);
+    sizes.forEach((s, i) => {
+      const old = this.views[i];
+      if (old && old.width === s.width && old.height === s.height && old.samples === samples) return;
+      if (old) free(old);
+      this.views[i] = hdrTarget(s.width, s.height, samples);
+    });
+    this.sizeDirty = this.lensDirty = false;
+  }
+
+  /** Projection of the logical camera, which others use for culling. It covers at least what the lens shows. */
+  private aim(): void {
+    const cam = this.camera, l = this.lensDef, aspect = this.rect.w / this.rect.h;
+    let fov = cam.fov, a = aspect;
+    if (l && this.lens.flat) fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(clampFov(l.fovDeg, 0)) / 2) / Math.hypot(aspect, 1)));
+    else if (l) {
+      let x = 0, y = 0;
+      for (const v of this.lens.views) {
+        const e = v.camera.extent;
+        x = Math.max(x, Math.tan(Math.min(1.45, Math.abs(v.yaw) + Math.atan(Math.max(-e.x, e.y))))); y = Math.max(y, e.w / Math.cos(Math.min(1.2, Math.abs(v.yaw))));
+      }
+      fov = THREE.MathUtils.radToDeg(2 * Math.atan(y)); a = x / y;
+    }
+    cam.fov = fov; cam.aspect = a;
+    cam.updateProjectionMatrix();
+  }
+
+  // ── one picture
+
+  render(dt: number): void {
+    const now = performance.now(), wall = Math.min(0.25, (now - this.lastTick) / 1000);
+    this.lastTick = now;
+    if (this.contextLost) return;
+    this.pace(wall);
+    if (this.sizeDirty || this.lensDirty) this.layout();
+    this.draw(dt, null);
+  }
+
+  private draw(dt: number, still: 'still' | null): void {
+    const { renderer: r, scene, camera: cam, frame: f, timer, post } = this;
+    r.info.reset();
+    this.time += dt;
+    this.aim();
+    cam.updateMatrixWorld(true);
+    scene.updateMatrixWorld();
+    this.lens.follow(cam);
+    const eye = this.tmp.setFromMatrixPosition(cam.matrixWorld);
+    f.set('cam', eye.x, eye.y, eye.z, this.time % 3600);
+
+    // Eyes and cameras adjust to brightness, within less than a stop, so a dark hall opens up and the exit glows.
+    const speed = this.adaptTarget < this.adapt ? 3.2 : 1.3;
+    this.adapt += (this.adaptTarget - this.adapt) * (1 - Math.exp(-dt * speed));
+    const s = this.sky.state!;
+    this.sky.expose(s.exposure * 2 ** this.adapt);
+    this.lights.update(eye, dt, this.exposure, s.lampScale);
+
+    timer.begin('shadows');
+    this.shadows.update(scene, cam, dt, s.hasSun);
+
+    timer.begin('scene');
+    const views = this.views, flat = this.lens.flat;
+    for (let i = 0; i < views.length; i++) {
+      const target = views[i]!;
+      r.setRenderTarget(target);
+      // The sky covers what is left open, only the depth has to be reset.
+      r.clear(true, true, false);
+      r.render(scene, flat ? cam : this.lens.views[i]!.camera);
+    }
+
+    // Camera space now -> camera space of the last frame.
+    this.motion.copy(this.prevWorld).invert().multiply(cam.matrixWorld);
+    if (this.havePrev && this.motion.elements[10]! < 0.2) this.havePrev = false;
+    if (this.havePrev && Math.hypot(this.motion.elements[12]!, this.motion.elements[13]!, this.motion.elements[14]!) > Math.max(6, 90 * dt)) this.havePrev = false;
+    const g = this.settings, o = this.feed.opts;
+    const shutter = dt > 1e-4 && !still ? Math.min(1.2, (g.motion_blur / 60) / dt) : 0;
+    const sunny = s.hasSun && s.info.kind !== 'night';
+    const sun = this.sky.irradiance, m = Math.max(sun.r, sun.g, sun.b, 1e-6), haze = THREE.MathUtils.clamp(f.get('fogA', 0) * 900, 0.35, 1.6);
+    this.shaft.copy(sun).multiplyScalar(sunny ? (0.16 * haze) / m : 0);
+    const clean = o.style === 'clean';
+    const needFeed = this.feed.active;
+    post.render({
+      targets: views, lens: this.lens, camera: cam, motion: this.havePrev ? this.motion : null, shutter,
+      bloom: g.bloom * (this.env.bloom ?? 1) * 0.09, vignette: o.vignette, grain: clean ? o.grain * 0.5 : o.grain, aberration: clean ? 0 : 0.0022,
+      sharpen: needFeed ? 0 : o.sharpen, aoRadius: 0.9, shaftTint: this.shaft, sunDir: s.sunDir,
+    }, needFeed ? post.ldrTarget(4) : null, this.rect);
+    if (needFeed) { timer.begin('feed'); this.feed.render(post.ldrTarget(4), this.rect, dt, this.time); }
+
+    if (!still) this.meter(dt);
+    timer.endFrame();
+    this.prevWorld.copy(cam.matrixWorld);
+    this.havePrev = true;
+    const st = this.stats;
+    st.calls = r.info.render.calls; st.triangles = r.info.render.triangles;
+    st.gpuMs = timer.total;
+  }
+
+  private meter(dt: number): void {
+    this.meterWait -= dt;
+    if (this.meterBusy || this.meterWait > 0) return;
+    this.meterWait = 0.12;
+    this.meterBusy = true;
+    const at = this.adapt;
+    this.post.meter();
+    this.renderer.readRenderTargetPixelsAsync(this.post.meterTarget, 0, 0, 48, 18, this.meterData).then(() => {
+      let sum = 0, weight = 0;
+      for (let y = 0; y < 18; y++) for (let x = 0; x < 48; x++) {
+        const u = (x - 23.5) / 24, v = (y - 8.5) / 9, w = Math.exp(-(u * u + v * v) * 1.1);
+        sum += w * ((this.meterData[(y * 48 + x) * 4]! / 255) * 20 - 12); weight += w;
+      }
+      // What the picture would measure without adaptation, against the mean of a normal scene.
+      const off = Math.log2(0.17) - (sum / weight - at);
+      this.adaptTarget = THREE.MathUtils.clamp(off * 0.42, -0.55, 1.05);
+      this.meterBusy = false;
+    }, () => { this.meterBusy = false; });
+  }
+
+  /** Frame statistics and automatic resolution. */
+  private pace(wall: number): void {
+    const st = this.stats, g = this.settings;
+    if (wall <= 0) return;
+    const k = Math.min(1, wall * 3);
+    st.frameMs += (wall * 1000 - st.frameMs) * (st.frameMs ? k : 1);
+    st.fps = 1000 / Math.max(st.frameMs, 0.01);
+    if (!g.auto_resolution || wall > 0.2 || document.hidden) return;
+    const budget = 1000 / g.target_fps, gpu = this.timer.available ? st.gpuMs : 0;
+    // Too slow: the GPU says so, or without a timer the frame rate does.
+    const load = gpu > 0 ? gpu / (budget * 0.9) : st.frameMs / (budget * 1.12);
+    this.sinceScale += wall;
+    this.slow = load > 1 ? this.slow + wall : 0;
+    this.fast = load < 0.72 ? this.fast + wall : 0;
+    const now = performance.now();
+    if (now > this.ceilingUntil) this.ceiling = 1;
+    let next = this.dyn;
+    if (this.slow > 0.6 && this.sinceScale > 1) {
+      next = this.dyn * THREE.MathUtils.clamp(1 / Math.sqrt(load), 0.75, 0.96);
+      // Without a timer a step up is a guess. When it failed, do not repeat it soon.
+      if (gpu === 0) { this.ceiling = this.dyn - 0.05; this.ceilingUntil = now + 20000; }
+    } else if (this.fast > 2 && this.sinceScale > 2 && this.dyn < this.ceiling) next = Math.min(this.ceiling, this.dyn + 0.05);
+    next = THREE.MathUtils.clamp(Math.round(next * 20) / 20, MIN_SCALE, 1);
+    if (next === this.dyn) return;
+    this.dyn = next;
+    this.sinceScale = this.slow = this.fast = 0;
+    this.sizeDirty = true;
+    this.timer.reset();
+  }
+
+  /** Median GPU time of every pass in ms, while the timer extension exists. */
+  get timings(): Record<string, number> { return this.timer.passes; }
+
+  // ── life cycle
+
+  /** Compiles all shaders of the scene (or of a part) in the background, so that nothing stalls at the first sight of an object. */
+  async precompile(root: THREE.Object3D = this.scene): Promise<void> {
+    if (this.sizeDirty || this.lensDirty) this.layout();
+    this.aim();
+    const r = this.renderer;
+    r.setRenderTarget(this.views[0]!);
+    const jobs: Promise<unknown>[] = [r.compileAsync(root, this.camera, this.scene)];
+    r.setRenderTarget(null);
+    await Promise.all(jobs);
+  }
+
+  /** Picture of the current view, without HUD. Optional size in pixels. */
+  async screenshot(w?: number, h?: number): Promise<Blob> {
+    const c = this.renderer.domElement;
+    if (w && h) { this.forced = { w: Math.round(w), h: Math.round(h) }; this.layout(); } else if (this.sizeDirty || this.lensDirty) this.layout();
+    this.draw(0, 'still');
+    // toBlob has to be asked in the same task: the browser empties the canvas afterwards.
+    const blob = new Promise<Blob>((ok, no) => { c.toBlob((b) => { if (b) ok(b); else no(new Error('the canvas gave no picture')); }, 'image/png'); });
+    if (this.forced) { this.forced = null; this.layout(); this.draw(0, 'still'); }
+    return blob;
+  }
+
+  /** Reports lost and restored graphics contexts. After a restore, geometry without a CPU copy has to be built again: reload the map. */
+  onContext(cb: (state: 'lost' | 'restored') => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
+  private onLost = (e: Event): void => { e.preventDefault(); this.contextLost = true; for (const l of this.listeners) l('lost'); };
+  private onRestored = (): void => {
+    this.contextLost = false;
+    this.timer.restore();
+    this.sizeDirty = true;
+    this.views.splice(0).forEach(free);
+    this.shadows.invalidate();
+    // The loader dropped the CPU copies after the upload, so everything is fetched again (from the HTTP cache).
+    this.assets.dispose();
+    this.materials.reload();
+    void this.setEnvironment(this.env).then(() => { for (const l of this.listeners) l('restored'); });
+  };
+
+  dispose(): void {
+    this.observer?.disconnect();
+    const c = this.renderer.domElement;
+    c.removeEventListener('webglcontextlost', this.onLost);
+    c.removeEventListener('webglcontextrestored', this.onRestored);
+    this.views.splice(0).forEach(free);
+    this.materials.dispose();
+    this.sky.dispose();
+    this.shadows.dispose();
+    this.post.dispose();
+    this.feed.dispose();
+    this.screen.dispose();
+    this.timer.dispose();
+    this.probes.dispose();
+    this.lut.dispose();
+    this.shared.uniforms.amNoise.value.dispose();
+    this.assets.dispose();
+    this.renderer.dispose();
+  }
+}
+
+function free(t: THREE.WebGLRenderTarget): void { t.depthTexture?.dispose(); t.dispose(); }

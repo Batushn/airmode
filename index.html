@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>AIRMODE</title>
+  <meta name="description" content="Free and open source FPV drone simulator with real flight physics, Betaflight tuning, lessons and a map designer. Runs in the browser." />
+  <meta name="theme-color" content="#11171a" />
+  <meta property="og:title" content="AIRMODE" />
+  <meta property="og:description" content="Free and open source FPV drone simulator. Runs in the browser." />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #11171a; color: #f1f3f0; overflow: hidden; overscroll-behavior: none; touch-action: none; font-family: system-ui, sans-serif }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none }
+    #osd { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+    #ui { position: relative; z-index: 1 }
+    noscript { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem; text-align: center }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <canvas id="osd" hidden></canvas>
+  <div id="ui"></div>
+  <noscript>AIRMODE needs JavaScript. AIRMODE için JavaScript gerekiyor.</noscript>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

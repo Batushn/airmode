@@ -1,0 +1,15 @@
+[package]
+name = "am-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+am-core = { path = "../am-core" }
+am-fc = { path = "../am-fc" }
+am-vehicle = { path = "../am-vehicle" }
+am-world = { path = "../am-world" }
+am-terrain = { path = "../am-terrain" }

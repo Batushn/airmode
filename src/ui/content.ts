@@ -1,0 +1,80 @@
+// What the menus list: maps, drones, lessons. The modules that own the data are loaded after the first screen is up, so the start stays light.
+import { computed, signal } from '@preact/signals';
+import { app } from '../core/app';
+import { settings, userDrones, userMaps, go, back } from '../core/store';
+import { L, t } from '../core/i18n';
+import type { DroneConfig, DroneStats, MapDef, MapEntry, SessionRequest } from '../core/types';
+import type { Chapter, LessonMeta } from '../game/lessons/types';
+import { hud, resetHud } from './hud-state';
+import { toast } from './kit';
+
+/** A built-in map, or one of the pilot's own. */
+export type MapInfo = MapEntry & { user?: boolean };
+
+export const builtinMaps = signal<MapInfo[]>([]);
+export const presets = signal<DroneConfig[]>([]);
+export const lessons = signal<LessonMeta[]>([]);
+export const chapters = signal<Chapter[]>([]);
+export const droneStats = signal<((d: DroneConfig) => DroneStats | null) | null>(null);
+export const contentReady = signal(false);
+
+export const infoOf = (m: MapDef, user = false): MapInfo => ({ id: m.id, name: m.name, blurb: m.blurb, category: m.category, scale: m.scale, difficulty: m.difficulty, tags: m.tags, size_m: m.terrain?.size ?? m.bounds.radius * 2, drone: m.drone, courses: m.courses, user, load: async () => m });
+export const allMaps = computed<MapInfo[]>(() => [...builtinMaps.value, ...userMaps.value.map((m) => infoOf(m, true))]);
+export const mapInfo = (id: string | undefined) => allMaps.value.find((m) => m.id === id);
+export const allDrones = computed<DroneConfig[]>(() => [...presets.value, ...userDrones.value]);
+export const droneById = (id: string | undefined) => allDrones.value.find((d) => d.id === id);
+export const currentDrone = computed<DroneConfig | undefined>(() => droneById(settings.value.drone_id) ?? allDrones.value[0]);
+
+/** Pictures rendered from the maps: 1600x900 and 480x270. */
+export const pictures = { url: (id: string, small: boolean) => `${import.meta.env.BASE_URL}assets/maps/${id}${small ? '-s' : ''}.webp` };
+
+// ───────────────────────── last session, for "continue" on the home screen
+
+export interface LastSession { map: string; course?: string; mode: SessionRequest['mode'] }
+const LAST = 'airmode.last';
+function readLast(): LastSession | null { try { return JSON.parse(localStorage.getItem(LAST) ?? 'null') as LastSession | null; } catch { return null; } }
+export const lastSession = signal<LastSession | null>(typeof localStorage === 'undefined' ? null : readLast());
+
+let launching = false;
+/** Opens the loading screen, starts the session and returns to the menu when that fails. */
+export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo | MapDef }): Promise<void> {
+  if (launching) return;
+  launching = true;
+  try {
+    resetHud();
+    const def = 'load' in req.map ? null : req.map;
+    hud.loading.value = { req: null, map: def, progress: 0, label: L('Opening the map', 'Harita açılıyor') };
+    pendingMap.value = 'load' in req.map ? req.map : infoOf(req.map);
+    go('game', req.map.id, req.mode);
+    const map = 'load' in req.map ? await req.map.load() : req.map;
+    const full: SessionRequest = { ...req, map };
+    hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };
+    await app.start(full);
+    lastSession.value = { map: map.id, course: req.course, mode: req.mode };
+    try { localStorage.setItem(LAST, JSON.stringify(lastSession.value)); } catch { /* private window: forgotten after this visit */ }
+  } catch (e) {
+    console.error('session failed to start', e);
+    back();
+    toast(t(L('The map could not be loaded: {why}', 'Harita yüklenemedi: {why}'), { why: e instanceof Error ? e.message : String(e) }), { kind: 'error', time: 9000 });
+  } finally { hud.loading.value = null; launching = false; }
+}
+/** The map on the loading screen before its definition has arrived. */
+export const pendingMap = signal<MapInfo | null>(null);
+
+// ───────────────────────── sources
+
+/** Filled by the modules that own the data; a dev page may pass its own set. */
+export interface ContentSource {
+  maps(): Promise<MapInfo[]>;
+  drones(): Promise<{ presets: DroneConfig[]; stats: (d: DroneConfig) => DroneStats | null }>;
+  lessons(): Promise<{ lessons: LessonMeta[]; chapters: Chapter[] }>;
+}
+export async function loadContent(src: ContentSource): Promise<void> {
+  const part = async <T>(name: string, p: Promise<T>, use: (v: T) => void) => { try { use(await p); } catch (e) { console.error(`${name} failed to load`, e); } };
+  await Promise.all([
+    part('maps', src.maps(), (m) => { builtinMaps.value = m; }),
+    part('drones', src.drones(), (d) => { presets.value = d.presets; droneStats.value = d.stats; }),
+    part('lessons', src.lessons(), (l) => { lessons.value = l.lessons; chapters.value = [...l.chapters].sort((a, b) => a.order - b.order); }),
+  ]);
+  contentReady.value = true;
+}

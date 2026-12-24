@@ -1,0 +1,197 @@
+// The course in one go: every click adds the next gate, turned the way the course flows, and the start block appears behind the first one.
+import * as THREE from 'three';
+import { L } from '../../core/i18n';
+import type { GateDef, MapDef, ObjectDef, Vec3 } from '../../core/types';
+import { allPrefabs } from '../../world/prefabs/registry';
+import { flowYaws, patchCourse, startBlock } from '../course';
+import { ACCENT, INK, getPrefab, type Editor } from '../editor';
+import { addObjects, idSource, withGates } from '../ops';
+import type { Overlay } from '../overlay';
+import { GHOST } from '../stage';
+import { objectXform, refObject, round, setXforms, snapTo, withXform, wrapDeg, yawOf, type Xform } from '../xform';
+import type { Hint, Pointer, Tool } from './tool';
+
+export class GateTool implements Tool {
+  readonly id = 'gate' as const;
+  private spot: Omit<ObjectDef, 'id'> | null = null;
+  private lift = 0;
+  /** Extra turn the user dialled in for the next gate. */
+  private twist = 0;
+  /** Gates of this session that still turn with the flow. A gate that was turned by hand is left alone. */
+  private readonly auto = new Map<string, number>();
+  private stale = false;
+  /** An existing piece under the cursor that could be used as the gate. */
+  private use: { id: string; opening: number } | null = null;
+  private closing = false;
+  constructor(private readonly ed: Editor) {}
+
+  /** The remembered gate, or the first one that fits the size of the map. */
+  get prefab(): string {
+    const p = this.ed.prefs.peek().gate;
+    if (p && getPrefab(p)) return p;
+    return gateChoices(this.ed.map.scale === 'whoop' || this.ed.map.category === 'indoor' && this.ed.map.bounds.radius < 30)[0]?.id ?? '';
+  }
+  enter(): void {
+    this.stale = true;
+    this.twist = 0;
+    this.auto.clear();
+    this.ed.history.select([]);
+    if (!this.prefab) this.ed.notify(L('No gate prefabs are loaded.', 'Yüklü kapı parçası yok.'), 'warn');
+  }
+  leave(): void { this.ed.stage.setGhost(null); this.spot = null; this.use = null; }
+  hover(_p: Pointer): void { this.stale = true; }
+
+  private centers(): Vec3[] { return this.ed.resolvedGates().map((g) => [g.matrix.elements[12], g.matrix.elements[13], g.matrix.elements[14]]); }
+  private refresh(): void {
+    const { ed } = this;
+    this.use = null; this.closing = false;
+    const hit = ed.inside ? ed.hit() : null;
+    if (!hit) { ed.stage.setGhost(null); this.spot = null; return; }
+    if (hit.object) {
+      const c = ed.course.peek();
+      const at = c ? c.gates.findIndex((g) => g.object === hit.object) : -1;
+      this.closing = at === 0 && c!.gates.length > 2;
+      const open = ed.stage.info(hit.object)?.openings ?? [];
+      if (open.length && !this.closing) {
+        // Tower and cube gates: the opening closest to the cursor
+        const m = ed.stage.matrix(hit.object)!;
+        let best = 0, d = Infinity;
+        open.forEach((o, i) => { const k = new THREE.Vector3(...o.pos).applyMatrix4(m).distanceTo(hit.point); if (k < d) { d = k; best = i; } });
+        const taken = c?.gates.some((g) => g.object === hit.object && (g.opening ?? 0) === best);
+        if (!taken || open.length > 1) { this.use = { id: hit.object, opening: best }; ed.stage.setGhost(null); this.spot = null; return; }
+      }
+      if (this.closing) { ed.stage.setGhost(null); this.spot = null; return; }
+    }
+    const pr = ed.prefs.peek();
+    const p: Vec3 = [hit.point.x, hit.point.y, hit.point.z];
+    if (pr.gridOn !== ed.pointer.ctrl) { p[0] = snapTo(p[0], pr.grid); p[2] = snapTo(p[2], pr.grid); if (!hit.object) p[1] = ed.ground(p[0], p[2]); }
+    const pts = this.centers();
+    const last = pts[pts.length - 1];
+    const yaw = last ? yawOf(p[0] - last[0], p[2] - last[2]) : this.facing();
+    const snap = !hit.object && ed.hasTerrain && pr.ground;
+    const def = withXform({ id: '', prefab: this.prefab, pos: [0, 0, 0], ...(snap ? { snap: true } : {}) }, { pos: [p[0], p[1] + this.lift, p[2]], rot: [0, wrapDeg(yaw + this.twist), 0], scale: [1, 1, 1] }, ed.ground);
+    const { id: _, ...rest } = def;
+    this.spot = rest;
+    ed.stage.setGhost(rest);
+  }
+  /** The first gate looks away from the camera. */
+  private facing(): number { const a = (this.ed.cam.yaw * 180) / Math.PI; return snapTo(a, 15); }
+
+  /** Adds the gate under the cursor. Also bound to the G key, so one hand flies the camera and the other places gates. */
+  put(): void {
+    const { ed } = this;
+    this.refresh();
+    if (this.closing) { this.close(); ed.setTool('select'); ed.notify(L('Lap closed. Press P to fly it.', 'Tur kapandı. Uçmak için P’ye bas.'), 'ok'); return; }
+    if (!this.spot && !this.use) return;
+    ed.history.begin(L('Add gate', 'Kapı ekle'));
+    const course = ed.ensureCourse();
+    let map = ed.map;
+    const first = map.courses.find((c) => c.id === course)!.gates.length === 0;
+    let gate: GateDef;
+    let placed: string | null = null;
+    if (this.use) gate = { object: this.use.id, ...(this.use.opening ? { opening: this.use.opening } : {}) };
+    else {
+      placed = idSource(map)();
+      map = addObjects(map, [{ ...this.spot!, id: placed }]);
+      gate = { object: placed };
+    }
+    map = patchCourse(map, course, (c) => withGates(c, [...c.gates, gate]));
+    if (placed && ed.prefs.peek().autoAim) { this.auto.set(placed, this.twist); map = this.aim(map, course); }
+    if (first || this.auto.has(map.courses.find((c) => c.id === course)!.gates[0]?.object ?? '')) map = this.placeStart(map, course, first);
+    ed.history.preview(map, []);
+    ed.history.commit();
+    this.twist = 0;
+    this.stale = true;
+    ed.refreshHints();
+  }
+  /** Now that the lap is round, the first and the last gate know both their neighbours. */
+  private close(): void {
+    const { ed } = this, id = ed.course.peek()!.id;
+    ed.edit(L('Close the lap', 'Turu kapat'), (m) => {
+      const c = m.courses.find((x) => x.id === id)!;
+      const kind = c.kind === 'sprint' || c.kind === 'freestyle_line' ? 'race' : c.kind;
+      const aimed = this.aim(patchCourse(m, id, (x) => ({ ...x, kind })), id, true);
+      return this.auto.has(c.gates[0]?.object ?? '') ? this.placeStart(aimed, id, true) : aimed;
+    });
+  }
+  /** Turns the gates of this session along the course. The direction out of a gate is known once the next one stands. */
+  private aim(map: MapDef, course: string, closed = false): MapDef {
+    const c = map.courses.find((x) => x.id === course)!;
+    const at = c.gates.map((g): Xform | null => { const o = g.object && map.objects.find((x) => x.id === g.object); return o ? objectXform(o, this.ed.ground) : null; });
+    if (at.some((x) => !x)) return map;
+    const yaws = flowYaws(at.map((x) => x!.pos), closed);
+    const turn = new Map<string, Xform>();
+    c.gates.forEach((g, i) => {
+      const x = at[i]!, extra = this.auto.get(g.object ?? '');
+      if (extra === undefined || i < c.gates.length - 2 && i !== 0) return;
+      if (c.gates.length === 1) return;
+      turn.set(refObject(g.object!), { ...x, rot: [x.rot[0], round(wrapDeg(yaws[i] + extra), 0.1), x.rot[2]] });
+    });
+    return setXforms(map, turn, this.ed.ground);
+  }
+  private placeStart(map: MapDef, course: string, first: boolean): MapDef {
+    const c = map.courses.find((x) => x.id === course)!;
+    const o = map.objects.find((x) => x.id === c.gates[0]?.object);
+    if (!o || (!first && c.gates.length > 2)) return map;
+    const x = objectXform(o, this.ed.ground);
+    const s = startBlock({ pos: x.pos, yaw: x.rot[1] }, map.scale === 'whoop' ? 1.6 : 9);
+    const spawn = this.ed.hasTerrain ? s : { pos: [s.pos[0], round(x.pos[1] + (map.scale === 'whoop' ? 0.05 : 0.1)), s.pos[2]] as Vec3, yaw: s.yaw };
+    return { ...map, spawns: [spawn, ...map.spawns.slice(1)] };
+  }
+
+  down(): boolean { this.put(); return false; }
+  wheel(steps: number, p: Pointer): boolean {
+    const pr = this.ed.prefs.peek();
+    if (p.shift) this.lift = round(Math.max(-1, this.lift + steps * (this.ed.map.scale === 'whoop' ? 0.05 : 0.25)));
+    else if (p.alt) return false;
+    else this.turn(steps * (pr.angleOn ? 1 : 0.34));
+    this.stale = true;
+    return true;
+  }
+  turn(steps: number): void { this.twist = wrapDeg(this.twist + steps * this.ed.prefs.peek().angle); this.stale = true; }
+  update(): void { if (this.stale) { this.stale = false; this.refresh(); } }
+
+  draw(o: Overlay): void {
+    const { ed } = this, pts = this.centers(), n = pts.length;
+    const info = ed.stage.info(GHOST), m = ed.stage.matrix(GHOST);
+    let at: THREE.Vector3 | null = null;
+    if (this.spot && info && m) {
+      const open = info.openings[0];
+      at = (open ? new THREE.Vector3(...open.pos) : info.bounds.getCenter(new THREE.Vector3())).applyMatrix4(m);
+      const f = new THREE.Vector3(0, 0, -1).transformDirection(m), side = new THREE.Vector3(1, 0, 0).transformDirection(m);
+      const len = open ? open.size[0] * 0.9 : 1.5, tip = at.clone().addScaledVector(f, len);
+      o.line(at, tip, { color: ACCENT, width: 3 });
+      for (const s of [-1, 1]) o.line(tip, tip.clone().addScaledVector(f, -len * 0.3).addScaledVector(side, s * len * 0.2), { color: ACCENT, width: 3 });
+      const q = o.project(at.x, at.y + (open?.size[1] ?? 2) * 0.9, at.z);
+      if (q) o.plate(q.x, q.y - 10, String(n + 1), { bg: ACCENT, ink: INK, size: 17 });
+    } else if (this.use) {
+      const b = ed.stage.info(this.use.id), mm = ed.stage.matrix(this.use.id);
+      if (b && mm) {
+        const op = b.openings[this.use.opening];
+        at = new THREE.Vector3(...op.pos).applyMatrix4(mm);
+        o.box(mm, b.bounds, { color: ACCENT, width: 2 });
+        const q = o.project(at.x, at.y, at.z);
+        if (q) o.plate(q.x, q.y, `+ ${n + 1}`, { bg: ACCENT, ink: INK, size: 17 });
+      }
+    } else if (this.closing) { const q = o.project(...pts[0]); if (q) o.plate(q.x, q.y, ed.text(L('Close the lap', 'Turu kapat')), { bg: '#43c07c', ink: INK, size: 15 }); at = new THREE.Vector3(...pts[0]); }
+    if (at && n) {
+      o.line(new THREE.Vector3(...pts[n - 1]), at, { color: ACCENT, width: 2, dash: [8, 6] });
+      const d = at.distanceTo(new THREE.Vector3(...pts[n - 1]));
+      o.text(ed.pointer.x + 18, ed.pointer.y + 26, `${d.toFixed(1)} m${this.lift ? `  +${this.lift} m` : ''}`, '#ffffff');
+    }
+  }
+  hints(): Hint[] {
+    return [
+      { keys: ['Click', 'G'], text: L('add the next gate', 'sıradaki kapıyı ekle') }, { keys: ['Wheel', 'R'], text: L('turn', 'döndür') }, { keys: ['Shift Wheel'], text: L('height', 'yükseklik') },
+      { keys: ['Click 1'], text: L('close the lap', 'turu kapat') }, { keys: ['Esc'], text: L('done', 'bitir') },
+    ];
+  }
+  cursor(): string { return 'crosshair'; }
+}
+
+/** Prefabs that can be flown through, gates of the right size first. */
+export function gateChoices(whoop: boolean): ReturnType<typeof allPrefabs> {
+  const small = (d: { id: string; tags?: string[] }): boolean => /whoop|tiny|micro/.test(`${d.id} ${d.tags?.join(' ') ?? ''}`);
+  const rank = (d: ReturnType<typeof allPrefabs>[number]): number => (small(d) === whoop ? 0 : 10) + (d.category === 'gate' ? 0 : 5) + (/flag|cone|pole|net/.test(d.id) ? 3 : 0);
+  return allPrefabs().filter((d) => d.category === 'gate' || d.tags?.includes('gate')).map((d, i) => ({ d, i })).sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i).map((x) => x.d);
+}

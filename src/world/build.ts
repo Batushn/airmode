@@ -1,0 +1,484 @@
+// MapDef -> living scene: terrain, water, objects, scatter, gates, lights, collision and baked light. Objects can be edited while it runs.
+import * as THREE from 'three';
+import { L } from '../core/i18n';
+import type { BuiltWorld, L10n, MapDef, ObjectDef, PrefabLight, PrefabOpening, PrefabParams, PrefabResult, ResolvedGate, Vec3 } from '../core/types';
+import type { Engine } from '../render/engine';
+import type { CollisionGeometry, ISim } from '../sim/api';
+import { simTools } from '../sim/tools';
+import { CollisionBuilder, localColliders, type LocalCollider } from './collision';
+import { composeMatrix, resolveCourse, type GateSource } from './gates';
+import { InstanceSystem, type Proto } from './instancing';
+import { bakeProbes } from './probes';
+import { createPrefabContext } from './prefabs/context';
+import { getPrefab, loadPrefabModules, protoKey, resolveParams } from './prefabs/registry';
+import { keepOutOf, scatter, type Ground, type ScatterItemInfo } from './scatter';
+import type { Terrain } from './terrain/terrain';
+import { validateMap, type MapProblem } from './validate';
+import type { Water } from './water/water';
+import type { Grass } from './vegetation/index';
+
+/** Prefab + params that are in use, shared by all their objects. */
+interface Kind { key: string; category: string; result: PrefabResult; proto: Proto; colliders: LocalCollider[] }
+interface Entry { def: ObjectDef; kind: Kind; handle: number; dynamic: number }
+interface Mover { id: number; node: number; pos: THREE.Vector3; quat: THREE.Quaternion; fresh: boolean }
+
+export interface WorldLight { pos: THREE.Vector3; dir: THREE.Vector3; def: PrefabLight; color: THREE.Color }
+
+/** The built map plus incremental editing, used by the map designer. */
+export interface LiveWorld extends BuiltWorld {
+  readonly terrain: Terrain | null;
+  readonly water: Water | null;
+  readonly instances: InstanceSystem;
+  readonly lights: readonly WorldLight[];
+  /** Resolves when the object is visible: its models may have to be loaded first. */
+  addObject(def: ObjectDef): Promise<void>;
+  updateObject(def: ObjectDef): Promise<void>;
+  removeObject(id: string): void;
+  pick(ray: THREE.Ray, maxDistance?: number): string | null;
+  /** Like pick, with the distance. Objects for which `skip` returns true are transparent. */
+  raycast(ray: THREE.Ray, maxDistance?: number, skip?: (id: string) => boolean): { id: string; distance: number } | null;
+  /** Bounds and openings in the local frame of the object. */
+  objectInfo(id: string): { bounds: THREE.Box3; openings: readonly PrefabOpening[]; lights: number } | null;
+  /** Many edits at once: geometry and courses are refreshed one time at the end. */
+  batch(edits: () => void): void;
+  /** After def.terrain (or def.water) was replaced. */
+  rebuildTerrain(): Promise<void>;
+  rebuildWater(): Promise<void>;
+  /** After grass settings, layers, paint or heights changed. */
+  rebuildGrass(): Promise<void>;
+  /** World-space bounds, or null for unknown ids. */
+  objectBounds(id: string): THREE.Box3 | null;
+  objectMatrix(id: string): THREE.Matrix4 | null;
+  /** Puts snapped objects back on the ground after sculpting. */
+  resnap(): void;
+  /** Resolves gates and spawns again after courses or objects changed. */
+  refreshCourses(): void;
+  /** Places scatter again (seeded, so untouched definitions look the same). */
+  refreshScatter(): Promise<void>;
+  collision(): CollisionGeometry;
+  /** Sends the current geometry to the simulator. */
+  syncPhysics(): void;
+  /** Bakes bounce light for the current geometry. */
+  rebake(onProgress?: (p: number) => void): Promise<void>;
+  problems(): MapProblem[];
+}
+
+type Progress = (p: number, label: L10n) => void;
+const LABEL = {
+  start: L('Opening the map', 'Harita açılıyor'),
+  sky: L('Sky and light', 'Gökyüzü ve ışık'),
+  terrain: L('Shaping the terrain', 'Arazi şekilleniyor'),
+  assets: L('Loading models and textures', 'Modeller ve kaplamalar yükleniyor'),
+  objects: L('Placing objects', 'Nesneler yerleştiriliyor'),
+  nature: L('Growing plants', 'Bitkiler büyüyor'),
+  physics: L('Preparing collisions', 'Çarpışmalar hazırlanıyor'),
+  probes: L('Baking bounce light', 'Yansıyan ışık hesaplanıyor'),
+  ready: L('Ready to fly', 'Uçuşa hazır'),
+};
+
+export async function buildWorld(def: MapDef, engine: Engine, sim: ISim | null, onProgress?: Progress): Promise<LiveWorld> {
+  const report: Progress = (p, l) => onProgress?.(p, l);
+  report(0, LABEL.start);
+  const world = new World(def, engine, sim);
+  try { await world.build(report); } catch (e) { world.dispose(); throw e; }
+  report(1, LABEL.ready);
+  return world;
+}
+
+const breathe = () => new Promise<void>((r) => { setTimeout(r, 0); });
+const NATURE = new Set(['nature', 'rock', 'tree']);
+
+class World implements LiveWorld {
+  readonly root = new THREE.Group();
+  readonly instances: InstanceSystem;
+  readonly lights: WorldLight[] = [];
+  gates: ResolvedGate[][] = [];
+  spawns: BuiltWorld['spawns'] = [];
+  terrain: Terrain | null = null;
+  water: Water | null = null;
+  private grass: Grass | null = null;
+  private readonly context;
+  private readonly kinds = new Map<string, Kind>();
+  private readonly entries = new Map<string, Entry>();
+  private readonly byHandle = new Map<number, string>();
+  /** Scatter instances: handle -> kind, with their definition's collide flag. */
+  private readonly scattered = new Map<number, { kind: Kind; collide: boolean }>();
+  private readonly movers = new Map<number, Mover[]>();
+  private nextDynamic = 1;
+  private readonly inverse = new THREE.Matrix4();
+  private disposed = false;
+
+  constructor(readonly def: MapDef, private readonly engine: Engine, private readonly sim: ISim | null) {
+    this.root.name = `map ${def.id}`;
+    this.context = createPrefabContext(engine);
+    this.instances = new InstanceSystem(Math.min(96, Math.max(8, def.bounds.radius / 6)));
+    this.root.add(this.instances.root);
+  }
+
+  async build(report: Progress): Promise<void> {
+    const { def, engine } = this;
+    report(0.02, LABEL.sky);
+    const sky = engine.setEnvironment(def.env);
+    await loadPrefabModules();
+    const items = [
+      ...def.objects.map((o) => ({ prefab: o.prefab, params: o.params })),
+      ...def.scatter.flatMap((s) => s.items),
+    ];
+    let loaded = 0;
+    const assets = this.preload(items, (d, n) => { loaded = d / Math.max(1, n); report(0.08 + loaded * 0.42, LABEL.assets); });
+    const terrain = this.makeTerrain(report);
+    await Promise.all([sky, assets, terrain]);
+    if (this.disposed) return;
+
+    report(0.52, LABEL.objects);
+    await breathe();
+    for (const o of def.objects) this.insert(o);
+    this.refreshCourses();
+
+    report(0.6, LABEL.nature);
+    await breathe();
+    this.placeScatter();
+    await this.rebuildGrass();
+    await this.rebuildWater();
+    this.instances.flush();
+    engine.scene.add(this.root);
+
+    report(0.7, LABEL.physics);
+    await breathe();
+    this.syncPhysics();
+
+    if (engine.settings.probes) {
+      report(0.74, LABEL.probes);
+      await this.rebake((p) => report(0.74 + p * 0.25, LABEL.probes));
+    } else engine.setProbes(null);
+  }
+
+  private async makeTerrain(report: Progress): Promise<void> {
+    const { def, engine } = this;
+    if (!def.terrain) return;
+    report(0.05, LABEL.terrain);
+    const { Terrain: T } = await import('./terrain/terrain');
+    this.terrain = await T.create(def.terrain, engine, def.env, simTools());
+    this.root.add(this.terrain.root);
+  }
+
+  async rebuildGrass(): Promise<void> {
+    const { def, engine } = this;
+    this.grass?.root.removeFromParent();
+    this.grass?.dispose();
+    this.grass = null;
+    if (!this.terrain || !def.terrain?.grass || def.terrain.grass.density <= 0) return;
+    const { Grass: G } = await import('./vegetation/index');
+    if (this.disposed) return;
+    this.grass = new G(this.terrain, def.terrain.grass, engine);
+    this.root.add(this.grass.root);
+  }
+  async rebuildWater(): Promise<void> {
+    const { def, engine } = this;
+    this.water?.root.removeFromParent();
+    this.water?.dispose();
+    this.water = null;
+    if (!def.water) return;
+    const { Water: W } = await import('./water/water');
+    if (this.disposed || !def.water) return;
+    this.water = new W(def.water, engine, this.terrain ?? undefined);
+    this.root.add(this.water.root);
+  }
+  async rebuildTerrain(): Promise<void> {
+    const { def, engine } = this;
+    const { Terrain: T } = await import('./terrain/terrain');
+    // The old ground stays visible until the new one is ready
+    const next = def.terrain ? await T.create(def.terrain, engine, def.env, simTools()) : null;
+    if (this.disposed) { next?.dispose(); return; }
+    this.terrain?.root.removeFromParent();
+    this.terrain?.dispose();
+    this.terrain = next;
+    if (next) this.root.add(next.root);
+    await this.rebuildGrass();
+    if (!this.disposed) this.resnap();
+  }
+
+  // ── kinds
+
+  private async preload(items: { prefab: string; params?: PrefabParams }[], onProgress?: (d: number, n: number) => void): Promise<void> {
+    const seen = new Map<string, { def: NonNullable<ReturnType<typeof getPrefab>>; params: PrefabParams }>();
+    for (const i of items) {
+      const d = getPrefab(i.prefab);
+      if (!d) continue;
+      const params = resolveParams(d, i.params);
+      seen.set(protoKey(d.id, params), { def: d, params });
+    }
+    await this.context.preload([...seen.values()], onProgress);
+  }
+  private kind(prefab: string, raw?: PrefabParams): Kind | null {
+    const d = getPrefab(prefab);
+    if (!d) { console.warn(`unknown prefab ${prefab}`); return null; }
+    const params = resolveParams(d, raw);
+    const key = protoKey(prefab, params);
+    let k = this.kinds.get(key);
+    if (!k) {
+      let result: PrefabResult;
+      try { result = d.build(this.context, params); } catch (e) { console.error(`prefab ${key} failed to build`, e); return null; }
+      k = { key, category: d.category, result, proto: this.instances.addProto(result), colliders: localColliders(result.colliders) };
+      this.kinds.set(key, k);
+    }
+    return k;
+  }
+
+  // ── objects
+
+  private matrixFor(o: ObjectDef): THREE.Matrix4 {
+    const y = o.snap && this.terrain ? this.terrain.height(o.pos[0], o.pos[2]) + o.pos[1] : o.pos[1];
+    return composeMatrix([o.pos[0], y, o.pos[2]], o.rot, o.scale);
+  }
+  private insert(o: ObjectDef): void {
+    const kind = this.kind(o.prefab, o.params);
+    if (!kind) return;
+    const handle = this.instances.add(kind.proto, this.matrixFor(o));
+    this.entries.set(o.id, { def: o, kind, handle, dynamic: 0 });
+    this.byHandle.set(handle, o.id);
+    this.addMovers(handle, kind);
+  }
+  private addMovers(handle: number, kind: Kind): void {
+    const nodes = [...new Set(kind.colliders.filter((c) => c.node >= 0).map((c) => c.node))];
+    if (nodes.length) this.movers.set(handle, nodes.map((node) => ({ id: this.nextDynamic++, node, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fresh: true })));
+  }
+
+  async addObject(o: ObjectDef): Promise<void> {
+    if (this.entries.has(o.id)) return this.updateObject(o);
+    await this.preload([o]);
+    if (this.disposed) return;
+    this.insert(o);
+    if (!this.def.objects.some((x) => x.id === o.id)) this.def.objects.push(o);
+    this.edited();
+  }
+  async updateObject(o: ObjectDef): Promise<void> {
+    const old = this.entries.get(o.id);
+    const i = this.def.objects.findIndex((x) => x.id === o.id);
+    if (i >= 0) this.def.objects[i] = o; else this.def.objects.push(o);
+    const d = getPrefab(o.prefab);
+    if (old && d && protoKey(o.prefab, resolveParams(d, o.params)) === old.kind.key) {
+      old.def = o;
+      this.instances.move(old.handle, this.matrixFor(o));
+      for (const m of this.movers.get(old.handle) ?? []) m.fresh = true;
+    } else {
+      await this.preload([o]);
+      if (this.disposed) return;
+      // The object may have been changed again or deleted while its assets were loading
+      const now = this.def.objects.find((x) => x.id === o.id);
+      if (now !== o) return;
+      this.drop(o.id);
+      this.insert(o);
+    }
+    this.edited();
+  }
+  removeObject(id: string): void {
+    this.drop(id);
+    const i = this.def.objects.findIndex((x) => x.id === id);
+    if (i >= 0) this.def.objects.splice(i, 1);
+    this.edited();
+  }
+  private drop(id: string): void {
+    const e = this.entries.get(id);
+    if (!e) return;
+    this.instances.remove(e.handle);
+    this.byHandle.delete(e.handle);
+    this.movers.delete(e.handle);
+    this.entries.delete(id);
+  }
+  private holding = 0;
+  private waiting = false;
+  batch(edits: () => void): void {
+    this.holding++;
+    try { edits(); } finally { if (--this.holding === 0 && this.waiting) { this.waiting = false; this.edited(); } }
+  }
+  private edited(): void {
+    if (this.holding) { this.waiting = true; return; }
+    this.instances.flush();
+    this.refreshCourses();
+  }
+  resnap(): void {
+    for (const e of this.entries.values()) if (e.def.snap) this.instances.move(e.handle, this.matrixFor(e.def));
+    this.refreshCourses();
+  }
+
+  pick(ray: THREE.Ray, maxDistance = Infinity): string | null {
+    const hit = this.instances.raycast(ray, maxDistance, (o) => this.byHandle.has(o));
+    return hit ? this.byHandle.get(hit.object)! : null;
+  }
+  raycast(ray: THREE.Ray, maxDistance = Infinity, skip?: (id: string) => boolean): { id: string; distance: number } | null {
+    const hit = this.instances.raycast(ray, maxDistance, (o) => { const id = this.byHandle.get(o); return id !== undefined && !skip?.(id); });
+    return hit && { id: this.byHandle.get(hit.object)!, distance: hit.distance };
+  }
+  objectInfo(id: string): { bounds: THREE.Box3; openings: readonly PrefabOpening[]; lights: number } | null {
+    const r = this.entries.get(id)?.kind.result;
+    return r ? { bounds: r.bounds, openings: r.openings ?? [], lights: r.lights?.length ?? 0 } : null;
+  }
+  objectBounds(id: string): THREE.Box3 | null { const e = this.entries.get(id); return e ? this.instances.boundsOf(e.handle) : null; }
+  objectMatrix(id: string): THREE.Matrix4 | null { const e = this.entries.get(id); return e ? this.instances.matrixOf(e.handle).clone() : null; }
+
+  // ── courses, scatter, lights
+
+  refreshCourses(): void {
+    const source: GateSource = {
+      object: (id) => {
+        const e = this.entries.get(id);
+        return e && { matrix: this.instances.matrixOf(e.handle), openings: e.kind.result.openings ?? [], bounds: e.kind.result.bounds };
+      },
+    };
+    this.gates = this.def.courses.map((c) => resolveCourse(c, source));
+    this.spawns = this.def.spawns.map((s) => ({
+      pos: new THREE.Vector3(s.pos[0], s.snap && this.terrain ? this.terrain.height(s.pos[0], s.pos[2]) + s.pos[1] : s.pos[1], s.pos[2]),
+      quat: new THREE.Quaternion().setFromAxisAngle(UP, (s.yaw * Math.PI) / 180),
+    }));
+    this.collectLights();
+  }
+
+  private placeScatter(): void {
+    const { def, terrain } = this;
+    if (!def.scatter.length) return;
+    const ground: Ground = {
+      height: (x, z) => this.groundHeight(x, z),
+      normal: (x, z, out) => (terrain ? terrain.normal(x, z, out) : out.set(0, 1, 0)),
+    };
+    const keep = keepOutOf(def, this.gates);
+    for (const e of this.entries.values()) if (!NATURE.has(e.kind.category)) keep.footprint(e.kind.result.bounds, this.instances.matrixOf(e.handle), 0.3);
+    const half = terrain ? terrain.size / 2 - 2 : def.bounds.radius;
+    const minY = def.water ? def.water.y + 0.05 : -Infinity;
+    for (const s of def.scatter) {
+      const items = s.items.map((i) => ({ i, kind: this.kind(i.prefab, i.params) })).filter((x): x is { i: typeof x.i; kind: Kind } => x.kind !== null);
+      if (!items.length) continue;
+      const size = new THREE.Vector3();
+      const info: ScatterItemInfo[] = items.map(({ kind }) => { kind.result.bounds.getSize(size); return { radius: Math.max(size.x, size.z) / 2, height: size.y, organic: NATURE.has(kind.category) }; });
+      for (const p of scatter({ ...s, items: items.map((x) => x.i) }, info, ground, keep, half, minY)) {
+        const kind = items[p.item]!.kind;
+        const handle = this.instances.add(kind.proto, p.matrix, p.tint);
+        this.scattered.set(handle, { kind, collide: s.collide !== false });
+        if (s.collide !== false) this.addMovers(handle, kind);
+      }
+    }
+    this.collectLights();
+  }
+  async refreshScatter(): Promise<void> {
+    await this.preload(this.def.scatter.flatMap((s) => s.items));
+    if (this.disposed) return;
+    for (const h of this.scattered.keys()) { this.instances.remove(h); this.movers.delete(h); }
+    this.scattered.clear();
+    this.placeScatter();
+    this.instances.flush();
+  }
+
+  private collectLights(): void {
+    this.lights.length = 0;
+    const take = (kind: Kind, handle: number) => {
+      for (const l of kind.result.lights ?? []) {
+        const m = this.instances.matrixOf(handle);
+        this.lights.push({
+          pos: new THREE.Vector3(...l.pos).applyMatrix4(m), dir: new THREE.Vector3(...(l.dir ?? [0, -1, 0])).transformDirection(m), def: l,
+          color: new THREE.Color(l.color).multiplyScalar(l.intensity),
+        });
+      }
+    };
+    for (const e of this.entries.values()) take(e.kind, e.handle);
+    for (const [h, s] of this.scattered) take(s.kind, h);
+    this.engine.setLights(this.lights.filter((l) => l.def.realtime).map((l) => ({ type: l.def.type, pos: l.pos, dir: l.dir, color: l.color, range: l.def.range, angle: l.def.angle ?? 45 })));
+  }
+
+  // ── physics and baked light
+
+  collision(): CollisionGeometry {
+    const b = new CollisionBuilder();
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+    const m = new THREE.Matrix4();
+    const add = (kind: Kind, handle: number) => {
+      const w = this.instances.matrixOf(handle);
+      for (const c of kind.colliders) if (c.node < 0) b.add(c, w);
+      for (const mv of this.movers.get(handle) ?? []) {
+        m.multiplyMatrices(w, kind.proto.nodeMatrices[mv.node]!).decompose(pos, quat, scale);
+        b.addDynamic(mv.id, kind.colliders.filter((c) => c.node === mv.node), scale);
+        mv.fresh = true;
+      }
+    };
+    for (const e of this.entries.values()) add(e.kind, e.handle);
+    for (const [h, s] of this.scattered) if (s.collide) add(s.kind, h);
+    const t = this.terrain;
+    return b.build(t ? { heights: t.heights, materials: t.materialIds, nx: t.n, nz: t.n, x0: -t.size / 2, z0: -t.size / 2, sx: t.size, sz: t.size } : undefined);
+  }
+  syncPhysics(): void { this.sim?.setWorld(this.collision()); }
+
+  async rebake(onProgress?: (p: number) => void): Promise<void> {
+    const geometry = this.collision();
+    const box = new THREE.Box3();
+    for (const id of this.entries.keys()) box.union(this.objectBounds(id)!);
+    const probe = this.def.probe ?? (box.isEmpty() ? undefined : { min: box.min.toArray() as Vec3, max: box.max.toArray() as Vec3 });
+    if (!probe) { this.engine.setProbes(null); return; }
+    const data = await bakeProbes(this, geometry, this.engine, probe, onProgress);
+    if (!this.disposed) this.engine.setProbes(data);
+  }
+  problems(): MapProblem[] {
+    return validateMap(this.def, { groundHeight: (x, z) => this.groundHeight(x, z), objectBounds: (id) => this.objectBounds(id), gates: this.gates });
+  }
+
+  // ── frame loop
+
+  groundHeight(x: number, z: number): number { return this.terrain ? this.terrain.height(x, z) : 0; }
+
+  update(dt: number, t: number, camera: THREE.Camera): void {
+    const g = this.engine.settings;
+    this.instances.setLod(g.view_distance, g.quality === 'low' ? 2.2 : g.quality === 'medium' ? 1.5 : 1);
+    EYE.setFromMatrixPosition(camera.matrixWorld);
+    this.dt = dt;
+    this.instances.update(t, EYE, this.moveBodies);
+    this.terrain?.update(dt, t, camera);
+    this.grass?.update(dt, t, camera);
+    this.water?.update(dt, t, camera);
+  }
+  private dt = 0;
+  private readonly moveBodies = (handle: number, proto: Proto): void => {
+    const list = this.sim && this.movers.get(handle);
+    if (!list) return;
+    for (const m of list) {
+      M.multiplyMatrices(this.instances.matrixOf(handle), proto.nodeMatrices[m.node]!).decompose(P, Q, S);
+      const k = m.fresh || this.dt <= 1e-5 ? 0 : 1 / this.dt;
+      VEL[0] = (P.x - m.pos.x) * k; VEL[1] = (P.y - m.pos.y) * k; VEL[2] = (P.z - m.pos.z) * k;
+      // Rotation since the last frame as a vector: 2 * vector part of the quaternion difference
+      if (Q.dot(m.quat) < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w);
+      D.copy(m.quat).conjugate().premultiply(Q);
+      ANG[0] = 2 * D.x * k; ANG[1] = 2 * D.y * k; ANG[2] = 2 * D.z * k;
+      m.pos.copy(P); m.quat.copy(Q); m.fresh = false;
+      POS[0] = P.x; POS[1] = P.y; POS[2] = P.z;
+      ROT[0] = Q.x; ROT[1] = Q.y; ROT[2] = Q.z; ROT[3] = Q.w;
+      this.sim!.setDynamic(m.id, POS, ROT, VEL, ANG);
+    }
+  };
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.root.removeFromParent();
+    this.instances.dispose();
+    this.terrain?.dispose();
+    this.grass?.dispose();
+    this.water?.dispose();
+    for (const k of this.kinds.values()) for (const p of k.result.parts) p.geometry.dispose();
+    this.engine.setLights([]);
+    this.engine.setProbes(null);
+    this.sim?.setWorld(null);
+    this.kinds.clear();
+    this.entries.clear();
+    this.scattered.clear();
+    this.movers.clear();
+  }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const EYE = new THREE.Vector3();
+const M = new THREE.Matrix4();
+const P = new THREE.Vector3();
+const Q = new THREE.Quaternion();
+const D = new THREE.Quaternion();
+const S = new THREE.Vector3();
+const POS: Vec3 = [0, 0, 0];
+const VEL: Vec3 = [0, 0, 0];
+const ANG: Vec3 = [0, 0, 0];
+const ROT: [number, number, number, number] = [0, 0, 0, 1];

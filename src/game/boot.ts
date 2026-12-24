@@ -1,0 +1,184 @@
+// Start of the application: interface first, then simulator and engine side by side, then the menu or whatever the address asks for.
+//
+//   ?map=<id> &drone=<id> &mode=free|race|freestyle|training &course=<id> &lesson=<id>
+//   &autopilot=1 or 0..1 (aggressiveness)   the bot flies
+//   &t=<seconds>                            simulated before the first picture
+//   &freeze=1                               time stands still after that, for screenshots
+//   &cam=fpv|chase|los|free  &quality=low|medium|high|ultra  &lang=en|tr  &hud=0  &screen=<menu>
+//   #map=1.<data>                           shared map, see src/editor/codec.ts
+import { installApp } from '../core/app';
+import { GRAPHICS_PRESETS } from '../core/defaults';
+import { L } from '../core/i18n';
+import { go, loadStore, route, settings, userMaps, saveMap, type Screen } from '../core/store';
+import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
+import { GameAudio } from '../audio/index';
+import { droneStats, PRESETS } from '../drone/index';
+import { Input } from '../input/index';
+import { Osd } from '../osd/index';
+import { Engine } from '../render/engine';
+import { loadSim } from '../sim/sim';
+import { allMaps, currentDrone, droneById, launch, loadContent, mapInfo, infoOf, type MapInfo } from '../ui/content';
+import { hud } from '../ui/hud-state';
+import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
+import { toast } from '../ui/kit';
+import { App } from './app-impl';
+import type { CameraMode } from './cameras';
+import type { ExtensionFactory } from './session';
+
+export interface BootOptions {
+  /** Maps besides the built-in ones, for dev pages. */
+  maps?: MapDef[];
+  /** Takes the place of the address line. */
+  query?: string;
+}
+declare global { interface Window { __app: App; __ready: boolean } }
+
+const el = <T extends HTMLElement>(id: string): T => {
+  const e = document.getElementById(id);
+  if (!e) throw new Error(`#${id} is missing in the page`);
+  return e as T;
+};
+
+export async function boot(o: BootOptions = {}): Promise<App | null> {
+  const canvas = el<HTMLCanvasElement>('scene'), osdCanvas = el<HTMLCanvasElement>('osd');
+  const query = new URLSearchParams(o.query ?? location.search);
+  // The game listens to keys before the interface does: Escape in flight belongs to the pilot.
+  const input = new Input(settings.value.controls);
+  mountUi(el('ui'));
+  try {
+    bootProgress(0.1, L('Loading physics and graphics', 'Fizik ve grafikler yükleniyor'));
+    let done = 0;
+    const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { bootProgress(0.1 + 0.4 * ++done); return v; });
+    const [engine, sim] = await Promise.all([step(Engine.create(canvas, settings.value.graphics)), step(loadSim())]);
+    const audio = new GameAudio(settings.value.audio);
+    const osd = new Osd(osdCanvas, settings.value.osd);
+    const app = new App({ engine, sim, input, audio, osd, osdCanvas, view: canvas, hooks: { extension, mapOf, editor } });
+    installApp(app);
+    window.__app = app;
+    const content = loadContent({ maps: () => maps(o.maps ?? []), drones: async () => ({ presets: PRESETS, stats: (d) => droneStats(d, sim) }), lessons });
+    bootProgress(0.95, L('Opening the hangar', 'Hangar açılıyor'));
+    await content;
+    // From here on the first screen is up: loadStore() sets `booted`.
+    await loadStore();
+    const quality = query.get('quality') as QualityLevel | null;
+    if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[quality] } };
+    if (query.get('lang')) settings.value = { ...settings.value, language: query.get('lang') === 'tr' ? 'tr' : 'en' };
+    input.applySettings(settings.value.controls);
+    engine.applySettings(settings.value.graphics);
+    audio.applySettings(settings.value.audio);
+    osd.applySettings(settings.value.osd);
+    await follow(app, query);
+    window.__ready = true;
+    return app;
+  } catch (e) {
+    console.error('AIRMODE could not start', e);
+    bootError(explain(e));
+    window.__ready = true;
+    return null;
+  }
+}
+
+function explain(e: unknown): BootError {
+  const detail = e instanceof Error ? e.message : String(e);
+  if (/webgl/i.test(detail)) return { kind: 'webgl', detail };
+  if (e instanceof WebAssembly.CompileError || e instanceof WebAssembly.LinkError || e instanceof WebAssembly.RuntimeError || typeof WebAssembly === 'undefined' || /wasm|webassembly/i.test(detail)) return { kind: 'wasm', detail };
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(detail) || /could not load/i.test(detail)) return { kind: 'network', detail };
+  return { kind: 'other', detail };
+}
+
+// ───────────────────────────── Content
+
+type Modules = Record<string, () => Promise<Record<string, unknown>>>;
+const mapModules = import.meta.glob(['../maps/index.ts']) as Modules;
+async function maps(extra: MapDef[]): Promise<MapInfo[]> {
+  const load = Object.values(mapModules)[0];
+  const built = load ? ((await load()).MAPS as MapInfo[]) : [];
+  return [...built, ...extra.map((m) => infoOf(m))];
+}
+async function lessons() {
+  const m = await import('./lessons/index');
+  return { lessons: m.LESSONS, chapters: m.CHAPTERS };
+}
+async function mapOf(id: string): Promise<MapDef> {
+  const m = mapInfo(id);
+  if (!m) throw new Error(`map ${id} is not installed`);
+  return m.load();
+}
+async function extension(req: SessionRequest): Promise<ExtensionFactory | undefined> {
+  if (req.mode === 'training' && req.lesson) return (await import('./training')).training(req.lesson);
+  if (req.mode === 'freestyle') return (await import('./freestyle')).freestyle();
+  return undefined;
+}
+const editorModules = import.meta.glob(['../editor/index.ts', '../editor/index.tsx']) as Modules;
+async function editor(app: App, map: MapDef | null) {
+  const load = Object.values(editorModules)[0];
+  if (!load) throw new Error('the map designer is not part of this build');
+  return ((await load()).openEditor as (a: App, m: MapDef | null) => Promise<import('./app-impl').Takeover>)(app, map);
+}
+
+// ───────────────────────────── Address
+
+async function follow(app: App, query: URLSearchParams): Promise<void> {
+  const interrupted = App.interrupted();
+  if (interrupted) { await launch(interrupted); toast(L('The graphics driver restarted. Your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı. Uçuşun baştan başlıyor.'), { kind: 'warn' }); return; }
+  if (location.hash.includes('map=')) { if (await openShared()) return; }
+
+  const id = query.get('map');
+  if (!id) {
+    const screen = query.get('screen') as Screen | null;
+    if (screen) go(screen, query.get('arg') ?? undefined);
+    await app.stage.settled();
+    return;
+  }
+  const info = mapInfo(id);
+  if (!info) { toast(L('This map does not exist here.', 'Böyle bir harita burada yok.'), { kind: 'error' }); return; }
+  const drone = droneById(query.get('drone') ?? undefined) ?? (info.drone && !query.has('drone') ? droneById(info.drone) : undefined) ?? currentDrone.value;
+  if (!drone) throw new Error('no drones are installed');
+  const auto = query.get('autopilot');
+  const mode = (query.get('mode') ?? (query.has('course') ? 'race' : 'free')) as GameMode;
+  await fly(app, { map: info, drone, mode, course: query.get('course') ?? undefined, lesson: query.get('lesson') ?? undefined, autopilot: auto === null || auto === '0' ? undefined : auto === '1' ? 0.6 : Number(auto) });
+  const s = app.session;
+  if (!s) return;
+  const cam = query.get('cam');
+  if (cam) { if (cam === 'free') s.setPhoto(true); else s.setCamera(cam as CameraMode, true); }
+  if (query.get('hud') === '0') hud.visible.value = false;
+  const t = Number(query.get('t') ?? 0);
+  if (t > 0) s.skip(t);
+  if (query.get('freeze') === '1') s.frozen = true;
+  await app.engine.materials.settled();
+  await frames(app, 4);
+}
+/** Waits until this many new pictures were drawn. */
+export async function frames(app: App, n: number): Promise<void> {
+  const end = app.frames + n;
+  while (app.frames < end) await new Promise((r) => { setTimeout(r, 4); });
+}
+async function fly(app: App, req: Omit<SessionRequest, 'map'> & { map: MapInfo }): Promise<void> {
+  await launch(req);
+  if (!app.session) throw new Error('the session did not start');
+}
+
+async function openShared(): Promise<boolean> {
+  const { parseShareHash, MapFormatError } = await import('../editor/codec');
+  try {
+    const map = parseShareHash(location.hash);
+    if (!map) return false;
+    // The link is used up: a reload should open the menu, and the address stays short.
+    history.replaceState(null, '', location.pathname + location.search);
+    const known = allMaps.value.find((m) => m.id === map.id);
+    if (known) {
+      const same = known.user && JSON.stringify(await known.load()) === JSON.stringify(map);
+      if (!same) map.id = `${map.id}-${Date.now().toString(36)}`;
+    }
+    if (!userMaps.value.some((m) => m.id === map.id)) await saveMap(map);
+    const drone: DroneConfig | undefined = droneById(map.drone) ?? currentDrone.value;
+    if (!drone) return false;
+    await launch({ map: infoOf(map, true), drone, mode: map.courses.length ? 'race' : 'free', course: map.courses[0]?.id });
+    const text: L10n = { en: `${map.name.en} by ${map.author} is now in your maps.`, tr: `${map.name.tr}, yapan ${map.author}, haritalarına eklendi.` };
+    toast(text, { kind: 'ok', time: 6000 });
+    return route.value.screen === 'game';
+  } catch (e) {
+    toast(e instanceof MapFormatError ? e.text : L('The shared map could not be opened.', 'Paylaşılan harita açılamadı.'), { kind: 'error', time: 8000 });
+    return false;
+  }
+}

@@ -1,0 +1,40 @@
+// Star criteria in words, generated from the numbers so that text and check can never disagree.
+import type { L10n } from '../../core/types';
+import { L } from '../../core/i18n';
+import type { Criterion, LessonDef, MetricId } from './types';
+
+interface MetricInfo { name: L10n; unit: string; digits: number }
+export const METRICS: Record<MetricId, MetricInfo> = {
+  time: { name: L('Time', 'Süre'), unit: ' s', digits: 0 },
+  resets: { name: L('Restarts', 'Yeniden başlama'), unit: '', digits: 0 },
+  assist: { name: L('Assist', 'Yardım'), unit: '', digits: 0 },
+  smooth: { name: L('Stick smoothness', 'Stick yumuşaklığı'), unit: '', digits: 0 },
+  alt_error: { name: L('Average height error', 'Ortalama irtifa hatası'), unit: ' m', digits: 2 },
+  box_error: { name: L('Average distance from the centre', 'Merkeze ortalama uzaklık'), unit: ' m', digits: 2 },
+  slip: { name: L('Average skid', 'Ortalama kayma'), unit: '°', digits: 0 },
+  centring: { name: L('Gate centring', 'Kapı ortalama'), unit: ' %', digits: 0 },
+  touch: { name: L('Touchdown speed', 'İniş hızı'), unit: ' m/s', digits: 1 },
+  pad: { name: L('Distance from the pad centre', 'Pist merkezine uzaklık'), unit: ' m', digits: 2 },
+  drop: { name: L('Height lost', 'Kaybedilen irtifa'), unit: ' m', digits: 1 },
+  over_rotation: { name: L('Rotation error', 'Dönüş hatası'), unit: '°', digits: 0 },
+  min_speed: { name: L('Lowest speed', 'En düşük hız'), unit: ' m/s', digits: 1 },
+  avg_speed: { name: L('Average speed', 'Ortalama hız'), unit: ' m/s', digits: 1 },
+  path_error: { name: L('Average distance from the line', 'Çizgiye ortalama uzaklık'), unit: ' m', digits: 2 },
+  spread: { name: L('Difference between laps', 'Turlar arası fark'), unit: ' %', digits: 1 },
+  propwash: { name: L('Prop wash', 'Propwash'), unit: ' %', digits: 0 },
+  frame_error: { name: L('Average aim error', 'Ortalama nişan hatası'), unit: '°', digits: 0 },
+  yaw_jerk: { name: L('Yaw jerkiness', 'Yaw sarsıntısı'), unit: '', digits: 0 },
+  recovery: { name: L('Recovery time', 'Toparlanma süresi'), unit: ' s', digits: 1 },
+  accuracy: { name: L('Time inside the limits', 'Sınırlar içinde geçen süre'), unit: ' %', digits: 0 },
+  best_split: { name: L('Best lap', 'En iyi tur'), unit: ' s', digits: 1 },
+};
+export const formatMetric = (m: MetricId, v: number): string => v.toFixed(METRICS[m].digits) + METRICS[m].unit;
+
+export function criterionText(c: Criterion): L10n {
+  const i = METRICS[c.m];
+  if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : L(`At most ${c.max} restarts`, `En fazla ${c.max} yeniden başlama`);
+  if (c.m === 'assist') return L('Without the assist', 'Yardım açılmadan');
+  const v = formatMetric(c.m, c.max ?? c.min ?? 0);
+  return c.max !== undefined ? L(`${i.name.en} ${v} or less`, `${i.name.tr} en fazla ${v}`) : L(`${i.name.en} ${v} or more`, `${i.name.tr} en az ${v}`);
+}
+export const starTexts = (d: Pick<LessonDef, 'two' | 'three'>): [L10n[], L10n[], L10n[]] => [[L('Finish all steps', 'Bütün adımları tamamla')], d.two.map(criterionText), d.three.map(criterionText)];

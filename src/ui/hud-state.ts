@@ -1,0 +1,161 @@
+// Everything the in-game interface shows. The game module writes these signals, src/ui/hud reads them. No component keeps game state of its own.
+//
+// Rules for the writer:
+// - `clock` and `sticks` may change every frame. Everything else only when it really changes: assign a new object then, never mutate one in place.
+// - `null` means "not shown". `resetHud()` at the start and at the end of a session puts everything back.
+// - Lap toast, split, tricks and notes remove themselves after a few seconds; use showLap, showSplit, pushTrick and note.
+// - Pause menu: `paused` in core/store. Leaving, restarting and resuming happen through `app` (core/app).
+// - Which text belongs to which prompt is decided here in the UI, the game only names the situation.
+import { computed, signal } from '@preact/signals';
+import type { StickAnim } from '../game/lessons/types';
+import type { CourseDef, InputFrame, L10n, MapDef, RaceState, SessionRequest } from '../core/types';
+
+export type Medal = NonNullable<RaceState['medal']>;
+
+/** Loading screen. The UI opens it when it calls app.start(); the game fills progress and label. */
+export interface LoadingState { req: SessionRequest | null; map: MapDef | null; /** 0..1 */ progress: number; label: L10n }
+
+/** What keeps the pilot from flying, or what to do next. One at a time, the UI words it for the active input device. */
+export type PromptKind =
+  | 'arm' // everything ready: arm to start
+  | 'throttle' // lower the throttle first
+  | 'switch' // arm switch was on: switch it off and on again
+  | 'tilted' // too tilted to arm
+  | 'turtle' // upside down: turtle mode or reset
+  | 'battery' // pack empty
+  | 'throttle_up' // armed and waiting on the start block, countdown runs as soon as the pilot is ready
+  | 'no_input'; // no controller, no key pressed yet
+
+/** Goal of the running lesson step. */
+export interface LessonGoalView { label: L10n; done: boolean; /** 0..1 while in progress */ progress?: number; /** Live value, already formatted, e.g. "2.1 m" */ value?: string }
+export interface LessonView {
+  id: string;
+  title: L10n;
+  /** 0-based step and number of steps. */
+  step: number; steps: number;
+  stepTitle: L10n;
+  text: L10n;
+  /** What to watch, one line. */
+  focus?: L10n;
+  goals: LessonGoalView[];
+  /** Overall progress of the step 0..1, for the bar on top of the card. */
+  progress?: number;
+  /** Shows the step on moving sticks. */
+  anim?: StickAnim;
+  /** The step waits for the pilot to read the card; `next` is called by the button. */
+  waiting?: boolean;
+  /** Advice after a failed try. */
+  tip?: L10n | null;
+  timeLeft?: number;
+  /** Continue after reading, skip the step, show the ghost of the autopilot. Buttons appear for the ones that exist. */
+  next?: () => void; skip?: () => void; demo?: () => void;
+}
+
+export interface FreestyleView { score: number; /** Points of the running combo, not banked yet */ combo: number; multiplier: number; /** 0..1 time left to continue the combo */ hold: number; /** Seconds left in a timed run */ timeLeft?: number }
+export interface TrickView { id: number; name: L10n; points: number; combo: number }
+
+export interface CrashView {
+  kind: 'crash' | 'stuck' | 'water' | 'flipped';
+  /** Seconds until the automatic reset, undefined without one. */
+  resetIn?: number;
+}
+export interface BatteryView { level: 'low' | 'critical'; cell: number; /** 0..100 */ percent: number }
+export interface StatsView { fps: number; frameMs: number; gpuMs: number; simMs: number; calls: number; triangles: number; /** Render scale 0..1.5 */ scale: number; inputMs?: number; inputHz?: number }
+export interface LapView { id: number; lap: number; laps: number; time: number; best: boolean; delta?: number }
+export interface SplitView { id: number; gate: number; time: number; delta?: number }
+
+export interface ResultView {
+  kind: 'race' | 'lesson' | 'freestyle';
+  map: MapDef;
+  drone: string;
+  /** Race */
+  course?: CourseDef;
+  time?: number;
+  laps?: number[];
+  medal?: Medal;
+  /** Personal best before this run. */
+  previous?: number;
+  best?: boolean;
+  /** Lesson */
+  lesson?: { id: string; title: L10n; /** One line why it matters, or what to practise next */ note?: L10n };
+  stars?: 0 | 1 | 2 | 3;
+  goals?: { label: L10n; done: boolean; value?: string; /** Which star this goal is for */ star?: 1 | 2 | 3 }[];
+  /** Freestyle */
+  score?: number;
+  previousScore?: number;
+  tricks?: { name: L10n; count: number; points: number }[];
+  /** Main button "next": following lesson or course. */
+  next?: { label: L10n; run: () => void };
+  /** Offers "Save replay". Resolves when it is stored. */
+  save?: () => Promise<void>;
+  /** Watch what was just flown. */
+  watch?: () => void;
+}
+
+/** Live stick positions for the overlay, written every frame. A plain object, the overlay reads it in its own frame callback. */
+export const sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+
+export const hud = {
+  /** H hides the whole layer, photo mode and replays switch it off. */
+  visible: signal(true),
+  loading: signal<LoadingState | null>(null),
+  source: signal<InputFrame['source']>('none'),
+  prompt: signal<PromptKind | null>(null),
+  /** Running race clock in seconds since GO, may change every frame. */
+  clock: signal(0),
+  /** Assign a copy when a gate, lap, phase or hint changed: `hud.race.value = { ...race.state }`. */
+  race: signal<RaceState | null>(null),
+  course: signal<CourseDef | null>(null),
+  lap: signal<LapView | null>(null),
+  split: signal<SplitView | null>(null),
+  lesson: signal<LessonView | null>(null),
+  freestyle: signal<FreestyleView | null>(null),
+  tricks: signal<TrickView[]>([]),
+  crash: signal<CrashView | null>(null),
+  battery: signal<BatteryView | null>(null),
+  /** Outside the map: seconds until the reset. */
+  bounds: signal<{ seconds: number } | null>(null),
+  /** Radio link lost, seconds of failsafe left or undefined. */
+  failsafe: signal<{ seconds?: number } | null>(null),
+  /** The controller that flew was unplugged. The game pauses, the dialog closes when it is back or the pilot continues with something else. */
+  lostController: signal<{ name: string } | null>(null),
+  stats: signal<StatsView | null>(null),
+  showStats: signal(false),
+  /** Stick overlay in the HUD; starts with settings.osd.sticks. */
+  showSticks: signal(true),
+  /** Practice speed, shown when it is not 1. */
+  speed: signal(1),
+  note: signal<{ id: number; text: L10n } | null>(null),
+  result: signal<ResultView | null>(null),
+  photo: signal(false),
+};
+
+/** True while the sticks belong to the drone: menus over the game take the navigation back. */
+export const flying = computed(() => !hud.loading.value && !hud.result.value && !hud.photo.value && !hud.lostController.value);
+
+let serial = 0;
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+function later(key: string, ms: number, fn: () => void): void { clearTimeout(timers.get(key)); timers.set(key, setTimeout(fn, ms)); }
+
+export function showLap(v: Omit<LapView, 'id'>): void { hud.lap.value = { id: ++serial, ...v }; later('lap', 3600, () => { hud.lap.value = null; }); }
+export function showSplit(v: Omit<SplitView, 'id'>): void { hud.split.value = { id: ++serial, ...v }; later('split', 2200, () => { hud.split.value = null; }); }
+export function pushTrick(v: Omit<TrickView, 'id'>): void {
+  const id = ++serial;
+  hud.tricks.value = [...hud.tricks.value.slice(-3), { id, ...v }];
+  setTimeout(() => { hud.tricks.value = hud.tricks.value.filter((x) => x.id !== id); }, 2600);
+}
+/** Short confirmation of a key press, e.g. "Angle mode", "Ghost off", "Camera: chase". */
+export function note(text: L10n): void { hud.note.value = { id: ++serial, text }; later('note', 1500, () => { hud.note.value = null; }); }
+
+export function resetHud(): void {
+  for (const t of timers.values()) clearTimeout(t);
+  timers.clear();
+  hud.prompt.value = hud.race.value = hud.course.value = hud.lap.value = hud.split.value = hud.lesson.value = hud.freestyle.value = null;
+  hud.crash.value = hud.battery.value = hud.bounds.value = hud.failsafe.value = hud.lostController.value = hud.note.value = hud.result.value = null;
+  hud.tricks.value = [];
+  hud.clock.value = 0;
+  hud.speed.value = 1;
+  hud.photo.value = false;
+  hud.visible.value = true;
+  sticks.roll = sticks.pitch = sticks.yaw = sticks.throttle = 0;
+}

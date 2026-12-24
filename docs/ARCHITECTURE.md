@@ -1,0 +1,143 @@
+# AIRMODE architecture
+
+AIRMODE is an open source (GPL-3.0-or-later) acro FPV simulator that runs in a browser tab: Rust/WebAssembly physics and flight
+controller, three.js WebGL2 renderer, Preact UI, no server. The reference points are Uncrashed and Liftoff. It is a finished game, not a tech demo:
+training first, deep drone building and Betaflight-grade tuning, 20 maps, a map designer.
+
+## Conventions
+
+- World frame = three.js: +Y up, right handed, metres, seconds. Body frame: +X right, +Y up, **-Z forward**, origin at the CG.
+- Pilot axes `[roll, pitch, yaw]` in deg/s: + roll right, + nose **down** (stick forward), + yaw right.
+- Motors in Betaflight order: 0 rear right, 1 front right, 2 rear left, 3 front left.
+- Flat parameter/state/input blocks come from `schema/params.mjs` -> `npm run gen`. Never hard-code an index.
+- All user-visible text is bilingual `L10n {en, tr}`. Turkish is written like a Turkish FPV pilot would say it, with proper ç ğ ı İ ö ş ü.
+- Brands and part names are invented, specs are realistic. No real trademarks (protocol names such as ELRS-like "ELR 250 Hz" are fine, Betaflight may be named as the origin of the control loop).
+- Assets are CC0 only and are listed in the manifest credits.
+- Comments explain why, not what. No dead code, no TODOs left behind.
+
+## Source tree and owners
+
+| Path | Content |
+| --- | --- |
+| `schema/` | parameter schema, codegen source |
+| `sim/crates/am-core` | generated tables, math, traits |
+| `sim/crates/am-fc` | flight controller (Betaflight port) |
+| `sim/crates/am-vehicle` | rigid body, motors, props, battery, aero, IMU, contacts |
+| `sim/crates/am-world` | heightfield + BVH collision, moving objects, irradiance probe baker |
+| `sim/crates/am-terrain` | terrain generation and erosion |
+| `sim/crates/am-wasm` | C ABI, radio link, main loop, blackbox ring |
+| `src/sim/` | TypeScript bridge to the wasm module and its worker |
+| `src/core/` | types, event bus, i18n, storage, settings, asset loader (`assets-loader.ts`) |
+| `src/render/` | Engine: renderer, sky, light, shadows, fog, probes, post, goggles feed, quality |
+| `src/world/` | map -> scene: `build.ts`, `terrain/`, `water/`, `vegetation/`, `prefabs/`, `gates.ts` |
+| `src/drone/` | parts database, presets, 3D model, DroneConfig -> sim params |
+| `src/input/`, `src/audio/`, `src/osd/` | sticks, sound, on-screen display |
+| `src/game/` | session loop, cameras, race, training, freestyle, ghosts, replay |
+| `src/editor/` | map designer |
+| `src/ui/` | screens and design system |
+| `src/maps/` | the built-in maps |
+| `dev/` | one test page per module (`dev/<module>.html` + `.ts`), only imports that module |
+| `tools/` | codegen, wasm build, asset pipeline, screenshots |
+
+Work only in the paths you own. If a contract file has to change, make the smallest additive change and say so in your report.
+Several people edit this tree at once: never run `git commit/stash/checkout/reset`, never run a formatter over the whole tree, never delete files you did not create.
+
+## Module APIs
+
+```ts
+// src/core/assets-loader.ts
+class Assets {
+  static load(renderer: THREE.WebGLRenderer, base?: string): Promise<Assets>;  // reads assets/manifest.json, sets up KTX2/meshopt decoders
+  readonly manifest: Manifest;
+  texture(id: TextureId): Promise<LoadedTextureSet>;   // cached, repeat wrapping, anisotropy set. Unknown id -> neutral checker set + console.warn
+  model(id: ModelId): Promise<LoadedModel>;            // cached; { info, lods: {distance, parts:{geometry, material, matrix}[]}[], collider?, bounds }
+  sky(id: SkyId): Promise<{ info: SkyInfo; light: THREE.Texture; background: THREE.Texture }>;
+  json<T>(path: string): Promise<T>;
+  dispose(ids?: string[]): void;
+}
+
+// src/render/engine.ts
+class Engine {
+  static create(canvas: HTMLCanvasElement, settings: GraphicsSettings): Promise<Engine>;   // also loads Assets
+  readonly renderer; readonly scene; readonly camera: THREE.PerspectiveCamera; readonly assets: Assets; readonly materials: Materials;
+  setEnvironment(env: EnvDef): Promise<void>;            // sky, sun, fog, exposure, grade, weather uniforms
+  setProbes(v: ProbeVolumeData | null): void;            // src/world/probes.ts produces it
+  setLens(l: { fovDeg: number; fisheye: number; aspect?: number }): void;  // fov is the diagonal field of view of the FPV camera
+  setFeed(f: { style: 'clean'|'digital'|'analog'; signal: number /* 0..1 */; vignette; grain; sharpen }): void;
+  applySettings(g: GraphicsSettings): void;
+  render(dt: number): void;                              // camera transform is set by the caller
+  resize(): void;
+  readonly stats: { fps; frameMs; gpuMs; calls; triangles; scale };
+  screenshot(w?: number, h?: number): Promise<Blob>;
+}
+class Materials {                                         // src/render/materials.ts, implements the material part of PrefabContext
+  material(texture: TextureId, opts?: MaterialOpts): THREE.MeshStandardMaterial;   // sync: textures stream in, average colour until then
+  plain(opts): THREE.MeshStandardMaterial;
+  patch<T extends THREE.Material>(m: T, opts?: MaterialOpts & { wind?: boolean }): T;   // fog, probes, cascaded shadows, LOD dither; call for EVERY custom material in the world
+}
+
+// src/world/build.ts
+function buildWorld(def: MapDef, engine: Engine, sim: Sim | null, onProgress?: (p: number, label: L10n) => void): Promise<BuiltWorld>;
+// src/world/prefabs/registry.ts
+function registerPrefabs(defs: PrefabDef[]): void; function getPrefab(id: string): PrefabDef | undefined; const allPrefabs: () => PrefabDef[];
+// src/world/terrain/terrain.ts
+class Terrain {
+  static create(def: TerrainDef, engine: Engine, env: EnvDef, sim: SimTools): Promise<Terrain>;
+  root; n; size; heights: Float32Array; materialIds: Uint8Array;      // n*n samples, row major x then z, live arrays
+  height(x, z): number;                                               // exact collision surface; beyond the square it follows the horizon scenery
+  normal(x, z, out): out;
+  layerWeight(layer, x, z): number; grassDensity(x, z): number;       // 0..1; density = sum of layer.grass * weight
+  color(x, z, out: THREE.Color): out;                                 // mean linear ground albedo, to tint grass roots and far foliage
+  readonly generated: Float32Array; readonly paintData: Uint8Array;   // heights before sculpting; 512*512 RGBA8 paint channels
+  sculpt(stroke: (grid: { n; size; heights }) => Rect | null): Rect | null;       // e.g. terrain.sculpt((g) => sculptor.dab('raise', brush, dt))
+  paint(stroke: (data: Uint8Array, size: number) => Rect | null): Rect | null;    // Rect = inclusive sample range {x0,z0,x1,z1}
+  refreshHeights(rect?: Rect); refreshPaint(rect?: Rect);             // after changing the arrays directly (undo)
+  setLayers(layers: TerrainLayer[]): Promise<void>;                   // new rules or textures without generating again
+  serialize(): { sculpt?: string; paint?: string };                   // fields of TerrainDef
+  update(dt, t, camera); dispose();
+}
+// src/world/water/water.ts         class Water { constructor(def: WaterDef, engine: Engine, terrain?: Terrain); root; update(dt, t, camera); dispose() }
+// src/world/weather/weather.ts     class Weather { constructor(engine: Engine, env: EnvDef, terrain?: Terrain); root; setEnvironment(env); lens: number /* 0..1 drops on the lens */; update(dt, t, camera, velocity?: Vector3); dispose() }
+// src/world/vegetation/index.ts    registers tree/bush/rock prefabs; class Grass { constructor(terrain, def, engine); root; update(...); dispose() }
+
+// src/drone/index.ts
+const PARTS: Part[]; const PRESETS: DroneConfig[]; part<T>(id): T;
+function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array;             // full PARAM_COUNT block
+function buildDroneModel(c: DroneConfig, engine: Engine): Promise<DroneModel>;
+function checkCompatibility(c: DroneConfig): DroneStats['issues'];
+
+// src/sim/sim.ts                   class Sim (main thread) and class SimTools (worker: terrain, probes, bench)
+// src/input/index.ts               class Input { constructor(c: ControlSettings); poll(dt: number): InputFrame; gamepads(): ...; startCalibration(): Calibration; dispose() }
+// src/audio/index.ts               class GameAudio { constructor(a: AudioSettings); resume(); setDrone(c: DroneConfig); update(state: Float32Array, listener, dt); setAmbience(ids); play(name, gain?, pos?); dispose() }
+// src/osd/index.ts                 class Osd { constructor(canvas: HTMLCanvasElement, s: OsdSettings); draw(state: Float32Array, extra: OsdExtra): void; resize() }
+```
+
+`window.__ready = true` marks a page as ready for screenshots; `window.__app` exposes whatever is handy for scripted checks.
+
+## Rendering contract
+
+- WebGL2 through `THREE.WebGLRenderer`, linear HDR half float targets, reversed or logarithmic depth is up to the engine (near 0.02 m on whoops, far 4 km on mountains: no z-fighting on props and gates).
+- Every material in the world passes through `Materials.patch`. The patch adds: cascaded sun shadows, aerial perspective (fog colour sampled from the blurred sky in view direction, height falloff), probe volume GI, specular occlusion from the probes, screen-door LOD cross-fade.
+- **Probe volume**: three RGBA16F 3D textures for R, G, B holding `(L0, L1x, L1y, L1z)`; irradiance/pi for normal n is `max(0, L0 + dot(L1, n))`, sky light included. Inside the volume (soft 1-cell border) it replaces the ambient diffuse of the environment map; the specular of the environment map is multiplied with `clamp(lum(probe)/lum(sky irradiance), 0, 1)`. Outside, the plain environment light is used. Data: `ProbeVolumeData { min: Vec3; max: Vec3; dims: Vec3; r: Uint16Array; g: Uint16Array; b: Uint16Array }` (half floats).
+- **Instancing** (`src/world/instancing.ts`): every prefab object is drawn by `InstanceBatch` meshes, `isBatchedMesh === true`, one instanced multi-draw per material. Custom vertex code must honour `USE_BATCHING` (`batchingMatrix`, exactly like the three.js chunks) and `USE_BATCHING_COLOR`. The LOD cross-fade of an instance comes from `float getBatchingFade()`, which the patched chunk `batching_pars_vertex` defines together with the macro `AM_BATCH_FADE`: `v` in -1..1, pass it through a (flat) varying and with a screen-door threshold `b` in 0..1 keep the pixel when `v >= 0.0 ? b < v : b >= 1.0 + v` (1 = opaque, no fade). Without the macro the fade is 1.
+- Light-view passes that do not run through three's own shadow map set `camera.userData.shadow = true`, so that the batches use their shadow LODs and light culling. Materials with alpha test or vertex motion put a matching depth material in `material.userData.depthMaterial` (it becomes `customDepthMaterial`).
+- Lights: one shadowed sun or moon with cascades, up to 8 real-time point/spot lights near the camera, everything else is baked into the probes or emissive with bloom.
+- Look: photographic. Correct exposure, neutral AgX/ACES-like tone curve, real texel density (metres, never stretched), contact shadows, dirt and edge wear, no pure black, no plastic look, no empty horizons.
+
+## Budgets
+
+| | low | medium | high | ultra |
+| --- | --- | --- | --- | --- |
+| target | integrated GPU 60 fps 720p-900p | GTX 1060 90 fps 1080p | RTX 3060 144 fps 1080p | everything on |
+| triangles per frame | 0.4 M | 0.9 M | 1.8 M | 3.5 M |
+| draw calls (with shadows) | 250 | 450 | 700 | 1000 |
+
+First load (menu) under 6 MB transferred, a map under 25 MB, wasm under 400 KB, sim step under 1.5 ms per 16 ms frame. No per-frame garbage in the flight loop.
+
+## Working on this machine
+
+- Dev server: `http://localhost:5199` is already running (hot reload off, just reload the page). Do not start another one.
+- Pictures: `node tools/shot.mjs --url "/dev/<page>.html?..." --out .cache/shots/<name>.png` then look at the file. It waits for a browser slot, RAM is tight: never launch browsers in another way. Take few, purposeful pictures (use `--shots` for several views of one load) and look at every one critically.
+- The GPU is shared with other programs, so fps numbers are noisy. Judge cost with draw calls, triangles and `EXT_disjoint_timer_query` medians.
+- Rust: `node tools/cargo.mjs test --release -p am-xx`, wasm: `npm run sim`. Types: `npx tsc --noEmit` (ignore errors in files of other owners).
+- Unit tests in `tests/*.test.ts`, run with `npx vitest run tests/<file>`.

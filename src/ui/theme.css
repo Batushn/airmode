@@ -1,0 +1,174 @@
+/* AIRMODE design tokens.
+
+   Two materials: a graphite panel, like the faceplate of a bench instrument, and the white number plate of a race quad.
+   White plate = "this one": the selected item, a result. Colour is wire code, it always means something:
+     yellow  the main action and every live needle (XT60)       red    danger, slower
+     green   ok, faster                                          blue   information, training, your ghost
+   Map categories use the heat-shrink colours (--cat-*).
+
+   One type family, Archivo, with the width axis as voice: wide for names and times that are read from a distance,
+   normal for reading, narrow for columns of data. Everything is sized in rem; the root size follows the window, so the
+   whole interface scales like a game and not like a document. */
+
+@layer am-base, am-kit, am-screens;
+
+/* Archivo 5.3 (OFL, see fonts/OFL.txt), subset to Latin-1 + Turkish and neighbours, axes wght 400-900 and wdth 75-125. */
+@font-face {
+  font-family: 'Archivo'; src: url('./fonts/archivo-latin.woff2') format('woff2'); font-weight: 400 900; font-stretch: 75% 125%; font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+2010-2027, U+2030-203A, U+20AC, U+2122, U+2190-2193, U+2212;
+}
+@font-face {
+  font-family: 'Archivo'; src: url('./fonts/archivo-ext.woff2') format('woff2'); font-weight: 400 900; font-stretch: 75% 125%; font-display: swap;
+  unicode-range: U+0100-0130, U+0132-017F, U+20BA, U+2206, U+0394, U+221E, U+2248, U+2264-2265;
+}
+
+:root {
+  /* graphite, from the deepest well to muted text */
+  --g0: #11171a;
+  --g1: #1c2327;
+  --g2: #293238;
+  --g3: #3c484f;
+  --g4: #5d6b73;
+  --g5: #a3b0b6;
+  --g6: #dfe5e6;
+  --white: #ffffff;
+
+  /* number plate */
+  --plate: #f1f3f0;
+  --plate-edge: #cdd3d1;
+  --ink: #11171a;
+  --ink-muted: #4c585e;
+
+  /* wire code */
+  --yellow: #ffc629;
+  --yellow-hi: #ffd75e;
+  --yellow-ink: #1d1603;
+  --red: #f0503c;
+  --red-deep: #b92c1b;
+  --green: #43c07c;
+  --green-deep: #14733f;
+  --blue: #58a6f5;
+  --blue-deep: #1c5fa8;
+  --orange: #ff8b3d;
+
+  /* heat-shrink per map category */
+  --cat-training: #58a6f5;
+  --cat-race: #f0503c;
+  --cat-freestyle: #ff8b3d;
+  --cat-cinematic: #43c07c;
+  --cat-indoor: #45c4c0;
+
+  /* pilot axes, used by every graph and stick display */
+  --axis-roll: #f0503c;
+  --axis-pitch: #35b39f;
+  --axis-yaw: #5f9dff;
+  --axis-throttle: #ffc629;
+
+  /* roles */
+  --text: var(--white);
+  --text-muted: var(--g5);
+  --panel: rgb(28 35 39 / .94);
+  --panel-solid: var(--g1);
+  --panel-raised: var(--g2);
+  --well: var(--g0);
+  --line: rgb(255 255 255 / .12);
+  --line-strong: rgb(255 255 255 / .28);
+  --scrim: rgb(13 18 20 / .72);
+  --focus: var(--yellow);
+
+  /* type */
+  --font: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --fs-xs: .8125rem;
+  --fs-s: .875rem;
+  --fs-m: 1rem;
+  --fs-l: 1.1875rem;
+  --fs-xl: 1.5rem;
+  --fs-2xl: 2.125rem;
+  --fs-3xl: 3.125rem;
+  --fs-4xl: 4.75rem;
+  --wide: 125%;
+  --normal: 100%;
+  --narrow: 84%;
+
+  /* spacing */
+  --s1: .25rem;
+  --s2: .5rem;
+  --s3: .75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
+  --s8: 4.5rem;
+  /* distance to the edge of the screen */
+  --edge: max(clamp(1rem, 3vw, 3.5rem), env(safe-area-inset-left), env(safe-area-inset-right));
+
+  /* controls are at least 44 px high on touch screens */
+  --control: 2.5rem;
+  --control-s: 2rem;
+  --control-l: 3.25rem;
+  --r-plate: 3px;
+  --r-control: 5px;
+  --r-panel: 8px;
+  --r-tube: 99px;
+
+  --shadow-panel: 0 1.25rem 3rem -1rem rgb(0 0 0 / .55);
+  --shadow-hud: 0 0 2px rgb(0 0 0 / .85), 0 1px 5px rgb(0 0 0 / .55);
+
+  /* motion: one curve, three speeds */
+  --ease: cubic-bezier(.2, .75, .2, 1);
+  --t-fast: 90ms;
+  --t: 170ms;
+  --t-slow: 420ms;
+
+  --z-screen: 1;
+  --z-hud: 5;
+  --z-overlay: 10;
+  --z-dialog: 20;
+  --z-toast: 30;
+  --z-tip: 40;
+
+  color-scheme: dark;
+  /* Interface size from the settings (0.8 .. 1.4) times a size that follows the window: 16 px at 1600x900. */
+  --ui-scale: 1;
+  font-size: calc(clamp(13.5px, min(1vw, 1.7778vh), 34px) * var(--ui-scale));
+}
+@media (pointer: coarse) { :root { --control: max(2.5rem, 44px); --control-s: max(2rem, 36px); --control-l: max(3.25rem, 48px); } }
+:root[data-motion='reduced'] { --t-fast: 0ms; --t: 0ms; --t-slow: 0ms; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion='full']) { --t-fast: 0ms; --t: 0ms; --t-slow: 0ms; } }
+
+@layer am-base {
+  .am, .am *, .am *::before, .am *::after { box-sizing: border-box; }
+  .am {
+    position: fixed; inset: 0; overflow: hidden; color: var(--text); font: 400 var(--fs-m) / 1.45 var(--font); font-stretch: var(--normal);
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; user-select: none; pointer-events: none;
+    font-kerning: normal; text-rendering: optimizeLegibility;
+  }
+  /* The scene stays draggable wherever there is no control or panel. */
+  .am button, .am a, .am input, .am select, .am textarea, .am label, .am [data-hit], .am [tabindex] { pointer-events: auto; }
+  .am h1, .am h2, .am h3, .am h4, .am p, .am ul, .am ol, .am dl, .am dd, .am figure { margin: 0; padding: 0; }
+  .am ul, .am ol { list-style: none; }
+  .am h1, .am h2, .am h3, .am h4 { font-size: inherit; font-weight: inherit; text-wrap: balance; }
+  .am p { text-wrap: pretty; }
+  .am button, .am input, .am select, .am textarea { font: inherit; font-stretch: inherit; color: inherit; letter-spacing: inherit; }
+  .am button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; }
+  .am button:disabled { cursor: default; }
+  .am a { color: inherit; }
+  .am img, .am svg, .am canvas { display: block; }
+  .am :focus { outline: none; }
+  .am :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g0); }
+  /* While a controller or the arrow keys drive the interface the focus is always shown. */
+  .am[data-nav='pad'] :focus { outline: 3px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g0); }
+  .am ::selection { background: var(--yellow); color: var(--yellow-ink); }
+  .am * { scrollbar-width: thin; scrollbar-color: var(--g4) transparent; }
+
+  /* voices */
+  .am .t-wide { font-stretch: var(--wide); font-weight: 750; letter-spacing: -.012em; line-height: 1.04; }
+  .am .t-narrow { font-stretch: var(--narrow); }
+  .am .t-muted { color: var(--text-muted); }
+  .am .t-num { font-variant-numeric: tabular-nums; }
+  .am .t-title { font-size: var(--fs-2xl); font-stretch: var(--wide); font-weight: 750; letter-spacing: -.018em; line-height: 1.04; }
+  .am .t-head { font-size: var(--fs-l); font-weight: 700; line-height: 1.2; }
+  .am .t-small { font-size: var(--fs-s); }
+  .am .t-xs { font-size: var(--fs-xs); }
+  .am .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

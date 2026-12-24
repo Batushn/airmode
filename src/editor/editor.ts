@@ -1,0 +1,582 @@
+// The map designer without its panels: document, selection, commands, camera and tools. The Preact interface only reads signals and calls methods.
+import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
+import * as THREE from 'three';
+import { L, t } from '../core/i18n';
+import type { CourseDef, L10n, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
+import type { Engine } from '../render/engine';
+import type { ISim } from '../sim/api';
+import { getPrefab } from '../world/prefabs/registry';
+import type { MapProblem } from '../world/validate';
+import { EditorCamera, type CameraState, type FlyKey } from './camera';
+import { clipText, parseClip } from './codec';
+import { craftFor, estimateCourse, isCircuit, newCourse, patchCourse, type LineResult } from './course';
+import { Gizmo, type GizmoMode } from './gizmo';
+import { History } from './history';
+import * as ops from './ops';
+import { Overlay } from './overlay';
+import { PREFS, savePrefs, type EditorPrefs } from './storage';
+import { Stage, type Busy, type Hit } from './stage';
+import { GateTool } from './tools/gate';
+import { PlaceTool } from './tools/place';
+import { PointTool } from './tools/point';
+import { ScatterTool } from './tools/scatter';
+import { SelectTool } from './tools/select';
+import { PaintTool, SculptTool } from './tools/terrain';
+import type { Hint, Pointer, Tool, ToolId } from './tools/tool';
+import * as X from './xform';
+
+export type Tab = 'build' | 'course' | 'terrain' | 'env' | 'map';
+export type SaveState = 'saved' | 'saving' | 'dirty' | 'failed';
+export type DialogId = 'help' | 'share' | 'versions' | 'publish' | 'import' | 'array' | 'guide' | null;
+export interface FrameStats { triangles: number; calls: number; fps: number; lights: number }
+export interface Notice { text: L10n; kind?: 'info' | 'ok' | 'warn' | 'error' }
+
+export interface EditorHost {
+  engine: Engine;
+  sim: ISim | null;
+  /** Full-screen element under the panels. Gets the overlay canvas and the pointer events. */
+  view: HTMLElement;
+  /** Starts a test flight in the given world and resolves when it runs. */
+  test?(map: MapDef, stage: Stage, course?: string): Promise<void>;
+  notify(n: Notice): void;
+}
+/** Everything that survives a test flight or a closed designer. */
+export interface EditorMemory { camera: CameraState; tab: Tab; course: string; sel: readonly string[]; locked: string[]; hidden: string[] }
+
+const _box = new THREE.Box3();
+export const ACCENT = '#ffc629';
+export const PLATE = '#f1f3f0';
+export const INK = '#11171a';
+
+export class Editor {
+  readonly history: History;
+  readonly cam = new EditorCamera();
+  readonly gizmo = new Gizmo();
+  readonly overlay: Overlay;
+  readonly prefs = signal<EditorPrefs>({ ...PREFS });
+
+  readonly tab = signal<Tab>('build');
+  readonly locked = signal<ReadonlySet<string>>(new Set());
+  readonly hidden = signal<ReadonlySet<string>>(new Set());
+  readonly courseId = signal('');
+  readonly save = signal<SaveState>('saved');
+  readonly busy = signal<Busy | null>(null);
+  readonly line = signal<LineResult | null>(null);
+  readonly problems = signal<readonly MapProblem[]>([]);
+  readonly stats = signal<FrameStats>({ triangles: 0, calls: 0, fps: 0, lights: 0 });
+  readonly hints = signal<readonly Hint[]>([]);
+  readonly dialog = signal<DialogId>(null);
+  readonly panels = signal(true);
+  readonly gizmoMode = signal<GizmoMode>('move');
+  readonly topView = signal(false);
+  readonly lightStale = signal(false);
+  /** Bumps when bounds or gates of the live world changed, for panels that show them. */
+  readonly worldVersion = signal(0);
+
+  readonly select: SelectTool;
+  readonly place: PlaceTool;
+  readonly gate: GateTool;
+  readonly point: PointTool;
+  readonly sculpt: SculptTool;
+  readonly paint: PaintTool;
+  readonly scatter: ScatterTool;
+  private readonly _tool = signal<ToolId>('select');
+  private readonly tools: Record<ToolId, Tool>;
+  readonly course: ReadonlySignal<CourseDef | null>;
+
+  readonly pointer: Pointer = { x: 0, y: 0, dx: 0, dy: 0, shift: false, alt: false, ctrl: false, touch: false };
+  inside = false;
+  private drag: 'tool' | 'look' | 'pan' | 'orbit' | null = null;
+  private moved = 0;
+  private readonly offs: (() => void)[] = [];
+  private time = 0;
+  private statTimer = 0;
+  private lineTimer: ReturnType<typeof setTimeout> | undefined;
+  private suspended = false;
+  private frames = 0;
+  private readonly canvas = document.createElement('canvas');
+
+  constructor(readonly host: EditorHost, readonly stage: Stage, map: MapDef) {
+    this.history = new History(map);
+    this.canvas.className = 'ed-overlay';
+    host.view.append(this.canvas);
+    this.overlay = new Overlay(this.canvas);
+    this.select = new SelectTool(this);
+    this.place = new PlaceTool(this);
+    this.gate = new GateTool(this);
+    this.point = new PointTool(this);
+    this.sculpt = new SculptTool(this);
+    this.paint = new PaintTool(this);
+    this.scatter = new ScatterTool(this);
+    this.tools = { select: this.select, place: this.place, gate: this.gate, point: this.point, sculpt: this.sculpt, paint: this.paint, scatter: this.scatter };
+    this.course = computed(() => { const m = this.history.map.value; return m.courses.find((c) => c.id === this.courseId.value) ?? m.courses[0] ?? null; });
+    this.cam.extent = this.stage.size;
+    this.cam.floor = (x, z) => this.stage.ground(x, z);
+    stage.onBusy = (b) => { this.busy.value = b; this.lightStale.value = stage.lightStale; };
+    stage.onCourses = () => this.worldChanged();
+    this.offs.push(
+      effect(() => { const m = this.history.map.value, h = this.hidden.value; stage.apply(m, h); this.lightStale.value = stage.lightStale; }),
+      effect(() => { void this.prefs.value; if (this.prefsReady) void savePrefs(this.prefs.value); }),
+    );
+    this.listen();
+    this.worldChanged();
+    this.refreshHints();
+  }
+  private prefsReady = false;
+  setPrefs(p: EditorPrefs): void { this.prefs.value = p; this.cam.speed = p.speed; this.prefsReady = true; }
+  patchPrefs(p: Partial<EditorPrefs>): void { this.prefs.value = { ...this.prefs.value, ...p }; if (p.speed) this.cam.speed = p.speed; this.refreshHints(); }
+
+  // ── shorthands
+
+  get map(): MapDef { return this.history.map.peek(); }
+  get sel(): readonly string[] { return this.history.sel.peek(); }
+  get tool(): ReadonlySignal<ToolId> { return this._tool; }
+  get active(): Tool { return this.tools[this._tool.peek()]; }
+  readonly ground = (x: number, z: number): number => this.stage.ground(x, z);
+  get hasTerrain(): boolean { return !!this.map.terrain; }
+  notify(text: L10n, kind?: Notice['kind']): void { this.host.notify({ text, kind }); }
+  edit(label: L10n, fn: (m: MapDef) => MapDef, opts?: { key?: string; sel?: readonly string[] }): boolean { return this.history.edit(label, fn, opts); }
+  object(id: string): ObjectDef | undefined { return this.map.objects.find((o) => o.id === id); }
+  selectedObjects(): ObjectDef[] { const ids = this.selectedIds(); return this.map.objects.filter((o) => ids.has(o.id)); }
+  selectedIds(): Set<string> { return new Set(this.sel.filter((r) => r[0] === 'o').map((r) => r.slice(2))); }
+  xforms(refs: Iterable<string> = this.sel): Map<string, X.Xform> {
+    const out = new Map<string, X.Xform>();
+    for (const r of refs) { const x = X.getXform(this.map, r, this.ground); if (x) out.set(r, x); }
+    return out;
+  }
+  /** World box of anything selectable. */
+  boxOf(ref: string): THREE.Box3 | null {
+    if (ref[0] === 'o') return this.stage.bounds(ref.slice(2));
+    const x = X.getXform(this.map, ref, this.ground);
+    if (!x) return null;
+    const c = new THREE.Vector3(...x.pos);
+    const g = X.parseRef(ref);
+    const s = g.kind === 'gate' ? Math.max(...(this.map.courses.find((k) => k.id === g.course)?.gates[g.index].size ?? [2, 2])) : 1;
+    return new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(s, s, s));
+  }
+  selectionBox(refs: Iterable<string> = this.sel): THREE.Box3 | null {
+    const b = new THREE.Box3();
+    for (const r of refs) { const x = this.boxOf(r); if (x) b.union(x); }
+    return b.isEmpty() ? null : b;
+  }
+  ray(p: { x: number; y: number } = this.pointer): THREE.Ray { return this.overlay.ray(p.x, p.y); }
+  hit(p: { x: number; y: number } = this.pointer, ignore?: ReadonlySet<string>, terrainOnly = false): Hit | null { return this.stage.hit(this.ray(p), ignore, terrainOnly); }
+
+  // ── tools
+
+  setTool(id: ToolId): void {
+    const old = this._tool.peek();
+    if (old === id) { this.refreshHints(); return; }
+    this.tools[old].leave?.();
+    this._tool.value = id;
+    this.tools[id].enter?.();
+    this.refreshHints();
+  }
+  setTab(t: Tab): void {
+    if (this.tab.peek() === t) return;
+    this.tab.value = t;
+    this.setTool('select');
+  }
+  refreshHints(): void { this.hints.value = this.active.hints(); this.canvas.style.cursor = this.host.view.style.cursor = this.active.cursor?.() ?? ''; }
+  startPlacing(prefab: string, params?: PrefabParams): void {
+    const cur = this.prefs.peek().recent;
+    this.patchPrefs({ recent: [prefab, ...cur.filter((x) => x !== prefab)].slice(0, 16) });
+    this.place.arm(prefab, params);
+    this.setTool('place');
+    this.refreshHints();
+  }
+  toggleFavourite(prefab: string): void {
+    const f = this.prefs.peek().favourites;
+    this.patchPrefs({ favourites: f.includes(prefab) ? f.filter((x) => x !== prefab) : [...f, prefab] });
+  }
+
+  // ── selection
+
+  setSelection(refs: Iterable<string>, mode: 'set' | 'toggle' | 'add' = 'set', groups = true): void {
+    const list = groups ? ops.expandGroups(this.map, refs) : [...refs];
+    if (mode === 'set') { this.history.select(list); return; }
+    const cur = new Set(this.sel);
+    const remove = mode === 'toggle' && list.every((r) => cur.has(r));
+    for (const r of list) if (remove) cur.delete(r); else cur.add(r);
+    this.history.select([...cur]);
+  }
+  selectAll(): void {
+    const l = this.locked.peek(), h = this.hidden.peek();
+    this.history.select(this.map.objects.filter((o) => !l.has(o.id) && !h.has(o.id)).map((o) => X.refObject(o.id)));
+  }
+  selectSame(): void {
+    const kinds = new Set(this.selectedObjects().map((o) => o.prefab));
+    this.history.select(this.map.objects.filter((o) => kinds.has(o.prefab)).map((o) => X.refObject(o.id)));
+  }
+  focusSelection(): void { this.cam.focus(this.selectionBox() ?? this.mapBox()); }
+  mapBox(): THREE.Box3 {
+    _box.makeEmpty();
+    for (const o of this.map.objects) { const b = this.stage.bounds(o.id); if (b) _box.union(b); }
+    if (_box.isEmpty()) _box.set(new THREE.Vector3(-20, 0, -20), new THREE.Vector3(20, 5, 20));
+    return _box.clone();
+  }
+
+  // ── commands on the selection
+
+  remove(): void {
+    const n = this.sel.length;
+    if (!n) return;
+    const only = this.sel.every((r) => r[0] === 's') && this.map.spawns.length <= n;
+    if (only) { this.notify(L('The map needs one start block.', 'Haritada en az bir başlangıç noktası kalmalı.'), 'warn'); return; }
+    this.edit(L('Delete', 'Sil'), (m) => ops.removeRefs(m, this.sel), { sel: [] });
+  }
+  /** Copies in place, next to the original when grid snapping is on. Gates of the active course come along at the end of the course. */
+  duplicate(offset: Vec3 = [0, 0, 0]): void {
+    const src = this.selectedObjects();
+    if (!src.length) return;
+    const { objects } = ops.cloneObjects(this.map, src);
+    for (const o of objects) o.pos = [X.round(o.pos[0] + offset[0]), X.round(o.pos[1] + offset[1]), X.round(o.pos[2] + offset[2])];
+    this.edit(L('Duplicate', 'Çoğalt'), (m) => ops.addObjects(m, objects), { sel: objects.map((o) => X.refObject(o.id)) });
+  }
+  /** Duplicates one step to the side, so the copy can be seen and grabbed. */
+  duplicateBeside(): void {
+    const b = this.selectionBox();
+    if (!b) return;
+    const s = b.getSize(new THREE.Vector3());
+    const q = Math.round(this.cam.yaw / (Math.PI / 2)) * (Math.PI / 2);
+    const x = Math.round(Math.cos(q)), z = Math.round(-Math.sin(q));
+    this.duplicate([X.round(x * s.x, 0.01), 0, X.round(z * s.z, 0.01)]);
+  }
+  transform(label: L10n, fn: (list: Map<string, X.Xform>) => Map<string, X.Xform>, key?: string): boolean {
+    const list = this.xforms();
+    if (!list.size) return false;
+    return this.edit(label, (m) => X.setXforms(m, fn(list), this.ground), { key });
+  }
+  /** `level`: a move on the ground, so pieces that stand on the terrain stay on it. */
+  private each(label: L10n, fn: (x: X.Xform, ref: string) => X.Xform, key?: string, level = true): boolean {
+    return this.transform(label, (l) => new Map([...l].map(([r, x]) => { const n = fn(x, r); return [r, level && this.isSnapped(r) ? X.followGround(x, n, this.ground) : n]; })), key);
+  }
+  isSnapped(ref: string): boolean {
+    const r = X.parseRef(ref);
+    return this.hasTerrain && (r.kind === 'object' ? !!this.object(r.id)?.snap : r.kind === 'spawn' && !!this.map.spawns[r.index]?.snap);
+  }
+  readonly text = (l: L10n): string => t(l);
+  mirror(axis: 'x' | 'z', copy = false): void {
+    if (copy) this.duplicate();
+    const p = this.selectionCenter();
+    this.each(L('Mirror', 'Aynala'), (x) => X.mirrored(x, p, axis));
+  }
+  selectionCenter(): Vec3 {
+    const b = this.selectionBox();
+    return b ? [(b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2] : X.pivotOf(this.xforms().values());
+  }
+  turn(deg: number): void {
+    const list = this.xforms();
+    if (!list.size) return;
+    const p = list.size === 1 ? [...list.values()][0].pos : this.selectionCenter();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (deg * Math.PI) / 180);
+    this.each(L('Rotate', 'Döndür'), (x) => X.rotatedAround(x, p, q), 'turn');
+  }
+  /** Moves along the axis that points right / away on the screen. */
+  nudge(right: number, away: number, up: number, big: boolean): void {
+    const pr = this.prefs.peek();
+    const step = (pr.gridOn ? pr.grid : this.map.scale === 'whoop' ? 0.02 : 0.1) * (big ? 10 : 1);
+    const q = Math.round(this.cam.yaw / (Math.PI / 2)) * (Math.PI / 2), c = Math.round(Math.cos(q)), s = Math.round(Math.sin(q));
+    const d: Vec3 = [(right * c - away * s) * step, up * step, (-right * s - away * c) * step];
+    this.each(L('Move', 'Taşı'), (x) => X.translated(x, d), 'nudge', !up);
+  }
+  align(axis: 0 | 1 | 2, mode: X.AlignMode): void { this.withBoxes(L('Align', 'Hizala'), (xs, bs) => X.aligned(xs, bs, axis, mode)); }
+  distribute(axis: 0 | 1 | 2): void { this.withBoxes(L('Distribute', 'Eşit aralıkla diz'), (xs, bs) => X.distributed(xs, bs, axis)); }
+  private withBoxes(label: L10n, fn: (xs: X.Xform[], bs: THREE.Box3[]) => X.Xform[]): void {
+    this.transform(label, (l) => {
+      const refs = [...l.keys()], xs = [...l.values()];
+      const boxes = refs.map((r, i) => this.boxOf(r) ?? new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...xs[i].pos), new THREE.Vector3(0.01, 0.01, 0.01)));
+      return new Map(fn(xs, boxes).map((x, i) => [refs[i], x]));
+    });
+  }
+  /** Puts the lowest point of each piece on whatever is below it. On open terrain the object follows the ground from then on. */
+  drop(): void {
+    const ids = this.selectedIds();
+    const others = this.xforms();
+    this.edit(L('Drop to ground', 'Zemine indir'), (m) => {
+      let out = ops.patchObjects(m, ids, (o) => {
+        const x = X.objectXform(o, this.ground), b = this.stage.bounds(o.id);
+        const base = b ? b.min.y : x.pos[1], under = b ? x.pos[1] - b.min.y : 0;
+        const floor = this.stage.floorBelow(x.pos[0], base + 0.3, x.pos[2], ids);
+        const g = this.ground(x.pos[0], x.pos[2]);
+        const onGround = this.hasTerrain && floor - g < 0.02;
+        const { snap: _, ...rest } = o;
+        // Trees and rocks reach into the ground on purpose, their origin belongs on the surface
+        const lift = ['tree', 'rock', 'nature'].includes(getPrefab(o.prefab)?.category ?? '') ? 0 : under;
+        return onGround ? { ...rest, snap: true, pos: [o.pos[0], X.round(lift), o.pos[2]] } : { ...rest, pos: [o.pos[0], X.round(floor + lift), o.pos[2]] };
+      });
+      const spawns = new Map([...others].filter(([r]) => r[0] === 's').map(([r, x]) => [r, { ...x, pos: [x.pos[0], this.stage.floorBelow(x.pos[0], x.pos[1] + 0.3, x.pos[2], ids) + 0.1, x.pos[2]] as Vec3 }]));
+      out = X.setXforms(out, spawns, this.ground);
+      return out;
+    });
+  }
+  array(build: (xs: X.Xform[], ids: readonly ObjectDef[]) => X.Xform[][]): void {
+    const src = this.selectedObjects();
+    if (!src.length) return;
+    const xs = src.map((o) => X.objectXform(o, this.ground));
+    this.edit(L('Array', 'Dizi'), (m) => {
+      let out = m;
+      for (const copy of build(xs, src)) {
+        const { objects } = ops.cloneObjects(out, src);
+        out = ops.addObjects(out, objects.map((o, i) => X.withXform(o, o.snap ? X.followGround(xs[i], copy[i], this.ground) : copy[i], this.ground)));
+      }
+      return out;
+    });
+  }
+  group(): void { const ids = this.selectedIds(); if (ids.size > 1) this.edit(L('Group', 'Grupla'), (m) => ops.setGroup(m, ids, ops.newGroupId(m))); }
+  ungroup(): void { this.edit(L('Ungroup', 'Grubu çöz'), (m) => ops.setGroup(m, this.selectedIds(), null)); }
+  setLocked(ids: Iterable<string>, on: boolean): void {
+    const s = new Set(this.locked.peek());
+    for (const id of ids) if (on) s.add(id); else s.delete(id);
+    this.locked.value = s;
+    if (on) this.history.select(this.sel.filter((r) => r[0] !== 'o' || !s.has(r.slice(2))));
+  }
+  setHidden(ids: Iterable<string>, on: boolean): void {
+    const s = new Set(this.hidden.peek());
+    for (const id of ids) if (on) s.add(id); else s.delete(id);
+    this.hidden.value = s;
+    if (on) this.history.select(this.sel.filter((r) => r[0] !== 'o' || !s.has(r.slice(2))));
+  }
+
+  async copy(cut = false): Promise<void> {
+    const objects = this.selectedObjects();
+    if (!objects.length) return;
+    const ids = new Set(objects.map((o) => o.id));
+    const gates = this.course.peek()?.gates.filter((g) => g.object && ids.has(g.object)).map((g) => ({ object: g.object!, opening: g.opening, kind: g.kind, both: g.both }));
+    // Heights are stored relative to the ground for snapped objects, so only x and z need a pivot
+    const c = this.selectionCenter();
+    const text = clipText(objects, gates, [c[0], c[1], c[2]]);
+    this.clip = text;
+    try { await navigator.clipboard.writeText(text); } catch { /* the copy inside the designer still works */ }
+    if (cut) this.remove();
+    this.notify(L(`Copied ${objects.length} pieces. You can paste them into any map or chat.`, `${objects.length} parça kopyalandı. Başka bir haritaya ya da sohbete yapıştırabilirsin.`), 'ok');
+  }
+  private clip = '';
+  async paste(text?: string): Promise<boolean> {
+    let s = text ?? '';
+    if (!s) { try { s = await navigator.clipboard.readText(); } catch { s = this.clip; } }
+    const clip = parseClip(s) ?? parseClip(this.clip);
+    if (!clip) return false;
+    const h = this.inside ? this.hit() : this.stage.hit(this.overlay.ray(this.overlay.w / 2, this.overlay.h / 2));
+    const at: Vec3 = h ? [h.point.x, h.point.y, h.point.z] : clip.pivot;
+    let sel: string[] = [];
+    this.edit(L('Paste', 'Yapıştır'), (m) => { const r = ops.pasteClip(m, clip, at, this.course.peek()?.id); sel = r.sel; return r.map; });
+    this.history.select(sel);
+    return true;
+  }
+
+  undo(): void { const e = this.history.undo(); if (e) this.notify(L(`Undone: ${e.label.en}`, `Geri alındı: ${e.label.tr}`)); }
+  redo(): void { const e = this.history.redo(); if (e) this.notify(L(`Redone: ${e.label.en}`, `Yinelendi: ${e.label.tr}`)); }
+
+  // ── courses
+
+  /** The active course, created on demand. */
+  ensureCourse(): string {
+    const c = this.course.peek();
+    if (c) return c.id;
+    const n = newCourse(this.map);
+    this.history.preview({ ...this.map, courses: [...this.map.courses, n] });
+    this.courseId.value = n.id;
+    return n.id;
+  }
+  private worldChanged(): void {
+    this.worldVersion.value++;
+    clearTimeout(this.lineTimer);
+    this.lineTimer = setTimeout(() => this.refreshCourse(), 160);
+  }
+  resolvedGates(): readonly import('../core/types').ResolvedGate[] {
+    const c = this.course.peek();
+    return c ? this.stage.gates[this.map.courses.indexOf(c)] ?? [] : [];
+  }
+  refreshCourse(): void {
+    if (this.suspended) return;
+    this.problems.value = this.stage.world.problems();
+    const c = this.course.peek();
+    const gates = this.resolvedGates();
+    const spawn = this.stage.world.spawns[0];
+    const near = spawn && gates[0] && spawn.pos.distanceTo(new THREE.Vector3().setFromMatrixPosition(gates[0].matrix)) < 60;
+    this.line.value = c && gates.length === c.gates.length ? estimateCourse(c, gates, craftFor(this.map, c), near ? spawn : undefined) : null;
+  }
+
+  // ── view
+
+  setTop(on: boolean): void { this.cam.setTop(on); this.topView.value = on; this.applyLens(); }
+  private applyLens(): void {
+    const e = this.host.engine;
+    e.camera.fov = this.cam.fov;
+    e.setLens({ fovDeg: this.diagonal(this.cam.fov), fisheye: 0 });
+  }
+  /** The engine takes the diagonal angle of the picture. */
+  private diagonal(v: number): number {
+    const t = Math.tan((v * Math.PI) / 360), a = Math.max(0.2, this.overlay.w / Math.max(1, this.overlay.h));
+    return (2 * Math.atan(t * Math.hypot(1, a)) * 180) / Math.PI;
+  }
+  setGizmoMode(m: GizmoMode): void { this.gizmo.mode = m; this.gizmoMode.value = m; if (this._tool.peek() !== 'select') this.setTool('select'); }
+
+  // ── input
+
+  private at(e: PointerEvent | WheelEvent | DragEvent): Pointer {
+    const r = this.host.view.getBoundingClientRect(), p = this.pointer;
+    p.x = e.clientX - r.left; p.y = e.clientY - r.top;
+    p.shift = e.shiftKey; p.alt = e.altKey; p.ctrl = e.ctrlKey || e.metaKey;
+    if ('pointerType' in e) p.touch = e.pointerType === 'touch';
+    return p;
+  }
+  private listen(): void {
+    const v = this.host.view;
+    const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, o?: AddEventListenerOptions): void => { t.addEventListener(type, fn as EventListener, o); this.offs.push(() => t.removeEventListener(type, fn as EventListener, o)); };
+    on<PointerEvent>(v, 'pointerdown', (e) => {
+      if (this.suspended) return;
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      const p = this.at(e);
+      this.moved = 0; p.dx = p.dy = 0;
+      v.setPointerCapture(e.pointerId);
+      if (e.button === 2) this.drag = 'look';
+      else if (e.button === 1) { this.drag = 'pan'; e.preventDefault(); } else if (e.button === 0 && p.alt && this._tool.peek() === 'select') this.drag = 'orbit';
+      else if (e.button === 0) this.drag = this.active.down(p) ? 'tool' : null;
+    });
+    on<PointerEvent>(v, 'pointermove', (e) => {
+      if (this.suspended) return;
+      const p = this.at(e);
+      p.dx = e.movementX; p.dy = e.movementY;
+      this.moved += Math.abs(p.dx) + Math.abs(p.dy);
+      this.inside = true;
+      if (this.drag === 'look') this.cam.look(p.dx, p.dy, this.overlay.h);
+      else if (this.drag === 'orbit') this.cam.orbit(p.dx, p.dy, this.overlay.h);
+      else if (this.drag === 'pan') this.cam.pan(p.dx, p.dy, this.overlay.h);
+      else if (this.drag === 'tool') this.active.drag?.(p);
+      else this.active.hover?.(p);
+    });
+    const up = (e: PointerEvent): void => {
+      if (this.suspended) return;
+      const p = this.at(e), d = this.drag;
+      this.drag = null;
+      if (d === 'tool') this.active.up?.(p);
+      else if (d === 'look' && this.moved < 5) this.escape(true);
+    };
+    on<PointerEvent>(v, 'pointerup', up);
+    on<PointerEvent>(v, 'pointercancel', up);
+    on<PointerEvent>(v, 'pointerleave', () => { this.inside = false; });
+    on<Event>(v, 'contextmenu', (e) => e.preventDefault());
+    on<WheelEvent>(v, 'wheel', (e) => {
+      if (this.suspended) return;
+      e.preventDefault();
+      const p = this.at(e);
+      // Browsers turn Shift + wheel into horizontal scrolling
+      const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const steps = -raw / (e.deltaMode === 1 ? 3 : 100);
+      if (!p.ctrl && this.active.wheel?.(Math.sign(steps) * Math.max(1, Math.round(Math.abs(steps))), p)) { this.refreshHints(); return; }
+      if (this.drag === 'look') { this.setSpeed(this.prefs.peek().speed * Math.pow(1.15, steps)); return; }
+      this.cam.zoom(THREE.MathUtils.clamp(steps, -4, 4), this.hit(p)?.point ?? null);
+    }, { passive: false });
+    on<DragEvent>(v, 'dragover', (e) => {
+      const id = this.dragging;
+      if (!id && !e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      if (id) { this.inside = true; if (this._tool.peek() !== 'place' || this.place.prefab !== id) { this.startPlacing(id); this.place.once = true; } this.place.hover(this.at(e)); }
+    });
+    on<DragEvent>(v, 'dragleave', () => { this.inside = false; });
+    on<DragEvent>(v, 'drop', (e) => {
+      if (!this.dragging) return;
+      e.preventDefault();
+      this.place.hover(this.at(e));
+      this.place.put();
+      this.dragging = null;
+      this.setTool('select');
+    });
+    on<Event>(window, 'blur', () => { this.cam.keys.clear(); this.cam.fast = false; });
+  }
+  /** Prefab that is being dragged out of the library. */
+  dragging: string | null = null;
+  setSpeed(s: number): void { this.patchPrefs({ speed: Math.min(6, Math.max(0.1, Math.round(s * 100) / 100)) }); }
+
+  /** Esc and right click: first the running action, then the tool, then the selection. */
+  escape(fromMouse = false): void {
+    if (this.active.cancel?.()) { this.refreshHints(); return; }
+    if (this._tool.peek() !== 'select') { this.setTool('select'); return; }
+    if (!fromMouse) this.history.select([]);
+  }
+  flyKey(code: string, down: boolean): boolean {
+    const k = ({ KeyW: 'forward', KeyS: 'back', KeyA: 'left', KeyD: 'right', KeyE: 'up', KeyQ: 'down' } as Record<string, FlyKey>)[code];
+    if (!k) return false;
+    if (down) this.cam.keys.add(k); else this.cam.keys.delete(k);
+    return true;
+  }
+
+  // ── frame
+
+  update(dt: number): void {
+    if (this.suspended) return;
+    this.time += dt; this.frames++;
+    const { engine, view } = this.host;
+    const w = view.clientWidth || 1, h = view.clientHeight || 1;
+    const resized = w !== this.overlay.w || h !== this.overlay.h;
+    this.cam.update(dt);
+    this.cam.apply(engine.camera);
+    this.overlay.w = w; this.overlay.h = h;
+    if (resized || this.frames === 1) this.applyLens();
+    engine.camera.fov = this.cam.fov;
+    this.overlay.setCamera(engine.camera);
+    this.active.update?.(dt);
+    this.stage.update(dt, this.time, engine.camera);
+    this.drawOverlay(w, h);
+    this.statTimer += dt;
+    if (this.statTimer > 0.5) {
+      this.statTimer = 0;
+      const s = engine.stats;
+      this.stats.value = { triangles: s.triangles, calls: s.calls, fps: s.fps, lights: this.stage.world.lights.filter((l) => l.def.realtime).length };
+    }
+  }
+  private drawOverlay(w: number, h: number): void {
+    const o = this.overlay;
+    o.begin(this.host.engine.camera, w, h);
+    this.select.drawMarkers(o);
+    this.active.draw?.(o);
+    if (this._tool.peek() !== 'select') this.select.drawSelection(o, false);
+  }
+  /** Picture without markers and handles, for thumbnails. */
+  clearOverlay(): void { this.overlay.ctx.clearRect(0, 0, this.overlay.w, this.overlay.h); }
+
+  // ── life cycle
+
+  memory(): EditorMemory { return { camera: this.cam.save(), tab: this.tab.peek(), course: this.courseId.peek(), sel: this.sel, locked: [...this.locked.peek()], hidden: [...this.hidden.peek()] }; }
+  remember(m: Partial<EditorMemory>): void {
+    if (m.camera) { this.cam.load(m.camera); this.topView.value = this.cam.top; }
+    if (m.tab) this.tab.value = m.tab;
+    if (m.course) this.courseId.value = m.course;
+    if (m.locked) this.locked.value = new Set(m.locked.filter((id) => this.object(id)));
+    if (m.hidden) this.hidden.value = new Set(m.hidden.filter((id) => this.object(id)));
+    if (m.sel) this.history.select(m.sel.filter((r) => X.getXform(this.map, r, this.ground)));
+  }
+  suspend(): void {
+    this.active.cancel?.();
+    this.setTool('select');
+    this.stage.setGhost(null);
+    this.suspended = true;
+    this.cam.keys.clear();
+    this.canvas.hidden = true;
+  }
+  resume(): void {
+    this.stage.restore();
+    this.canvas.hidden = false;
+    this.suspended = false;
+    this.applyLens();
+    this.worldChanged();
+  }
+  dispose(): void {
+    clearTimeout(this.lineTimer);
+    for (const f of this.offs) f();
+    this.canvas.remove();
+    this.stage.dispose();
+  }
+}
+
+/** Start values for a camera that looks at the whole map. */
+export function overview(map: MapDef): CameraState {
+  const s = map.spawns[0];
+  const r = map.scale === 'whoop' ? 4 : 26;
+  const yaw = ((s?.yaw ?? 0) * Math.PI) / 180;
+  const p: Vec3 = s ? [s.pos[0] + Math.sin(yaw) * r, s.pos[1] + r * 0.5, s.pos[2] + Math.cos(yaw) * r] : [0, r * 0.5, r];
+  return { pos: p, yaw, pitch: -0.36, dist: r * 1.1, top: false, topHeight: 300 };
+}
+export { getPrefab, isCircuit, patchCourse };

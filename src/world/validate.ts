@@ -115,6 +115,7 @@ function readTerrain(v: unknown): TerrainDef | undefined {
     layers: layers.length ? layers : [{ texture: 'leafy_grass', grass: 1 }],
     sculpt: base64(v.sculpt), paint: base64(v.paint),
     horizon: v.horizon === undefined ? undefined : oneOf(v.horizon, ['none', 'plains', 'hills', 'mountains', 'sea', 'city', 'forest'] as const, 'none'),
+    old_town: v.old_town === true ? true : undefined,
     grass: g && compact({ density: num(g.density, 0.5, 0, 2), height: num(g.height, 0.15, 0.01, 2), color: color(g.color), dry: optNum(g.dry, 0, 1) }),
   });
 }

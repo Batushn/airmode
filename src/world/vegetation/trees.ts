@@ -159,7 +159,7 @@ function prefab(id: string, s: Species, o: { height?: [number, number, number]; 
   };
 }
 
-const S = SPECIES as Record<'pine' | 'spruce' | 'birch' | 'oak' | 'broadleaf' | 'poplar' | 'willow' | 'olive' | 'acacia' | 'palm' | 'dead' | 'snag' | 'bush' | 'hazel' | 'blossom' | 'scrub', Species>;
+const S = SPECIES as Record<'pine' | 'spruce' | 'birch' | 'oak' | 'broadleaf' | 'poplar' | 'willow' | 'olive' | 'acacia' | 'palm' | 'dead' | 'snag' | 'bush' | 'hazel' | 'blossom' | 'scrub' | 'redpine' | 'cypress' | 'beech', Species>;
 const metres = (key: string, en: string, tr: string, def: number, min: number, max: number, step: number): ParamSpec => ({ key, label: { en: `${en} (m)`, tr: `${tr} (m)` }, type: 'number', default: def, min, max, step });
 export const TREE_PREFABS: PrefabDef[] = [
   prefab('tree_pine', S.pine, { tags: ['conifer', 'forest'] }),
@@ -167,10 +167,13 @@ export const TREE_PREFABS: PrefabDef[] = [
   prefab('tree_birch', S.birch, { tags: ['deciduous', 'forest'] }),
   prefab('tree_oak', S.oak, { tags: ['deciduous', 'forest', 'park'] }),
   prefab('tree_linden', S.broadleaf, { tags: ['deciduous', 'park', 'street'] }),
+  prefab('tree_beech', S.beech, { tags: ['deciduous', 'forest', 'mountain'] }),
   prefab('tree_poplar', S.poplar, { tags: ['deciduous', 'field'] }),
   prefab('tree_willow', S.willow, { tags: ['deciduous', 'river'] }),
   prefab('tree_olive', S.olive, { tags: ['dry', 'mediterranean'] }),
   prefab('tree_acacia', S.acacia, { tags: ['dry', 'savanna'] }),
+  prefab('tree_redpine', S.redpine, { tags: ['conifer', 'dry', 'mediterranean'] }),
+  prefab('tree_cypress', S.cypress, { tags: ['conifer', 'dry', 'mediterranean', 'garden'] }),
   prefab('tree_palm', S.palm, { tags: ['tropical', 'coast', 'street'] }),
   prefab('tree_dead', S.dead, { tags: ['dead'] }),
   prefab('tree_snag', S.snag, { tags: ['dead', 'conifer'] }),

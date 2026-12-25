@@ -29,11 +29,11 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 - **Tuning**: every value a tuner expects, live in flight, with a step response bench, CLI import and export, and a blackbox viewer with spectrum and
   advice.
 - **Training**: 59 lessons from the first hover to matty flips, with a demonstration that shows the sticks, and feedback that says what went wrong. A short plan for every day and a stick exercise for the radio on your desk.
-- **20 maps**: race tracks, bandos, a port, a canyon, mountains, a whoop house at real scale.
+- **26 maps**: race tracks, bandos, a port, a canyon, mountains, a whoop house at real scale, and six real places in Türkiye: İzmir Clock Tower, Ephesus, Galata Tower, Cappadocia, Pamukkale and Sümela.
 - **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
 - **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
 
-![The 20 maps](docs/img/maps.jpg)
+![The 26 maps](docs/img/maps.jpg)
 
 ![Building and tuning a drone](docs/img/workshop.jpg)
 

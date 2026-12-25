@@ -85,7 +85,7 @@ export function townTree(x: number, z: number, half: number, density: (x: number
   return kind === Block.Slabs && Math.abs(v - (j + 0.5) * V) > 21 && b > FRONT ? 0.12 : 0;
 }
 
-export interface TownGround { readonly half: number; density(x: number, z: number): number; height(x: number, z: number): number; core: { x: number; z: number } | null }
+export interface TownGround { readonly half: number; density(x: number, z: number): number; height(x: number, z: number): number; core: { x: number; z: number } | null; /** Rows of houses in place of slab blocks. */ old?: boolean }
 const enum Style { House, Old, Slab, Hall, Tower, Hut, Car }
 
 /** Buildings around the square, the nearest first. */
@@ -136,7 +136,7 @@ export class Town {
   }
 
   private fill({ i, j, d, od }: { i: number; j: number; d: number; od: number }, r: () => number): void {
-    const u0 = i * U, v0 = j * V, kind = od < GREEN ? Block.Park : blockOf(d, dice(i, j)), rough = od > 900 ? 2 : 1, uc = u0 + U / 2, vc = v0 + V / 2;
+    const u0 = i * U, v0 = j * V, type = od < GREEN ? Block.Park : blockOf(d, dice(i, j)), kind = this.ground.old && type === Block.Slabs ? Block.Perimeter : type, rough = od > 900 ? 2 : 1, uc = u0 + U / 2, vc = v0 + V / 2;
     if (kind === Block.Perimeter) {
       // closed rows along the street, every house of its own height and age
       const deep = 12 + 2 * r(), floors = () => 3.1 * Math.round(3 + 2.4 * d * (0.4 + 0.9 * r()));

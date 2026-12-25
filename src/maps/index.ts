@@ -218,6 +218,72 @@ export const MAPS: MapEntry[] = [
     ],
     load: () => import('./cold-towers').then((m) => m.default),
   },
+  {
+    id: 'konak', name: L('Konak Square', 'Konak Meydanı'),
+    blurb: L('İzmir in the evening sun. Orbit the marble clock tower of 1901, skim the palms along the gulf and slip under the awnings of Kemeraltı. The earthquake of 1974 stopped the clock at four minutes past two, today it runs again.', "İzmir'de akşam güneşi. 1901'den kalma mermer saat kulesinin çevresinde dön, körfez boyunca palmiyeleri sıyır, Kemeraltı'nın tentelerinin altına dal. 1974 depremi saati ikiyi dört geçe durdurmuştu, bugün yeniden işliyor."),
+    category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['turkiye', 'city', 'landmark', 'sea', 'golden hour', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 512,
+    courses: [
+      { id: 'gp', name: L('Square Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 4, medals: { bronze: 79.5, silver: 59.5, gold: 49.3, author: 44.1 }, drone: 'race-5' },
+      { id: 'bazaar', name: L('From the ferry to Kemeraltı', "Vapurdan Kemeraltı'na"), kind: 'sprint', laps: 1, medals: { bronze: 37.5, silver: 28.5, gold: 23.4, author: 20.9 }, drone: 'vanta-5-freestyle' },
+      { id: 'clock', name: L('Round the clock', 'Saat turu'), kind: 'freestyle_line', laps: 1, medals: { bronze: 30, silver: 22.5, gold: 18.6, author: 16.6 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./konak').then((m) => m.default),
+  },
+  {
+    id: 'ephesus', name: L('Ephesus', 'Efes'),
+    blurb: L('Down polished marble at ankle height, through the doors of the Library of Celsus, up the rows of the Great Theatre. Its harbour street had lamps at night when hardly any other city knew street lighting.', 'Cilalı mermerin üstünde bilek hizasında in, Celsus Kütüphanesi\'nin kapısından geç, Büyük Tiyatro\'nun basamaklarından göğe çık. Liman Caddesi geceleri kandillerle aydınlatılırdı; o çağda sokakları aydınlatılan şehir pek azdı.'),
+    category: 'cinematic', scale: 'large', difficulty: 3, tags: ['turkiye', 'ruins', 'dive', 'gaps', 'surf', 'race'], drone: 'vanta-5-freestyle', size_m: 800,
+    courses: [
+      { id: 'celsus', name: L('Down to the Library', 'Kuretler inişi'), kind: 'sprint', laps: 1, medals: { bronze: 46.5, silver: 35, gold: 28.9, author: 25.8 }, drone: 'vanta-5-freestyle' },
+      { id: 'agora', name: L('Agora Grand Prix', 'Agora Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 125.5, silver: 94.5, gold: 78.1, author: 69.7 }, drone: 'race-5' },
+      { id: 'pion', name: L('Mount Pion dive', 'Panayır Dağı dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 54.5, silver: 41, gold: 33.7, author: 30.1 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./ephesus').then((m) => m.default),
+  },
+  {
+    id: 'galata', name: L('Galata', 'Galata'),
+    blurb: L('Blue hour in İstanbul. Spiral the tower of 1348, dive its cone and drop through the lanes and the Kamondo stairs to the Golden Horn. In the 1630s, the story goes, Hezarfen Ahmed Çelebi glided from this gallery all the way to Üsküdar.', 'İstanbul’da mavi saat. 1348’den kalma kulenin etrafında spiral çiz, külahından dal, sokaklardan ve Kamondo Merdivenleri’nden Haliç’e in. Rivayete göre Hezarfen Ahmed Çelebi 1630’larda bu kuleden süzülüp ta Üsküdar’a kondu.'),
+    category: 'freestyle', scale: 'normal', difficulty: 4, tags: ['turkiye', 'city', 'old town', 'dive', 'gaps', 'water', 'dusk'], drone: 'vanta-5-freestyle', size_m: 400,
+    courses: [
+      { id: 'kule', name: L('Tower circuit', 'Kule turu'), kind: 'race', laps: 3, medals: { bronze: 55.5, silver: 41.5, gold: 34.5, author: 30.8 }, drone: 'race-5' },
+      { id: 'inis', name: L('Down to the Horn', 'Haliç’e iniş'), kind: 'sprint', laps: 1, medals: { bronze: 39, silver: 29, gold: 24.1, author: 21.5 }, drone: 'vanta-5-freestyle' },
+      { id: 'dalis', name: L('Tower dive', 'Kule dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 24, silver: 18, gold: 14.8, author: 13.2 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./galata').then((m) => m.default),
+  },
+  {
+    id: 'cappadocia', name: L('Cappadocia', 'Kapadokya'),
+    blurb: L('Dawn over Göreme and Uçhisar, dozens of balloons in the air. Slalom the fairy chimneys, shoot rooms carved into tuff and dive the rock castle. The painted dovecotes in the walls were cut for the droppings: for centuries they fed the vineyards.', 'Göreme ile Uçhisar arasında gün doğuyor, gökyüzü balon dolu. Peribacalarının arasında slalom at, tüfe oyulmuş odalardan geç, Uçhisar Kalesi’nden aşağı dal. Duvarlardaki boyalı güvercinlikler gübresi için oyulmuş: bağlar yüzyıllarca onunla beslendi.'),
+    category: 'freestyle', scale: 'large', difficulty: 3, tags: ['turkiye', 'canyon', 'landmark', 'dawn', 'dive', 'gaps', 'surf', 'race'], drone: 'vanta-5-freestyle', size_m: 860,
+    courses: [
+      { id: 'peri', name: L('Fairy chimney slalom', 'Peribacası slalomu'), kind: 'race', laps: 3, medals: { bronze: 123.5, silver: 93, gold: 76.8, author: 68.6 }, drone: 'race-5' },
+      { id: 'guvercin', name: L('Down Pigeon valley', 'Güvercinlik’ten aşağı'), kind: 'sprint', laps: 1, medals: { bronze: 46, silver: 34.5, gold: 28.5, author: 25.5 }, drone: 'vanta-5-freestyle' },
+      { id: 'kale', name: L('Castle dive', 'Kale dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 63, silver: 47, gold: 39, author: 34.8 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./cappadocia').then((m) => m.default),
+  },
+  {
+    id: 'pamukkale', name: L('Pamukkale', 'Pamukkale'),
+    blurb: L('Surf down thirty five steps of white stone and warm water, then climb back up to Roman Hierapolis: through the three arches of Frontinus, along the pillars, out of the stage door of the theatre. The springs bring some 250 litres of warm water every second, and the white stone they leave behind is still growing.', 'Bembeyaz teraslardan basamak basamak süzül, göle in, sonra Hierapolis\'e geri tırman: Frontinus Kapısı\'nın kemerlerinden geç, sütunları sıyır, tiyatronun sahne kapısından çık. Kaynaklardan saniyede yaklaşık 250 litre sıcak su gelir; bıraktığı beyaz taş hâlâ büyüyor.'),
+    category: 'cinematic', scale: 'large', difficulty: 3, tags: ['turkiye', 'ruins', 'water', 'surf', 'dive', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 830,
+    courses: [
+      { id: 'traverten', name: L('White terraces lap', 'Beyaz teraslar'), kind: 'race', laps: 3, medals: { bronze: 196.5, silver: 147.5, gold: 122.2, author: 109.1 }, drone: 'race-5' },
+      { id: 'hierapolis', name: L('Through Hierapolis', 'Hierapolis geçidi'), kind: 'sprint', laps: 1, medals: { bronze: 48, silver: 36, gold: 29.7, author: 26.5 }, drone: 'vanta-5-freestyle' },
+      { id: 'dalis', name: L('Theatre to lake dive', 'Tiyatrodan göle'), kind: 'freestyle_line', laps: 1, medals: { bronze: 55.5, silver: 41.5, gold: 34.4, author: 30.7 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./pamukkale').then((m) => m.default),
+  },
+  {
+    id: 'sumela', name: L('Sümela', 'Sümela'),
+    blurb: L('A monastery glued into a cliff high above a spruce valley. Drop from the rim past its windows, thread the aqueduct, slip behind the waterfall. In 2010 the first liturgy in 88 years was held here.', 'Ladin ormanının üstünde, sarp kayanın koynuna kurulmuş bir manastır. Tepeden pencerelerin önüne dal, su kemerinin gözlerinden geç, şelalenin arkasına süzül. 2010\'da burada 88 yıl aradan sonra ilk ayin yapıldı.'),
+    category: 'cinematic', scale: 'large', difficulty: 4, tags: ['turkiye', 'mountain', 'dive', 'gaps', 'forest', 'mist', 'race'], drone: 'vanta-5-freestyle', size_m: 700,
+    courses: [
+      { id: 'karadag', name: L('Karadağ dive', 'Karadağ dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 58.5, silver: 44, gold: 36.3, author: 32.4 }, drone: 'vanta-5-freestyle' },
+      { id: 'kemer', name: L('Under the arches', 'Kemer altı'), kind: 'race', laps: 3, medals: { bronze: 172, silver: 129, gold: 106.9, author: 95.5 }, drone: 'race-5' },
+      { id: 'altindere', name: L('Altındere stream run', 'Altındere koşusu'), kind: 'sprint', laps: 1, medals: { bronze: 38.5, silver: 29, gold: 23.8, author: 21.3 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./sumela').then((m) => m.default),
+  },
 ];
 
 // Maps by players, see src/maps/community/README.md

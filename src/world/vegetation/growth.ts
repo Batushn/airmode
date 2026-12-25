@@ -2,7 +2,7 @@
 import { Rng, clamp, lerp } from './rand';
 import { Plant, type Sample, type V3, add, clumpTargets, colonize, cross, len, norm, side, sub } from './skeleton';
 
-export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow' | 'palm' | 'hedge';
+export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow' | 'palm' | 'hedge' | 'cypress' | 'redpine';
 
 const UP: V3 = [0, 1, 0];
 const rad = Math.PI / 180;
@@ -379,6 +379,42 @@ export function growHedge(seed: number, height: number, length: number, width: n
   return p;
 }
 
+/** Column of dense sprays that hug the trunk: Mediterranean cypress. */
+function cypress(rng: Rng, h: number): Plant {
+  const p = new Plant(rng);
+  p.flexLength = 3.6;
+  const trunk = p.branch(-1, 0, { dir: [rng.spread(0.015), 1, rng.spread(0.015)], length: h * 0.96, r0: h * 0.0125, r1: 0.01, segments: Math.round(h / 0.9), gnarl: 0.01, tropism: 0.03, taper: 0.9 });
+  const R = h * rng.range(0.068, 0.086), n = Math.round(h * 11), bulge = rng.range(0, 6.28);
+  let turn = rng.range(0, 6.28);
+  for (let i = 0; i < n; i++) {
+    const c = (i + rng.next()) / n;
+    turn += 2.4 + rng.spread(0.3);
+    // Widest in the lower third, a slim point on top, dents where branches were lost
+    const dent = 1 + 0.12 * Math.sin(turn * 2 + bulge) * Math.sin(c * 9 + bulge), L = R * Math.min(1, 0.55 + c * 3) * Math.pow(1 - c, 0.62) * dent * rng.range(0.85, 1.12) + 0.1;
+    const b = p.branch(trunk, lerp(0.035, 0.97, c), { dir: azimuth(turn, lerp(40, 68, c) * rad), length: L * 1.45, r0: 0.007 + L * 0.008, r1: 0.003, segments: 3, gnarl: 0.05, pull: () => 0.5 });
+    const m = L > 0.5 ? 3 : 2;
+    for (let k = 0; k < m; k++) {
+      const at = p.at(b, lerp(0.45, 1, (k + rng.next() * 0.4) / m)), out: V3 = norm([at.pos[0], 0, at.pos[2]]);
+      for (let q = 0; q < 2; q++) { const d = norm(add(add(UP, out, 0.16 + rng.range(0, 0.22)), side(UP, rng.range(0, 6.28)), 0.2)); p.card(at, d, side(d, rng.range(0, 3.14)), rng.range(0.6, 0.85) * lerp(1, 0.75, c), rng.int(4)); }
+    }
+  }
+  const top = p.at(trunk, 1);
+  for (let i = 0; i < 4; i++) p.card(top, lean(UP, i ? 0.16 : 0.02, i * 2.1), side(UP, i * 1.3), 0.5, i);
+  for (const c of p.cards) c.rank *= lerp(1, 0.55, clamp((c.pos[1] / h - 0.6) / 0.3, 0, 1));
+  return p;
+}
+
+/** Turkish pine: a short bent stem and a wide round crown in cushions that starts low. */
+function redpine(rng: Rng, h: number): Plant {
+  const p = new Plant(rng);
+  p.flexLength = 3.6;
+  const trunkH = h * rng.range(0.2, 0.3), s = stem(rng, trunkH, 0.1, 0.05, 0.45), top = s[s.length - 1]!, R = h * rng.range(0.36, 0.43), cy = h * 0.6;
+  const targets = clumpTargets(rng, [top[0], cy, top[2]], [R, h * 0.37, R * rng.range(0.86, 1.04)], 24, 26, h * 0.13, 110, (q) => q[1] > trunkH * 0.95 + Math.hypot(q[0], q[2]) * 0.1);
+  colonize(p, { targets, step: h * 0.036, reach: h * 0.4, kill: h * 0.062, stem: s, up: 0.08, gnarl: 0.22, tip: 0.006, pipe: 2.2, trunk: h * rng.range(0.016, 0.021), maxNodes: 1200 });
+  leafOut(p, { maxR: 0.045, every: 0.125, size: [0.66, 1], up: 0.6, roll: 1.5, from: 0, tip: 6 });
+  return p;
+}
+
 export function growPlant(habit: Habit, seed: number, height: number): Plant {
   const rng = new Rng(seed);
   let p: Plant;
@@ -396,6 +432,8 @@ export function growPlant(habit: Habit, seed: number, height: number): Plant {
     case 'bush': p = shrub(rng, height, false); break;
     case 'hazel': p = shrub(rng, height, true); break;
     case 'palm': p = palm(rng, height); break;
+    case 'cypress': p = cypress(rng, height); break;
+    case 'redpine': p = redpine(rng, height); break;
     case 'hedge': return growHedge(seed, height, 2, 0.6);
   }
   // cards face up, so that snow and the glossy side of leaves are on top

@@ -101,6 +101,15 @@ export const SPECIES: Record<string, Species> = {
       autumn: [{ sprite: 'heart_y', weight: 4, tint: green(1.05, 0.72, 0.4) }, { sprite: 'serrate_z', weight: 3, tint: green(0.95, 0.68, 0.42) }, { sprite: 'heart_a', weight: 3, tint: green(0.85, 0.75, 0.5) }],
     }),
   },
+  beech: {
+    id: 'beech', name: { en: 'Beech', tr: 'Kayın' }, habit: 'oak', bark: { texture: 'bark_willow', tint: '#c6cbc6' }, barkFar: [0.15, 0.145, 0.13], height: [16, 4, 26], variants: 3, seasons: false, snow: false, repeat: 1, sway: 0.0013, flare: 0.5,
+    leaf: { through: [0.62, 0.8, 0.24], round: 0.5, roughness: 0.46, self: 0.6, area: 0.5, droop: 0.08, segments: 1 }, mid: 0.5, tile: [160, 160],
+    twig: broad(61, 1, 1024, {
+      leaf: 0.1, density: 23, spread: 54, sides: 8, stem: [0.1, 0.09, 0.075], hang: -0.1, depth: 0.5, bare: BARE,
+      summer: [{ sprite: 'serrate_b', weight: 3, tint: green(0.3, 0.38, 0.3) }, { sprite: 'serrate_c', weight: 3, tint: green(0.32, 0.4, 0.3) }, { sprite: 'serrate_d', weight: 2, tint: green(0.38, 0.45, 0.32) }],
+      autumn: [],
+    }),
+  },
   poplar: {
     id: 'poplar', name: { en: 'Lombardy poplar', tr: 'Kavak' }, habit: 'poplar', bark: { texture: 'bark_willow', tint: '#d8d4c8' }, barkFar: [0.17, 0.15, 0.115], height: [20, 9, 30], variants: 3, seasons: true, snow: false, repeat: 1, sway: 0.0011, flare: 0.35,
     leaf: { through: [1.15, 1.2, 0.45], round: 0.45, roughness: 0.45, self: 0.45, area: 0.4, droop: 0.05, segments: 2 }, mid: 0.55, tile: [64, 320],
@@ -109,6 +118,26 @@ export const SPECIES: Record<string, Species> = {
       summer: [{ sprite: 'heart_a', weight: 2, tint: green(0.43, 0.5, 0.62) }, { sprite: 'heart_b', weight: 3, tint: green(0.44, 0.52, 0.66) }, { sprite: 'heart_c', weight: 2, tint: green(0.39, 0.46, 0.6) }],
       autumn: [{ sprite: 'heart_y', weight: 4, tint: green(1.55, 1.25, 0.5) }, { sprite: 'heart_b', weight: 2, tint: green(1.3, 1.05, 0.4) }, { sprite: 'serrate_y', weight: 1, tint: green(1.2, 1.05, 0.6) }],
     }),
+  },
+  redpine: {
+    id: 'redpine', name: { en: 'Turkish pine', tr: 'Kızılçam' }, habit: 'redpine', bark: { texture: 'pine_bark' }, barkFar: [0.15, 0.095, 0.055], height: [11, 5, 20], variants: 3, seasons: false, snow: false, repeat: 0.9, sway: 0.0014, flare: 0.4,
+    leaf: { through: [0.42, 0.56, 0.18], round: 0.62, roughness: 0.62, self: 0.55, area: 0.34, droop: 0.04, segments: 1 }, mid: 0.4, tile: [160, 160],
+    twig: () => () => {
+      const sheet = new TwigSheet('leaf', 2, 2);
+      const rng = new Rng(17);
+      for (let i = 0; i < 4; i++) pineTwig(sheet, i, rng, 1, [0.74, 0.86, 0.46]);
+      return bakeSheet(sheet, [1024, 1024], () => 1, 0);
+    },
+  },
+  cypress: {
+    id: 'cypress', name: { en: 'Cypress', tr: 'Servi' }, habit: 'cypress', bark: { texture: 'bark_brown_02', tint: '#d4c6ba' }, barkFar: [0.12, 0.09, 0.065], height: [13, 5, 24], variants: 3, seasons: false, snow: false, repeat: 0.9, sway: 0.001, flare: 0.3,
+    leaf: { through: [0.2, 0.28, 0.1], round: 0.5, roughness: 0.66, self: 0.7, area: 0.42, droop: 0.02, segments: 1 }, mid: 0.42, tile: [64, 320],
+    twig: () => () => {
+      const sheet = new TwigSheet('leaf', 2, 2);
+      const rng = new Rng(29);
+      for (let i = 0; i < 4; i++) firTwig(sheet, i, rng, 0.9, [0.42, 0.52, 0.42], [0.52, 0.62, 0.42]);
+      return bakeSheet(sheet, [1024, 1024], () => 0.9, 0);
+    },
   },
   willow: {
     id: 'willow', name: { en: 'Willow', tr: 'Söğüt' }, habit: 'willow', bark: { texture: 'bark_willow' }, barkFar: [0.13, 0.105, 0.075], height: [10, 6, 16], variants: 3, seasons: true, snow: false, repeat: 1, sway: 0.0024, flare: 0.5,

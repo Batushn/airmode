@@ -10,7 +10,9 @@ import { CoursePlan, Difficulty, MapPicture, MedalMark } from '../lib/course';
 import { CATEGORY, DIFFICULTY, int, medalFor, SCALE, size, time } from '../lib/format';
 import { Screen } from '../shell';
 
-type Cat = 'all' | MapDef['category'] | 'mine';
+type Cat = 'all' | MapDef['category'] | 'turkiye' | 'mine';
+/** Real places carry the tag. */
+const inCat = (m: MapInfo, c: Cat): boolean => c === 'all' || (c === 'mine' ? !!m.user : c === 'turkiye' ? m.tags.includes(c) : m.category === c);
 /** Stands for a freestyle run in place of a course id, '' for free flight. */
 const FREESTYLE = '~';
 /** Filters survive a flight. */
@@ -30,7 +32,7 @@ export function useMapDef(info: MapInfo | undefined): MapDef | null {
 
 export function Maps() {
   const all = allMaps.value;
-  const list = useMemo(() => all.filter((m) => (cat.value === 'all' || (cat.value === 'mine' ? m.user : m.category === cat.value)) && (scale.value === 'any' || m.scale === scale.value) && (!level.value || m.difficulty === level.value)), [all, cat.value, scale.value, level.value]);
+  const list = useMemo(() => all.filter((m) => inCat(m, cat.value) && (scale.value === 'any' || m.scale === scale.value) && (!level.value || m.difficulty === level.value)), [all, cat.value, scale.value, level.value]);
   const [id, setId] = useState(route.value.arg ?? all[0]?.id);
   const map = list.find((m) => m.id === id) ?? list[0];
   const first = (m: MapInfo | undefined) => (m?.category === 'race' ? m.courses[0]?.id ?? '' : m?.category === 'freestyle' ? FREESTYLE : '');
@@ -40,7 +42,7 @@ export function Maps() {
   const def = useMapDef(map);
   const drawn = def?.courses.find((c) => c.id === course) ?? def?.courses[0];
   const filtered = cat.value !== 'all' || scale.value !== 'any' || level.value > 0;
-  const cats: Cat[] = ['all', 'training', 'race', 'freestyle', 'cinematic', 'indoor', ...(all.some((m) => m.user) ? ['mine' as const] : [])];
+  const cats: Cat[] = ['all', 'training', 'race', 'freestyle', 'cinematic', 'indoor', ...(['turkiye', 'mine'] as const).filter((c) => all.some((m) => inCat(m, c)))];
   return (
     <Screen section="maps" scrim="none" class="maps">
       <div class="maps-photo" key={map?.id} aria-hidden="true">{map && <MapPicture id={map.id} />}</div>
@@ -51,7 +53,7 @@ export function Maps() {
       <div class="maps-strip">
         <div class="maps-filters">
           <Tabs shoulder label={t(L('Category', 'Kategori'))} value={cat.value} onChange={(v) => { cat.value = v; }} size="s"
-            tabs={cats.map((c) => ({ id: c, label: c === 'all' ? t(L('All', 'Hepsi')) : c === 'mine' ? t(L('My maps', 'Haritalarım')) : t(CATEGORY[c]) }))} />
+            tabs={cats.map((c) => ({ id: c, label: c === 'all' ? t(L('All', 'Hepsi')) : c === 'mine' ? t(L('My maps', 'Haritalarım')) : c === 'turkiye' ? 'Türkiye' : t(CATEGORY[c]) }))} />
           <Select hideLabel label={t(L('Size', 'Boyut'))} value={scale.value} onChange={(v) => { scale.value = v; }}
             options={[{ value: 'any', label: t(L('Any size', 'Her boyut')) }, ...(['whoop', 'normal', 'large'] as const).map((s) => ({ value: s, label: t(SCALE[s]) }))]} />
           <Select hideLabel label={t(L('Difficulty', 'Zorluk'))} value={level.value} onChange={(v) => { level.value = v; }}

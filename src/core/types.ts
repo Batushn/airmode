@@ -246,6 +246,8 @@ export interface TerrainDef {
   paint?: string;
   /** Distant ring of scenery beyond the playable square. */
   horizon?: 'none' | 'plains' | 'hills' | 'mountains' | 'sea' | 'city' | 'forest';
+  /** The town of the horizon 'city' has closed rows of old houses where slab blocks would stand. */
+  old_town?: boolean;
   grass?: { density: number; height: number; color?: string; dry?: number };
 }
 

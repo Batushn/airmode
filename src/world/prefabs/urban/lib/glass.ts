@@ -142,6 +142,8 @@ export interface WindowOpts {
   panes?: [number, number];
   frame?: string;
   lit?: boolean;
+  /** Strength of the light in a lit room, 1 by default. Less keeps the warm colour of the lamps on a dark map. */
+  glow?: number;
   /** 0 open .. 1 closed */
   curtain?: number;
   blind?: number;
@@ -178,7 +180,7 @@ export class Windows {
         const U = (a + u) / sx, V = (q + k) / sy, x = (U - 0.5) * w, y = (V - 0.5) * h;
         v.set(pos[0] + x * c, pos[1] + y, pos[2] - x * s).applyMatrix4(M); this.p.push(v.x, v.y, v.z);
         const nx = tx + (u - 0.5) * 2 * bow, ny = ty + (k - 0.5) * 2 * bow; nv.set(nx * c + s, ny, -nx * s + c).transformDirection(M); this.n.push(nv.x, nv.y, nv.z);
-        this.room.push(size[0], size[1], size[2], seed); this.opt.push(o.lit ? 1 : 0, o.curtain ?? 0, o.blind ?? 0, kind + code * 100);
+        this.room.push(size[0], size[1], size[2], seed); this.opt.push(o.lit ? o.glow ?? 1 : 0, o.curtain ?? 0, o.blind ?? 0, kind + code * 100);
         this.pane.push(U, V, w, h); this.inn.push(at[0] + x, at[1] + y); this.fc.push(...fr); this.gl.push(...gt, o.f0 ?? 0.085);
       }
       this.i.push(base, base + 1, base + 2, base, base + 2, base + 3);

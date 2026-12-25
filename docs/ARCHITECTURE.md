@@ -2,7 +2,7 @@
 
 AIRMODE is an open source (GPL-3.0-or-later) acro FPV simulator that runs in a browser tab: Rust/WebAssembly physics and flight
 controller, three.js WebGL2 renderer, Preact UI, no server. The reference points are Uncrashed and Liftoff. It is a finished game, not a tech demo:
-training first, deep drone building and Betaflight-grade tuning, 20 maps, a map designer.
+training first, deep drone building and Betaflight-grade tuning, 26 maps, a map designer.
 
 ## Conventions
 

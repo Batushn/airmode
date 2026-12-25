@@ -195,13 +195,15 @@ mat4 cardModel() {
 }
 `;
 
-/** Replaces <project_vertex> and keeps the variables later chunks read. */
+/** Replaces <project_vertex> and keeps the variables later chunks read. The uv repeats the corners of the quad: what a position has beyond them is the place of the plant in a group. */
 const project = (toView: string, first = ''): string => /* glsl */ `
 mat4 cardM = cardModel();
+vec2 cardQ = uv * 2.0 - 1.0;
+cardM[3].xyz += mat3(cardM) * (position - vec3(cardQ, 0.0));
 vec3 cardC = (cardM * vec4(0.0, aCard.z, 0.0, 1.0)).xyz;
 vec3 cardNormalW;
 ${first}
-vec3 cardW = cardPlace(position.xy, cardM, ${toView}, cardNormalW);
+vec3 cardW = cardPlace(cardQ, cardM, ${toView}, cardNormalW);
 vTree = treeHash(floor(cardM[3].xz * 8.0));
 vec4 mvPosition = viewMatrix * vec4(cardW, 1.0);
 gl_Position = projectionMatrix * mvPosition;

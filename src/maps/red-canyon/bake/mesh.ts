@@ -30,9 +30,11 @@ export function contour(x0: number, z0: number, h: number, size = TILE, field: (
   const out: Raw = { p: [], idx: [], lock: [] };
   if (!any) return out;
   // The field jumps at flat tops and ledges: wherever two blocks disagree the surface runs between them, whatever the distance says
+  // Where the field is steep the surface also clips the blocks beside such a pair, so their neighbours are sampled too.
+  const around = (a: number, b: number, c: number): void => { for (let k = Math.max(0, c - 1); k <= Math.min(nb - 1, c + 1); k++) for (let i = Math.max(0, a - 1); i <= Math.min(nb - 1, a + 1); i++) for (let j = Math.max(0, b - 1); j <= Math.min(mb - 1, b + 1); j++) { const r = (k * nb + i) * mb + j; if (sign[r] !== 9) need[r] = 1; } };
   for (let c = 0; c < nb; c++) for (let a = 0; a < nb; a++) for (let b = 0; b < mb; b++) {
     const q = (c * nb + a) * mb + b, s = sign[q]!; if (s === 9) continue;
-    for (const r of [b + 1 < mb ? q + 1 : -1, a + 1 < nb ? q + mb : -1, c + 1 < nb ? q + nb * mb : -1]) if (r >= 0 && sign[r] !== 9 && sign[r]! > 0 !== s > 0) need[q] = need[r] = 1;
+    for (const [r, i, j, k] of [[b + 1 < mb ? q + 1 : -1, a, b + 1, c], [a + 1 < nb ? q + mb : -1, a + 1, b, c], [c + 1 < nb ? q + nb * mb : -1, a, b, c + 1]] as const) if (r >= 0 && sign[r] !== 9 && sign[r]! > 0 !== s > 0) { around(a, b, c); around(i, j, k); }
   }
   for (let c = 0; c < nb; c++) for (let a = 0; a < nb; a++) for (let b = 0; b < mb; b++) {
     const q = (c * nb + a) * mb + b, f = need[q]!;

@@ -3,7 +3,8 @@ import type { L10n } from '../../core/types';
 import { L, lang, type Lang } from '../../core/i18n';
 import type { Criterion, LessonDef, MetricId } from './types';
 
-interface MetricInfo { name: L10n; unit: string; digits: number }
+/** `k` turns the measured value into the unit. Pilots read their speed in km/h on the OSD, so the lessons say it like that too. */
+interface MetricInfo { name: L10n; unit: string; digits: number; k?: number }
 export const METRICS: Record<MetricId, MetricInfo> = {
   time: { name: L('Time', 'Süre'), unit: ' s', digits: 0 },
   resets: { name: L('Restarts', 'Yeniden başlama'), unit: '', digits: 0 },
@@ -17,8 +18,8 @@ export const METRICS: Record<MetricId, MetricInfo> = {
   pad: { name: L('Distance from the pad centre', 'İniş pedinin ortasına uzaklık'), unit: ' m', digits: 2 },
   drop: { name: L('Height lost', 'Kaybedilen irtifa'), unit: ' m', digits: 1 },
   over_rotation: { name: L('Rotation error', 'Dönüş hatası'), unit: '°', digits: 0 },
-  min_speed: { name: L('Lowest speed', 'En düşük hız'), unit: ' m/s', digits: 1 },
-  avg_speed: { name: L('Average speed', 'Ortalama hız'), unit: ' m/s', digits: 1 },
+  min_speed: { name: L('Lowest speed', 'En düşük hız'), unit: ' km/h', digits: 0, k: 3.6 },
+  avg_speed: { name: L('Average speed', 'Ortalama hız'), unit: ' km/h', digits: 0, k: 3.6 },
   path_error: { name: L('Average distance from the line', 'Çizgiye ortalama uzaklık'), unit: ' m', digits: 2 },
   spread: { name: L('Difference between laps', 'Turlar arası fark'), unit: '%', digits: 1 },
   propwash: { name: L('Prop wash', 'Propwash'), unit: '%', digits: 0 },
@@ -29,7 +30,7 @@ export const METRICS: Record<MetricId, MetricInfo> = {
   best_split: { name: L('Best lap', 'En iyi tur'), unit: ' s', digits: 1 },
 };
 export function formatMetric(m: MetricId, v: number, l: Lang = lang.peek()): string {
-  const s = v.toFixed(METRICS[m].digits), u = METRICS[m].unit;
+  const s = (v * (METRICS[m].k ?? 1)).toFixed(METRICS[m].digits), u = METRICS[m].unit;
   if (l !== 'tr') return s + u;
   return u === '%' ? `%${s.replace('.', ',')}` : s.replace('.', ',') + (u === ' s' ? ' sn' : u);
 }

@@ -22,14 +22,23 @@ export class Stage {
     const { room } = this;
     room.setView(view, explode);
     if (view !== 'hidden') this.last = view;
-    const jobs: Promise<unknown>[] = [];
+    const jobs: Promise<unknown>[] = [], enter = !this.inside && view !== 'hidden';
     // A menu that covers everything needs no bench behind it. It is built when the first menu shows it.
-    if (!this.inside && view !== 'hidden') { this.inside = true; jobs.push(room.enter().then(() => this.engine.cut())); }
+    if (enter) { this.inside = true; this.veil(true); jobs.push(room.enter().then(() => this.engine.cut())); }
     if (d) jobs.push(room.setDrone(d));
     this.busy = Promise.all([this.busy, ...jobs]).catch((e: unknown) => { console.error('the drone could not be shown', e); });
+    if (enter) this.unveil(++this.visit);
     return this.busy;
   }
-  hide(): void { this.inside = false; this.room.leave(); }
+  hide(): void { this.inside = false; this.veil(false); this.room.leave(); }
+
+  private visit = 0;
+  /** Nobody should see the bench without its drone, or both without their textures: the picture stays dark until everything stands there. */
+  private veil(on: boolean): void { this.engine.renderer.domElement.classList.toggle('wait', on); }
+  private unveil(visit: number): void {
+    const patience = new Promise((r) => { setTimeout(r, 3000); });
+    void this.busy.then(() => Promise.race([this.engine.materials.settled(), patience])).then(() => { if (visit === this.visit && this.inside) { this.engine.cut(); this.veil(false); } });
+  }
 
   frame(dt: number): void {
     const { room } = this;

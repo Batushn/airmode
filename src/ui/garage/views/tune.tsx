@@ -133,6 +133,7 @@ function Bench({ drone }: { drone: DroneConfig }) {
         <div class="g-scroll" ref={scroll}>{left}</div>
       </section>
       <aside class="g-panel g-evidence" data-hit><div class="g-scroll"><Evidence drone={drone} tab={shown} /></div></aside>
+      {simple && <div data-showroom />}
     </div>
   );
 }

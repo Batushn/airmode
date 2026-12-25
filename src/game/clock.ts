@@ -13,6 +13,9 @@ export class FrameClock {
   private interval = 0;
   /** Real time that has not been handed out yet, seconds. */
   private debt = 0;
+  /** Place of the last frame between two beats of the display, -0.5..0.5 refreshes, and its average size: 0.25 when there is no beat. */
+  private phase = 0;
+  private uneven = 0;
   private readonly recent = new Float64Array(15);
   private readonly sorted = new Float64Array(15);
   private seen = 0;
@@ -26,23 +29,48 @@ export class FrameClock {
     this.last = now;
     if (raw > MAX_FRAME) { this.debt = 0; return MAX_FRAME; }
     if (raw < 1e-4) { this.debt += raw; return 0; }
-    // Refresh interval: a slow average, checked against the median of the last frames so that it cannot settle on a fraction or a multiple.
+    // Refresh interval: a slow average, checked against the last frames. Their median has to be a small multiple of it, and when some
+    // of them are much shorter those are the single refreshes, the others missed one.
     this.recent[this.seen++ % 15] = raw;
     if (this.seen < 15) return raw;
     this.sorted.set(this.recent);
     this.sorted.sort();
-    const median = this.sorted[7];
-    if (Math.abs(this.interval - median) > median * 0.25) this.interval = median;
-    else if (Math.abs(raw - median) < median * 0.45) this.interval += (raw - this.interval) * 0.008;
+    const short = this.sorted[3], median = this.sorted[7], whole = Math.round(median / this.interval);
+    if (!(whole >= 1 && whole <= 3 && Math.abs(median - whole * this.interval) < this.interval * 0.42)) this.interval = median;
+    if (short < this.interval * 0.56) this.interval = short;
 
     const steps = Math.round(raw / this.interval);
     const even = steps * this.interval;
-    // Irregular frames (variable refresh, heavy load) are taken as they are.
-    let dt = steps > 0 && steps <= 4 && Math.abs(raw - even) < this.interval * 0.47 ? even : raw;
+    const off = (raw - even) / this.interval, near = steps > 0 && steps <= 4 && Math.abs(off) < 0.47;
+    if (near) this.interval += (raw / steps - this.interval) * 0.008;
+    // Late timestamps stay close to the beat of the display. With a variable refresh rate there is no beat and the frames are taken as they are.
+    this.phase = (this.phase + off) * 0.95;
+    this.phase -= Math.round(this.phase);
+    this.uneven += (Math.abs(this.phase) - this.uneven) * 0.02;
+    let dt = near && this.uneven < 0.2 ? even : raw;
     this.debt += raw - dt;
     const pay = Math.max(-0.1 * dt, Math.min(0.1 * dt, this.debt * 0.06));
     dt += pay;
     this.debt -= pay;
     return dt;
+  }
+}
+
+/** A picture may come this many milliseconds before its time, the next one waits longer for it. */
+const EARLY = 2;
+/** Frame limit. It holds on average: 60 frames on a 75 Hz display are four of every five pictures, not every second one. */
+export class FramePace {
+  private next = 0;
+  private seen = 0;
+  /** @param now timestamp of the refresh in milliseconds, @param limit frames per second, 0 = every refresh */
+  due(now: number, limit: number): boolean {
+    const gap = now - this.seen;
+    this.seen = now;
+    if (limit <= 0) return true;
+    const period = 1000 / limit;
+    // A display about as fast as the limit draws every refresh, or its jitter would drop a frame now and then.
+    if (now < this.next - EARLY && gap < period * 0.93) return false;
+    this.next = Math.min(Math.max(this.next + period, now), now + period + EARLY);
+    return true;
   }
 }

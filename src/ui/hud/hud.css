@@ -13,7 +13,7 @@
   /* ── flight ── */
   .hud { position: absolute; inset: 0; z-index: var(--z-hud); }
   /* A menu over the flight: the instruments step aside. */
-  .hud[data-paused] > :is(.hud-top, .hud-low, .countdown, .lesson, .warnings, .stats-hud, .touch-buttons) { display: none; }
+  .hud[data-paused] > :is(.hud-top, .hud-low, .countdown, .lesson, .warnings, .stats-hud, .touch-buttons, .gate-pointer, .hud-keys, .free-tasks) { display: none; }
   .hud-touch { position: absolute; inset: 0; pointer-events: auto; }
   .hud-top { position: absolute; top: clamp(.5rem, 2vh, 1.25rem); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: .5rem; pointer-events: none; }
   .hud-low { position: absolute; bottom: clamp(.75rem, 2.4vh, 1.5rem); left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: .875rem; pointer-events: none; }
@@ -27,8 +27,9 @@
   .gates { display: flex; gap: 2px; height: .375rem; } .gates i { flex: 1; background: rgb(255 255 255 / .22); } .gates i.done { background: var(--plate); } .gates i.next { background: var(--yellow); }
   .lap-toast { display: flex; align-items: center; gap: .875rem; padding: .25rem .5rem .25rem 1rem; min-height: 2.75rem; border-radius: var(--r-plate); background: var(--plate); color: var(--ink); font-weight: 600; animation: k-in var(--t) var(--ease); white-space: nowrap; }
   .lap-toast b { font-size: 1.625rem; font-stretch: 112%; font-weight: 780; letter-spacing: -.015em; padding-right: .5rem; } .lap-toast em { font-style: normal; font-weight: 700; padding: .1875rem .625rem; border-radius: 2px; background: rgb(17 23 26 / .1); } .lap-toast.best em { background: var(--yellow); }
-  .countdown { position: absolute; left: 50%; top: 40%; display: grid; place-items: center; min-width: 11rem; height: 11rem; padding: 0 2rem; background: var(--plate); color: var(--ink); border-radius: .5rem; transform: translate(-50%, -50%); animation: count .9s var(--ease) both; }
-  .countdown b { font-size: 9rem; font-stretch: 125%; font-weight: 900; letter-spacing: -.04em; line-height: 1; } .countdown.go { background: var(--green); }
+  /* Above the horizon line of a tilted camera, the first gate appears below it */
+  .countdown { position: absolute; left: 50%; top: 30%; display: grid; place-items: center; min-width: 11rem; height: 11rem; padding: 0 2rem; background: var(--plate); color: var(--ink); border-radius: .5rem; transform: translate(-50%, -50%); animation: count .9s var(--ease) both; }
+  .countdown b { font-size: 9rem; font-stretch: 125%; font-weight: 900; letter-spacing: -.04em; line-height: 1; } .countdown.go { background: var(--green); animation-duration: .65s; }
   @keyframes count { 0% { transform: translate(-50%, -50%) scale(1.25); opacity: 0; } 14% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .countdown { animation: none; } }
   :root[data-motion='reduced'] .countdown { animation: none; }
@@ -37,6 +38,14 @@
   .banner > div { display: grid; gap: .125rem; } .banner b { font-size: var(--fs-l); font-weight: 700; } .banner div > span { font-size: var(--fs-s); color: var(--g6); }
   .banner-bad { background: var(--red-deep); } .banner-bad div > span { color: #fff; }
   .keys-pair { display: flex; gap: 1rem; }
+  .tip { max-width: min(46rem, 92vw); } .tip .k-icon { flex: none; color: var(--yellow); }
+  /* Runs along an ellipse inside the picture: close enough to the middle to be seen without looking away from it. */
+  .gate-pointer { position: absolute; left: 50%; top: 48%; width: 3rem; margin: -1.5rem; display: grid; justify-items: center; gap: .125rem; pointer-events: none; color: var(--yellow); transform: translate(calc(var(--x, 0) * min(34vw, 52vh)), calc(var(--y, 0) * 30vh)); filter: drop-shadow(0 1px 2px rgb(0 0 0 / .65)); }
+  .gate-pointer.missed { color: var(--red); }
+  .gate-pointer svg { width: 3rem; transform: rotate(var(--a, 0)); } .gate-pointer path { fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: square; }
+  .gate-pointer span { font-size: var(--fs-s); font-weight: 700; color: #fff; }
+  .hud-keys { position: absolute; right: var(--edge); top: 50%; transform: translateY(-50%); display: grid; gap: .3125rem; min-width: 15rem; padding: .75rem 1rem; border-radius: var(--r-control); background: rgb(17 23 26 / .82); font-size: var(--fs-s); }
+  .hud-keys > div { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
   .crash { display: grid; justify-items: center; gap: .375rem; padding: .625rem 1.5rem .875rem; border-radius: var(--r-control); background: rgb(17 23 26 / .82); font-weight: 600; animation: k-in var(--t) var(--ease); } .crash b { font-size: 2.25rem; line-height: 1.15; } .crash-keys { display: flex; gap: 1.25rem; }
   .warnings { position: absolute; top: 17%; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: .625rem; pointer-events: none; }
   .bounds { display: flex; align-items: center; overflow: hidden; border-radius: var(--r-control); background: var(--red-deep); } .bounds > b { min-width: 4.5rem; padding: .625rem 1rem; background: var(--plate); color: var(--ink); font-size: 2.75rem; text-align: center; line-height: 1; } .bounds div { display: grid; padding: .375rem 1.25rem; line-height: 1.25; } .bounds strong { font-size: var(--fs-xl); font-weight: 750; }
@@ -45,7 +54,7 @@
   .hud-sticks { width: 12.5rem; height: 5.75rem; }
   .stats-hud { position: absolute; right: var(--edge); top: 50%; transform: translateY(-50%); display: grid; gap: .125rem; padding: .625rem .875rem; min-width: 11.5rem; border-radius: var(--r-control); background: rgb(17 23 26 / .78); font-size: var(--fs-xs); font-stretch: var(--narrow); } .stats-hud > div { display: flex; justify-content: space-between; gap: 1rem; } .stats-hud dt { color: var(--g5); } .stats-hud dd { font-weight: 650; }
 
-  .lesson { position: absolute; left: var(--edge); top: 50%; transform: translateY(-50%); width: 20.5rem; display: grid; gap: .625rem; padding: 0 1.125rem 1.125rem; overflow: hidden; background: rgb(28 35 39 / .9); border-radius: var(--r-panel); }
+  .lesson { position: absolute; left: var(--edge); top: 50%; transform: translateY(-50%); width: 20.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; padding: 0 1.125rem 1.125rem; overflow: hidden; background: rgb(28 35 39 / .9); border-radius: var(--r-panel); }
   .lesson-steps { display: flex; gap: 2px; height: .375rem; margin: 0 -1.125rem .5rem; } .lesson-steps i { flex: 1; background: rgb(255 255 255 / .2); overflow: hidden; } .lesson-steps i.done { background: var(--plate); } .lesson-steps u { display: block; height: 100%; background: var(--yellow); transform-origin: 0 0; }
   .lesson h2 { font-size: var(--fs-xl); font-stretch: 112%; font-weight: 750; line-height: 1.1; } .lesson > p { line-height: 1.38; }
   .lesson-focus { display: flex; gap: .5rem; font-size: var(--fs-s); color: var(--g6); }
@@ -53,15 +62,15 @@
   .tick { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--g4); } .tick > svg:not(.k-icon) { width: 1.25rem; height: 1.25rem; transform: rotate(-90deg); } .tick circle { fill: none; stroke: var(--yellow); stroke-width: 3; }
   .lesson li.done .tick { background: var(--green); color: var(--ink); box-shadow: none; } .lesson li.done { color: var(--g5); }
   .lesson-sticks { width: 100%; height: 7.5rem; margin-top: .25rem; }
-  .lesson-legend { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; font-size: var(--fs-xs); color: var(--g5); } .lesson-legend > div { display: grid; gap: .1875rem; justify-items: center; }
-  .lesson-legend span { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .1875rem; width: 7.5rem; } .lesson-legend span.on { color: var(--white); font-weight: 650; } .lesson-legend i { width: 1.25rem; font-style: normal; text-align: center; }
+  .lesson-legend { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .75rem; font-size: var(--fs-xs); color: var(--g5); } .lesson-legend > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .1875rem; justify-items: center; }
+  .lesson-legend span { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .1875rem; width: 100%; max-width: 7.5rem; } .lesson-legend span.on { color: var(--white); font-weight: 650; } .lesson-legend i { width: 1.25rem; font-style: normal; text-align: center; }
   .lesson-legend p { grid-column: 1 / -1; display: flex; align-items: center; gap: .375rem; } .lesson kbd { min-width: 1.25rem; padding: 0 .3125rem; border-radius: .1875rem; box-shadow: inset 0 0 0 1px currentColor; font: inherit; font-size: var(--fs-xs); line-height: 1.25rem; text-align: center; opacity: .85; } .lesson footer kbd { margin-left: .5rem; opacity: .7; }
   .lesson footer small { flex: 1; color: var(--g5); font-size: var(--fs-xs); line-height: 1.25; } .lesson-demo { height: 8.5rem; } .lesson-tip b { display: block; font-size: var(--fs-xs); font-weight: 700; opacity: .7; }
   .lesson-tip { padding: .5rem .75rem; border-radius: var(--r-control); background: var(--plate); color: var(--ink); font-size: var(--fs-s); font-weight: 550; }
   .lesson footer { display: flex; align-items: center; gap: .5rem; } .lesson-time { margin-left: auto; font-weight: 700; }
 
-  .lesson-touch { left: 50%; top: max(.5rem, env(safe-area-inset-top)); transform: translateX(-50%); width: min(23rem, 44vw); max-height: 62%; overflow: auto; padding: 0 .875rem .75rem; gap: .375rem; font-size: var(--fs-s); }
-  .lesson-touch .lesson-steps { margin: 0 -.875rem .25rem; } .lesson-touch h2 { font-size: var(--fs-l); } .lesson-touch :is(.lesson-sticks:not(.lesson-demo), .lesson-focus, .lesson-legend) { display: none; } .lesson-touch .lesson-demo { height: 5rem; } .lesson-touch ul { padding-top: .375rem; }
+  .lesson-touch { left: 50%; top: max(.5rem, env(safe-area-inset-top)); transform: translateX(-50%); width: min(23rem, 35vw); max-height: 62%; overflow: auto; padding: 0 .875rem .75rem; gap: .375rem; font-size: var(--fs-s); }
+  .lesson-touch .lesson-steps { margin: 0 -.875rem .25rem; } .lesson-touch h2 { font-size: var(--fs-l); } .lesson-touch .lesson-focus, .lesson-touch:not([data-wait]) :is(.lesson-sticks:not(.lesson-demo), .lesson-legend) { display: none; } .lesson-touch[data-wait] { max-height: 94%; } .lesson-touch[data-wait] .lesson-sticks { height: 4.5rem; } .lesson-touch .lesson-demo { height: 5rem; } .lesson-touch ul { padding-top: .375rem; }
   .lesson-touch[data-brief] > :is(p:not(.lesson-tip), footer) { display: none; }
 
   .free-hud { display: grid; justify-items: center; gap: .25rem; min-width: 12rem; padding: .25rem 1.25rem .5rem; background: rgb(17 23 26 / .88); border-radius: var(--r-control); } .free-score { font-size: 2.625rem; font-stretch: 115%; font-weight: 780; letter-spacing: -.02em; line-height: 1.1; }
@@ -74,7 +83,7 @@
   .free-tasks ul { display: grid; } .free-tasks li { display: flex; align-items: center; gap: .5rem; min-height: 1.875rem; border-top: 1px solid var(--line); color: var(--g6); } .free-tasks li > .k-icon { color: var(--g4); } .free-tasks li.done { color: var(--g5); } .free-tasks li.done > .k-icon { color: var(--green); } .free-tasks span { flex: 1; } .free-tasks b { font-weight: 650; }
 
   .touch-buttons { position: absolute; top: 16%; right: max(.75rem, env(safe-area-inset-right)); display: flex; gap: .375rem; }
-  .am .touch-buttons .k-btn { background: rgb(17 23 26 / .72); }
+  .am .touch-buttons .k-btn:not(.k-btn-primary, .k-btn-plate) { background: rgb(17 23 26 / .72); }
   .hud-pause { position: absolute; top: 1rem; right: var(--edge); }
 
   /* Under a menu the goggles text would only be noise. */

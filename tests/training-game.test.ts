@@ -87,6 +87,7 @@ describe('daily challenge', () => {
     expect(new Set(Array.from({ length: 5 }, (_, i) => dailyFor(maps, day(off + i))!.map)).size).toBe(5);
     expect(dailyFor([], day(0))).toBeNull();
     expect(dailyFor(maps.map((m) => ({ ...m, user: true })), day(0))).toBeNull();
+    expect(dailyFor(maps.map((m) => ({ ...m, category: 'training' as const })), day(0))).toBeNull();
   });
   it('gives three different tasks that change from day to day', () => {
     const texts = new Set<string>();
@@ -95,9 +96,11 @@ describe('daily challenge', () => {
       expect(t).toHaveLength(3);
       expect(new Set(t.map((x) => x.id)).size).toBe(3);
       for (const c of t) { expect(c.text.en + c.text.tr).not.toMatch(/\{|undefined|NaN/); if (c.trick) expect(trickPoints(ev(c.trick, { value: 10 }))).toBeGreaterThan(0); }
-      texts.add(t.map((x) => x.text.en).join());
+      texts.add(t.map((x) => x.text.en + x.text.tr).join());
     }
     expect(texts.size).toBeGreaterThan(40);
+    // Names of people keep their capital, in Turkish too, where the small I has no dot
+    for (const x of texts) expect(x).not.toMatch(/immelmann|ımmelmann|rubik/);
     if (process.env.FLY) for (let i = 0; i < 5; i++) console.log(dailyTasks(field, dayKey(day(i))).map((x) => `${x.text.en} | ${x.text.tr}`));
   });
   it('counts days in a row', () => {

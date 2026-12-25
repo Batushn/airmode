@@ -22,7 +22,7 @@ export { addLog, aId, bId, capture, importFiles, select, tab } from './state';
 
 const TABS: { id: Tab; label: L10n }[] = [
   { id: 'traces', label: L('Traces', 'Eğriler') }, { id: 'step', label: L('Step response', 'Adım cevabı') }, { id: 'frequency', label: L('Noise', 'Gürültü') },
-  { id: 'tuning', label: L('Tuning', 'Ayar') }, { id: 'real', label: L('Real quad', 'Gerçek drone') },
+  { id: 'tuning', label: L('Tuning', 'Tune') }, { id: 'real', label: L('Real quad', 'Gerçek drone') },
 ];
 
 let picker: HTMLInputElement | null = null;

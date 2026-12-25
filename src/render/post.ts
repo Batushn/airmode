@@ -301,6 +301,7 @@ void main() {
     if (!FAR_DEPTH(depth)) ao = occlusion(uv, v, z);
   #endif
   vec3 c = vec3(0.0);
+  float blur = 0.0;
   float edge = dot(p * uLens.zw, p * uLens.zw); // 0 centre, 1 corner (lens), also fine for flat pictures
   #ifdef MOTION
     // Where was this point one shutter time ago? The path is followed in ray space, so it bends with the lens.
@@ -314,7 +315,9 @@ void main() {
     float px = q1.z < -1e-3 ? length((q1.xy / -q1.z - q0.xy / -q0.z) * uExt[v].zw * vec2(textureSize(tColor0, 0))) : 40.0;
     int n = clamp(int(px * 0.6) + 1, 1, TAPS);
     n = smear > 0.02 ? TAPS : max(n, 3);
-    float jitter = amIgn(gl_FragCoord.xy) - 0.5;
+    // A new pattern in every picture, so that the eye averages it away. Later passes smooth what is left of it and do not sharpen here.
+    float jitter = amIgn(gl_FragCoord.xy + 5.588238 * floor(mod(amCam.w * 90.0, 64.0))) - 0.5;
+    blur = clamp((px - 2.5) / 7.0, 0.0, 1.0);
     D *= min(1.0, 90.0 / max(px, 1.0));
     vec3 wsum = vec3(0.0);
     float turn = hash12(gl_FragCoord.xy + 3.0) * 6.2832;
@@ -355,16 +358,17 @@ void main() {
   // Sensor noise sits in the shadows, the last term hides 8 bit steps.
   float lum = dot(c, vec3(0.3, 0.6, 0.1));
   c += n0 * (uFx.z * 0.085 * (1.0 - lum) * (0.35 + lum) + 1.0 / 255.0);
-  gl_FragColor = vec4(c, lum);
+  gl_FragColor = vec4(c, blur);
 }`;
 
-/** Last pass for a clean picture: edge smoothing when nothing better ran, then contrast adaptive sharpening. */
+/** Last pass for a clean picture: edge smoothing when nothing better ran, then contrast adaptive sharpening. Alpha says how much the motion blurred a pixel. */
 const FINISH = /* glsl */ `
 varying highp vec2 vUv; uniform sampler2D tSrc; uniform vec4 uOut; uniform float uSharp;
 float L(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
   vec2 t = uOut.xy;
-  vec3 m = textureLod(tSrc, vUv, 0.0).rgb;
+  vec4 mid = textureLod(tSrc, vUv, 0.0);
+  vec3 m = mid.rgb;
   vec3 n = textureLod(tSrc, vUv + vec2(0.0, t.y), 0.0).rgb, s = textureLod(tSrc, vUv - vec2(0.0, t.y), 0.0).rgb;
   vec3 e = textureLod(tSrc, vUv + vec2(t.x, 0.0), 0.0).rgb, w = textureLod(tSrc, vUv - vec2(t.x, 0.0), 0.0).rgb;
   vec3 o = m;
@@ -406,7 +410,13 @@ void main() {
     vec3 k = a * (-1.0 / mix(9.0, 4.8, uSharp));
     o = clamp((o + (n + s + e + w) * k) / (1.0 + 4.0 * k), lo - 0.015, hi + 0.015);
   }
-  gl_FragColor = vec4(o, 1.0);
+  // Four bilinear taps two thirds of a pixel away make a 3 x 3 box. The jitter of the motion blur has the same mean in every such box, so its grain is gone.
+  if (mid.a > 0.01) {
+    vec2 h = t * 0.6667;
+    vec3 box = textureLod(tSrc, vUv + h, 0.0).rgb + textureLod(tSrc, vUv - h, 0.0).rgb + textureLod(tSrc, vUv + vec2(h.x, -h.y), 0.0).rgb + textureLod(tSrc, vUv + vec2(-h.x, h.y), 0.0).rgb;
+    o = mix(o, box * 0.25, mid.a);
+  }
+  gl_FragColor = vec4(o, mid.a);
 }`;
 
 export interface PostQuality {

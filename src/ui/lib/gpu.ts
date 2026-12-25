@@ -12,16 +12,19 @@ export function rateGpu(name: string, cores: number, mobile: boolean): QualityLe
   const num = (re: RegExp) => Number(re.exec(n)?.[1] ?? 0);
   if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'low';
   if (mobile) { const adreno = num(/adreno\D*(\d{3})/); return adreno >= 730 || /apple gpu|immortalis|xclipse 9[2-9]/.test(n) ? 'medium' : 'low'; }
-  const rtx = num(/rtx\s*(?:a|pro )?(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), rx = num(/\brx\s*(\d{3,4})/), arc = /\barc\b/.test(n);
-  if (rtx) return rtx % 100 >= 70 || rtx >= 4060 ? 'ultra' : 'high';
-  if (gtx) return gtx >= 1070 ? 'high' : gtx >= 950 ? 'medium' : 'low';
-  if (rx) return rx >= 6000 && rx % 1000 >= 700 || rx >= 9000 ? 'ultra' : rx >= 5600 ? 'high' : 'medium';
-  if (arc) return 'high';
+  const rtx = num(/rtx\s*(?:a|pro )?(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), rx = num(/\brx\s*(\d{3,4})/), arc = num(/\barc\b.*?\b[ab](\d{3})/);
+  // The names of laptop chips promise more than their power limit allows.
+  const strong = !/laptop|mobile|max-q/.test(n);
+  if (rtx) return strong && (rtx >= 4070 && rtx % 100 >= 70 || rtx >= 3080 && rtx % 100 >= 80) ? 'ultra' : strong || rtx % 100 >= 60 ? 'high' : 'medium';
+  if (gtx) return gtx >= 1070 && gtx !== 1630 && gtx !== 1650 ? 'high' : gtx >= 950 ? 'medium' : 'low';
+  if (rx) return strong && (rx >= 6000 && rx % 1000 >= 800 || rx >= 9000 && rx % 100 >= 70) ? 'ultra' : rx >= 9000 || rx >= 5600 && rx % 1000 >= 600 ? 'high' : 'medium';
+  if (/\barc\b/.test(n)) return arc >= 570 ? 'high' : 'medium';
   if (/apple m\d+ (pro|max|ultra)|apple m[3-9]/.test(n)) return 'high';
   if (/apple/.test(n)) return 'medium';
   if (/radeon (6[8-9]0m|7[4-9]0m|8[0-9]0m)|iris|780m|890m|xe/.test(n)) return 'medium';
-  if (/intel|uhd|hd graphics|vega|radeon\s*(tm)?\s*graphics|mali|adreno|powervr/.test(n)) return 'low';
-  return cores >= 8 ? 'high' : 'medium';
+  if (/intel|uhd|\bmx\s*\d|geforce gt \d|hd graphics|vega|radeon\s*(tm)?\s*graphics|mali|adreno|powervr/.test(n)) return 'low';
+  // A name nobody knows is more often a small chip or a hidden name than a big card, and a first flight that stutters is worse than one that could look better.
+  return cores >= 6 ? 'medium' : 'low';
 }
 export function guessGpu(): GpuGuess {
   const c = document.createElement('canvas'), gl = c.getContext('webgl2');

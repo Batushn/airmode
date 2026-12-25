@@ -20,7 +20,7 @@ export function fakeApp(padKind: string): { replay(rec: Recording, t: number): R
   let replayer: ReplayControls | null = null;
   const fake: AppApi = {
     start: () => new Promise(() => undefined), resume: idle, restart: idle, quit() { replayer = null; }, applyDrone: idle, showroom: idle, edit: async () => undefined, replay: async (r) => { controls(r, 0); },
-    get replayer() { return replayer; }, photo: idle, screenshot: async () => new Blob(), sim: undefined as unknown as AppApi['sim'], input, audio,
+    get replayer() { return replayer; }, closeReplay: () => false, photo: idle, screenshot: async () => new Blob(), sim: undefined as unknown as AppApi['sim'], input, audio,
   };
   function controls(recording: Recording, t: number): ReplayControls { const time = signal(t); return (replayer = { recording, duration: 78.42, time, playing: signal(true), speed: signal(1), camera: signal<ReplayCamera>('tv'), seek: (x) => { time.value = x; } }); }
   installApp(fake);

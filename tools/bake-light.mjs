@@ -20,6 +20,9 @@ const make = async (known) => {
   const world = window.__app.session.world, { probeStamp, toText } = await import('/src/world/baked.ts');
   const stamp = probeStamp(world.def);
   if (known === stamp) return { stamp };
+  // More workers than a game should take
+  const { simTools } = await import('/src/sim/tools.ts');
+  simTools().size = Math.max(4, navigator.hardwareConcurrency - 3);
   const t = performance.now(), p = await world.packLight();
   return p ? { stamp: p.stamp, text: toText(p.bytes), ms: Math.round(performance.now() - t) } : { stamp, none: true };
 };
@@ -27,8 +30,8 @@ const make = async (known) => {
 let bad = 0;
 for (const id of ids.length ? ids : all) {
   const known = opt.force ? '' : (read()[id] ?? '');
-  const r = spawnSync('node', [resolve(root, 'tools/shot.mjs'), '--url', `${opt.url}/?map=${id}&freeze=1&hud=0&quality=high`, '--out', `.cache/light/${id}.jpg`, '--w', '1280', '--h', '720', '--wait', '600',
-    '--shots', `light=__app.session.frozen = true, (${make})('${known}')`], { cwd: root, encoding: 'utf8', timeout: 900e3, maxBuffer: 1 << 28 });
+  const r = spawnSync('node', [resolve(root, 'tools/shot.mjs'), '--url', `${opt.url}/?map=${id}&freeze=1&hud=0&quality=high`, '--out', `.cache/light/${id}.jpg`, '--w', '1280', '--h', '720', '--wait', '1500',
+    '--shots', `light=__app.session.frozen = true, (${make})('${known}')`], { cwd: root, encoding: 'utf8', timeout: 1800e3, maxBuffer: 1 << 28 });
   const found = /\[eval light\] (.*)/.exec(r.stdout), got = found && JSON.parse(found[1]);
   if (!got) { bad++; console.log(`${id}: FAILED\n${`${r.stdout}${r.stderr}`.slice(-600)}`); continue; }
   if (!got.text && !got.none) { console.log(`${id}: up to date`); continue; }

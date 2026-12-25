@@ -8,7 +8,7 @@ import type { ChapterId, LessonMeta } from '../../game/lessons/types';
 import { chapters, currentDrone, droneById, launch, lessons, mapInfo } from '../content';
 import { Button, clickSound, EmptyState, hoverSound, Icon, Stars, Tabs, Toggle } from '../kit';
 import { Difficulty, MapPicture } from '../lib/course';
-import { DIFFICULTY } from '../lib/format';
+import { DIFFICULTY, mph } from '../lib/format';
 import { Screen } from '../shell';
 import { Practice } from './practice';
 import { Skills } from './skills';
@@ -72,7 +72,7 @@ function LessonCard({ lesson: l }: { lesson: LessonMeta }) {
       <p class="maps-facts"><span class="maps-diff"><Difficulty value={l.level} label={`${t(L('Difficulty', 'Zorluk'))}: ${t(DIFFICULTY[l.level - 1]!)}`} />{t(DIFFICULTY[l.level - 1]!)}</span><span>{t(L('{n} min', '{n} dk'), { n: l.minutes })}</span><span>{t([L('Acro', 'Acro'), L('Angle', 'Angle'), L('Horizon', 'Horizon')][l.mode] ?? L('Acro', 'Acro'))}</span></p>
       <p>{t(l.blurb)}</p>
       <ol class="star-goals">
-        {l.stars.map((goals, i) => <li key={i} class={have > i ? 'done' : ''}><Stars value={i + 1} size={.95} /><span>{goals.map((g, k) => (k ? lowerFirst(t(g)) : t(g))).join(', ')}</span></li>)}
+        {l.stars.map((goals, i) => <li key={i} class={have > i ? 'done' : ''}><Stars value={i + 1} size={.95} /><span>{goals.map((g, k) => mph(k ? lowerFirst(t(g)) : t(g))).join(', ')}</span></li>)}
       </ol>
       {before.length > 0 && <p class="t-small train-before">{t(L('Easier after: {l}', 'Önce şunu yaparsan kolaylaşır: {l}'), { l: before.map((b) => t(b.title)).join(', ') })}</p>}
       <Toggle label={t(L('Use the lesson’s drone', 'Dersin drone’unu kullan'))} value={!own} onChange={(v) => setSetting('gameplay', { lesson_drone: v })} hint={drone ? t(L('You will fly {d}.', '{d} ile uçacaksın.'), { d: drone.name }) : undefined} />

@@ -158,7 +158,7 @@ export function car(b: Build, kind: string, color: string, seed: number, lit: bo
     cabin: b.art(`cabin-${kind}`, ...size(q.box.cabin, 620), cabinArt(q.box.cabin, q.windows, [c.seatX, c.seatX + 0.95], s.belt), 'lens'), screen: b.art(`screen-${kind}`, ...tall(q.box.screen, 520, 1.6), screenArt(q.box.screen, s.belt, false), 'lens'), back: b.art(`back-${kind}`, ...tall(q.box.back, 440, 1.3), screenArt(q.box.back, s.belt, true), 'lens'),
     grille: b.art(`grille-${kind}`, ...size(q.box.grille, 520), grilleArt(c.grille, true), 'gloss'), intake: b.art('intake', 520, 70, grilleArt(1, false), 'gloss'), pocket: b.art('pocket', 150, 90, pocketArt, 'gloss') } : {}) };
   b.at([0, 0, -s.L / 2], () => {
-    const skin = (lod: 0 | 1): void => { if (b.dry) return; const k = `${kind}${lod}`; let parts = skins.get(k); if (!parts) skins.set(k, (parts = body.parts(lod ? 2.1 : 1, carCuts(kind, c, body, lod)))); for (const [name, g] of parts) b.mesh(to[name], g.P, g.N, g.I, g.UV); };
+    const skin = (lod: 0 | 1 | 2): void => { if (b.dry) return; const k = `${kind}${lod}`; let parts = skins.get(k); if (!parts) skins.set(k, (parts = body.parts([1, 2.1, 7][lod], carCuts(kind, c, body, lod ? 1 : 0)))); for (const [name, g] of parts) b.mesh(to[name], g.P, g.N, g.I, g.UV); };
     const detail = (lod: 0 | 1): void => {
       skin(lod);
       for (const sg of [1, -1]) {
@@ -194,7 +194,16 @@ export function car(b: Build, kind: string, color: string, seed: number, lit: bo
       });
     };
     b.lod(0, 24, () => detail(0));
-    b.lod(24, 1e9, () => detail(1));
+    b.lod(24, 60, () => detail(1));
+    // A car park in the distance: the same outline and windows with a tenth of the triangles.
+    b.lod(60, 1e9, () => {
+      skin(2);
+      for (const sg of [1, -1]) for (const xw of [s.xf, s.xr]) {
+        b.extrude(m.cavity, [...arcPts(xw, s.R, aR, 0, 180, 5), [xw - aR, s.body[0][1]], [xw + aR, s.body[0][1]]], 0.02, [0, 0, sg * (hw - 0.37)]);
+        b.cyl(m.tyre, s.R, s.tyre, [xw, s.R, sg * (hw - s.tyre / 2 - 0.03)], { rot: [90, 0, 0], seg: 10 });
+        b.cyl(m.rim, s.R * 0.66, 0.01, [xw, s.R, sg * (hw - 0.027)], { rot: [90, 0, 0], seg: 10 });
+      }
+    });
     // Pan that closes the shell from below, following the outline and the wheel houses: without it the sun shines in through the
     // bonnet and out again next to the wheels.
     if (!b.dry) {

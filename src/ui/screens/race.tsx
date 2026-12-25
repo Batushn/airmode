@@ -11,7 +11,7 @@ import { useMapDef } from './maps';
 
 type Row = { id: string; map: MapInfo; course: MapInfo['courses'][number] };
 export function Races() {
-  const rows = useMemo<Row[]>(() => allMaps.value.flatMap((map) => map.courses.filter((c) => c.kind !== 'freestyle_line').map((course) => ({ id: `${map.id}/${course.id}`, map, course }))), [allMaps.value]);
+  const rows = useMemo<Row[]>(() => allMaps.value.flatMap((map) => map.courses.map((course) => ({ id: `${map.id}/${course.id}`, map, course }))), [allMaps.value]);
   const [id, setId] = useState(route.value.arg && rows.some((r) => r.id === route.value.arg) ? route.value.arg : rows[0]?.id);
   const row = rows.find((r) => r.id === id) ?? rows[0];
   useEffect(() => { app.showroom(null, 'hidden'); }, []);

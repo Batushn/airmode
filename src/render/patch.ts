@@ -461,6 +461,8 @@ export function patchShader(shader: { vertexShader: string; fragmentShader: stri
   if (custom) { shader.fragmentShader = atEnd(p, FINAL_STAGE); return; }
   if (f.surface) {
     p = replace(p, '#include <map_fragment>', 'amSurface();\n diffuseColor.rgb *= amAlbedo;\n#ifdef USE_ALPHATEST\n diffuseColor.a *= amHeight;\n#endif');
+    // With multisampling a pixel on a silhouette can be shaded beside its triangle, where the vertex colour runs on below zero: a black dot in the sky.
+    p = replace(p, '#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);');
     p = replace(p, '#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * amArmV.g;');
     p = replace(p, '#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * amArmV.b;');
   }

@@ -44,10 +44,10 @@ export interface LessonView {
   anim?: StickAnim;
   /** The step waits for the pilot to read the card; `next` is called by the button. */
   waiting?: boolean;
-  /** Advice after a failed try. */
+  /** The reason for a failed try, or advice in flight. */
   tip?: L10n | null;
-  /** The tip is about the try before this one. */
-  again?: boolean;
+  /** Advice about the try before this one, stays while the next one begins. */
+  last?: L10n | null;
   /** Tries of this step so far, 1 = first. After a few the demonstration is offered more clearly. */
   attempt?: number;
   /** The limits have been widened after several fails. */
@@ -88,6 +88,8 @@ export interface ResultView {
   /** Personal best before this run. */
   previous?: number;
   best?: boolean;
+  /** The replay is stored already. */
+  saved?: boolean;
   /** Lesson */
   lesson?: { id: string; title: L10n; /** One line why it matters, or what to practise next */ note?: L10n };
   stars?: 0 | 1 | 2 | 3;
@@ -108,6 +110,8 @@ export interface ResultView {
 
 /** Live stick positions for the overlay, written every frame. A plain object, the overlay reads it in its own frame callback. */
 export const sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+/** Arrow at the edge of the picture while the next gate is out of sight, written every frame. `on` is how clearly it is drawn (0..1), `angle` in radians clockwise from the top. */
+export const gatePointer = { on: 0, angle: 0, distance: 0, missed: false };
 /** The same for a demonstration of the lesson. */
 export const demoSticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 
@@ -119,6 +123,8 @@ export const hud = {
   prompt: signal<PromptKind | null>(null),
   /** Running race clock in seconds since GO, may change every frame. */
   clock: signal(0),
+  /** Motors are live. */
+  armed: signal(false),
   /** Assign a copy when a gate, lap, phase or hint changed: `hud.race.value = { ...race.state }`. */
   race: signal<RaceState | null>(null),
   course: signal<CourseDef | null>(null),
@@ -142,6 +148,10 @@ export const hud = {
   /** Practice speed, shown when it is not 1. */
   speed: signal(1),
   note: signal<{ id: number; text: L10n } | null>(null),
+  /** One explanation in plain words that stays long enough to be read. */
+  tip: signal<{ id: number; title: L10n; text: L10n } | null>(null),
+  /** List of the keys over the flight. */
+  keys: signal(false),
   result: signal<ResultView | null>(null),
   photo: signal(false),
 };
@@ -169,15 +179,19 @@ export function pushTrick(v: Omit<TrickView, 'id'>): void {
 /** Short confirmation of a key press, e.g. "Angle mode", "Ghost off", "Camera: chase". */
 export function note(text: L10n): void { hud.note.value = { id: ++serial, text }; later('note', 1500, () => { hud.note.value = null; }); }
 
+/** Explains something that happens for the first time, in words for a beginner. */
+export function showTip(title: L10n, text: L10n, ms = 10_000): void { hud.tip.value = { id: ++serial, title, text }; later('tip', ms, () => { hud.tip.value = null; }); }
+
 export function resetHud(): void {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
   hud.prompt.value = hud.race.value = hud.course.value = hud.lap.value = hud.split.value = hud.lesson.value = hud.freestyle.value = null;
-  hud.crash.value = hud.battery.value = hud.bounds.value = hud.failsafe.value = hud.lostController.value = hud.note.value = hud.result.value = null;
+  hud.crash.value = hud.battery.value = hud.bounds.value = hud.failsafe.value = hud.lostController.value = hud.note.value = hud.tip.value = hud.result.value = null;
   hud.tricks.value = [];
   hud.clock.value = 0;
   hud.speed.value = 1;
-  hud.photo.value = false;
+  hud.photo.value = hud.armed.value = hud.keys.value = false;
   hud.visible.value = true;
+  gatePointer.on = 0;
   sticks.roll = sticks.pitch = sticks.yaw = sticks.throttle = 0;
 }

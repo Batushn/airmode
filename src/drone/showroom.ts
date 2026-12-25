@@ -38,7 +38,8 @@ const SHOTS: Record<Exclude<ShowroomView, 'hidden'>, Shot> = {
   battery: { yaw: 122, pitch: 24, dist: 6.4, at: (l) => l.battery_.pos, size: (l) => Math.hypot(...l.battery_.size) / 2, x: 0, y: 0, sway: 9, part: 'battery' },
   camera: { yaw: 24, pitch: 10, dist: 11, at: (l) => l.camera_.pos, size: (l) => l.camera_.size * 0.75, x: 0, y: 0, sway: 9, part: 'camera' },
   electronics: { yaw: 58, pitch: 24, dist: 7.6, at: (l) => [0, (l.board.fcY + l.board.escY) / 2, 2], size: (l) => l.board.half * 1.25, x: 0, y: 0, sway: 8, part: 'fc', open: 0.55 },
-  top: { yaw: 0, pitch: 84, dist: 4.6, x: 0, y: 0, sway: 0 },
+  // From behind, so that the nose points up in the picture like in every drawing of a quad
+  top: { yaw: 180, pitch: 84, dist: 4.6, x: 0, y: 0, sway: 0 },
 };
 /** Ducts stand in front of their motors: look over the rim, and at the camera from between the front ducts. */
 const DUCTED: Partial<Record<ShowroomView, Shot>> = {

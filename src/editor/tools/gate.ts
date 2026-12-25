@@ -109,7 +109,7 @@ export class GateTool implements Tool {
   put(): void {
     const { ed } = this;
     this.refresh();
-    if (this.closing) { this.close(); ed.setTool('select'); ed.notify(L('Lap closed. Shift P starts the race.', 'Tur kapandı. Shift P yarışı başlatır.'), 'ok'); return; }
+    if (this.closing) { this.close(); ed.setTool('select'); ed.notify(L('Lap closed. “Race” at the top right starts the clock.', 'Tur kapandı. Sağ üstteki “Yarış” düğmesi süreyi başlatır.'), 'ok'); return; }
     if (!this.spot && !this.use) return;
     ed.history.begin(L('Add gate', 'Kapı ekle'));
     const course = ed.ensureCourse();

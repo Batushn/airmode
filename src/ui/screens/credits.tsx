@@ -3,6 +3,7 @@ import { app } from '../../core/app';
 import type { Manifest } from '../../core/assets';
 import { L, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
+import { currentDrone } from '../content';
 import { Button, Icon, Tabs } from '../kit';
 import { Screen } from '../shell';
 
@@ -21,7 +22,7 @@ const SOFTWARE: [name: string, licence: string, url: string, use: L10n][] = [
 export function Credits() {
   const [credits, setCredits] = useState<Manifest['credits'] | null>(null);
   const [tab, setTab] = useState<'about' | 'assets' | 'software'>('about');
-  useEffect(() => { app.showroom(null, 'home'); fetch(`${import.meta.env.BASE_URL}assets/manifest.json`).then((r) => r.json()).then((m: Manifest) => setCredits(m.credits ?? []), () => setCredits([])); }, []);
+  useEffect(() => { app.showroom(currentDrone.peek() ?? null, 'home'); fetch(`${import.meta.env.BASE_URL}assets/manifest.json`).then((r) => r.json()).then((m: Manifest) => setCredits(m.credits ?? []), () => setCredits([])); }, []);
   const people = [...(credits ?? []).reduce((m, c) => m.set(c.author, [...(m.get(c.author) ?? []), c]), new Map<string, Manifest['credits']>())].sort((a, b) => b[1].length - a[1].length);
   return (
     <Screen title={L('Credits and licences', 'Emeği geçenler ve lisanslar')} scrim="soft" class="credits">

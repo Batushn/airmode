@@ -83,11 +83,12 @@ const LABEL = {
   ready: L('Ready to fly', 'Uçuşa hazır'),
 };
 
-export async function buildWorld(def: MapDef, engine: Engine, sim: ISim | null, onProgress?: Progress): Promise<LiveWorld> {
+/** `light` false: nobody waits for the bounce light, the caller asks for it with `rebake()` when it suits. */
+export async function buildWorld(def: MapDef, engine: Engine, sim: ISim | null, onProgress?: Progress, light = true): Promise<LiveWorld> {
   const report: Progress = (p, l) => onProgress?.(p, l);
   report(0, LABEL.start);
   const world = new World(def, engine, sim);
-  try { await world.build(report); } catch (e) { world.dispose(); throw e; }
+  try { await world.build(report, light); } catch (e) { world.dispose(); throw e; }
   report(1, LABEL.ready);
   return world;
 }
@@ -131,7 +132,7 @@ class World implements LiveWorld {
     this.root.add(this.instances.root);
   }
 
-  async build(report: Progress): Promise<void> {
+  async build(report: Progress, light: boolean): Promise<void> {
     const { def, engine } = this;
     report(0.02, LABEL.sky);
     const sky = engine.setEnvironment(def.env);
@@ -140,26 +141,32 @@ class World implements LiveWorld {
       ...def.objects.map((o) => ({ prefab: o.prefab, params: o.params })),
       ...def.scatter.flatMap((s) => s.items),
     ];
-    let loaded = 0;
-    const assets = this.preload(items, (d, n) => { loaded = d / Math.max(1, n); report(0.08 + loaded * 0.42, LABEL.assets); });
-    const terrain = this.makeTerrain(report);
-    await Promise.all([sky, assets, terrain]);
+    // Shapes are built while the terrain is computed and textures arrive, both of which happen in other threads.
+    let loaded = 0, shaped = 0;
+    const tell = (): void => report(0.05 + loaded * 0.4 + shaped * 0.15, loaded < 1 ? LABEL.assets : LABEL.objects);
+    const ground = Promise.all([sky, this.makeTerrain(report)]);
+    // Awaited below, a failure in the meantime is not a second one.
+    ground.catch(() => undefined);
+    let assets: Promise<void> = Promise.resolve();
+    await new Promise<void>((models, failed) => { assets = this.preload(items, (d, n) => { loaded = d / Math.max(1, n); tell(); }, models); assets.catch(failed); });
+    loaded ||= items.length ? 0 : 1;
     if (this.disposed) return;
-
-    report(0.52, LABEL.objects);
-    await breathe();
-    if (!(await this.prepare(def.objects, (p) => report(0.52 + p * 0.08, LABEL.objects)))) return;
+    if (!(await this.prepare(items, (p) => { shaped = p; tell(); }))) return;
+    await ground;
+    if (this.disposed) return;
     for (const o of def.objects) this.insert(o);
     this.refreshCourses();
 
     report(0.6, LABEL.nature);
     await breathe();
-    if (!(await this.prepare(def.scatter.flatMap((s) => s.items), (p) => report(0.6 + p * 0.05, LABEL.nature)))) return;
     this.placeScatter();
     await this.rebuildGrass();
     await Promise.all([this.rebuildWater(), this.makeWeather()]);
     if (this.disposed) return;
     this.instances.flush();
+    // The first picture should be complete: textures, and the woods in the distance.
+    await Promise.all([assets, this.terrain?.ready]);
+    if (this.disposed) return;
     engine.scene.add(this.root);
     engine.invalidateShadows();
 
@@ -171,7 +178,7 @@ class World implements LiveWorld {
     await breathe();
     this.syncPhysics();
 
-    if (engine.settings.probes) {
+    if (light && engine.settings.probes) {
       report(0.76, LABEL.probes);
       await this.rebake((p) => report(0.76 + p * 0.23, LABEL.probes));
     } else engine.setProbes(null);
@@ -243,7 +250,7 @@ class World implements LiveWorld {
 
   // ── kinds
 
-  private async preload(items: { prefab: string; params?: PrefabParams }[], onProgress?: (d: number, n: number) => void): Promise<void> {
+  private async preload(items: { prefab: string; params?: PrefabParams }[], onProgress?: (d: number, n: number) => void, onModels?: () => void): Promise<void> {
     const seen = new Map<string, { def: NonNullable<ReturnType<typeof getPrefab>>; params: PrefabParams }>();
     for (const i of items) {
       const d = getPrefab(i.prefab);
@@ -251,7 +258,7 @@ class World implements LiveWorld {
       const params = resolveParams(d, i.params);
       seen.set(protoKey(d.id, params), { def: d, params });
     }
-    await this.context.preload([...seen.values()], onProgress);
+    await this.context.preload([...seen.values()], onProgress, onModels);
   }
   /** Builds shapes in slices, so that the loading screen stays alive. False when the map was closed meanwhile. */
   private async prepare(items: { prefab: string; params?: PrefabParams }[], onProgress: (p: number) => void): Promise<boolean> {
@@ -389,6 +396,17 @@ class World implements LiveWorld {
     return r ? { bounds: r.bounds, openings: r.openings ?? [], lights: r.lights?.length ?? 0 } : null;
   }
   objectBounds(id: string): THREE.Box3 | null { const e = this.entries.get(id); return e ? this.instances.boundsOf(e.handle) : null; }
+  crowns(): THREE.Box3[] {
+    const out: THREE.Box3[] = [];
+    const take = (kind: Kind, handle: number): void => {
+      if (kind.category !== 'tree') return;
+      const b = this.instances.boundsOf(handle);
+      if (b.max.y - b.min.y > 1) out.push(b);
+    };
+    for (const e of this.entries.values()) take(e.kind, e.handle);
+    for (const [h, s] of this.scattered) take(s.kind, h);
+    return out;
+  }
   objectMatrix(id: string): THREE.Matrix4 | null { const e = this.entries.get(id); return e ? this.instances.matrixOf(e.handle).clone() : null; }
 
   // ── courses, scatter, lights

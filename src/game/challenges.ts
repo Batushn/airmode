@@ -44,9 +44,10 @@ const ACTION: Partial<Record<TrickId, L10n>> = {
   dive: L('dive {v} m', '{v} m dalış yap'), wall_ride: L('ride along a wall for {v} m', '{v} m wall ride yap'), knife_edge: L('fly {v} s on knife edge', '{v} sn knife edge uç'),
   orbit: L('fly a full orbit', 'tam bir orbit at'), yaw_spin: L('do a flat spin', 'düz bir yaw spin at'), inverted: L('hang inverted for {v} s', '{v} sn ters asılı kal'),
 };
+/** Names of people keep their capital inside a sentence. The Turkish lower case of the I in Immelmann is a dotless one. */
 function action(id: TrickId, v = 0): L10n {
   const a = ACTION[id], n = TRICKS[id].name;
-  if (!a) return { en: `${/^[aeiou]/i.test(n.en) ? 'an' : 'a'} ${n.en.toLowerCase().replace("rubik's", "Rubik's").replace('split-s', 'split-S').replace('immelmann', 'Immelmann')}`, tr: `${n.tr.toLocaleLowerCase('tr').replace('immelmann', 'Immelmann').replace('split-s', 'split-S')} yap` };
+  if (!a) return { en: `${/^[aeiou]/i.test(n.en) ? 'an' : 'a'} ${n.en.toLowerCase().replace('rubik', 'Rubik').replace('split-s', 'split-S').replace('immelmann', 'Immelmann')}`, tr: `${n.tr.toLocaleLowerCase('tr').replace('ımmelmann', 'Immelmann').replace('rubik', 'Rubik').replace('split-s', 'split-S')} yap` };
   return { en: a.en.replace('{v}', String(v)), tr: a.tr.replace('{v}', String(v).replace('.', ',')) };
 }
 const capital = (s: string, l: 'en' | 'tr'): string => s.slice(0, 1).toLocaleUpperCase(l) + s.slice(1);

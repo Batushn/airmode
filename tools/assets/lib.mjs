@@ -1,7 +1,7 @@
 // Shared helpers of the asset pipeline: Poly Haven downloads, KTX encoding, image filters, per-asset state and the manifest.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,6 +217,14 @@ export function writeState(kind, id, key, { entries, files, credits, note, maps 
   renameSync(f + '.part', f);
   writeManifest();
 }
+/** Pixels of a KTX2 file and its length without the 1, 2, 3 largest levels: small levels come first, so weak machines load only the beginning. */
+function mipsOf(path) {
+  const fd = openSync(join(OUT, path), 'r'), b = Buffer.alloc(80 + 24 * 4);
+  readSync(fd, b, 0, b.length, 0); closeSync(fd);
+  const o = [b.readUInt32LE(20)];
+  for (let i = 1; i < Math.min(4, b.readUInt32LE(40)); i++) o.push(Number(b.readBigUInt64LE(80 + i * 24) + b.readBigUInt64LE(88 + i * 24)));
+  return o;
+}
 const byId = (list) => Object.fromEntries(list.sort(([a], [b]) => (a < b ? -1 : 1)));
 /** The manifest is a pure function of the state files, so parallel builds cannot lose entries. */
 export function writeManifest() {
@@ -224,6 +232,7 @@ export function writeManifest() {
   const pick = (kind) => byId(states.filter((s) => s.kind === kind).flatMap((s) => s.entries));
   const credits = [...new Map(states.flatMap((s) => s.credits ?? []).map((c) => [c.source + c.asset, c])).values()].sort((a, b) => a.asset.localeCompare(b.asset));
   const manifest = { version: 1, textures: pick('textures'), models: pick('models'), skies: pick('skies'), misc: pick('misc'), credits };
+  for (const t of Object.values(manifest.textures)) t.mips = { albedo: mipsOf(t.albedo), normal: mipsOf(t.normal), arm: mipsOf(t.arm) };
   const f = join(OUT, 'manifest.json');
   const part = `${f}.${process.pid}`;
   writeFileSync(part, JSON.stringify(manifest));

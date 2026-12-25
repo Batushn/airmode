@@ -70,7 +70,7 @@ describe('after hours', () => {
     map.courses.forEach((course, i) => {
       const drone = PRESETS.find((d) => d.id === course.drone)!, p = toSimParams(drone), w = map.env.wind!;
       p[P['env.wind_x']] = w.x; p[P['env.wind_z']] = w.z; p[P['env.turbulence']] = w.turbulence; p[P['env.gust']] = w.gust;
-      for (const level of process.env.MAP_REPORT ? [0.6, 0.9] : [0.6]) {
+      for (const level of process.env.MAP_LEVELS?.split(',').map(Number) ?? (process.env.MAP_REPORT ? [0.6, 0.9] : [0.6])) {
         sim.setParams(p);
         const spawn = { pos: new THREE.Vector3(x, floor - p[P['col.body_bottom']]! + 0.006, z), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (map.spawns[0]!.yaw * Math.PI) / 180) };
         const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level, spawn, drone, map: map.id, clear });

@@ -8,12 +8,13 @@ import { dailyFor, dailyStreak } from '../../game/daily';
 import { nextOf } from '../../game/lessons/order';
 import { allDrones, allMaps, builtinMaps, currentDrone, droneStats, lastSession, launch, lessons, mapInfo } from '../content';
 import { touchScreen } from '../hud-state';
-import { Button, clickSound, Icon, IconButton, Specs } from '../kit';
+import { Button, clickSound, decimal, Icon, IconButton, Specs } from '../kit';
 import { int, speed, weight } from '../lib/format';
 import { StickView } from '../lib/sticks';
 import { Wordmark } from '../logo';
 import { Hints } from '../shell';
 import { deviceIcon } from '../lib/device';
+import { canFill, filled, toggleFull } from '../lib/fullscreen';
 
 interface Item { id: string; label: L10n; note: () => string; run: () => void }
 
@@ -25,7 +26,7 @@ function useItems(): Item[] {
   const courses = allMaps.value.reduce((n, m) => n + m.courses.length, 0);
   const daily = dailyFor(builtinMaps.value), today = mapInfo(daily?.map), done = (day: string) => progress.value[`daily/${day}`]?.stars ?? 0;
   return [
-    { id: 'fly', label: L('Fly', 'Uç'), note: () => (map ? `${t(map.name)}${course ? `, ${t(course.name)}` : ''}${drone ? t(L(' with {d}', ', {d} ile'), { d: drone.name }) : ''}` : ''), run: () => { if (last && last.mode !== 'training' && map && drone) void launch({ map, drone, mode: course ? 'race' : 'free', course: course?.id }); else go('maps', map?.id); } },
+    { id: 'fly', label: L('Fly', 'Uç'), note: () => (map ? `${t(map.name)}${course ? `, ${t(course.name)}` : last?.mode === 'freestyle' ? ', freestyle' : ''}${drone ? t(L(' with {d}', ', {d} ile'), { d: drone.name }) : ''}` : ''), run: () => { if (last && last.mode !== 'training' && map && drone) void launch({ map, drone, mode: course ? 'race' : last.mode === 'freestyle' ? 'freestyle' : 'free', course: course?.id }); else go('maps', map?.id); } },
     { id: 'train', label: L('Training', 'Eğitim'), note: () => (lessons.value.length ? (nextLesson ? t(L('Next: {l}. {s} of {m} stars', 'Sırada: {l}. {m} yıldızdan {s}'), { l: t(nextLesson.title), s: stars, m: lessons.value.length * 3 }) : t(L('All lessons done, {s} of {m} stars', 'Bütün dersler bitti, {m} yıldızdan {s}'), { s: stars, m: lessons.value.length * 3 })) : t(L('From first hover to freestyle', 'İlk hover’dan freestyle’a'))), run: () => go('train') },
     ...(daily && today && drone ? [{ id: 'daily', label: L('Daily challenge', 'Günün görevi'), note: () => {
       const n = done(daily.day), row = dailyStreak((x) => done(x) > 0);
@@ -58,6 +59,7 @@ export function Home() {
         <DeviceStatus />
         <Button icon="replay" onClick={() => go('replays')}>{t(L('Replays', 'Tekrarlar'))}</Button>
         <Button icon="settings" onClick={() => go('settings')}>{t(L('Settings', 'Ayarlar'))}</Button>
+        {canFill && <IconButton icon="fullscreen" label={t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))} variant="solid" onClick={toggleFull} />}
         <IconButton icon="info" label={t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))} variant="solid" onClick={() => go('credits')} />
       </div>
       <DronePlate />
@@ -87,7 +89,7 @@ function DronePlate() {
   const step = (n: number) => setSetting('drone_id', list[(i + n + list.length) % list.length]!.id);
   const rows: [string, ComponentChildren][] = st ? [
     [t(L('Weight', 'Ağırlık')), weight(st.auw_g)],
-    [t(L('Thrust to weight', 'İtki / ağırlık')), st.thrust_to_weight.toFixed(1)],
+    [t(L('Thrust to weight', 'İtki / ağırlık')), decimal(st.thrust_to_weight.toFixed(1))],
     [t(L('Top speed', 'Son hız')), speed(st.max_speed_kmh)],
     [t(L('Roll response', 'Roll tepkisi')), `${int(st.roll_accel_dps2 / 1000)}k °/s²`],
   ] : [];

@@ -4,8 +4,9 @@ import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { GraphicsSettings, QualityLevel } from '../../../core/types';
 import { hud } from '../../hud-state';
-import { Button, Select, SegmentedControl, Slider, Specs, Toggle, toast } from '../../kit';
-import { int, parsePct, pct } from '../../lib/format';
+import { Button, decimal, Select, SegmentedControl, Slider, Specs, Toggle, toast } from '../../kit';
+import { millions, parsePct, pct } from '../../lib/format';
+import { canFill, filled, toggleFull } from '../../lib/fullscreen';
 import { guessGpu } from '../../lib/gpu';
 import { Group, Page } from './index';
 
@@ -29,6 +30,7 @@ export function Graphics() {
         <SegmentedControl hideLabel label={t(L('Preset', 'Hazır ayar'))} value={g.quality} onChange={(q) => set({ ...GRAPHICS_PRESETS[q], target_fps: g.target_fps, fps_limit: g.fps_limit })} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: t(q.hint) }))} />
         {changed > 0 && <p class="group-note"><span>{t(L('{n} settings differ from the preset.', '{n} ayar hazır ayardan farklı.'), { n: changed })}</span><Button size="s" variant="ghost" icon="reset" onClick={() => set({ ...base, target_fps: g.target_fps, fps_limit: g.fps_limit })}>{t(L('Undo changes', 'Değişiklikleri geri al'))}</Button></p>}
       </Group>
+      {canFill && <Group title={t(L('Window', 'Pencere'))}><Toggle label={t(L('Full screen', 'Tam ekran'))} value={filled.value} onChange={toggleFull} /></Group>}
       <Group title={t(L('Frame rate', 'Kare hızı'))}>
         <Select side label={t(L('Target', 'Hedef'))} value={g.target_fps} onChange={(v) => set({ target_fps: v })} options={([30, 60, 90, 120, 144, 240] as const).map((v) => ({ value: v, label: `${v} fps` }))} />
         <Toggle label={t(L('Adjust resolution automatically', 'Çözünürlüğü otomatik ayarla'))} value={g.auto_resolution} onChange={(v) => set({ auto_resolution: v })} hint={t(L('Lowers the resolution for a moment when the target is missed.', 'Hedefin altında kalınca çözünürlüğü kısa süre düşürür.'))} />
@@ -55,7 +57,7 @@ function Stats({ gpu }: { gpu: string | null }) {
   if (!s) return null;
   return (
     <div class="stats-plate" data-hit>
-      <Specs rows={[[t(L('Frame rate', 'Kare hızı')), `${Math.round(s.fps)} fps`], [t(L('Graphics card', 'Ekran kartı')), `${s.gpuMs.toFixed(1)} ms`], [t(L('Resolution', 'Çözünürlük')), pct(s.scale)], [t(L('Triangles', 'Üçgen')), `${int(s.triangles / 1000)}k`]]} />
+      <Specs rows={[[t(L('Frame rate', 'Kare hızı')), `${Math.round(s.fps)} fps`], [t(L('Graphics card', 'Ekran kartı')), `${decimal(s.gpuMs.toFixed(1))} ms`], [t(L('Resolution', 'Çözünürlük')), pct(s.scale)], [t(L('Triangles', 'Üçgen')), millions(s.triangles)]]} />
       {gpu && <p class="t-small t-muted">{gpu}</p>}
       <p class="t-small t-muted">{t(L('Changes show in the scene right away.', 'Değişiklikler sahnede hemen görünür.'))}</p>
     </div>

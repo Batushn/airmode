@@ -43,12 +43,14 @@ function merge<T>(base: T, over: unknown): T {
   return out as T;
 }
 
-export async function loadStore(): Promise<void> {
+/** Says whether this browser had settings already: on the very first visit the caller picks the graphics preset. */
+export async function loadStore(): Promise<boolean> {
   const [s, drones, maps, times, prog] = await Promise.all([
     db.get<Settings>('kv', 'settings'), db.all<DroneConfig>('drones'), db.all<MapDef>('maps'), db.all<BestTime>('times'), db.get<Record<string, never>>('kv', 'progress'),
   ]).catch(() => [undefined, [], [], [], undefined] as const);
   if (s) settings.value = merge(defaultSettings(s.graphics?.quality), s);
-  userDrones.value = [...drones];
+  // A drone without its parts list can neither be shown nor flown.
+  userDrones.value = drones.filter((d) => typeof d?.id === 'string' && Array.isArray(d.parts?.extras));
   userMaps.value = [...maps];
   bestTimes.value = [...times];
   progress.value = prog ?? {};
@@ -61,12 +63,15 @@ export async function loadStore(): Promise<void> {
     if (typeof document !== 'undefined') document.documentElement.lang = v.language;
     if (first) { first = false; return; }
     clearTimeout(timer);
-    timer = setTimeout(() => { void db.set('kv', 'settings', v); }, 250);
+    timer = setTimeout(() => { keep(db.set('kv', 'settings', v)); }, 250);
     bus.emit('settings', v);
   });
   booted.value = true;
+  return !!s;
 }
 
+/** A full or closed storage costs the memory of this visit, never the flight. */
+const keep = (p: Promise<unknown>): Promise<unknown> => p.catch((e: unknown) => { console.warn('the browser did not store this', e); });
 export async function saveDrone(d: DroneConfig): Promise<void> {
   const next = userDrones.value.filter((x) => x.id !== d.id);
   userDrones.value = [...next, d];
@@ -82,7 +87,7 @@ export async function submitTime(t: BestTime): Promise<boolean> {
   const old = bestTimes.value.find((x) => `${x.map}/${x.course}/${x.drone}` === key);
   if (old && old.time <= t.time) return false;
   bestTimes.value = [...bestTimes.value.filter((x) => x !== old), t];
-  await db.set('times', key, t);
+  await keep(db.set('times', key, t));
   return true;
 }
 export function bestFor(map: string, course: string): BestTime | undefined {
@@ -92,5 +97,5 @@ export async function setProgress(id: string, stars: number, score: number): Pro
   const old = progress.value[id];
   if (old && old.stars >= stars && old.score >= score) return;
   progress.value = { ...progress.value, [id]: { stars: Math.max(stars, old?.stars ?? 0), score: Math.max(score, old?.score ?? 0), date: new Date().toISOString() } };
-  await db.set('kv', 'progress', progress.value);
+  await keep(db.set('kv', 'progress', progress.value));
 }

@@ -37,7 +37,7 @@ const suspension = prefab({
       const lo = base, hi = Y - D - 0.6; if (hi - lo > 7) { const m = Math.max(1, Math.round((hi - lo) / (zc * 1.7))); k.steel(css, w); for (let i = 0; i < m; i++) { const a = lerp(lo, hi, i / m), b = lerp(lo, hi, (i + 1) / m); k.beam([x, a, -zc], [x, b, zc], tw * 0.34, tw * 0.34); k.beam([x, a, zc], [x, b, -zc], tw * 0.34, tw * 0.34); k.box(x, b, 0, tw * 0.42, tw * 0.42, zc * 2); } }
       k.steel(css, w); for (const z of [-1, 1]) { k.box(x, top + 0.5, z * zc, tw * 1.2, 1, tw * 0.9, { bevel: 0.2 }); if (on) k.use(k.s.lamp('#ff2a1a', 7)).hit(null, () => k.box(x, top + 1.5, z * zc, 0.5, 0.7, 0.5, { bevel: 0.1 })); }
       k.at(x + s * tw * 0.56, 0, zc, () => ladder(k, 0, base, top, 0, { cage: true, css, wear: w, far: 60 }), s * 90);
-      k.opening(x, Y + 1 + (Math.min(top - Y - 4, 14)) * 0.5, 0, W - 1, Math.min(top - Y - 6, 13), 90); if (brs > 1) k.opening(x, lerp(Y + 9, top - 2, 0.5 + 0.5 / brs) + 1, 0, zc * 2 - tw * 1.6, Math.max(1.4, (top - Y - 11) / brs * 0.6), 90);
+      k.opening(x, Y + 1 + (Math.min(top - Y - 4, 14)) * 0.5, 0, W - 1, Math.min(top - Y - 6, 13), 90); if (brs > 1) { const a = lerp(Y + 9, top - 2, (brs - 1) / brs), b = top - 2 - tw * 1.5; k.opening(x, (a + b) / 2, 0, zc * 2 - tw * 1.6, Math.max(1.4, b - a - 1), 90); }
     }
     // Main cables: parabola in the main span, straight-ish back stays to the anchorage
     const low = Y + 3.2, cr = clamp(S * 0.0011, 0.16, 0.5), cable = (x: number): number => { const a = Math.abs(x); if (a <= X) return low + (top - low) * (a / X) ** 2; const t = (a - X) / E; return lerp(top, Y - 1.5, t) - 4 * t * (1 - t) * E * 0.035; };

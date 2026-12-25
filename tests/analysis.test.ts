@@ -15,7 +15,7 @@ import { flightBefore, flownSeconds, markersBetween } from '../src/core/analysis
 import { refly } from '../src/core/analysis/refly';
 import { installApp, type AppApi } from '../src/core/app';
 import { bus } from '../src/core/events';
-import type { DroneConfig, Recording } from '../src/core/types';
+import type { DroneConfig, Recording, SessionRequest } from '../src/core/types';
 import { PRESETS } from '../src/drone/presets';
 import { toSimParams } from '../src/drone/physics';
 import type { ISim } from '../src/sim/api';
@@ -211,13 +211,16 @@ describe('flight memory', () => {
     installApp({ sim: { state, blackbox: () => { copies++; return records; } } } as unknown as AppApi);
     const at = (t: number, f: () => void): void => { state[S.time] = t; f(); };
     const respawn = (t: number): void => { at(t, () => bus.emit('drone:before_reset')); at(0, () => bus.emit('drone:reset')); };
+    const lent = { id: 'lent' } as DroneConfig;
+    bus.emit('session:start', { drone: lent } as SessionRequest);
     respawn(0);
     at(5, () => bus.emit('race:gate', { index: 2, time: 5 }));
-    at(11, () => bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 2 }));
+    at(11, () => bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 2, speed: 4 }));
     expect(markersBetween(0, 12).map((m) => m.kind)).toEqual(['gate', 'crash']);
     respawn(12);
     const kept = flightBefore()!;
     expect(kept.records).toBe(records);
+    expect(kept.drone).toBe(lent);
     expect(kept.markers).toMatchObject([{ t: 5, kind: 'gate', label: { en: 'Gate 3' } }, { t: 11, kind: 'crash' }]);
     expect(markersBetween(0, 100)).toEqual([]);
     // two seconds are not worth a copy, and standing on the pad for a minute is not a flight
@@ -435,6 +438,7 @@ describe('csv', () => {
   it('maps header settings of 4.5 and of newer firmware', () => {
     expect(tuneFromHeaders({ rollpid: '45,80,40', d_min: '30,34,0', dterm_lpf1_dyn_hz: '75,150', digitalidleoffset: '550' })).toMatchObject({ 'fc.p_roll': 45, 'fc.d_roll': 30, 'fc.d_max_roll': 40, 'fc.dterm_lpf1_dyn_max': 150, 'fc.motor_idle': 5.5 });
     expect(tuneFromHeaders({ rollpid: '45,80,30', d_max: '40,46,0' })).toMatchObject({ 'fc.d_roll': 30, 'fc.d_max_roll': 40 });
+    expect(tuneFromHeaders({ anti_gravity_gain: '3500' })).toEqual({ 'fc.anti_gravity_gain': 80 });
   });
 });
 

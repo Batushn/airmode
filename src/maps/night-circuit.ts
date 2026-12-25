@@ -116,7 +116,7 @@ const town: ObjectDef[] = [
   ...row(6, (i) => put(`lamp_ww${i}`, 'street_lamp', [-79, -70 + i * 28], 90, { style: 'modern', height: 8, on: true })), ...row(5, (i) => put(`lamp_e${i}`, 'street_lamp', [86.6, -48 + i * 24], 270, { style: 'modern', height: 8, on: true })),
   // car park on the far side of the open terrace
   put('bays0', 'nc_bays', [70.4, 0], 90, { count: BAYS }), put('bays1', 'nc_bays', [81.6, 0], 270, { count: BAYS }),
-  ...row(20, (i) => { const east = i > 9, k = (east ? i - 10 : i) * 3.5 + rnd() * 2; return put(`car${i}`, 'car', [(east ? 81.6 : 70.4) + jitter(0.25), bay(Math.min(BAYS - 1, Math.floor(k)))], (east ? 270 : 90) + jitter(2), { body: ['hatch', 'suv', 'sedan', 'coupe'][i % 4]!, paint: ['white', 'silver', 'graphite', 'blue', 'red', 'black'][(i * 5) % 6]!, seed: 3 + (i % 4) }); }),
+  ...row(9, (i) => { const east = i > 4, k = east ? (i - 5) * 9 + rnd() * 7 : i * 7 + rnd() * 5; return put(`car${i}`, 'car', [(east ? 81.6 : 70.4) + jitter(0.25), bay(Math.min(BAYS - 1, Math.floor(k)))], (east ? 270 : 90) + jitter(2), { body: ['hatch', 'suv', 'sedan', 'coupe'][i % 4]!, paint: ['white', 'silver', 'graphite', 'blue', 'red', 'black'][(i * 5) % 6]!, seed: 3 + (i % 4) }); }),
 ];
 
 const trees: ObjectDef[] = [
@@ -158,10 +158,10 @@ const map: MapDef = {
     // mown so short that single blades would only look like dirt on it
     layers: [
       { texture: 'leafy_grass', scale: 1.3, grass: 0, cover: 'none', albedo: '#5a7239' },
-      { texture: 'leafy_grass', scale: 1.3, mask: 'paint1', noise: 0.05, grass: 0, cover: 'none', albedo: '#778f4c' },
+      { texture: 'leafy_grass', scale: 1.3, mask: 'paint1', noise: 0, grass: 0, cover: 'none', albedo: '#778f4c' },
       { texture: 'leafy_grass', mask: 'paint3', scale: 1.3, noise: 0.8, grass: 0, cover: 'none', albedo: '#76683f' },
       { texture: 'clean_asphalt', mask: 'paint0', noise: 0.1, grass: 0, cover: 'none', tint: '#9a9da1' },
-      { texture: 'rubberized_track', mask: 'paint2', noise: 0.08, grass: 0, cover: 'none', tint: '#59616c' },
+      { texture: 'rubberized_track', mask: 'paint2', noise: 0.02, grass: 0, cover: 'none', tint: '#59616c' },
     ],
     paint: groundPaint(),
   },
@@ -173,7 +173,7 @@ const map: MapDef = {
     { pos: [0, 0.05, 76], yaw: 0, snap: true },
   ],
   courses: [
-    { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, gates: gp, line: gpLine, medals: { bronze: 99, silver: 74, gold: 61.5, author: 55 }, drone: 'race-5' },
+    { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, gates: gp, line: gpLine, medals: { bronze: 95, silver: 71.5, gold: 59.5, author: 53 }, drone: 'race-5' },
     { id: 'show', name: L('Show run', 'Gösteri turu'), kind: 'sprint', laps: 1, gates: run, line: runLine, medals: { bronze: 35.5, silver: 26.8, gold: 22.2, author: 19.8 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
@@ -189,6 +189,6 @@ const map: MapDef = {
   bounds: { radius: 98, ceiling: 60 },
   probe: { min: [-54, 0, -66], max: [54, 18, 60], cell: 2.5 },
   drone: 'race-5',
-  thumb: { pos: [-8, 3, 46], yaw: -12, pitch: 5, fov: 70 },
+  thumb: { pos: [-3, 2.2, 22], yaw: -6, pitch: 14.5, fov: 75 },
 };
 export default map;

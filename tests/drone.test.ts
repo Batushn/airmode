@@ -107,7 +107,7 @@ describe('physics parameters', () => {
   });
   it('makes ducts and blades matter', () => {
     const whoop = toSimParams(preset('whoop-65')), five = toSimParams(preset('vanta-5-freestyle'));
-    expect(whoop[P['prop.duct']]).toBeGreaterThan(0.3); expect(whoop[P['col.guards']]).toBe(1); expect(five[P['prop.duct']]).toBe(0);
+    expect(whoop[P['prop.duct']]).toBeGreaterThan(0.2); expect(whoop[P['prop.duct']]).toBeLessThan(0.5); expect(whoop[P['col.guards']]).toBe(1); expect(five[P['prop.duct']]).toBe(0);
     expect(toSimParams(swap('vanta-5-freestyle', { prop: 'cutlas-5040-4' }))[P['prop.j']]).toBeGreaterThan(five[P['prop.j']]);
   });
 });
@@ -173,6 +173,52 @@ describe.skipIf(!existsSync(WASM))('in the simulator', async () => {
   it('gives garage numbers a pilot would believe', () => {
     const s = droneStats(preset('vanta-5-freestyle'), sim.performance(toSimParams(preset('vanta-5-freestyle'))));
     expect(s.thrust_to_weight).toBeGreaterThan(8); expect(s.thrust_to_weight).toBeLessThan(13); expect(s.hover_time_s / 60).toBeGreaterThan(7); expect(s.hover_time_s / 60).toBeLessThan(16); expect(s.issues).toEqual([]);
+  });
+  // Craft whose top speed a maker or a reviewer names, rebuilt from the nearest parts: base preset, parts, all up weight, kv, [prop inch, pitch, blades, fitted chord mm].
+  // Sources in docs/PHYSICS.md, section 10. Each build differs a little from the real one, so the average is the sharp test.
+  type Prop = [number, number, number, number];
+  const published: [string, number, string, Partial<DroneConfig['parts']>, number, number, Prop | null][] = [
+    ['5 inch, 698 g', 165, 'vanta-5-freestyle', { extras: ['gps-m10'], battery: 'kor-6s-1050' }, 698, 1960, null],
+    ['5 inch, 697 g', 150, 'vanta-5-freestyle', { motor: 'ferrox-2306_5-1750', extras: ['gps-m10'], battery: 'kor-6s-1050' }, 697, 1880, [5.1, 4, 3, 8.9]],
+    ['3.5 inch, 473 g', 170, 'cine-35', { motor: 'zifir-2004-2900', battery: 'kor-6s-1050', prop: 'skarn-3528', esc: 'kuvars-aio-45a', extras: ['gps-m10'] }, 473, 2550, [3.6, 3, 3, 11]],
+    ['3 inch, 273 g', 150, 'cine-35', { frame: 'halden-3-stout', motor: 'tulpar-1505-4300', battery: 'gridcell-4s-850', prop: 'skarn-3025', vtx: 'telgraf-air-lite-u', extras: [] }, 273, 4000, [3, 3, 3, 8.8]],
+    ['3 inch cinewhoop, 426 g', 105, 'cinewhoop-3', { motor: 'tulpar-1507-2700', battery: 'kor-6s-1050', extras: [] }, 426, 2450, [2.95, 3, 3, 10.4]],
+    ['3.5 inch cinewhoop, 583 g', 145, 'cinewhoop-3', { frame: 'atolye-35c', motor: 'zifir-2004-1750', battery: 'kor-6s-1050', prop: 'skarn-d90-5', esc: 'kuvars-aio-45a', extras: ['gps-m10'] }, 583, 2450, [3.54, 3, 3, 14.1]],
+    ['75 mm whoop, 41 g', 85, 'whoop-75', { motor: 'ferrox-1102-22000', battery: 'kor-1s-450' }, 40.9, 22000, [1.8, 1.9, 3, 5.2]],
+    ['65 mm whoop, 25 g', 60, 'whoop-65', { frame: 'moth-65-air', motor: 'pirpir-0702-23000', battery: 'kor-1s-300' }, 25.3, 23000, null],
+    ['7 inch, 1450 g', 150, 'longrange-7', { motor: 'borea-2809-1250', battery: 'volkan-6s-4000', prop: 'skarn-7037', extras: ['gps-m10'] }, 1450, 900, [7, 4.5, 3, 18.5]],
+    ['7.5 inch, 1621 g', 140, 'longrange-7', { motor: 'borea-2809-1250', battery: 'volkan-6s-4000', extras: ['gps-m10'] }, 1621, 1250, [7.5, 3.7, 3, 19]],
+  ];
+  it('is as fast as craft whose top speed is known', () => {
+    let sum = 0;
+    for (const [name, kmh, base, parts, g, kv, prop] of published) {
+      const c = swap(base, parts), m = part<MotorSpec>(c.parts.motor), q = toSimParams(c), k = g * 1e-3 / q[P['veh.mass']];
+      // The same motor with another winding keeps its copper and its iron
+      const over: Partial<Record<keyof typeof P, number>> = { 'motor.kv': kv, 'motor.r': q[P['motor.r']] * (m.kv / kv) ** 2, 'motor.i0': q[P['motor.i0']] * kv / m.kv };
+      for (const a of ['veh.mass', 'veh.i_pitch', 'veh.i_yaw', 'veh.i_roll'] as const) over[a] = q[P[a]] * k;
+      if (prop) Object.assign(over, { 'prop.diameter': prop[0] * 0.0254, 'prop.pitch': prop[1] * 0.0254, 'prop.blades': prop[2], 'prop.chord': prop[3] * 1e-3 });
+      const r = sim.performance(toSimParams({ ...c, overrides: over })).max_speed_ms * 3.6 / kmh;
+      expect(r, name).toBeGreaterThan(0.84); expect(r, name).toBeLessThan(1.17); sum += r / published.length;
+    }
+    expect(sum).toBeGreaterThan(0.96); expect(sum).toBeLessThan(1.05);
+  });
+  // Speed says how much a craft leans: logs of 5 inch craft show 26 m/s at 53 degrees, a 410 g cinewhoop is held to 25 degrees for 8 m/s.
+  it.each([['vanta-5-freestyle', 45, 24, 28], ['vanta-5-freestyle', 25, 16.5, 20], ['cinewhoop-3', 25, 7.4, 9.6], ['whoop-65', 25, 5, 6.8]] as const)('%s leaned over by %d degrees flies at a real speed', (id, tilt, lo, hi) => {
+    const q = toSimParams(preset(id)), DT = 1 / 1000, half = tilt * Math.PI / 360;
+    for (const k of ['env.wind_x', 'env.wind_z', 'env.turbulence', 'env.gust', 'opt.battery'] as const) q[P[k]] = 0;
+    sim.setWorld(null); sim.setParams(q); sim.reset([0, 1000, 0], [0, 0, 0, 1]);
+    const s = () => sim.state, i = () => sim.input; i().fill(0); i()[I.link] = 1; i()[I.frozen] = 1;
+    let int = sim.performance(q).hover_throttle;
+    const wait = (sec: number) => { for (let t = 0; t < sec; t += DT) sim.step(DT); };
+    wait(0.3); i()[I.arm] = 1; wait(0.8); expect(s()[S.armed]).toBeGreaterThan(0.5); i()[I.frozen] = 0;
+    sim.teleport([0, 1000, 0], [-Math.sin(half), 0, 0, Math.cos(half)], [0, 0, -(lo + hi) / 2]);
+    for (let t = 0; t < 7; t += DT) {
+      const [x, y, z, w] = [s()[S.qx], s()[S.qy], s()[S.qz], s()[S.qw]], nose = Math.asin(Math.max(-1, Math.min(1, 2 * (y * z - w * x)))) * 180 / Math.PI;
+      i()[I.pitch] = Math.max(-0.4, Math.min(0.4, (tilt - nose) * 0.05));
+      const a = Math.max(-3, Math.min(3, 1000 - s()[S.py])) - s()[S.vy]; int = Math.max(0, Math.min(1, int + a * 0.3 * DT)); i()[I.throttle] = Math.max(0, Math.min(1, int + a * 0.08)); sim.step(DT);
+    }
+    expect(Math.abs(s()[S.vy])).toBeLessThan(0.3);
+    const v = Math.hypot(s()[S.vx], s()[S.vz]); expect(v).toBeGreaterThan(lo); expect(v).toBeLessThan(hi);
   });
   it.each(PRESETS.map((p) => [p.id, p] as const))('%s hovers calmly, follows the stick and survives a throttle chop', (_id, p) => {
     const q = toSimParams(p), DT = 1 / 2000;

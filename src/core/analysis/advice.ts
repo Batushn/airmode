@@ -122,7 +122,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
         id: `weak-i-${axis}`, level: 'warn', axis: a,
         title: { en: `${cap(n.en)} I up 15%`, tr: `${n.tr} I %15 yukarı` },
         text: x.drift > DRIFT
-          ? { en: `${cap(n.en)} drifts by ${num(x.drift, 0)} deg/s while the stick rests. More I holds the attitude in wind and in fast forward flight.`, tr: `Stick ortadayken ${n.tr_at} saniyede ${num(x.drift, 0)} derece kayma var. Daha fazla I, rüzgarda ve hızlı uçuşta açıyı tutar.` }
+          ? { en: `${cap(n.en)} drifts by ${num(x.drift, 0)} deg/s while the stick rests. More I holds the attitude in wind and in fast forward flight.`, tr: `Stick ortadayken ${n.tr_at} saniyede ${num(x.drift, 0)} derece kayma var. Daha fazla I, rüzgârda ve hızlı uçuşta açıyı tutar.` }
           : { en: `${cap(n.en)} settles at ${Math.round(s!.steady * 100)}% of what you ask for. More I closes the gap.`, tr: `${n.tr} istediğin değerin %${Math.round(s!.steady * 100)} kadarında kalıyor. Aradaki farkı I kapatır.` },
         changes: list(scaled(I, 1.15)),
       });
@@ -139,13 +139,13 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       ...(idleOff ? list(set('fc.dyn_idle_min_rpm', idle)) : []),
       ...(quiet && !washCured ? list(scaled('fc.d_roll', 1.1), scaled('fc.d_max_roll', 1.1), scaled('fc.d_pitch', 1.1), scaled('fc.d_max_pitch', 1.1)) : []),
     ];
-    const what = [idleOff ? ['dynamic idle on', 'dynamic idle açık'] : null, quiet && !washCured ? ['D up 10%', 'D %10 yukarı'] : null].filter((v): v is string[] => v !== null);
+    const what = [idleOff ? ['switch dynamic idle on', 'dinamik rölantiyi aç'] : null, quiet && !washCured ? ['D up 10%', 'D %10 yukarı'] : null].filter((v): v is string[] => v !== null);
     add({
       id: 'propwash', level: r.propwash < 25 ? 'bad' : 'warn',
       title: what.length ? { en: `Propwash: ${what.map((w) => w[0]).join(', ')}`, tr: `Propwash: ${what.map((w) => w[1]).join(', ')}` } : { en: 'Propwash shakes the quad', tr: 'Propwash drone’u sallıyor' },
       text: {
         en: `After a throttle chop the quad shakes with ${rms} deg/s between 10 and 80 Hz (score ${r.propwash} of 100). ${idleOff ? 'Dynamic idle keeps the props fast enough to react.' : 'Fly out of your own wash: chop less, or turn while you descend.'}`,
-        tr: `Gazı kestikten sonra drone 10 ile 80 Hz arasında ${rms} derece/sn ile sallanıyor (puan ${r.propwash}/100). ${idleOff ? 'Dynamic idle pervaneleri tepki verecek kadar hızlı tutar.' : 'Kendi türbülansından çık: gazı daha yumuşak kes ya da alçalırken dön.'}`,
+        tr: `Gazı kestikten sonra drone 10 ile 80 Hz arasında ${rms} derece/sn ile sallanıyor (puan ${r.propwash}/100). ${idleOff ? 'Dinamik rölanti pervaneleri tepki verecek kadar hızlı döndürür.' : 'Kendi türbülansından çık: gazı daha yumuşak kes ya da alçalırken dön.'}`,
       },
       changes,
     });
@@ -216,7 +216,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     if (avg > 0.05 && Math.abs(rear) > 0.09) {
       add({
         id: 'balance', level: 'info',
-        title: rear > 0 ? { en: 'Move the battery forward', tr: 'Pili öne kaydır' } : { en: 'Move the battery back', tr: 'Pili arkaya kaydır' },
+        title: rear > 0 ? { en: 'Move the battery forward', tr: 'Bataryayı öne kaydır' } : { en: 'Move the battery back', tr: 'Bataryayı arkaya kaydır' },
         text: { en: `The ${rear > 0 ? 'rear' : 'front'} motors work ${Math.round(Math.abs(rear) * 200)}% harder than the ${rear > 0 ? 'front' : 'rear'} ones. The centre of gravity is not between the props.`, tr: `${rear > 0 ? 'Arka' : 'Ön'} motorlar ${rear > 0 ? 'öndekilerden' : 'arkadakilerden'} %${Math.round(Math.abs(rear) * 200)} fazla çalışıyor. Ağırlık merkezi pervanelerin ortasında değil.` },
         changes: [],
       });

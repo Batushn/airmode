@@ -46,6 +46,8 @@ export class Kit {
   solid: SurfaceMaterial | null = null;
   /** Loose material: no splash zone and no soot on scanned surfaces. */
   clean = false;
+  /** Texture turned by 90 degrees, for grain that runs across the shape. tex() and use() switch it off. */
+  turned = false;
   /** Distance range of what is written from now on. */
   range: [number, number] | undefined;
   shadow = true;
@@ -84,7 +86,7 @@ export class Kit {
   /** Scanned texture set, uv mapped in metres. `shade` multiplies the albedo. */
   tex(id: TextureId, opts: MaterialOpts = {}, shade: number | P3 = 1): this {
     this.mat = this.ctx.material(id, { triplanar: false, vertexColors: true, ...opts });
-    this.scan = true;
+    this.scan = true; this.turned = false;
     if (typeof shade !== 'number') { const m = Math.max(...shade); this.tone = [shade[0] / m, shade[1] / m, shade[2] / m]; return this.shade(m); }
     this.tone = [1, 1, 1];
     return this.shade(shade);
@@ -110,7 +112,7 @@ export class Kit {
     this.c = [r * 255, g * 255, b * 255, clamp(wear, 0, 1) * 255];
     return this;
   }
-  use(m: THREE.Material, shade: number | P3 = 1, alpha = 1): this { this.mat = m; this.scan = false; this.tone = [1, 1, 1]; this.shade(shade); this.c[3] = alpha * 255; return this; }
+  use(m: THREE.Material, shade: number | P3 = 1, alpha = 1): this { this.mat = m; this.scan = this.turned = false; this.tone = [1, 1, 1]; this.shade(shade); this.c[3] = alpha * 255; return this; }
   near(d: number): this { this.range = [0, d]; return this; }
   far(d: number): this { this.range = [d, 1e5]; return this; }
   all(): this { this.range = undefined; return this; }
@@ -179,7 +181,7 @@ export class Kit {
     const ax = e[0] * nx + e[4] * ny + e[8] * nz, ay = e[1] * nx + e[5] * ny + e[9] * nz, az = e[2] * nx + e[6] * ny + e[10] * nz;
     const l = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
     b.nor.push(ax / l, ay / l, az / l);
-    b.uv.push(u + this.uo, v + this.vo);
+    if (this.turned) b.uv.push(v + this.vo, u + this.uo); else b.uv.push(u + this.uo, v + this.vo);
     b.dirt?.push(this.dirt);
     const c = this.c;
     if (shade === 1) b.col.push(c[0], c[1], c[2], c[3]);

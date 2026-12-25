@@ -44,6 +44,8 @@ export class Lens {
   thetaMax = 1;
   aspect = 16 / 9;
   views: LensView[] = [];
+  /** The cameras of the views. */
+  readonly eyes: THREE.PerspectiveCamera[] = [];
   private cameras = [new ViewCamera(), new ViewCamera()];
 
   /** Direction in camera space of a point of the picture, x and y in -1..1. */
@@ -66,6 +68,11 @@ export class Lens {
    * Chooses the views for an output of width x height pixels. budget limits the drawn pixels relative to the output.
    */
   setup(def: LensDef | null, width: number, height: number, near: number, far: number, budget: number): void {
+    this.choose(def, width, height, near, far, budget);
+    this.eyes.length = 0;
+    for (const v of this.views) this.eyes.push(v.camera);
+  }
+  private choose(def: LensDef | null, width: number, height: number, near: number, far: number, budget: number): void {
     this.aspect = width / height;
     this.flat = !def || def.fisheye < 0.02;
     if (this.flat) { this.views = []; return; }

@@ -71,6 +71,20 @@ describe('race', () => {
     expect(h.log.filter((e) => e.type === 'race:miss' || e.type === 'race:wrong_way')).toHaveLength(0);
   });
 
+  it('says how much a lap gained or lost against the best one', () => {
+    const h = make(course({ laps: 3 }, 4), square());
+    h.put(0, 2, 0);
+    h.wait(3.0);
+    const at = (v: number): void => { h.fly(0, 2, -40, v); h.fly(40, 2, -40, v); h.fly(40, 2, 0, v); h.fly(0, 2, 0, v); h.fly(0, 2, -20, v); };
+    h.fly(0, 2, -20);
+    at(20); at(16); at(25);
+    const laps = h.log.filter((e) => e.type === 'race:lap').map((e) => e.data as GameEvents['race:lap']);
+    expect(laps.map((l) => l.best)).toEqual([true, false, true]);
+    expect(laps[0].delta).toBeUndefined();
+    expect(laps[1].delta).toBeCloseTo(2, 2);
+    expect(laps[2].delta).toBeCloseTo(-1.6, 2);
+  });
+
   it('interpolates the crossing inside a frame, independent of the frame rate', () => {
     const times = [1 / 240, 1 / 60, 1 / 23, 1 / 10].map((dt) => {
       const h = make(course({ kind: 'sprint' }, 2), [gateAt([0, 2, -13.37], 0), gateAt([0, 2, -33.3], 0)]);

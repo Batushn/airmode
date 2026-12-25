@@ -55,9 +55,10 @@ npm run dev
 
 ## Bilmen gereken sınırlar
 
-Simülatör bir modeldir, gerçek dronunla birebir aynı olduğunu iddia etmez. İtki, stand tablolarından ortalama yaklaşık %6, en kötü satırda %18 sapar;
-gövde esnemez, pervane rüzgârı duvarları bilmez. Ayrıntılar fizik belgesinde. Yanlış hissettiren bir şey bulursan blackbox kaydıyla bildir, en yararlı hata
-bildirimi odur.
+Simülatör bir modeldir, gerçek dronunla birebir aynı olduğunu iddia etmez. Yayımlanmış itki standı tablolarındaki 104 satıra göre etkin hata (RMS)
+devirde %3,4, akımda %8,7, itkide %7,2; en kötü itki satırı %24 sapıyor. Frame esnemez, pervane akıntısı duvarları bilmez, whoop'lar kısmi gazda
+gerçekten biraz daha uzun uçar. Ayrıntılar [docs/PHYSICS.md](docs/PHYSICS.md) içinde. Yanlış hissettiren bir şey olursa blackbox kaydıyla bildir, en
+faydalı hata raporu odur.
 
 ## Lisans ve emeği geçenler
 

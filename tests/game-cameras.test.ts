@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Vector3 } from 'three';
 import { CameraRig, TvDirector, diagonalFov, verticalFov, type CameraMode, type Subject } from '../src/game/cameras';
-import { FrameClock } from '../src/game/clock';
+import { FrameClock, FramePace } from '../src/game/clock';
 import { Tracker, levelLook } from '../src/game/maths';
 import { Playback, REC_STRIDE } from '../src/game/recording';
 
@@ -134,6 +134,19 @@ describe('cameras', () => {
     for (const x of tv.shots) if (x.kind === 'spot') expect(x.pos.y).toBeGreaterThan(0.3);
     for (let i = 1; i < tv.shots.length; i++) expect(tv.shots[i].from).toBeCloseTo(tv.shots[i - 1].to, 6);
   });
+  it('television stays out of the leaves and looks past them', () => {
+    const n = 1000, data = new Float32Array(n * REC_STRIDE);
+    for (let i = 0; i < n; i++) data.set([i / 50, i * 0.2 - 100, 2.5, 0, 0, 0, 0, 1, 10, 0, 0, 0], i * REC_STRIDE);
+    // An alley of trees with low crowns, 6 m on both sides of the way
+    const crowns: Box3[] = [];
+    for (let x = -100; x <= 100; x += 9) for (const z of [-6, 6]) crowns.push(new Box3(new Vector3(x - 3.5, 0, z - 3.5), new Vector3(x + 3.5, 11, z + 3.5)));
+    const spots = (list: Box3[]): Vector3[] => new TvDirector(new Playback(data), free, () => 0, 0.15, list).shots.filter((s) => s.kind === 'spot').map((s) => s.pos);
+    const inside = (p: Vector3): boolean => crowns.some((b) => p.y > 1.2 && Math.hypot(p.x - (b.min.x + b.max.x) / 2, p.z - (b.min.z + b.max.z) / 2) < 3);
+    expect(spots([]).some(inside)).toBe(true);
+    const clear = spots(crowns);
+    expect(clear.length).toBeGreaterThan(2);
+    expect(clear.some(inside)).toBe(false);
+  });
 });
 
 describe('frame clock', () => {
@@ -174,5 +187,44 @@ describe('frame clock', () => {
     expect(Math.abs(sum - real)).toBeLessThan(0.02);
     now += 5000; // hidden tab
     expect(clock.tick(now)).toBeLessThanOrEqual(0.1);
+  });
+  it('takes the frames of a variable refresh rate as they are', () => {
+    const clock = new FrameClock();
+    let now = 0, off = 0, seed = 7;
+    clock.tick(now);
+    for (let i = 0; i < 2000; i++) {
+      seed = (seed * 16807) % 2147483647;
+      const raw = 14 + (10 * seed) / 2147483647; // 42 to 71 pictures per second
+      now += raw;
+      const d = clock.tick(now);
+      if (i > 200) off += Math.abs(d * 1000 - raw);
+    }
+    expect(off / 1800).toBeLessThan(0.8); // ms, forced into steps it was more than 2
+  });
+});
+
+describe('frame limit', () => {
+  /** Pictures per second and the longest gap in refreshes on a display with some jitter. */
+  const run = (hz: number, limit: number, jitter = 0): { fps: number; gap: number } => {
+    const pace = new FramePace(), n = hz * 10;
+    let shown = 0, gap = 0, row = 0;
+    for (let i = 0; i < n; i++) {
+      if (pace.due(1000 + (i * 1000) / hz + Math.sin(i * 2.4) * jitter, limit)) { shown++; gap = Math.max(gap, row); row = 0; } else row++;
+    }
+    return { fps: shown / 10, gap };
+  };
+  it('holds on average on displays that are no multiple of it', () => {
+    for (const hz of [75, 90, 120, 144, 165, 240]) {
+      const r = run(hz, 60, 0.4);
+      expect(r.fps, `${hz} Hz`).toBeGreaterThan(58.5);
+      expect(r.fps, `${hz} Hz`).toBeLessThan(61.5);
+      expect(r.gap).toBeLessThanOrEqual(Math.ceil(hz / 60));
+    }
+  });
+  it('draws every refresh of a display that is as fast as the limit, and without a limit', () => {
+    expect(run(60, 60, 1.2).fps).toBe(60);
+    expect(run(59.94, 60, 1).gap).toBe(0);
+    expect(run(144, 0, 1).fps).toBe(144);
+    expect(run(60, 120, 1).fps).toBe(60);
   });
 });

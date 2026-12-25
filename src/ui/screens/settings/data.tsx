@@ -17,7 +17,7 @@ export function Data() {
   };
   return (
     <Page>
-      <Group title={t(L('Saved in this browser', 'Bu tarayıcıda kayıtlı'))} note={t(L('There is no account and no server. Clearing the browser data removes everything, so make a backup now and then.', 'Hesap da sunucu da yok. Tarayıcı verileri silinirse her şey gider, arada bir yedek al.'))}>
+      <Group title={t(L('Saved in this browser', 'Bu tarayıcıda kayıtlı'))} note={t(L('There is no account and no server. Clearing the browser data removes everything, so make a backup now and then. It also carries your settings and the calibration of your radio to another computer, only replays stay here.', 'Hesap da sunucu da yok. Tarayıcı verileri silinirse her şey gider, arada bir yedek al. Yedek, ayarlarını ve kumanda kalibrasyonunu da başka bilgisayara taşır, sadece tekrarlar burada kalır.'))}>
         <Specs class="data-use" rows={[[t(L('Drones', 'Drone')), userDrones.value.length], [t(L('Maps', 'Harita')), userMaps.value.length], [t(L('Best times', 'En iyi süre')), bestTimes.value.length], [t(L('Lessons', 'Ders')), Object.entries(progress.value).filter(([id, p]) => p.stars && !id.includes('/')).length], [t(L('Replays', 'Tekrar')), use?.replays ?? '–'], [t(L('Space used', 'Kullanılan yer')), use?.bytes ? bytes(use.bytes) : '–']]} />
         <div class="row">
           <Button variant="plate" icon="data" onClick={() => void exportAll().then(() => toast(L('Backup saved to your downloads', 'Yedek indirilenlere kaydedildi'), { kind: 'ok' }))}>{t(L('Save backup', 'Yedek al'))}</Button>

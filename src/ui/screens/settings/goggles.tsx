@@ -2,13 +2,16 @@ import { useEffect, useRef } from 'preact/hooks';
 import { defaultSettings } from '../../../core/defaults';
 import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
-import type { FeedSettings } from '../../../core/types';
+import type { CameraPart, FeedSettings } from '../../../core/types';
+import { hasPart, part } from '../../../drone';
+import { currentDrone } from '../../content';
 import { SegmentedControl, Slider, Toggle } from '../../kit';
 import { parsePct, pct } from '../../lib/format';
 import { useSamplePicture } from '../../lib/sample';
 import { Group, Page } from './index';
 
 const D = defaultSettings().feed;
+const cameraDelay = (): number => { const d = currentDrone.value, p = d && hasPart(d.parts.camera) ? part<CameraPart>(d.parts.camera) : undefined; return Math.round(p?.latency_ms ?? 25); };
 export function Goggles() {
   const f = settings.value.feed, set = (p: Partial<FeedSettings>) => setSetting('feed', p);
   return (
@@ -20,6 +23,7 @@ export function Goggles() {
           { value: 'digital', label: t(L('Digital', 'Dijital')), hint: t(L('Sharp, breaks into blocks when the link gets weak.', 'Net, sinyal zayıflayınca bloklara ayrılır.')) },
           { value: 'analog', label: t(L('Analog', 'Analog')), hint: t(L('Soft and noisy, but never freezes.', 'Yumuşak ve parazitli ama hiç donmaz.')) }]} />
         <Slider label={t(L('Signal loss', 'Sinyal kaybı'))} value={f.signal_loss} default={D.signal_loss} min={0} max={1} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ signal_loss: v })} hint={t(L('How much distance and concrete disturb the picture.', 'Mesafe ve beton görüntüyü ne kadar bozsun.'))} />
+        <Toggle label={t(L('Video delay', 'Görüntü gecikmesi'))} value={!!f.latency} onChange={(v) => set({ latency: v })} hint={t(L('Shows the picture as late as the camera of your drone does, {n} ms. True to life, but harder to fly.', 'Görüntüyü drone’undaki kamera kadar geç gösterir, {n} ms. Gerçeğe uygun ama uçması daha zor.'), { n: cameraDelay() })} />
       </Group>
       <Group title={t(L('Lens', 'Lens'))}>
         <Slider label={t(L('Curvature', 'Kavis'))} value={f.lens} default={D.lens} min={0} max={1} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ lens: v })} ends={[t(L('Flat', 'Düz')), t(L('Fisheye', 'Balıkgözü'))]} />

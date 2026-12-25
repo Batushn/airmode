@@ -44,7 +44,7 @@ at(4.2, () => bus.emit('trick', { name: L('Flip', 'Flip'), points: 100 } as neve
 at(11.9, () => bus.emit('race:gate', { index: 0, time: 11.9 }));
 at(17.3, () => bus.emit('trick', { name: L('Split S', 'Split S'), points: 200 } as never));
 at(24.6, () => bus.emit('race:gate', { index: 1, time: 24.6 }));
-at(33.1, () => bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 3 }));
+at(33.1, () => bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 3, speed: 5 }));
 /** Three laps of a course with a slower middle lap: brakes too early before the hairpin and takes the last corner wide. */
 export function lapRecording(): { rec: Recording; map: MapDef } {
   const hz = 50;

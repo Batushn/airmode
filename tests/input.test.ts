@@ -346,7 +346,12 @@ describe('game pad', () => {
   });
   it('rumbles on a crash', () => {
     rig.step(0.05);
-    bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 1 });
+    bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 1, speed: 12 });
+    expect(p.rumbles).toBe(1);
+    // the knocks behind it do not cut it short, lying upside down is no hit at all
+    bus.emit('drone:contact', { pos: [0, 0, 0], normal: [0, 1, 0], impulse: 0.5, speed: 1.5, material: 0 });
+    rig.step(1);
+    bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 0, speed: 0 });
     expect(p.rumbles).toBe(1);
   });
 });

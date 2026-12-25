@@ -4,19 +4,22 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { app, type ReplayCamera, type ReplayControls } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { back, paused, route } from '../../core/store';
-import type { InputAction, L10n } from '../../core/types';
+import type { L10n } from '../../core/types';
 import { allMaps, currentDrone, launch, lessons, pendingMap } from '../content';
 import { hud, resetHud, touchScreen, type ResultView } from '../hud-state';
 import { Button, clickSound, Dialog, hoverSound, Icon, IconButton, pushLayer, SegmentedControl, Stars, toast } from '../kit';
 import { download } from '../lib/backup';
+import { canFill, filled, toggleFull } from '../lib/fullscreen';
 import { CoursePlan, MedalMark, MedalScale } from '../lib/course';
 import { BlackboxActions, BlackboxView, moduleExport } from '../lib/modules';
 import { delta, int, medalFor, MEDAL, time } from '../lib/format';
 import { SettingsPanel } from '../screens/settings/index';
 import { startLesson } from '../screens/train';
-import { ActionHint, hasKey } from './action-hint';
+import { KeyList } from './action-hint';
 
 export function leave(): void { paused.value = false; app.quit(); resetHud(); back(); }
+/** Out of a replay: to the result it was opened from, or to the menu. */
+function closeReplay(): void { if (!app.closeReplay()) leave(); }
 export function again(): void { paused.value = false; hud.result.value = null; app.restart(); }
 
 interface MenuItem { id: string; label: L10n; run: () => void; sound?: 'back' | 'confirm' }
@@ -28,10 +31,6 @@ function BigMenu({ items, label }: { items: MenuItem[]; label: string }) {
 
 // ───────────────────────── pause
 
-const KEYS: [InputAction | 'turtle', L10n][] = [
-  ['arm_toggle', L('Arm, disarm', 'Arm, disarm')], ['reset', L('Start over', 'Baştan başla')], ['reset_checkpoint', L('Last gate', 'Son kapı')], ['mode', L('Flight mode', 'Uçuş modu')], ['turtle', L('Turtle mode', 'Turtle modu')],
-  ['camera', L('Camera', 'Kamera')], ['slowmo', L('Slow time', 'Yavaş zaman')], ['osd', L('OSD', 'OSD')], ['ghost', L('Ghost', 'Hayalet')], ['photo', L('Photo mode', 'Fotoğraf modu')],
-];
 export function PauseMenu() {
   const [view, setView] = useState<'menu' | 'settings' | 'tune' | 'blackbox'>('menu'), [tab, setTab] = useState('controls');
   // The garage may bring a panel that tunes the drone in the air.
@@ -58,7 +57,7 @@ export function PauseMenu() {
           <p class="pause-sub">{hud.lesson.value ? t(hud.lesson.value.title) : course ? t(course.name) : t(L('Free flight', 'Serbest uçuş'))}</p>
           <BigMenu items={items} label={t(L('Pause menu', 'Duraklatma menüsü'))} />
         </div>
-        {hud.source.value !== 'touch' && <aside class="pause-keys" aria-label={t(L('Keys', 'Tuşlar'))}>{KEYS.map(([a, name]) => hasKey(a) ? <div key={a}><span>{t(name)}</span><ActionHint action={a} /></div> : null)}</aside>}
+        {hud.source.value !== 'touch' && <KeyList class="pause-keys">{canFill && <Button size="s" icon="fullscreen" onClick={toggleFull}>{t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))}</Button>}</KeyList>}
       </> : <>
         <header class="screen-head"><IconButton icon="back" variant="solid" label={t(L('Back', 'Geri'))} sound="back" onClick={() => setView('menu')} /><h2 class="t-title">{t(view === 'tune' ? L('Tune the drone', 'Drone’u ayarla') : view === 'blackbox' ? L('Blackbox', 'Blackbox') : L('Settings', 'Ayarlar'))}</h2>{view === 'blackbox' && <div class="screen-actions"><BlackboxActions /></div>}</header>
         {view === 'tune' && tune ? <div class="pause-tune">{tune()}</div> : view === 'blackbox' ? <div class="pause-tune"><BlackboxView /></div> : <SettingsPanel tab={tab} onTab={setTab} />}
@@ -72,16 +71,16 @@ export function PauseMenu() {
 /** The course after this one, for a run that earned a medal. Built-in courses only, own maps have no order. */
 function nextCourse(r: ResultView): ResultView['next'] {
   if (r.kind !== 'race' || !r.medal || !r.course) return undefined;
-  const rows = allMaps.value.filter((m) => !m.user).flatMap((map) => map.courses.filter((c) => c.kind !== 'freestyle_line').map((course) => ({ map, course })));
+  const rows = allMaps.value.filter((m) => !m.user).flatMap((map) => map.courses.map((course) => ({ map, course })));
   const i = rows.findIndex((x) => x.map.id === r.map.id && x.course.id === r.course!.id), n = i >= 0 ? rows[i + 1] : undefined, drone = currentDrone.value;
   return n && drone && { label: L('Next course', 'Sıradaki parkur'), run: () => void launch({ map: n.map, drone, mode: 'race', course: n.course.id }) };
 }
 
 export function Result() {
   const r = hud.result.value!, next = r.next ?? nextCourse(r);
-  const root = useRef<HTMLElement>(null), [saved, setSaved] = useState<'no' | 'busy' | 'yes'>('no');
+  const root = useRef<HTMLElement>(null), [saved, setSaved] = useState<'no' | 'busy' | 'yes'>(r.saved ? 'yes' : 'no');
   useLayoutEffect(() => pushLayer(root.current!, leave), []);
-  const save = async () => { setSaved('busy'); try { await r.save!(); setSaved('yes'); toast(L('Saved to your replays', 'Tekrarlarına kaydedildi'), { kind: 'ok' }); } catch { setSaved('no'); toast(L('There is no space left to save it.', 'Kaydedecek yer kalmadı.'), { kind: 'error' }); } };
+  const save = async () => { setSaved('busy'); try { await r.save!(); r.saved = true; setSaved('yes'); toast(L('Saved to your replays', 'Tekrarlarına kaydedildi'), { kind: 'ok' }); } catch { setSaved('no'); toast(L('There is no space left to save it.', 'Kaydedecek yer kalmadı.'), { kind: 'error' }); } };
   return (
     <section ref={root} class="over result" data-hit role="dialog" aria-modal="true" aria-label={t(L('Result', 'Sonuç'))}>
       <div class="result-in">
@@ -186,7 +185,7 @@ export function PhotoBar() {
 const CAMERAS: [ReplayCamera, L10n][] = [['tv', L('TV', 'TV')], ['chase', L('Chase', 'Takip')], ['orbit', L('Orbit', 'Yörünge')], ['fpv', L('FPV', 'FPV')], ['free', L('Free', 'Serbest')]];
 export function ReplayBar({ r }: { r: ReplayControls }) {
   const root = useRef<HTMLDivElement>(null), playing = r.playing.value;
-  useLayoutEffect(() => pushLayer(root.current!, leave), []);
+  useLayoutEffect(() => pushLayer(root.current!, closeReplay), []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.code === 'Space') { e.preventDefault(); r.playing.value = !r.playing.value; } else if (e.code === 'KeyC') { const i = CAMERAS.findIndex(([c]) => c === r.camera.value); r.camera.value = CAMERAS[(i + 1) % CAMERAS.length]![0]; } else if (e.code === 'KeyH') hud.visible.value = !hud.visible.value; };
     window.addEventListener('keydown', key);
@@ -199,7 +198,7 @@ export function ReplayBar({ r }: { r: ReplayControls }) {
       <div class="replay-scrub"><Clock r={r} /><input type="range" min={0} max={r.duration} step={.02} value={r.time.value} aria-label={t(L('Position', 'Konum'))} aria-valuetext={time(r.time.value, 1)} style={{ '--p': r.time.value / (r.duration || 1) }} onInput={(e) => r.seek(e.currentTarget.valueAsNumber)} /></div>
       <SegmentedControl hideLabel size="s" label={t(L('Speed', 'Hız'))} value={r.speed.value} onChange={(v) => { r.speed.value = v; }} options={[.25, .5, 1, 2].map((v) => ({ value: v, label: `${v}×` }))} />
       <SegmentedControl hideLabel size="s" label={t(L('Camera', 'Kamera'))} value={r.camera.value} onChange={(v) => { r.camera.value = v; }} options={CAMERAS.map(([value, l]) => ({ value, label: t(l) }))} />
-      <Button variant="ghost" icon="exit" sound="back" onClick={leave}>{t(L('Close', 'Kapat'))}</Button>
+      <Button variant="ghost" icon="exit" sound="back" onClick={closeReplay}>{t(L('Close', 'Kapat'))}</Button>
       {course && r.recording.time && <span class="sr">{t(course.name)}, {t(MEDAL[medalFor(r.recording.time, course.medals) ?? 'bronze'])}</span>}
     </div>
   );
@@ -208,10 +207,12 @@ function Clock({ r }: { r: ReplayControls }) { return <span class="t-num">{time(
 
 /** Buttons for thumbs, above the virtual sticks. */
 export function TouchButtons() {
+  const armed = hud.armed.value, over = hud.crash.value?.kind === 'flipped' || hud.prompt.value === 'turtle';
   return (
     <div class="touch-buttons">
       <IconButton icon="pause" variant="solid" size="l" label={t(L('Pause', 'Duraklat'))} onClick={() => app.input.trigger('pause')} />
-      <Button size="l" onClick={() => app.input.trigger('arm_toggle')}>Arm</Button>
+      <Button size="l" variant={armed ? 'plate' : 'primary'} aria-pressed={armed} onClick={() => app.input.trigger('arm_toggle')}>{armed ? 'Disarm' : 'Arm'}</Button>
+      {over && <Button size="l" variant="plate" onClick={() => app.input.trigger('turtle')}>Turtle</Button>}
       <IconButton icon="reset" variant="solid" size="l" label={t(L('Start over', 'Baştan başla'))} onClick={() => app.input.trigger('reset')} />
       <IconButton icon="camera" variant="solid" size="l" label={t(L('Change camera', 'Kamera değiştir'))} onClick={() => app.input.trigger('camera')} />
     </div>

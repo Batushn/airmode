@@ -1,6 +1,6 @@
 // The renderer behind everything: owns the WebGL context and turns the scene into the picture in the goggles.
 import * as THREE from 'three';
-import { Assets } from '../core/assets-loader';
+import { Assets, FULL_SIZE, type TextureLimit } from '../core/assets-loader';
 import type { EnvDef, GraphicsSettings, SkyId } from '../core/types';
 import type { ProbeVolumeData } from '../sim/api';
 import { Feed, type FeedOpts } from './feed';
@@ -11,6 +11,7 @@ import { LightPool, type Lamp } from './lights';
 import { gradeLut } from './lut';
 import { Materials } from './materials';
 import { noiseTexture } from './noise';
+import { Pace } from './pace';
 import type { PatchShared } from './patch';
 import { Post, Screen, type DepthMode, type PostInput, type PostQuality } from './post';
 import { SunShadows } from './shadows';
@@ -33,7 +34,10 @@ const TIERS: Record<GraphicsSettings['quality'], Tier> = {
   ultra: { dpr: 2, anisotropy: 16, bloomDivider: 1, bloomLevels: 7, shafts: true, taps: 12, lights: 8, edge: 1.15 },
 };
 const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const;
-const MIN_SCALE = 0.5;
+/** What the presets load of every texture. Low needs a quarter and medium half of the download; on high only levels are left out that show from less than a metre away. */
+const TEXTURES: Record<GraphicsSettings['quality'], TextureLimit> = {
+  low: { albedo: 512, normal: 512, arm: 256 }, medium: { albedo: 1024, normal: 512, arm: 512 }, high: { ...FULL_SIZE, perMetre: 490 }, ultra: FULL_SIZE,
+};
 
 function hdrTarget(w: number, h: number, samples: number): THREE.WebGLRenderTarget {
   const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
@@ -57,7 +61,14 @@ export class Engine {
   readonly size = new THREE.Vector2(1, 1);
   contextLost = false;
 
+  /**
+   * Called right before a picture is drawn with the cameras that draw it: `camera`, or the two turned views behind a wide lens. What is culled by hand
+   * should be culled for each of them, otherwise a wide lens draws everything twice.
+   */
+  readonly beforeDraw = new Set<(eyes: readonly THREE.PerspectiveCamera[]) => void>();
+
   private frame: FrameBlock;
+  private readonly single: THREE.PerspectiveCamera[] = [this.camera];
   private sky: Sky;
   private shadows: SunShadows;
   private screen: Screen;
@@ -74,12 +85,7 @@ export class Engine {
   private probes: THREE.Data3DTexture;
   private lut: THREE.Data3DTexture;
   private time = 0;
-  private dyn = 1;
-  private slow = 0;
-  private fast = 0;
-  private ceiling = 1;
-  private ceilingUntil = 0;
-  private sinceScale = 0;
+  private readonly pacer = new Pace();
   private lastTick = 0;
   private prevWorld = new THREE.Matrix4();
   private havePrev = false;
@@ -120,6 +126,8 @@ export class Engine {
     r.autoClear = false;
     r.info.autoReset = false;
     r.setPixelRatio(1);
+    // Asking for the log of every program makes the browser wait for each of them.
+    r.debug.checkShaderErrors = import.meta.env.DEV;
     this.scene.matrixWorldAutoUpdate = false;
     this.frame = new FrameBlock();
     this.lights = new LightPool(this.frame);
@@ -265,6 +273,7 @@ export class Engine {
       this.materials.recompile();
     }
     this.materials.multisample(g.antialias === 'msaa');
+    this.materials.refresh(this.assets.setLimit(TEXTURES[g.quality]));
     this.lights.limit = tier.lights;
     const q: PostQuality = {
       ao: g.ao, bloomLevels: g.bloom > 0 ? tier.bloomLevels : 0, bloomDivider: tier.bloomDivider, shafts: tier.shafts && g.bloom > 0,
@@ -272,7 +281,7 @@ export class Engine {
     };
     this.post.configure(q);
     this.frame.setAt('prMin', 3, g.probes && this.probes.image.width > 1 ? 1 : 0);
-    this.dyn = 1; this.ceiling = 1; this.sinceScale = 0;
+    this.pacer.reset();
     this.sizeDirty = true;
   }
   /** Reads the size of the canvas again. The engine also watches the element itself. */
@@ -298,7 +307,7 @@ export class Engine {
     this.post.resize(rw, rh);
     this.feed.resize(rw, rh);
 
-    const scale = Math.max(1, g.resolution_scale) * (this.forced ? 1 : this.dyn);
+    const scale = Math.max(1, g.resolution_scale) * (this.forced ? 1 : this.pacer.scale);
     this.stats.scale = scale * Math.min(1, g.resolution_scale);
     const cam = this.camera;
     this.lens.setup(this.lensDef, rw, rh, cam.near, cam.far, scale * scale * tier.edge);
@@ -350,6 +359,8 @@ export class Engine {
     cam.updateMatrixWorld(true);
     scene.updateMatrixWorld();
     this.lens.follow(cam);
+    const eyes = this.lens.flat ? this.single : this.lens.eyes;
+    for (const cull of this.beforeDraw) cull(eyes);
     const eye = this.tmp.setFromMatrixPosition(cam.matrixWorld);
     f.set('cam', eye.x, eye.y, eye.z, this.time % 3600);
 
@@ -361,7 +372,7 @@ export class Engine {
     this.lights.update(eye, dt, this.exposure, s.lampScale);
 
     timer.begin('shadows');
-    const views = this.views, flat = this.lens.flat, first = flat ? cam : this.lens.views[0]!.camera;
+    const views = this.views, first = eyes[0]!;
     this.shadows.update(scene, cam, dt, s.hasSun, 1 / (first.projectionMatrix.elements[5]! * views[0]!.height));
 
     timer.begin('scene');
@@ -370,7 +381,7 @@ export class Engine {
       r.setRenderTarget(target);
       // The sky covers what is left open, only the depth has to be reset.
       r.clear(true, true, false);
-      r.render(scene, flat ? cam : this.lens.views[i]!.camera);
+      r.render(scene, eyes[i]!);
     }
 
     // Camera space now -> camera space of the last frame.
@@ -401,7 +412,7 @@ export class Engine {
   private meter(dt: number): void {
     this.meterWait -= dt;
     if (this.meterBusy || this.meterWait > 0) return;
-    this.meterWait = 0.12;
+    this.meterWait = 0.2; // reading back costs a few milliseconds, and the eye adapts slowly anyway
     this.meterBusy = true;
     const at = this.adapt, scene = this.scenes;
     this.post.meter();
@@ -432,24 +443,7 @@ export class Engine {
     st.frameMs += (wall * 1000 - st.frameMs) * (st.frameMs ? k : 1);
     st.fps = 1000 / Math.max(st.frameMs, 0.01);
     if (!g.auto_resolution || wall > 0.2 || document.hidden) return;
-    const budget = 1000 / g.target_fps, gpu = this.timer.available ? st.gpuMs : 0;
-    // Too slow: the GPU says so, or without a timer the frame rate does.
-    const load = gpu > 0 ? gpu / (budget * 0.9) : st.frameMs / (budget * 1.12);
-    this.sinceScale += wall;
-    this.slow = load > 1 ? this.slow + wall : 0;
-    this.fast = load < 0.72 ? this.fast + wall : 0;
-    const now = performance.now();
-    if (now > this.ceilingUntil) this.ceiling = 1;
-    let next = this.dyn;
-    if (this.slow > 0.6 && this.sinceScale > 1) {
-      next = this.dyn * THREE.MathUtils.clamp(1 / Math.sqrt(load), 0.75, 0.96);
-      // Without a timer a step up is a guess. When it failed, do not repeat it soon.
-      if (gpu === 0) { this.ceiling = this.dyn - 0.05; this.ceilingUntil = now + 20000; }
-    } else if (this.fast > 2 && this.sinceScale > 2 && this.dyn < this.ceiling) next = Math.min(this.ceiling, this.dyn + 0.05);
-    next = THREE.MathUtils.clamp(Math.round(next * 20) / 20, MIN_SCALE, 1);
-    if (next === this.dyn) return;
-    this.dyn = next;
-    this.sinceScale = this.slow = this.fast = 0;
+    if (!this.pacer.update(wall, st.frameMs, this.timer.available ? st.gpuMs : 0, g.target_fps)) return;
     this.sizeDirty = true;
     this.timer.reset();
   }

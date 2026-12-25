@@ -141,7 +141,7 @@ export function LookSetup({ drone }: { drone: DroneConfig }) {
       {color('frame_color', whoop ? L('Frame', 'Gövde') : L('Anodised parts', 'Eloksal parçalar'), [METAL[0], METAL[2], ...VIVID])}
       {color('arm_color', whoop ? L('Ducts', 'Halkalar') : L('Carbon tint', 'Karbon tonu'), ['#2a2b2e', '#17181b', '#3b4148', '#3a2320', '#1d2a3c', '#24352a', ...(whoop ? ['#f2f3f5', '#ff8a2b'] : [])])}
       {color('prop_color', L('Props', 'Pervaneler'), PROP)}
-      <ColorField label={t(L('Motor bells', 'Motor çanları'))} value={bellColorOf(drone)} swatches={[made, ...(parseInt(made.slice(1, 3), 16) > 0x2a ? [BLACK] : []), ...METAL.slice(1).filter((c) => c !== made)]} onChange={(v) => set({ motor_color: v === made ? AS_MADE : v === AS_MADE ? BLACK : v }, 'motor_color')} />
+      <ColorField label={t(L('Motor bells', 'Motor çanları'))} names={{ [made]: t(L('Factory', 'Fabrika')) }} hint={bellColorOf(drone) === made ? t(L('Factory colour', 'Fabrika rengi')) : undefined} value={bellColorOf(drone)} swatches={[made, ...(parseInt(made.slice(1, 3), 16) > 0x2a ? [BLACK] : []), ...METAL.slice(1).filter((c) => c !== made)]} onChange={(v) => set({ motor_color: v === made ? AS_MADE : v === AS_MADE ? BLACK : v }, 'motor_color')} />
       {color('tpu_color', L('TPU prints', 'TPU baskılar'), TPU)}
       {color('strap_color', L('Battery strap', 'Batarya kayışı'), TPU)}
       <SegmentedControl label={t(L('Canopy', 'Kabuk'))} value={a.canopy} onChange={(v) => set({ canopy: v })} options={[{ value: 'none', label: t(L('None', 'Yok')) }, { value: 'low', label: t(L('Low', 'Alçak')) }, { value: 'full', label: t(L('Full', 'Tam')) }]} />

@@ -81,7 +81,7 @@ const pages = (): THREE.Texture => canvasTexture('night-pages', 2048, 1024, 32, 
       c.strokeStyle = i < 3 ? INK : '#dfe9f0'; text(c, r[0], 0.86, y, 0.46, { align: 'center' }); c.strokeStyle = '#eef4f8'; text(c, r[1], 1.8, y, 0.5); c.strokeStyle = '#7fd4ff'; text(c, r[2], 15.1, y, 0.5, { align: 'right' });
     });
   });
-  page(0, 1, () => { back('#041018', '#0b2230'); head('TRACK 348 M'); map(8.3, 4.6, 0.055, 0.42, 'rgba(25,200,255,0.25)'); map(8.3, 4.6, 0.055, 0.13, '#e8f8ff'); c.strokeStyle = ORANGE; text(c, '12 GATES', 0.7, 7.3, 0.42); c.strokeStyle = CYAN; text(c, '1 HALO', 15.3, 7.3, 0.42, { align: 'right' }); });
+  page(0, 1, () => { back('#041018', '#0b2230'); head(`TRACK ${Math.round(curve(TRACK).reduce((l, q, i, a) => l + (i ? Math.hypot(q[0] - a[i - 1]![0], q[1] - a[i - 1]![1]) : 0), 0))} M`); map(8.3, 4.6, 0.055, 0.42, 'rgba(25,200,255,0.25)'); map(8.3, 4.6, 0.055, 0.13, '#e8f8ff'); c.strokeStyle = ORANGE; text(c, '14 GATES', 0.7, 7.3, 0.42); c.strokeStyle = CYAN; text(c, '1 HALO', 15.3, 7.3, 0.42, { align: 'right' }); });
   page(1, 1, () => {
     back('#2a0f05', '#12060f'); head('NEXT HEAT');
     for (const [x, n, t, col] of [[4, 'DENIZ K', 'TEAM POYRAZ', CYAN], [12, 'MARTA V', 'TEAM KESTRIX', '#ffd21f']] as const) {
@@ -417,7 +417,7 @@ const fans: PrefabDef = {
   build(ctx, p) {
     const k = new Kit(ctx), L = N(p, 'length'), n = Math.round(N(p, 'rows')), r = ctx.rng(N(p, 'seed') * 131), list: Person[] = [];
     for (let i = 0; i < n; i++) for (let x = -L / 2 + 0.3; x < L / 2 - 0.2; x += 0.55 + r() * 0.2) if (r() < N(p, 'fill')) { const arms = r(); list.push({ x: x + (r() - 0.5) * 0.15, y: 0, z: -i * 0.7 + (r() - 0.5) * 0.25, yaw: (r() - 0.5) * 0.8, pose: 'stand', arms: arms < 0.16 ? 2 : arms < 0.34 ? 1 : 0, seed: 1 + Math.floor(r() * 1e6) }); }
-    crowd(k, list, 20, 60);
+    crowd(k, list, 17, 46);
     k.solidBox('fabric', [L, 1.7, n * 0.7], [0, 0.85, -(n - 1) * 0.35]);
     return k.finish();
   },

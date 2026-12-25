@@ -10,7 +10,7 @@ export function General() {
   return (
     <Page>
       <Group title={t(L('Pilot', 'Pilot'))}>
-        <TextField label={t(L('Pilot name', 'Pilot adı'))} value={s.pilot_name} maxLength={18} icon="user" onChange={(v) => setSetting('pilot_name', v)} hint={t(L('Shown in the OSD and on your ghost.', 'OSD’de ve hayaletinde görünür.'))} />
+        <TextField label={t(L('Pilot name', 'Pilot adı'))} value={s.pilot_name} maxLength={18} icon="user" onChange={(v) => setSetting('pilot_name', v)} hint={t(L('Shown in the OSD and on the maps you build.', 'OSD’de ve yaptığın haritalarda görünür.'))} />
         <SegmentedControl label={t(L('Language', 'Dil'))} value={s.language} onChange={(v) => setSetting('language', v)} options={[{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }]} />
         <SegmentedControl label={t(L('Units', 'Birimler'))} value={s.osd.units} onChange={(v) => setSetting('osd', { units: v })} options={[{ value: 'metric', label: t(L('Metric', 'Metrik')), hint: 'km/h, m, g' }, { value: 'imperial', label: t(L('Imperial', 'İngiliz')), hint: 'mph, ft, oz' }]} />
       </Group>

@@ -65,6 +65,8 @@ const browserEnv = (): InputEnv => ({
   store: (profiles) => setSetting('controls', { profiles }),
 });
 
+/** Phones and tablets: before the first touch nobody should read about keys. */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const MODES = 3; // acro, angle, horizon: what the mode key cycles through
 const DEBOUNCE_MS = 40;
 /** A stick has to move this far before its device takes over. Noise and drift stay below. */
@@ -127,6 +129,8 @@ export class Input {
   private readonly frame: InputFrame = { roll: 0, pitch: 0, yaw: 0, throttle: 0, arm: false, mode: 0, turtle: false, launch: false, actions: [], source: 'none' };
   private readonly queue: InputAction[] = [];
   private readonly off: (() => void)[] = [];
+  private rumble = 0;
+  private rumbleEnd = 0;
   private readonly wizards = new Set<{ tick(dt: number): boolean }>();
   private ticking = false;
   private lastTick = 0;
@@ -269,12 +273,15 @@ export class Input {
   vibrate(strength: number, ms: number): void {
     const act = this.current?.gp.vibrationActuator as { playEffect?(type: string, p: object): Promise<unknown> } | undefined;
     if (!act?.playEffect) return;
-    const s = clamp(strength, 0, 1);
+    const s = clamp(strength, 0, 1), now = this.env.now();
+    // A new effect replaces the running one: the small knocks behind a crash must not cut it short.
+    if (now < this.rumbleEnd && s < this.rumble) return;
+    this.rumble = s; this.rumbleEnd = now + ms;
     act.playEffect('dual-rumble', { duration: ms, startDelay: 0, strongMagnitude: s, weakMagnitude: s * 0.6 }).catch(() => undefined);
   }
 
   /** Injects an action from an on-screen button. */
-  trigger(a: InputAction): void { this.act(a); }
+  trigger(a: InputAction | 'turtle' | 'launch'): void { this.act(a); }
 
   /** Settings from outside. Changes made in the store arrive on their own. */
   applySettings(c: ControlSettings): void {
@@ -488,7 +495,7 @@ export class Input {
     let pad: Pad | null = null;
     const other = Math.max(this.keyTime, this.touchTime);
     // Keys take the sticks from a controller only when it has been lying still for a while.
-    if (best && (other <= 0 || best.active > other || now - best.active < 2000)) { pad = best; source = best.info.type; } else if (this.touchTime > this.keyTime) source = 'touch';
+    if (best && (other <= 0 || best.active > other || now - best.active < 2000)) { pad = best; source = best.info.type; } else if (this.touchTime > this.keyTime || (COARSE && other < 0)) source = 'touch';
     else source = this.c.mouse_enabled ? 'mouse' : 'keyboard';
     if (this._lost.value && !pad && other < this.lostTime) source = 'none';
     if (source === this.source && pad === this.current && (!pad || this._active.value.device === pad.info)) return;
@@ -630,8 +637,8 @@ export class Input {
     this.off.push(bus.on('session:start', () => this.onReset()));
     this.off.push(bus.on('drone:reset', () => this.onReset()));
     this.off.push(bus.on('drone:disarm', () => this.onDisarm()));
-    this.off.push(bus.on('drone:crash', (e) => this.vibrate(0.4 + e.impulse * 0.25, 260)));
-    this.off.push(bus.on('drone:contact', (e) => { if (e.impulse > 0.05) this.vibrate(e.impulse * 0.6, 90); }));
+    this.off.push(bus.on('drone:crash', (e) => { if (e.speed > 0) this.vibrate(0.3 + e.speed / 20, 140 + Math.min(260, e.speed * 16)); }));
+    this.off.push(bus.on('drone:contact', (e) => { if (e.speed > 0.6) this.vibrate(0.08 + e.speed / 14, 70); }));
     this.off.push(bus.on('drone:prop_strike', () => this.vibrate(0.35, 60)));
   }
 

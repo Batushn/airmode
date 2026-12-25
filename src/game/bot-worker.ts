@@ -3,8 +3,9 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { CourseDef, DroneConfig, ResolvedGate } from '../core/types';
 import { instantiate } from '../sim/wasm';
 import { P } from '../sim/gen';
-import { CraftModel } from './autopilot';
+import { CraftModel, planAlong } from './autopilot';
 import { flyCourse, type BotRun } from './bot-flight';
+import type { LinePath } from './line';
 
 export interface BotJob {
   module: WebAssembly.Module;
@@ -16,6 +17,8 @@ export interface BotJob {
   map: string;
   /** Tried in this order until one run is clean. */
   levels: number[];
+  /** Line that was planned with the walls and hills of the map in view. */
+  line?: LinePath;
 }
 export type BotReply = { ok: true; run: BotRun; level: number } | { ok: false; error: string };
 
@@ -30,7 +33,7 @@ export async function runJob(job: BotJob): Promise<BotReply> {
   const spawn = { pos: new Vector3().fromArray(job.spawn.pos), quat: new Quaternion().fromArray(job.spawn.quat) };
   let best: { run: BotRun; level: number } | null = null;
   for (const level of job.levels) {
-    const run = flyCourse(sim, params, craft, job.course, gates, { level, spawn, drone: job.drone, map: job.map });
+    const run = flyCourse(sim, params, craft, job.course, gates, { level, spawn, drone: job.drone, map: job.map, plan: job.line && planAlong(job.line, craft, level) });
     if (run.finished && !run.crashed && run.misses === 0 && (!best || run.time < best.run.time)) best = { run, level };
     else if (best) break;
   }

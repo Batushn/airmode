@@ -151,7 +151,7 @@ describe('patches', () => {
     const lod = new PatchLod({ n: 129, cell: 2, bounds: (_x, _z, _s, out) => { out[0] = -5; out[1] = 5; } }, 40, 8000);
     const cam = new THREE.PerspectiveCamera(90, 1, 0.1, 5000);
     cam.position.set(0, 60, 0); cam.lookAt(0, 0, -0.001); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-    lod.update(cam, cam.position);
+    lod.update([cam], cam.position);
     const a = lod.view.getAttribute('terPatch').array, seen = new Map<string, number>();
     // lattice cells below the camera (it looks straight down on +-60 m) are drawn by exactly one patch
     for (let i = 0; i < lod.patches; i++) for (let z = 0; z < lod.quads; z++) for (let x = 0; x < lod.quads; x++) {

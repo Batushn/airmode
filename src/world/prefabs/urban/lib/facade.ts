@@ -34,9 +34,12 @@ export function windowUnit(b: Build, W: Windows, q: Hole, st: WinStyle, lod: 0 |
   W.add(q.w, q.h, [q.x, cy, z], 0, { frame: st.frame, panes: st.panes, kind: st.kind, tint: st.tint, f0: st.f0, ...o });
   if (lod) return;
   const F = st.frameSurf, t = 0.055, [nx, ny] = st.panes;
-  b.frame(F, q.w, q.h, t, 0.045, [q.x, cy, z]);
-  for (let i = 1; i < nx; i++) { const x = q.x - q.w / 2 + (q.w * i) / nx; b.box(F, [0.06, q.h - 2 * t, 0.04], [x, cy, z + 0.02], { skip: 'zyY' }); }
-  for (let j = 1; j < ny; j++) { const y = q.y + (q.h * j) / ny; b.box(F, [q.w - 2 * t, 0.05, 0.036], [q.x, y, z + 0.018], { skip: 'zxX' }); }
+  // The frame sits deep in the wall right in front of its pane: its shadow is never seen, but every window of a street would cost triangles in every cascade.
+  b.shadow(false, () => {
+    b.frame(F, q.w, q.h, t, 0.045, [q.x, cy, z]);
+    for (let i = 1; i < nx; i++) { const x = q.x - q.w / 2 + (q.w * i) / nx; b.box(F, [0.06, q.h - 2 * t, 0.04], [x, cy, z + 0.02], { skip: 'zyY' }); }
+    for (let j = 1; j < ny; j++) { const y = q.y + (q.h * j) / ny; b.box(F, [q.w - 2 * t, 0.05, 0.036], [q.x, y, z + 0.018], { skip: 'zxX' }); }
+  });
   if (st.sill && q.y > 0.3) b.box(st.sill, [q.w + 0.12, 0.05, st.depth + 0.07], [q.x, q.y - 0.02, -st.depth / 2 + 0.045], { skip: 'z' });
   if (st.lintel) b.box(st.lintel, [q.w + 0.24, 0.17, 0.05], [q.x, q.y + q.h + 0.085, 0.004], { skip: 'z' });
   if (st.shutters) for (const sg of [-1, 1]) { const w = q.w * 0.42, x = q.x + sg * (q.w / 2 + w / 2 + 0.03); b.frame(st.shutters, w, q.h, 0.06, 0.035, [x, cy, 0.005], { outer: true }); const n = Math.round(q.h / 0.09); for (let i = 0; i < n; i++) b.quad(st.shutters, [x - w / 2 + 0.06, q.y + 0.06 + ((q.h - 0.12) * i) / n, 0.032], [x + w / 2 - 0.06, q.y + 0.06 + ((q.h - 0.12) * i) / n, 0.032], [x + w / 2 - 0.06, q.y + 0.06 + ((q.h - 0.12) * (i + 0.9)) / n, 0.012], [x - w / 2 + 0.06, q.y + 0.06 + ((q.h - 0.12) * (i + 0.9)) / n, 0.012]); }

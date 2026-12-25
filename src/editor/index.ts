@@ -150,6 +150,8 @@ export class Designer {
       this.offs.push(() => { document.removeEventListener('visibilitychange', leaving); window.removeEventListener('pagehide', leaving); });
       this.editor.value = ed;
       this.view.value = 'edit';
+      // Bounce light takes longer than everything else together. The hands can work already while it is calculated.
+      if (engine.settings.probes) void stage.bake();
       if (!prefs.seenGuide) ed.dialog.value = 'guide';
     } catch (e) {
       stage?.dispose();

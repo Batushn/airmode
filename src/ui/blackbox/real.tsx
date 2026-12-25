@@ -51,7 +51,7 @@ export function Real({ a, onImport }: { a: Entry | null; onImport: () => void })
           text={t(L('Record a blackbox log on your quad, turn it into CSV with blackbox_decode and open it here. The simulator then flies the same sticks and shows where it differs.', 'Drone’unda blackbox kaydı al, blackbox_decode ile CSV’ye çevir ve burada aç. Simülatör aynı stickleri uçurur ve nerede farklı olduğunu gösterir.'))}
           action={<div class="bb-tools"><Button variant="primary" icon="upload" onClick={onImport}>{t(L('Open a CSV file', 'CSV dosyası aç'))}</Button>{other && <Button onClick={() => select(other.log.id)}>{t(L('Show {name}', '{name} göster'), { name: other.log.name })}</Button>}</div>} />
         <ol class="bb-howto">
-          <li><b>{t(L('Log rate 1/2 or 1 kHz', 'Kayıt hızı 1/2 ya da 1 kHz'))}</b><span>{t(L('Betaflight, Blackbox tab. Include gyro, setpoint, PID, motor, battery and rpm.', 'Betaflight, Blackbox sekmesi. Gyro, setpoint, PID, motor, pil ve devir açık olsun.'))}</span></li>
+          <li><b>{t(L('Log rate 1/2 or 1 kHz', 'Kayıt hızı 1/2 ya da 1 kHz'))}</b><span>{t(L('Betaflight, Blackbox tab. Include gyro, setpoint, PID, motor, battery and rpm.', 'Betaflight, Blackbox sekmesi. Gyro, setpoint, PID, motor, batarya ve devir açık olsun.'))}</span></li>
           <li><b>{t(L('Fly one minute', 'Bir dakika uç'))}</b><span>{t(L('Rolls, flips, a few full throttle punches and chops. No crash.', 'Roll, flip, birkaç tam gaz çıkış ve gaz kesme. Çarpma olmasın.'))}</span></li>
           <li><b><code>blackbox_decode --save-headers LOG00001.BBL</code></b><span>{t(L('Select the CSV and the headers file together, then the settings of your quad come along.', 'CSV ile headers dosyasını birlikte seç, drone’unun ayarları da gelir.'))}</span></li>
         </ol>
@@ -103,13 +103,13 @@ function RealLog({ a }: { a: Entry }) {
           <Button variant={result ? 'solid' : 'primary'} icon="fly" disabled={!target || busy.value !== null || !a.log.ch.sp_roll || !a.log.ch.throttle} onClick={() => target && void fly(a, target, tune)}>{result ? t(L('Fly again', 'Tekrar uçur')) : t(L('Fly {s} s in the simulator', 'Simülatörde {s} s uçur'), { s: Math.round(seconds) })}</Button>
           {sim && <Button variant="ghost" iconEnd="next" onClick={() => { bId.value = sim.log.id; tab.value = 'traces'; }}>{t(L('Both over each other', 'İkisini üst üste göster'))}</Button>}
         </div>
-        <p class="t-small t-muted">{t(L('Stick and throttle of the log drive the simulated quad. No wind, same battery charge.', 'Logdaki stick ve gaz simülatördeki drone’u uçurur. Rüzgar yok, pil doluluğu aynı.'))}</p>
+        <p class="t-small t-muted">{t(L('Stick and throttle of the log drive the simulated quad. No wind, same battery charge.', 'Logdaki stick ve gaz simülatördeki drone’u uçurur. Rüzgâr yok, batarya doluluğu aynı.'))}</p>
       </section>
       <section class="k-card k-card-pad bb-physics" data-hit>
         <header class="bb-tools"><h2 class="t-head">{t(L('3. Make the simulated quad match', '3. Simülatördeki drone’u eşle'))}</h2><span class="bb-grow" />
           {rest.length > 1 && <Button size="s" variant="primary" icon="check" onClick={() => void use(rest, t(L('Physical numbers', 'Fiziksel değerler')))}>{t(L('Apply all', 'Hepsini uygula'))}</Button>}</header>
-        {!result ? <p class="t-muted">{t(L('After the flight the measured differences stand here: motor speed per volt, thrust, inertia, battery sag, noise.', 'Uçuştan sonra ölçülen farklar burada durur: volt başına devir, itki, atalet, pil çökmesi, gürültü.'))}</p>
-          : !result.measured ? <p class="t-muted">{t(L('This log has neither motor nor battery values, so nothing physical can be measured. Switch them on in the Blackbox tab of Betaflight.', 'Bu logda motor ve pil verisi yok, fiziksel bir şey ölçülemiyor. Betaflight’ın Blackbox sekmesinde bunları aç.'))}</p>
+        {!result ? <p class="t-muted">{t(L('After the flight the measured differences stand here: motor speed per volt, thrust, inertia, battery sag, noise.', 'Uçuştan sonra ölçülen farklar burada durur: volt başına devir, itki, atalet, batarya çökmesi, gürültü.'))}</p>
+          : !result.measured ? <p class="t-muted">{t(L('This log has neither motor nor battery values, so nothing physical can be measured. Switch them on in the Blackbox tab of Betaflight.', 'Bu logda motor ve batarya verisi yok, fiziksel bir şey ölçülemiyor. Betaflight’ın Blackbox sekmesinde bunları aç.'))}</p>
           : !result.list.length ? <p><span class="bb-done"><Icon name="check" size={1} />{t(L('Nothing differs by more than 5 percent.', 'Yüzde 5’ten fazla fark yok.'))}</span></p>
             : <><p class="t-muted">{t(L('The measured numbers differ by {a} on average. With all of these changes {b} would be left.', 'Ölçülen değerler ortalama {a} farklı. Bütün bu değişikliklerle {b} kalır.'), { a: percent(result.before), b: percent(result.after, 1) })}</p><ul>{result.list.map((c) => (
               <li key={c.key}>

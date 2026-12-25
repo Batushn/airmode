@@ -11,6 +11,7 @@ import { Screen } from '../../shell';
 import { complete, presentable } from '../lib/fix';
 import { add, copyOf, draft, issuesOf, open, performanceOf, remove } from '../state';
 import { weight } from '../../lib/format';
+import { NewDialog } from './new';
 import { ImportDialog, RenameDialog, ShareDialog } from './share';
 import { FleetScales } from './stats';
 
@@ -44,12 +45,12 @@ function Fleet({ title, drones, value }: { title: string; drones: DroneConfig[];
 
 export function Hangar({ onBuild }: { onBuild: () => void }) {
   const d = draft.value, own = userDrones.value.filter((x) => !presets.value.some((p) => p.id === x.id)), all = [...presets.value, ...own];
-  const [explode, setExplode] = useState(0), [dialog, setDialog] = useState<'share' | 'rename' | 'import' | null>(null);
+  const [explode, setExplode] = useState(0), [dialog, setDialog] = useState<'share' | 'rename' | 'import' | 'new' | null>(null);
   useEffect(() => { if (d) app.showroom(presentable(d), 'garage', explode); }, [d, explode]);
   if (!d) return <Screen section="garage" scrim="soft"><div class="screen-wait" /></Screen>;
   const issues = issuesOf(d), errors = issues.filter((i) => i.level === 'error').length;
   return (
-    <Screen section="garage" scrim="none" class="g-hangar" actions={<Button size="s" icon="upload" onClick={() => setDialog('import')}>{t(L('Import', 'İçe aktar'))}</Button>}>
+    <Screen section="garage" scrim="none" class="g-hangar" actions={<><Button size="s" variant="plate" icon="plus" onClick={() => setDialog('new')}>{t(L('New drone', 'Yeni drone'))}</Button><Button size="s" icon="upload" onClick={() => setDialog('import')}>{t(L('Import', 'İçe aktar'))}</Button></>}>
       <aside class="g-panel g-list" data-hit>
         <div class="g-scroll">
           {own.length > 0 && <Fleet title={t(L('My builds', 'Benim drone’larım'))} drones={own} value={d.id} />}
@@ -80,6 +81,7 @@ export function Hangar({ onBuild }: { onBuild: () => void }) {
       <ShareDialog drone={dialog === 'share' ? d : null} onClose={() => setDialog(null)} />
       {dialog === 'rename' && <RenameDialog drone={d} onClose={() => setDialog(null)} />}
       <ImportDialog open={dialog === 'import'} onClose={() => setDialog(null)} />
+      <NewDialog open={dialog === 'new'} onClose={() => setDialog(null)} onBuild={onBuild} />
     </Screen>
   );
 }

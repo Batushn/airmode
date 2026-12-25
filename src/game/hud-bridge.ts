@@ -66,7 +66,7 @@ export class HudBridge {
       hud.course.value = race.course;
       this.off.push(
         bus.on('race:gate', (e) => { if (this.race && this.race.state.phase !== 'finished') showSplit({ gate: e.index, time: e.time, delta: e.delta }); }),
-        bus.on('race:lap', (e) => { const r = this.race; if (r?.circuit) showLap({ lap: e.lap, laps: r.state.laps, time: e.time, best: e.best }); }),
+        bus.on('race:lap', (e) => { const r = this.race; if (r?.circuit) showLap({ lap: e.lap, laps: r.state.laps, time: e.time, best: e.best, delta: e.delta }); }),
       );
     }
     this.off.push(this.input.lost.subscribe((d) => { hud.lostController.value = d ? { name: d.name } : null; }));
@@ -81,6 +81,8 @@ export class HudBridge {
     sticks.roll = input.roll; sticks.pitch = input.pitch; sticks.yaw = input.yaw; sticks.throttle = input.throttle;
     if (hud.source.peek() !== input.source) hud.source.value = input.source;
     if (hud.speed.peek() !== f.speed) hud.speed.value = f.speed;
+    const armed = state[S.armed] > 0.5;
+    if (hud.armed.peek() !== armed) hud.armed.value = armed;
 
     const r = this.race;
     if (r) {

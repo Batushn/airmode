@@ -171,7 +171,7 @@ export class Sky {
     f.set('fogB', tint.r, tint.g, tint.b, fog?.color ? 0.65 : 0);
     // Droplets of real fog scatter all colours alike, clean air prefers blue.
     f.set('fogC', 3.2, 0.72, density < 0.0015 ? 1 : 0.25, env.weather?.type === 'rain' ? env.weather.amount : 0);
-    f.set('sun', sunDir.x, sunDir.y, sunDir.z, hasSun && !flood ? GLOW[k] : 0);
+    f.set('sun', sunDir.x, sunDir.y, sunDir.z, hasSun ? GLOW[k] * (flood ? flood.glow ?? 0 : 1) : 0);
     this.sun.position.copy(sunDir).multiplyScalar(100);
     this.sun.updateMatrixWorld();
     f.setAt('misc', 2, sunDir.y);

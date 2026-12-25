@@ -29,9 +29,9 @@ export const MAPS: MapEntry[] = [
   {
     id: 'bando-9', name: L('Bando 9', 'Bando 9'),
     blurb: L('Factory no. 9 has been empty for decades. Three floors of open windows, a corner that fell down, a lift shaft, and a chimney with a way in at the top and a way out at the foot.', '9 numaralı fabrika yıllardır boş. Üç kat açık pencere, çökmüş bir köşe, asansör boşluğu ve tepesinden girilip dibinden çıkılan bir baca.'),
-    category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['bando', 'freestyle', 'dive', 'indoor'], drone: 'race-5', size_m: 250,
+    category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['bando', 'freestyle', 'dive', 'indoor'], drone: 'vanta-5-freestyle', size_m: 250,
     courses: [
-      { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, medals: { bronze: 99.5, silver: 74.6, gold: 62, author: 55.3 }, drone: 'race-5' },
+      { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, medals: { bronze: 97.7, silver: 73.3, gold: 60.8, author: 54.3 }, drone: 'race-5' },
       { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, medals: { bronze: 28.4, silver: 21.3, gold: 17.7, author: 15.8 }, drone: 'race-5' },
       { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 27.4, silver: 20.5, gold: 17, author: 15.2 }, drone: 'race-5' },
     ],
@@ -46,6 +46,17 @@ export const MAPS: MapEntry[] = [
       { id: 'crane-dive', name: L('Crane dive', 'Vinç dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 49.9, silver: 37.4, gold: 31, author: 27.7 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./container-port').then((m) => m.default),
+  },
+  {
+    id: 'pine-run', name: L('Pine Run', 'Çam Koşusu'),
+    blurb: L('First light over a valley full of pines. Skim the lake, thread the legs of the fire lookout, shoot through the covered bridge, or stay low and follow the brook under it.', 'Çam dolu bir vadide sabahın ilk ışığı. Gölü sıyır, yangın kulesinin ayakları arasından geç, çatılı köprüye dal; ya da alçakta kal, köprünün altından dereyi izle.'),
+    category: 'race', scale: 'normal', difficulty: 3, tags: ['race', 'forest', 'nature', 'gaps', 'mist', 'lake'], drone: 'race-5', size_m: 350,
+    courses: [
+      { id: 'single', name: L('Single track', 'Tek patika'), kind: 'race', laps: 3, medals: { bronze: 152, silver: 114, gold: 94.6, author: 84.5 }, drone: 'race-5' },
+      { id: 'watch', name: L('Fire watch', 'Yangın nöbeti'), kind: 'sprint', laps: 1, medals: { bronze: 63, silver: 47, gold: 39, author: 35 }, drone: 'vanta-5-freestyle' },
+      { id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, medals: { bronze: 55, silver: 41.5, gold: 34.3, author: 30.6 }, drone: 'race-5' },
+    ],
+    load: () => import('./pine-run').then((m) => m.default),
   },
   {
     id: 'alpine-dive', name: L('Alpine Dive', 'Alp Dalışı'),
@@ -74,10 +85,20 @@ export const MAPS: MapEntry[] = [
     blurb: L('Final night in a small stadium, sold out. Rip the pitch between LED gates, cut through the concourse under the main stand, shoot out of the tunnel and dive the halo.', 'Küçük bir stadyumda final gecesi, biletler tükendi. LED kapıların arasından sahayı geç, ana tribünün altındaki koridora dal, tünelden fırla ve halkadan aşağı in.'),
     category: 'race', scale: 'normal', difficulty: 3, tags: ['race', 'night', 'stadium', 'led', 'dive'], drone: 'race-5', size_m: 180,
     courses: [
-      { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 99, silver: 74, gold: 61.5, author: 55 }, drone: 'race-5' },
+      { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 95, silver: 71.5, gold: 59.5, author: 53 }, drone: 'race-5' },
       { id: 'show', name: L('Show run', 'Gösteri turu'), kind: 'sprint', laps: 1, medals: { bronze: 35.5, silver: 26.8, gold: 22.2, author: 19.8 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./night-circuit').then((m) => m.default),
+  },
+  {
+    id: 'warehouse-12', name: L('Warehouse 12', 'Depo 12'),
+    blurb: L('Weekend shift: only the belts are running. Thread the racking, duck under the mezzanine, then climb out of a dock door and drop through the roof hatch into the core of the spiral.', 'Hafta sonu vardiyası: çalışan sadece bantlar. Rafların arasından geç, asma katın altına dal, sonra rampa kapısından çıkıp çatı kapağından spiralin ortasına bırak kendini.'),
+    category: 'indoor', scale: 'normal', difficulty: 3, tags: ['indoor', 'warehouse', 'race', 'gaps', 'dive', 'tight'], drone: 'vanta-5-freestyle', size_m: 110,
+    courses: [
+      { id: 'round', name: L('Weekend shift', 'Depo turu'), kind: 'race', laps: 3, medals: { bronze: 150, silver: 112, gold: 93, author: 83 }, drone: 'race-5' },
+      { id: 'hatch', name: L('Down the hatch', 'Kapaktan aşağı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 60, silver: 45, gold: 37, author: 33 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./warehouse-12').then((m) => m.default),
   },
   {
     id: 'highrise-site', name: L('High-rise Site', 'Gökdelen Şantiyesi'),
@@ -90,15 +111,68 @@ export const MAPS: MapEntry[] = [
     load: () => import('./highrise-site').then((m) => m.default),
   },
   {
+    id: 'lighthouse-cape', name: L('Lighthouse Cape', 'Fener Burnu'),
+    blurb: L('The last hour of light on a cape the sea has almost cut off. Thread the Needle\'s Eye, shoot the cleft under the old bridge and dive the lighthouse down to the surf.', 'Denizin karadan neredeyse kopardığı bir burunda günün son ışığı. İğne Deliği\'nden geç, eski köprünün altındaki yarıktan gazla, fenerin tepesinden dalgalara dal.'),
+    category: 'cinematic', scale: 'large', difficulty: 3, tags: ['sea', 'cliffs', 'dive', 'gaps', 'sunset', 'surf'], drone: 'vanta-5-freestyle', size_m: 900,
+    courses: [
+      { id: 'coast', name: L('Coast line', 'Sahil hattı'), kind: 'sprint', laps: 1, medals: { bronze: 72, silver: 54, gold: 45, author: 40 }, drone: 'vanta-5-freestyle' },
+      { id: 'keeper', name: L("Keeper's round", 'Fenerci turu'), kind: 'race', laps: 3, medals: { bronze: 145, silver: 108, gold: 90, author: 80 }, drone: 'race-5' },
+      { id: 'dive', name: L("Keeper's dive", 'Fener dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 60, silver: 45, gold: 38, author: 34 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./lighthouse-cape').then((m) => m.default),
+  },
+  {
+    id: 'iron-bridge', name: L('Iron Bridge', 'Demir Köprü'),
+    blurb: L('First light over a strait full of fog, and the big bridge is closed for painting. Surf the main cables, thread the towers, shoot the car deck of the ferry and slalom the piers of the bridge that was here before.', 'Sis dolu bir boğazda günün ilk ışığı; büyük köprü boya için trafiğe kapalı. Ana kablolarda sörf yap, kulelerin arasından geç, vapurun araç güvertesine dal, eski köprünün ayakları arasında slalom at.'),
+    category: 'freestyle', scale: 'large', difficulty: 3, tags: ['bridge', 'water', 'fog', 'dawn', 'dive', 'surf', 'gaps'], drone: 'vanta-5-freestyle', size_m: 1024,
+    courses: [
+      { id: 'gp', name: L('Strait Grand Prix', 'Boğaz Grand Prix'), kind: 'race', laps: 2, medals: { bronze: 180, silver: 135, gold: 112, author: 100 }, drone: 'race-5' },
+      { id: 'cable', name: L('Cable surf', 'Kablo sörfü'), kind: 'freestyle_line', laps: 1, medals: { bronze: 95, silver: 71, gold: 59, author: 52 }, drone: 'vanta-5-freestyle' },
+      { id: 'crossing', name: L('Old crossing', 'Eski geçit'), kind: 'sprint', laps: 1, medals: { bronze: 50, silver: 38, gold: 31, author: 28 }, drone: 'race-5' },
+    ],
+    load: () => import('./iron-bridge').then((m) => m.default),
+  },
+  {
+    id: 'parkade', name: L('Parkade', 'Kat Otoparkı'),
+    blurb: L('Rain has just stopped and the neon is on. Wind up the spiral ramp, rip a deck between parked cars, dive the light well from the roof and come out on a street that shines like glass.', 'Yağmur yeni dindi, neonlar yandı. Spiral rampadan döne döne çık, park etmiş arabaların arasından katı baştan sona geç, çatıdan ışıklığa dal ve cam gibi parlayan sokağa fırla.'),
+    category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['city', 'neon', 'dusk', 'dive', 'gaps', 'indoor'], drone: 'vanta-5-freestyle', size_m: 160,
+    courses: [
+      { id: 'decks', name: L('Deck by deck', 'Kat kat'), kind: 'race', laps: 2, medals: { bronze: 99, silver: 74.5, gold: 61.5, author: 54.9 }, drone: 'race-5' },
+      { id: 'block', name: L('Round the block', 'Blok turu'), kind: 'race', laps: 3, medals: { bronze: 85, silver: 64, gold: 52.9, author: 47.2 }, drone: 'race-5' },
+      { id: 'crown', name: L('Crown dive', 'Taç dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 31, silver: 23, gold: 19.1, author: 17 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./parkade').then((m) => m.default),
+  },
+  {
+    id: 'skate-plaza', name: L('Skate Plaza', 'Kaykay Meydanı'),
+    blurb: L('A concrete park under the arches of the old tramway. Carve the snake run, drop into the pool, shoot the full pipe and race the yellow tram along the viaduct.', 'Eski tramvay kemerlerinin altında beton bir park. Yılan kanalında kıvrıl, havuza dal, tam borunun içinden fırla, viyadükte sarı tramvayla yarış.'),
+    category: 'freestyle', scale: 'normal', difficulty: 2, tags: ['freestyle', 'city', 'skatepark', 'surf', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 180,
+    courses: [
+      { id: 'gp', name: L('Plaza Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 140, silver: 105, gold: 87, author: 78 }, drone: 'race-5' },
+      { id: 'session', name: L('Evening session', 'Akşam seansı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 45, silver: 34, gold: 28, author: 25 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./skate-plaza').then((m) => m.default),
+  },
+  {
     id: 'wind-farm', name: L('Wind Farm', 'Rüzgâr Çiftliği'),
     blurb: L('Last light over rolling wheat. Slalom the towers along the ridge, thread the tower sections on the building site, drop off a nacelle a hundred metres above the farm and time the gap between the blades.', 'Dalgalı buğday tarlalarında günün son ışığı. Sırt boyunca kulelerin arasında slalom yap, şantiyedeki kule parçalarının içinden geç, çiftliğin yüz metre üstündeki naselden aşağı bırak ve kanatların arasındaki boşluğu kolla.'),
     category: 'cinematic', scale: 'large', difficulty: 3, tags: ['open', 'cinematic', 'long range', 'dive', 'golden hour', 'race'], drone: 'vanta-5-freestyle', size_m: 1280,
     courses: [
-      { id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, medals: { bronze: 126, silver: 94, gold: 78, author: 70 }, drone: 'vanta-5-freestyle' },
-      { id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 126, silver: 94, gold: 78, author: 70 }, drone: 'race-5' },
-      { id: 'drop', name: L('Nacelle drop', 'Nasel dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 72, silver: 54, gold: 45, author: 40 }, drone: 'vanta-5-freestyle' },
+      { id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, medals: { bronze: 107.5, silver: 81, gold: 66.9, author: 59.7 }, drone: 'vanta-5-freestyle' },
+      { id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 138, silver: 103.5, gold: 85.8, author: 76.6 }, drone: 'race-5' },
+      { id: 'drop', name: L('Nacelle drop', 'Nasel dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 51.5, silver: 39, gold: 32, author: 28.6 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./wind-farm').then((m) => m.default),
+  },
+  {
+    id: 'quarry', name: L('Quarry', 'Taş Ocağı'),
+    blurb: L('White limestone, a turquoise sump and nobody at work on Saturdays. Drop off the terrace, skim the water, shoot the tunnel in the rib and climb the haul road back up.', 'Bembeyaz kireç taşı, dibinde turkuaz bir göl ve cumartesi günü kimsenin olmadığı bir ocak. Terastan aşağı bırak, suyu sıyır, kaya perdesindeki tünelden geç, kamyon yolundan yukarı tırman.'),
+    category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['quarry', 'industrial', 'dive', 'gaps', 'water', 'race'], drone: 'vanta-5-freestyle', size_m: 500,
+    courses: [
+      { id: 'pit', name: L('Pit lap', 'Ocak turu'), kind: 'race', laps: 3, medals: { bronze: 150, silver: 112, gold: 93, author: 83 }, drone: 'race-5' },
+      { id: 'haul', name: L('Haul road', 'Kamyon yolu'), kind: 'sprint', laps: 1, medals: { bronze: 90, silver: 67, gold: 56, author: 50 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./quarry').then((m) => m.default),
   },
   {
     id: 'whoop-house', name: L('Whoop House', 'Whoop Evi'),
@@ -116,19 +190,30 @@ export const MAPS: MapEntry[] = [
     blurb: L('Everybody went home, the seventh floor is yours. Race between the desks, slip into the ceiling void, dive into the server room and take the terrace at full throttle.', 'Herkes evine gitti, yedinci kat senin. Masaların arasında yarış, asma tavanın içine gir, sunucu odasına dal, terası gaz kesmeden geç.'),
     category: 'indoor', scale: 'whoop', difficulty: 3, tags: ['whoop', 'indoor', 'office', 'night', 'gaps', 'race'], drone: 'whoop-65', size_m: 32,
     courses: [
-      { id: 'shift', name: L('Late Shift GP', 'Fazla Mesai GP'), kind: 'whoop', laps: 3, medals: { bronze: 100, silver: 75, gold: 62, author: 55 }, drone: 'whoop-65' },
-      { id: 'void', name: L('Ceiling job', 'Tavan arası'), kind: 'whoop', laps: 3, medals: { bronze: 80, silver: 60, gold: 50, author: 44 }, drone: 'whoop-65' },
-      { id: 'floor', name: L('Round the floor', 'Kat turu'), kind: 'sprint', laps: 1, medals: { bronze: 40, silver: 30, gold: 25, author: 22 }, drone: 'whoop-75' },
+      { id: 'shift', name: L('Late Shift GP', 'Fazla Mesai GP'), kind: 'whoop', laps: 3, medals: { bronze: 67.5, silver: 51, gold: 41.9, author: 37.5 }, drone: 'whoop-65' },
+      { id: 'void', name: L('Ceiling job', 'Tavan arası'), kind: 'whoop', laps: 3, medals: { bronze: 66, silver: 49.5, gold: 41, author: 36.6 }, drone: 'whoop-65' },
+      { id: 'floor', name: L('Round the floor', 'Kat turu'), kind: 'sprint', laps: 1, medals: { bronze: 33, silver: 24.5, gold: 20.3, author: 18.1 }, drone: 'whoop-75' },
     ],
     load: () => import('./office-hours').then((m) => m.default),
+  },
+  {
+    id: 'rooftops', name: L('Rooftops', 'Çatılar'),
+    blurb: L('Blue hour, ninety metres above the traffic. Take off from the helipad, jump from roof to roof, shoot the gap under the sky bridge and drop into a canyon of neon.', 'Mavi saat, trafiğin doksan metre üstü. Helikopter pistinden kalk, çatıdan çatıya atla, gök köprüsünün altındaki boşluğa dal, neon ışıklı kanyona bırak kendini.'),
+    category: 'freestyle', scale: 'normal', difficulty: 4, tags: ['city', 'night', 'dive', 'gaps', 'neon', 'race'], drone: 'vanta-5-freestyle', size_m: 500,
+    courses: [
+      { id: 'roofs', name: L('Rooftop GP', 'Çatı Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 123.5, silver: 92.5, gold: 76.7, author: 68.5 }, drone: 'race-5' },
+      { id: 'drop', name: L('Canyon drop', 'Kanyon dalışı'), kind: 'sprint', laps: 1, medals: { bronze: 39.5, silver: 29.5, gold: 24.5, author: 21.8 }, drone: 'vanta-5-freestyle' },
+      { id: 'street', name: L('Street level', 'Sokak seviyesi'), kind: 'race', laps: 3, medals: { bronze: 69.5, silver: 52, gold: 43.1, author: 38.5 }, drone: 'race-5' },
+    ],
+    load: () => import('./rooftops').then((m) => m.default),
   },
   {
     id: 'cold-towers', name: L('Cold Towers', 'Soğuk Kuleler'),
     blurb: L('The last coal went up the belts four winters ago. Dive a cooling tower from rim to basin, shoot through the holes the wreckers left, and rip the turbine hall while the snow comes in through the roof.', 'Son kömür dört kış önce yandı. Soğutma kulesine tepesinden dal, yıkım ekibinin açtığı deliklerden geç, çatısından kar yağan türbin holünde gazı kökle.'),
     category: 'freestyle', scale: 'large', difficulty: 3, tags: ['industrial', 'snow', 'dive', 'bando', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 700,
     courses: [
-      { id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, medals: { bronze: 108, silver: 81, gold: 67, author: 60 }, drone: 'race-5' },
-      { id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, medals: { bronze: 84.5, silver: 63.5, gold: 52.5, author: 47 }, drone: 'vanta-5-freestyle' },
+      { id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, medals: { bronze: 112, silver: 84, gold: 70, author: 62.5 }, drone: 'race-5' },
+      { id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, medals: { bronze: 85.5, silver: 64, gold: 53, author: 47.5 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./cold-towers').then((m) => m.default),
   },

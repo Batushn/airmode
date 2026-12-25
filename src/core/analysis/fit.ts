@@ -50,7 +50,9 @@ export function tuneFromHeaders(h: Record<string, string>): TuneParams {
   one('fc.rpm_min_hz', 'rpm_filter_min_hz', 'gyro_rpm_notch_min');
   one('fc.tpa_rate', 'tpa_rate');
   one('fc.tpa_breakpoint', 'tpa_breakpoint');
-  one('fc.anti_gravity_gain', 'anti_gravity_gain');
+  // Up to 4.3 the scale went to 30000, with 3500 where newer firmware says 80.
+  const boost = nums('anti_gravity_gain')[0];
+  put('fc.anti_gravity_gain', boost > 250 ? Math.round((boost * 80) / 3500) : boost);
   one('fc.iterm_relax', 'iterm_relax');
   one('fc.iterm_relax_type', 'iterm_relax_type');
   one('fc.iterm_relax_cutoff', 'iterm_relax_cutoff');
@@ -282,7 +284,7 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   const ratio = (a: number | null, b: number | null): number => (a && b && a > 0 && b > 0 ? a / b : NaN);
 
   if (real.cells && sim.cells && real.cells !== Math.round(value('batt.cells'))) {
-    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Pil hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek pil ${real.report.battery!.start.toFixed(1).replace('.', ',')} V ile başlıyor.` } });
+    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Batarya hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek batarya ${real.report.battery!.start.toFixed(1).replace('.', ',')} V ile başlıyor.` } });
   }
   const rpm = ratio(real.rpmPerVolt, sim.rpmPerVolt);
   add('motor.kv', rpm, { en: 'Motor KV', tr: 'Motor KV' }, (p, more) => ({ en: `The real motors turn ${p}% ${more ? 'faster' : 'slower'} per volt at the same output.`, tr: `Aynı çıkışta gerçek motorlar volt başına %${p} daha ${more ? 'hızlı' : 'yavaş'} dönüyor.` }));
@@ -306,7 +308,7 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   if (real.packMohm && sim.packMohm) {
     const extra = (real.packMohm - sim.packMohm) / 1000 / (real.cells ?? cells);
     const from = value('batt.r_cell');
-    add('batt.r_cell', (from + extra) / from, { en: 'Cell resistance', tr: 'Hücre iç direnci' }, () => ({ en: `The real pack sags like ${real.packMohm!.toFixed(0)} mΩ, the simulated one like ${sim.packMohm!.toFixed(0)} mΩ.`, tr: `Gerçek pil ${real.packMohm!.toFixed(0)} mΩ gibi çöküyor, simülasyondaki ${sim.packMohm!.toFixed(0)} mΩ gibi.` }), 4);
+    add('batt.r_cell', (from + extra) / from, { en: 'Cell resistance', tr: 'Hücre iç direnci' }, () => ({ en: `The real pack sags like ${real.packMohm!.toFixed(0)} mΩ, the simulated one like ${sim.packMohm!.toFixed(0)} mΩ.`, tr: `Gerçek batarya ${real.packMohm!.toFixed(0)} mΩ gibi çöküyor, simülasyondaki ${sim.packMohm!.toFixed(0)} mΩ gibi.` }), 4);
   }
   if (real.floor > 0 && sim.floor > 0) add('imu.noise_dps', real.floor / sim.floor, { en: 'Gyro noise', tr: 'Gyro gürültüsü' }, (p, more) => ({ en: `The noise floor of the real gyro is ${p}% ${more ? 'higher' : 'lower'}.`, tr: `Gerçek gyronun gürültü tabanı %${p} daha ${more ? 'yüksek' : 'düşük'}.` }), 5);
   if (real.noise > 0 && sim.noise > 0) add('imu.vibration', real.noise / sim.noise, { en: 'Vibration', tr: 'Titreşim' }, (p, more) => ({ en: `Motor noise on the raw gyro is ${p}% ${more ? 'stronger' : 'weaker'}.`, tr: `Ham gyrodaki motor gürültüsü %${p} daha ${more ? 'güçlü' : 'zayıf'}.` }), 5);

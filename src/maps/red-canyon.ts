@@ -79,7 +79,7 @@ gates.push(gate('n7', -196, -344, 105, 1, [3.4, 2.4], 2));
 
 /** Opening of the canyon itself, flown towards the compass heading. */
 const hole = (pos: Vec3, heading: number, size: [number, number], more: Partial<GateDef> = {}): GateDef => ({ pos, rot: [0, -heading, 0], size, ...more });
-const under: GateDef = hole([SPAN.x, 11, SPAN.z], 180 - SPAN.yaw, [22, 14]), bay: GateDef = hole([78.3, 6.8, rz], 180, [3.9, 9]);
+const under: GateDef = hole([SPAN.x, 11, SPAN.z], 180 - SPAN.yaw, [22, 14]), bay: GateDef = hole([47.7, 6.6, rz], 168, [3.7, 8]);
 const window = (k: 0 | 1): GateDef => { const [u, w, h, b] = TWINS.windows[k]!, [x, z] = local(TWINS, u, 0); return hole([x, b + h * 0.46, z], 180 - TWINS.yaw, [w * 0.72, h * 0.66]); };
 const shaft: GateDef = { pos: [HALL.shaft.x, 36, HALL.shaft.z], rot: [-90, 0, 0], size: [8, 8], kind: 'dive' };
 const eye: GateDef = hole([NEEDLE.x, NEEDLE.eye.y, NEEDLE.z], 180 - NEEDLE.yaw, [NEEDLE.eye.w * 0.7, NEEDLE.eye.h * 0.7]), fin: GateDef = hole([GATE.x, 10, GATE.z], 180 - GATE.yaw, [19, 13]);
@@ -88,9 +88,9 @@ const [da, db] = [DRIFT.a, DRIFT.b], drift = (Math.atan2(db[0] - da[0], -(db[2] 
 /** Way points between gates for the bot and the guide line. */
 const through: Vec3[] = SLOT_LINE.map((p) => [...p] as Vec3), back: Vec3[] = [...through.slice(10)];
 const courses: CourseDef[] = [
-  { id: 'loop', name: L('Canyon loop', 'Kanyon turu'), kind: 'race', laps: 2, gates: [{ object: 'l1' }, { object: 'l2' }, { object: 'l3' }, { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, { object: 'l7' }, under, { object: 'l8' }, bay, { object: 'l9' }, { object: 'l10' }], medals: { bronze: 162.5, silver: 122, gold: 100.9, author: 90.1 }, drone: 'race-5', line: [[-60, 5.5, 57], ...through, [-122, 6, -300], [-96, 7, -304], [-20, 8, -268], [36, 7, -214], [66, 6, -196], [74, 6, -150], [62, 5.5, -105], [36, 5, -10], [20, 5.5, 62], [4, 5.5, 74]] },
+  { id: 'loop', name: L('Canyon loop', 'Kanyon turu'), kind: 'race', laps: 2, gates: [{ object: 'l1' }, { object: 'l2' }, { object: 'l3' }, { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, { object: 'l7' }, under, { object: 'l8' }, bay, { object: 'l9' }, { object: 'l10' }], medals: { bronze: 162.5, silver: 122, gold: 100.9, author: 90.1 }, drone: 'race-5', line: [[-60, 5.5, 57], ...through, [-122, 6, -300], [-96, 7, -304], [-20, 8, -268], [32, 7, -219], [43.5, 6.6, -196], [51.8, 6.3, -156], [60, 5.8, -125], [58, 5.5, -95], [36, 5, -10], [20, 5.5, 62], [4, 5.5, 74]] },
   { id: 'iron', name: L('High iron', 'Yüksek demiryolu'), kind: 'sprint', laps: 1, gates: [{ object: 'h1' }, { object: 'h2' }, { object: 'h3' }, { object: 'h4' }, hole([146, ry + 3.6, rz], 90, [4.6, 4.8]), { object: 'h6' }, { object: 'h7' }, shaft, hole([82, 9.5, 15], 268, [18, 12]), eye, fin], medals: { bronze: 82, silver: 61.5, gold: 51.1, author: 45.6 }, drone: 'vanta-5-freestyle', line: [[-215, 46.5, rz], [-80, 47, rz], [-30, 47, rz], [56, 47, rz], [165, 45.7, rz], [182, 45.7, rz], [208, 45.8, rz], [226, 46.3, -175], [237, 47, -164], [226, 47.4, -143], [166, 49, -44], [138, 52, -12], [112, 22, 10], [104, 11, 12], [52, 18, 6], [24, 38, -14], [4, 53, -36], [-14, 60, -40], [-24, 60.5, -20], [-38, 50, 42], [-32, 34, 74], [-2, 18, 106], [27, 11.5, 124]] },
-  { id: 'drift', name: L('Miner’s way', 'Madenci yolu'), kind: 'sprint', laps: 1, gates: [hole(inDrift(0.03, 1.7), drift, [2.9, 2.9]), hole(inDrift(0.88, 1.7), drift, [2.9, 2.9]), { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, window(1), { object: 'n7' }], medals: { bronze: 50.5, silver: 38, gold: 31.4, author: 28.1 }, drone: 'vanta-5-freestyle', line: [inDrift(0.2, 1.7), inDrift(0.5, 1.8), inDrift(0.75, 1.7), [-178, 7.4, -62], ...back, [-134, 6.5, -292], [-140, 7, -310], [-176, 8, -326], [-215, 9, -330], [-284, 11, -318], [-296, 10, -330], [-280, 8, -344], [-240, 6, -346]] },
+  { id: 'drift', name: L('Miner’s way', 'Madenci yolu'), kind: 'sprint', laps: 1, gates: [hole(inDrift(0.03, 1.7), drift, [2.9, 2.9]), hole(inDrift(0.88, 1.7), drift, [2.9, 2.9]), { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, window(1), { object: 'n7' }], medals: { bronze: 50.5, silver: 38, gold: 31.4, author: 28.1 }, drone: 'vanta-5-freestyle', line: [inDrift(0.2, 1.7), inDrift(0.5, 1.8), inDrift(0.75, 1.7), [-178, 7.4, -62], ...back, [-134.5, 6.6, -291], [-129, 7, -303], [-132, 7.4, -314], [-146, 7.8, -322], [-178, 8, -327], [-215, 9, -330], [-284, 11, -318], [-296, 10, -330], [-280, 8, -344], [-240, 6, -346]] },
 ];
 
 // ───────── what grows and lies around
@@ -150,6 +150,6 @@ const map: MapDef = {
   bounds: LIMIT,
   probe: { min: [-420, -2, -400], max: [150, 52, 400], cell: 6, baked: light },
   drone: 'vanta-5-freestyle',
-  thumb: { pos: [14, 4, 188], yaw: -8.4, pitch: 8.3, fov: 78 },
+  thumb: { pos: [57, 8, 168], yaw: 27.8, pitch: 15.1, fov: 76 },
 };
 export default map;

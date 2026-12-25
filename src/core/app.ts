@@ -35,6 +35,8 @@ export interface AppApi {
   /** Loads the map of a recording and opens the replay player (`replayer` is set, route is `game`). `quit()` closes it. */
   replay(rec: Recording): Promise<void>;
   readonly replayer: ReplayControls | null;
+  /** Goes from a replay back to the result page it was opened from. False when it was opened from somewhere else: then `quit()`. */
+  closeReplay(): boolean;
   /** Photo mode: the flight stands still, free camera with drag, WASD, Q/E, wheel. */
   photo(on: boolean): void;
   /** PNG of the current view without HUD. */

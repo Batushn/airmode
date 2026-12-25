@@ -171,8 +171,9 @@ export interface EnvDef {
   ambient_intensity?: number; // multiplier
   /** Floodlights of a stadium in place of the sun or moon: one shadowed key light from `elevation` degrees above the horizon, in the compass direction the sun of
    *  the sky has, `lux` strong on a surface facing it (white paper in the light of the sky alone has the `lux` of the sky), inside `radius` metres around the origin.
-   *  `azimuth` (0 = -Z, 90 = +X) sets the direction itself, for skies without a sun: the pale disc behind snow clouds. */
-  floodlight?: { elevation: number; azimuth?: number; lux: number; radius: number; color?: string };
+   *  `azimuth` (0 = -Z, 90 = +X) sets the direction itself, for skies without a sun: the pale disc behind snow clouds.
+   *  `glow` lights up the haze around its direction like a sun does, 1 = as much as the sky's own sun would (default 0). */
+  floodlight?: { elevation: number; azimuth?: number; lux: number; radius: number; color?: string; glow?: number };
   fog?: { density: number; height_falloff?: number; base_y?: number; color?: string; max_opacity?: number };
   grade?: { contrast?: number; saturation?: number; temperature?: number; tint?: number; lift?: number; gain?: number };
   bloom?: number;
@@ -461,6 +462,8 @@ export interface BuiltWorld {
   gates: ResolvedGate[][]; // per course
   spawns: { pos: THREE.Vector3; quat: THREE.Quaternion }[];
   groundHeight(x: number, z: number): number;
+  /** World bounds of trees and bushes taller than a metre. */
+  crowns?(): THREE.Box3[];
   /** Animations, LODs, grass and water. */
   update(dt: number, t: number, camera: THREE.Camera): void;
   dispose(): void;
@@ -611,17 +614,21 @@ export interface BestTime { map: string; course: string; drone: string; time: nu
 export interface GameEvents {
   'session:start': SessionRequest;
   'session:end': void;
-  'drone:contact': { pos: Vec3; normal: Vec3; impulse: number; material: number };
+  /** speed: approach speed, m/s. impulse in N s */
+  'drone:contact': { pos: Vec3; normal: Vec3; impulse: number; speed: number; material: number };
   'drone:prop_strike': { motor: number; pos: Vec3 };
   'drone:prop_break': { motor: number; pos: Vec3 };
-  'drone:crash': { pos: Vec3; impulse: number };
+  /** speed: change of velocity in the hit, m/s, 0 when the flight ended without one */
+  'drone:crash': { pos: Vec3; impulse: number; speed: number };
+  /** The drone in the air got another setup or tune. */
+  'drone:tuned': DroneConfig;
   'drone:arm': void;
   'drone:disarm': void;
   /** Right before a respawn sets the simulator back: the flight, its clock and its blackbox are still there. */
   'drone:before_reset': void;
   'drone:reset': void;
   'race:gate': { index: number; time: number; delta?: number };
-  'race:lap': { lap: number; time: number; best: boolean };
+  'race:lap': { lap: number; time: number; best: boolean; /** Seconds against the best lap so far. */ delta?: number };
   'race:finish': { time: number; laps: number[]; medal?: 'bronze' | 'silver' | 'gold' | 'author'; best: boolean };
   'race:countdown': { n: number };
   'race:miss': { index: number };

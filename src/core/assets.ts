@@ -17,6 +17,8 @@ export interface TextureInfo {
   res?: number;
   /** Transfer size of the whole set in bytes. */
   bytes?: number;
+  /** Per file: pixels, then the length of the file without its 1, 2, 3 largest levels. See ktx2-cut.ts. */
+  mips?: Record<'albedo' | 'normal' | 'arm', number[]>;
 }
 export interface ModelInfo {
   url: string; // glb with KTX2 textures and meshopt, one top-level node per LOD: LOD0, LOD1, ...

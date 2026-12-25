@@ -2,7 +2,6 @@
 // home for the holidays and left the lamps on. Site plan in cold-towers/plan.ts, ground in cold-towers/ground.ts, own pieces and the snow in prefabs.ts.
 import { L } from '../core/i18n';
 import type { CourseDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
-import './alpine-dive/prefabs';
 import { ground, paint, RES, sculpt, SIZE } from './cold-towers/ground';
 import { A, B, C, HALL_Z, onTower, POND, RAIL_Z, ROADS, STATION, TIPPLER, TRANSFER, type TowerPlan, type XZ } from './cold-towers/plan';
 import { TOWER_LEGS } from './cold-towers/prefabs';
@@ -67,7 +66,7 @@ const railway: ObjectDef[] = [
 const grid: ObjectDef[] = [
   ...row(3, (i) => put(`trafo${i}`, 'transformer', 150 + i * 17, -52, 0, { seed: i + 2 })),
   ...row(3, (i) => put(`busbar${i}`, 'cold_steel_truss', 168, -74 - i * 16, 0, { length: 56, size: 1.6, height: 10.5, color: '#8b9391', wear: 0.4, seed: i + 1 })),
-  ...([[168, -128], [235, -205], [300, -280]] as const).map(([x, z], i) => put(`pylon${i}`, 'cold_power_pylon', x, z, to(66, -76), { height: 44, span: 100, sag: 3, wear: 0.4, seed: i + 1 })),
+  ...([[168, -128], [235, -205], [300, -280]] as const).map(([x, z], i) => put(`pylon${i}`, 'cold_power_pylon', x, z, to(66, -76), { height: 44, span: 100, sag: 3, end: i === 0, wear: 0.4, seed: i + 1 })),
   ...row(2, (i) => put(`grid_fence${i}`, 'cold_chainlink_fence', 168, i ? -120 : -40, 0, { panels: 24, holes: 0.12, seed: 4 + i })),
 ];
 
@@ -117,12 +116,12 @@ const banks: ObjectDef[] = [];
       // Not across other roads, tracks and things
       const crosses = ROADS.some(([q, l]) => l.some((_, k) => { if (k === 0 || (l === p && k - 1 === i)) return false; const [cx, cz] = l[k - 1]!, [ex, ez] = l[k]!, m = (ex - cx) ** 2 + (ez - cz) ** 2, f = Math.min(1, Math.max(0, ((x - cx) * (ex - cx) + (z - cz) * (ez - cz)) / m)); return Math.hypot(x - cx - f * (ex - cx), z - cz - f * (ez - cz)) < q + 2.4; }));
       if (crosses || Math.abs(z - RAIL_Z) < 11 || free.some((q) => Math.hypot(q[0] - x, q[2] - z) < 6.5) || [A, B, C].some((q) => Math.hypot(q.x - x, q.z - z) < 48) || (x > 28 && x < 112 && z > -62 && z < 18) || r() < 0.12) continue;
-      banks.push(put(`bank${banks.length}`, 'snow_bank', x, z, to(ux, uz) - 90 + (s > 0 ? 0 : 180), { length: Math.round(d / n + 2), height: Math.round(h * 5) / 5, width: 2.8, seed }, -0.06));
+      banks.push(put(`bank${banks.length}`, 'cold_snow_bank', x, z, to(ux, uz) - 90 + (s > 0 ? 0 : 180), { length: Math.round(d / n + 2), height: Math.round(h * 5) / 5, width: 2.8, seed }, -0.06));
     }
   }
 }
 // Snow that came in through the holes of the roofs
-const drifts: ObjectDef[] = ([[46, HALL_Z - 4, 7, 1.1, 5], [83, HALL_Z + 5, 8, 1.3, 6], [98, HALL_Z - 5, 6, 0.8, 4], [62, STATION.z + 3, 7, 0.9, 5], [140, RAIL_Z - 8, 9, 1, 4.5]] as const).map(([x, z, length, height, width], i) => at(`drift${i}`, 'snow_bank', x, 0.1, z, i * 47, { length, height, width, seed: i + 1 }));
+const drifts: ObjectDef[] = ([[46, HALL_Z - 4, 7, 1.1, 5], [83, HALL_Z + 5, 8, 1.3, 6], [98, HALL_Z - 5, 6, 0.8, 4], [62, STATION.z + 3, 7, 0.9, 5], [140, RAIL_Z - 8, 9, 1, 4.5]] as const).map(([x, z, length, height, width], i) => at(`drift${i}`, 'cold_snow_bank', x, 0.1, z, i * 47, { length, height, width, seed: i + 1 }));
 
 // ───────── woods
 
@@ -130,9 +129,9 @@ const spruce = (height: number): ScatterDef['items'] => row(4, (i) => ({ prefab:
 const wood = (x: number, z: number, r: number, count: number, seed: number, more: Partial<ScatterDef> = {}): ScatterDef =>
   ({ items: spruce(14), count, seed, area: { shape: 'circle', x, z, r }, slope_max: 42, min_distance: 3.4, scale: [0.7, 1.25], cluster: 0.45, sink: 0.25, height: [1.2, 90], ...more });
 const scatter: ScatterDef[] = [
-  wood(-330, -60, 90, 230, 11), wood(-250, -240, 110, 260, 12), wood(-60, -250, 110, 260, 13), wood(110, -260, 90, 170, 14), wood(320, -60, 90, 230, 15), wood(330, 240, 80, 130, 16), wood(150, 290, 95, 230, 17), wood(-130, 290, 110, 270, 18), wood(-320, 230, 90, 200, 19), wood(330, 60, 70, 110, 20, { exclude: [{ x: 240, z: 55, r: 46 }] }),
+  wood(-330, -60, 90, 200, 11), wood(-250, -240, 110, 230, 12), wood(-60, -250, 110, 230, 13), wood(110, -260, 90, 150, 14), wood(320, -60, 90, 200, 15), wood(330, 240, 80, 115, 16), wood(150, 290, 95, 200, 17), wood(-130, 290, 110, 240, 18), wood(-320, 230, 90, 175, 19), wood(330, 60, 70, 95, 20, { exclude: [{ x: 240, z: 55, r: 46 }] }),
   // Young trees and stalks that took over the yard
-  { items: row(3, (i) => ({ prefab: 'sapling_spruce', params: { variant: i + 1, height: 2.2, snow: true } })), count: 90, seed: 31, area: { shape: 'rect', x: -20, z: 20, hx: 260, hz: 180 }, min_distance: 3, cluster: 0.7, scale: [0.6, 1.3], sink: 0.1, height: [-0.6, 3], exclude: [A, B, C].map((t) => ({ x: t.x, z: t.z, r: 47 })).concat([{ x: 70, z: -20, r: 62 }, { x: POND.x, z: POND.z, r: 62 }, { x: 222, z: 50, r: 48 }, { x: 150, z: 150, r: 34 }, { x: 20, z: 116, r: 40 }]) },
+  { items: row(3, (i) => ({ prefab: 'sapling_spruce', params: { variant: i + 1, height: 2.2, snow: true } })), count: 54, seed: 31, area: { shape: 'rect', x: -20, z: 20, hx: 260, hz: 180 }, min_distance: 3, cluster: 0.7, scale: [0.6, 1.3], sink: 0.1, height: [-0.6, 3], exclude: [A, B, C].map((t) => ({ x: t.x, z: t.z, r: 47 })).concat([{ x: 70, z: -20, r: 62 }, { x: POND.x, z: POND.z, r: 62 }, { x: 222, z: 50, r: 48 }, { x: 150, z: 150, r: 34 }, { x: 20, z: 116, r: 40 }]) },
   { items: row(3, (i) => ({ prefab: 'tree_dead', params: { variant: i + 1 } })), count: 26, seed: 32, area: { shape: 'rect', x: -10, z: 30, hx: 270, hz: 175 }, min_distance: 14, cluster: 0.3, scale: [0.7, 1.1], sink: 0.15, height: [-0.6, 3], exclude: [A, B, C].map((t) => ({ x: t.x, z: t.z, r: 52 })).concat([{ x: 70, z: -20, r: 70 }, { x: POND.x, z: POND.z, r: 62 }, { x: 222, z: 50, r: 58 }, { x: 150, z: 150, r: 44 }, { x: 0, z: 110, r: 64 }]) },
 ];
 
@@ -142,24 +141,24 @@ const RACE = 'race-5', FREE = 'vanta-5-freestyle';
 const portal = (t: TowerPlan, i: 0 | 1, out: boolean): CourseDef['gates'][number] => { const a = t.portals[i], [x, z] = onTower(t, a, t.height * 0.42); return { pos: [x, (TOWER_LEGS - 1.3) / 2 + 0.1, z], rot: [0, 90 - a + (out ? 180 : 0), 0], size: [8.4, 7.4] }; };
 const east = -90, west = 90;
 const lap: CourseDef = {
-  id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, drone: RACE, medals: { bronze: 108, silver: 81, gold: 67, author: 60 },
+  id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, drone: RACE, medals: { bronze: 112, silver: 84, gold: 70, author: 62.5 },
   gates: [
     { object: 'arch' }, portal(C, 0, false), portal(C, 1, true), portal(A, 0, false), portal(A, 1, true),
     { pos: [STATION.x - 35.75, 13.6, HALL_Z], rot: [0, east, 0], size: [4.6, 9] }, { pos: [STATION.x + 35.75, 13.6, HALL_Z], rot: [0, east, 0], size: [4.6, 9] },
     { pos: [226, 16.5, 44], rot: [0, 184, 0], size: [18, 9] },
     { pos: [TIPPLER.x + 21, 4.2, RAIL_Z - 3.6], rot: [0, west, 0], size: [10, 7] }, { pos: [TIPPLER.x - 21, 4.2, RAIL_Z - 3.6], rot: [0, west, 0], size: [10, 7] },
   ],
-  line: [[-104, 3.6, 70], [-132, 3.6, 46], [-122, 3.6, 32], [-68, 3.4, -58], [-54, 3.4, -60], [0, 7, -14], [70, 13.4, HALL_Z], [126.2, 14, 0.4], [150, 15, 5], [206, 17, 20], [224, 12, 84], [204, 5.5, 132], [80, 4.6, 133]],
+  line: [[-104, 3.6, 70], [-132, 3.6, 46], [-122, 3.6, 32], [-68, 3.4, -58], [-54, 3.4, -60], [0, 7, -14], [70, 13.4, HALL_Z], [126.2, 14, 0.4], [150, 15, 5], [206, 17, 20], [224, 12, 84], [214, 6.5, 128], [196, 4.6, 145], [80, 4.6, 133]],
 };
 const three: CourseDef = {
-  id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 84.5, silver: 63.5, gold: 52.5, author: 47 },
+  id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 85.5, silver: 64, gold: 53, author: 47.5 },
   gates: [
     { object: 'arch' }, { pos: [A.x, A.height + 1, A.z], rot: [-90, 0, 0], size: [32, 32], kind: 'dive' }, portal(A, 0, true), portal(C, 1, false),
     { pos: [onTower(C, 130, 24)[0], 47, onTower(C, 130, 24)[1]], rot: [0, 90 - 130 + 180, 0], size: [16, 16] },
     { pos: [onTower(B, 84, 26.5)[0], 34, onTower(B, 84, 26.5)[1]], rot: [0, 90 - 84, 0], size: [12, 12] }, { pos: [onTower(B, 262, 26.5)[0], 34, onTower(B, 262, 26.5)[1]], rot: [0, 90 - 262 + 180, 0], size: [12, 12] },
     { object: 'pond_gate' }, { object: 'finish', kind: 'finish' },
   ],
-  line: [[0, 14, 96], [-20, 42, 60], [-38, 74, 14], [-52, 100, -30], [-61, 108, -60], [-62, 60, -73], [-62, 26, -73], [-72, 7, -56], [-108, 12, 38], [-118, 27, 56], [-160, 52, 92], [-180, 46, 60], [-190, 38, -110], [-232, 40, -112], [-252, 34, -50], [-250, 18, 40], [-234, 5, 96], [-206, 1.6, 158], [-160, 3, 150]],
+  line: [[0, 14, 96], [-20, 42, 60], [-38, 74, 14], [-52, 100, -30], [-61, 108, -60], [-62, 60, -73], [-62, 26, -73], [-72, 7, -56], [-94, 4.2, -2], [-108, 12, 38], [-118, 27, 56], [-160, 52, 92], [-180, 46, 60], [-190, 38, -110], [-232, 40, -112], [-252, 34, -50], [-250, 18, 40], [-234, 5, 96], [-206, 1.6, 158], [-184, 3.6, 152], [-160, 3.6, 137], [-134, 3, 132.5], [-112, 2.6, 133.5]],
 };
 
 const spot = (en: string, tr: string, pos: Vec3, heading: number, pitch = -8) => ({ name: L(en, tr), pos, yaw: -heading, pitch });
@@ -168,7 +167,7 @@ const map: MapDef = {
   blurb: L('The last coal went up the belts four winters ago. Dive a cooling tower from rim to basin, shoot through the holes the wreckers left, and rip the turbine hall while the snow comes in through the roof.', 'Son kömür dört kış önce yandı. Soğutma kulesine tepesinden dal, yıkım ekibinin açtığı deliklerden geç, çatısından kar yağan türbin holünde gazı kökle.'),
   category: 'freestyle', scale: 'large', difficulty: 3, tags: ['industrial', 'snow', 'dive', 'bando', 'gaps', 'race'], drone: FREE,
   env: {
-    sky: 'snow', sky_rotation: 40, exposure: -0.6, floodlight: { elevation: 21, azimuth: 118, lux: 21000, radius: 2400, color: '#ffdcb4' }, fog: { density: 0.0016, height_falloff: 0.006 }, grade: { contrast: 1.14, saturation: 1.02, temperature: -0.07 }, bloom: 0.4,
+    sky: 'snow', sky_rotation: 40, exposure: -0.6, floodlight: { elevation: 21, azimuth: 118, lux: 21000, radius: 2400, color: '#ffdcb4' }, fog: { density: 0.0014, height_falloff: 0.006 }, grade: { contrast: 1.18, saturation: 1.02, temperature: -0.07 }, bloom: 0.4,
     weather: { type: 'snow', amount: 0.35 }, wind: { x: 2.6, z: 1.4, turbulence: 0.35, gust: 0.4 }, temperature_c: -11, air_density: 1.33, ambience: ['wind', 'industrial'],
   },
   terrain: {
@@ -195,7 +194,7 @@ const map: MapDef = {
   ],
   bounds: { radius: 345, ceiling: 190 },
   probe: { min: [STATION.x - 38, 0, STATION.z - 12], max: [STATION.x + 38, 25, STATION.z + 35], cell: 2.4 },
-  thumb: { pos: [30, 14, 128], yaw: 38, pitch: 4, fov: 62 },
+  thumb: { pos: [38, 5, 141], yaw: 32, pitch: 10, fov: 70 },
 };
 export { ground };
 export default map;

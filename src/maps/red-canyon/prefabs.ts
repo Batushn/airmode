@@ -65,7 +65,7 @@ const horizon: PrefabDef = {
     const material = stone(ctx), parts: PrefabPart[] = [], bounds = new THREE.Box3();
     for (const [h, d, i, turn, s, y] of HORIZON) {
       if (Math.floor((((h + 45 + 360) % 360) / 90)) !== Number(p.side)) continue;
-      const t = farRocks()[i]!, g = geometry(t.levels[0]!, 0, t.x, t.z), a = (h * Math.PI) / 180;
+      const t = farRocks()[i]!, g = geometry(t.levels[d > 1200 ? 1 : 0]!, 0, t.x, t.z), a = (h * Math.PI) / 180;
       const matrix = new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(a) * d, y, -Math.cos(a) * d), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (turn * Math.PI) / 180), new THREE.Vector3(8 * s, 8 * s, 8 * s));
       parts.push({ geometry: g, material, matrix, castShadow: false, receiveShadow: false }); bounds.union(g.boundingBox!.clone().applyMatrix4(matrix));
     }

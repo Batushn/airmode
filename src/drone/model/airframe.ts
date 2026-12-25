@@ -300,13 +300,19 @@ function shell(b: Build, g: ReturnType<Build['group']>, st: [z: number, hw: numb
     for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) if (!side) g.quad(rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]); else g.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]);
   }
 }
+/** Height over y0 and half width of a canopy that clears the corners of the tilted camera. */
+function hood(l: Build['l'], y0: number): { top: number; hw: number } {
+  const c = l.camera_, a = c.tilt * Math.PI / 180, corner = c.size * (0.5 * Math.cos(a) + (l.camera.feed === 'analog' ? 0.31 : 0.41) * Math.abs(Math.sin(a)));
+  // At the corner of the camera the rounded section has 0.92 of its height left.
+  return { top: (c.pos[1] + corner + 1 - y0) / 0.92, hw: c.size / 2 + 2 };
+}
 function whoopCanopy(b: Build): void {
   const { l } = b, full = l.canopy === 'full', ap = l.config.appearance, g = b.group('canopy', 'frame', [0, 34, 0]);
   g.s = surf(ap.tpu_color, 0.32, 0, PAT.grain, 0.25);
-  const c = l.camera_, y0 = l.board.escY - 1, top = c.pos[1] + c.size / 2 + 1.5 - y0, zf = c.pos[2] - c.size * 0.3, hw = c.size / 2 + 1.6;
+  const c = l.camera_, y0 = l.board.escY - 1, zf = c.pos[2] - c.size * 0.3, { top, hw } = hood(l, y0);
   shell(b, g, full
-    ? [[zf, hw, top, y0, 3.6], [zf + 9, hw * 1.12, top * 1.0, y0, 3.2], [zf + 20, hw * 1.16, top * 0.72, y0, 2.8], [l.zBack - 1, hw * 0.7, top * 0.34, y0, 2.4]]
-    : [[zf, hw, top, y0, 3.6], [zf + 7, hw * 1.05, top * 0.95, y0, 3.2], [zf + 13, hw * 0.98, top * 0.55, y0, 2.8]]);
+    ? [[zf, hw, top, y0, 5], [zf + 9, hw * 1.12, top * 1.0, y0, 4.2], [zf + 20, hw * 1.16, top * 0.72, y0, 2.8], [l.zBack - 1, hw * 0.7, top * 0.34, y0, 2.4]]
+    : [[zf, hw, top, y0, 5], [zf + 7, hw * 1.05, top * 0.97, y0, 4.2], [zf + 13, hw * 0.98, top * 0.55, y0, 2.8]]);
   if (b.q < 2) {
     // Collar around the lens and feet to the frame screws
     g.put([0, c.pos[1], zf + 0.4], [90 - 0, 0, 0], () => g.ring(l.camera.design.barrel_mm / 2 + 0.6, hw * 0.98, 1, b.n(28, 14), 0.3));
@@ -320,10 +326,10 @@ function canopyPod(b: Build): void {
   g.s = surf(ap.tpu_color, 0.34, 0, PAT.grain, 0.3);
   const c = l.camera_, zf = c.pos[2] - c.size * 0.28;
   if (pod) {
-    const y0 = l.deckY + 1.5, top = c.pos[1] + c.size / 2 + 1.6 - y0, hw = c.size / 2 + 1.8, full = l.canopy !== 'low';
+    const y0 = l.deckY + 1.5, { top, hw } = hood(l, y0), full = l.canopy !== 'low';
     shell(b, g, full
-      ? [[zf, hw, top, y0, 3.8], [zf + 11, hw * 1.18, top * 1.02, y0, 3.2], [zf + 24, l.board.half * 0.92, top * 0.8, y0, 2.8], [l.zBack * 0.86, hw * 0.6, top * 0.36, y0, 2.4]]
-      : [[zf, hw, top, y0, 3.8], [zf + 9, hw * 1.1, top, y0, 3.2], [zf + 18, hw, top * 0.6, y0, 2.6]]);
+      ? [[zf, hw, top, y0, 5], [zf + 11, hw * 1.18, top * 1.02, y0, 4], [zf + 24, l.board.half * 0.92, top * 0.8, y0, 2.8], [l.zBack * 0.86, hw * 0.6, top * 0.36, y0, 2.4]]
+      : [[zf, hw, top, y0, 5], [zf + 9, hw * 1.1, top, y0, 4], [zf + 18, hw, top * 0.6, y0, 2.6]]);
     if (b.q < 2) g.put([0, c.pos[1], zf + 0.4], [90, 0, 0], () => g.ring(l.camera.design.barrel_mm / 2 + 0.6, hw * 0.98, 1.1, b.n(28, 14), 0.3));
     return;
   }

@@ -70,6 +70,7 @@
   .ed-wrap { flex-wrap: wrap; }
   .ed-grow { flex: 1; min-width: 0; }
   .ed-inline > .k-slider-compact { flex: 1; }
+  .ed-wrap { flex-wrap: wrap; }
   .ed-lead { display: grid; gap: .625rem; padding: .875rem; border-bottom: 1px solid var(--line); }
   .ed-lead p, .ed-note { color: var(--g5); font-size: var(--fs-xs); line-height: 1.4; }
   .ed-note { display: flex; flex-wrap: wrap; gap: .375rem; align-items: center; }
@@ -276,5 +277,7 @@
     .ed-fav, .ed-map-tools, .ed-row-flags { opacity: 1 !important; }
     /* Keys and mouse buttons mean nothing here */
     .ed-hints, .ed-help { display: none !important; }
+    /* So does the speed of flying with keys */
+    .ed-view > .ed-step { display: none; }
   }
 }

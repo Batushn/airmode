@@ -26,8 +26,8 @@ for (const f of FORMS) {
   };
   const field = (x: number, y: number, z: number): number => { let r = body(x, y, z, f.a, f.b, f.h, f.h); for (const m of f.more ?? []) r = Math.max(r, body(x - m[0], y, z - m[1], m[2], m[3], f.h, m[4])); return r; };
   const raw = contour(-size / 2, -size / 2, h, size, field, () => -4, () => false, f.h * 1.2, -15);
-  const l = await levels(raw, [{ ratio: 0.2, error: 1.3, colour: 2.5 }], field, (x, y, z, ny, ao, c) => { shade(x / 4, y / 4 + 12, z / 4, ny, ao, c); const t = smooth(f.talus * f.h * 1.05, f.talus * f.h * 0.8, y); for (let k = 0; k < 3; k++) c[k] = lerp(c[k]!, [0.56, 0.5, 0.45][k]! * (0.85 + 0.2 * clamp(n2(x / 30, z / 30, 9) + 0.5)), t * 0.85); }, false);
-  const L = tidy(l[0]!), S = 8; for (let i = 0; i < L.position.length; i++) L.position[i]! /= S;
-  out.push({ key: `far${f.s}`, x: -size / 2 / S, z: -size / 2 / S, y: -20 / S, levels: [L] }); console.log(size, raw.idx.length / 3, L.index.length / 3, L.position.length / 3);
+  const l = await levels(raw, [{ ratio: 0.12, error: 1.6, colour: 2 }, { ratio: 0.045, error: 3.4, colour: 0.9 }], field, (x, y, z, ny, ao, c) => { shade(x / 4, y / 4 + 12, z / 4, ny, ao, c); const t = smooth(f.talus * f.h * 1.05, f.talus * f.h * 0.8, y); for (let k = 0; k < 3; k++) c[k] = lerp(c[k]!, [0.56, 0.5, 0.45][k]! * (0.85 + 0.2 * clamp(n2(x / 30, z / 30, 9) + 0.5)), t * 0.85); }, false);
+  const S = 8, two = l.map(tidy); for (const L of two) for (let i = 0; i < L.position.length; i++) L.position[i]! /= S;
+  out.push({ key: `far${f.s}`, x: -size / 2 / S, z: -size / 2 / S, y: -20 / S, levels: two }); console.log(size, raw.idx.length / 3, ...two.map((L) => L.index.length / 3));
 }
 const text = encode(out); writeFileSync(process.argv[2]!, text); console.log(text.length);

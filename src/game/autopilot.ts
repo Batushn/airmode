@@ -271,6 +271,12 @@ export function planCourse(course: Pick<CourseDef, 'kind' | 'laps' | 'gates' | '
   return { line, profile, limits, loopFrom: loop ? line.gateS[2 * n] : 0, loopBy: loop ? line.gateS[2 * n] - line.gateS[n] : 0 };
 }
 
+/** The same line at another level: only the speeds are new. The background worker has no walls to plan around, so it gets the line from here. */
+export function planAlong(line: LinePath, craft: CraftModel, level: number): FlightPlan {
+  const limits = craft.limits(level);
+  return { line, profile: speedProfile(line, limits, 0.5, 0), limits, loopFrom: 0, loopBy: 0 };
+}
+
 const pos = new Vector3();
 const vel = new Vector3();
 const ref = new Vector3();

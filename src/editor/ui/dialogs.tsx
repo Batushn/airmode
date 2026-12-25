@@ -86,7 +86,7 @@ function Share({ onClose }: Close) {
       <section class="ed-share">
         <h3>{t(L('As a file', 'Dosya olarak'))}</h3>
         <p>{t(L(`${fileName(map)}, ${bytes(json.length)}. Also your backup: saved maps live only in this browser.`, `${fileName(map)}, ${bytes(json.length)}. Aynı zamanda yedeğin: kayıtlı haritalar yalnızca bu tarayıcıda durur.`))}</p>
-        <div class="ed-inline"><Button icon="data" onClick={() => download(fileName(map), json)}>{t(L('Save the file', 'Dosyayı kaydet'))}</Button><Button variant="ghost" icon="upload" onClick={() => { ed.dialog.value = 'import'; }}>{t(L('Open another map', 'Başka bir harita aç'))}</Button><Button variant="ghost" onClick={() => { ed.dialog.value = 'publish'; }}>{t(L('Put it into the game', 'Oyuna eklet'))}</Button></div>
+        <div class="ed-inline ed-wrap"><Button icon="data" onClick={() => download(fileName(map), json)}>{t(L('Save the file', 'Dosyayı kaydet'))}</Button><Button variant="ghost" icon="upload" onClick={() => { ed.dialog.value = 'import'; }}>{t(L('Open another map', 'Başka bir harita aç'))}</Button><Button variant="ghost" onClick={() => { ed.dialog.value = 'publish'; }}>{t(L('Put it into the game', 'Oyuna eklet'))}</Button></div>
       </section>
     </Dialog>
   );

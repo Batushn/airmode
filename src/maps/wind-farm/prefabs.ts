@@ -226,5 +226,23 @@ const combine = prefab({
   },
 });
 
-export const DEFS: PrefabDef[] = [mill, lying, stump, blade, nacelle, crane, combine];
+// ───────── telephone line
+
+const pole = prefab({
+  id: 'phone_pole', en: 'Telephone pole', tr: 'Telefon direği', cat: 'structure', tags: ['road', 'cable'],
+  params: [num('span', 'Wire to the next pole (m, 0 = none)', 'Sonraki direğe tel (m, 0 = yok)', 46, 0, 80, 0.1), num('rise', 'Next pole is higher by (m)', 'Sonraki direk bu kadar yüksek (m)', 0, -20, 20, 0.05), num('turn', 'Direction of the wire (deg)', 'Telin yönü (derece)', 0, -45, 45, 0.5), seed(1)],
+  tex: ['weathered_planks'],
+  build(k, p) {
+    const H = 8.2, S = p.n('span'), wood = (s: number): Kit => k.tex('weathered_planks', { variation: 0.4 }, [0.62 * s, 0.55 * s, 0.5 * s]);
+    k.solid = 'wood'; k.at(0, 0, 0, () => wood(1).cyl([0, -0.8, 0], [0, H, 0], 0.15, 0.105, 12, { capB: true }), 0, k.r(-0.8, 0.8), k.r(-0.8, 0.8));
+    wood(0.9).box(0, H - 0.55, 0.12, 1.7, 0.11, 0.09);
+    k.hit(null, () => {
+      k.metal('#7d8284', 0.3); for (const s of [-1, 1]) k.beam([s * 0.5, H - 0.6, 0.12], [0, H - 1.1, 0.12], 0.03);
+      k.detail(120, () => { for (const x of [-0.75, 0.75, -0.3]) { k.steel('#d8dcd6', 0).cyl([x, H - 0.5, 0.12], [x, H - 0.34, 0.12], 0.045, 0.03, 8, { capB: true }); } });
+      if (S) k.detail(260, () => { const a = p.n('turn') * DEG; k.metal('#2f3234', 0); for (const x of [-0.75, 0.75, -0.3]) k.tube(Array.from({ length: 11 }, (_, i): P3 => { const t = i / 10; return [x + Math.sin(a) * S * t, H - 0.34 + p.n('rise') * t - 4 * 0.75 * t * (1 - t), 0.12 - Math.cos(a) * S * t]; }), 0.011, 3); });
+    });
+  },
+});
+
+export const DEFS: PrefabDef[] = [pole, mill, lying, stump, blade, nacelle, crane, combine];
 registerPrefabs(DEFS);

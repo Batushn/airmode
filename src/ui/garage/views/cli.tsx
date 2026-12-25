@@ -1,6 +1,6 @@
 // The Betaflight CLI in both directions, and the three tuning profiles of a drone.
 import type { ComponentChildren } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { L, t } from '../../../core/i18n';
 import type { DroneConfig, TuneParams } from '../../../core/types';
 import type { ParamKey } from '../../../sim/gen';
@@ -17,7 +17,7 @@ export const sameTune = (d: DroneConfig, a: TuneParams, b: TuneParams): boolean 
 
 const LINK = new Set<string>(['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms']);
 
-function usePaste(drone: DroneConfig, onDone: () => void): { body: ComponentChildren; run: (() => void) | null } {
+function usePaste(drone: DroneConfig, onDone: () => void): { body: ComponentChildren; run: (() => void) | null; setText: (s: string) => void } {
   const [text, setText] = useState(''), [rest, setRest] = useState<boolean | null>(null), r = useMemo(() => (text.trim() ? parseCli(text) : null), [text]), wipe = rest ?? r?.complete ?? false;
   const next = useMemo(() => {
     if (!r?.used) return null;
@@ -30,7 +30,7 @@ function usePaste(drone: DroneConfig, onDone: () => void): { body: ComponentChil
     return { tune, sliders, n };
   }, [r, wipe, drone]);
   const run = next && (() => { edit((d) => ({ ...d, tune: next.tune, sliders: next.sliders })); toast(L(`${next.n} values changed`, `${next.n} değer değişti`), { kind: 'ok', action: { label: L('Undo', 'Geri al'), run: undo } }); onDone(); });
-  return { run, body: (
+  return { run, setText, body: (
     <>
       <p>{t(L('Copy what your flight controller prints for "diff all" or "dump", and paste it here. Single lines like set p_roll = 45 work too.', 'Uçuş kontrolcünün "diff all" veya "dump" çıktısını kopyalayıp buraya yapıştır. set p_roll = 45 gibi tek satırlar da olur.'))}</p>
       <textarea class="g-code" rows={8} value={text} onInput={(e) => setText(e.currentTarget.value)} spellcheck={false} placeholder="set p_roll = 45" aria-label={t(L('CLI text', 'CLI metni'))} data-autofocus />
@@ -47,11 +47,13 @@ function usePaste(drone: DroneConfig, onDone: () => void): { body: ComponentChil
 }
 
 export function CliDialog({ drone, onClose, start = 'paste' }: { drone: DroneConfig; onClose: () => void; start?: 'paste' | 'copy' }) {
-  const [way, setWay] = useState(start), [all, setAll] = useState(false), [target, setTarget] = useState<CliTarget>('now'), paste = usePaste(drone, onClose);
+  const [way, setWay] = useState(start), [all, setAll] = useState(false), [target, setTarget] = useState<CliTarget>('now'), paste = usePaste(drone, onClose), file = useRef<HTMLInputElement>(null);
   const text = useMemo(() => printCli((k) => valueIn(drone, k), drone.name, slidersFor((k) => valueIn(drone, k), drone.sliders), all, target), [drone, all, target]);
   return (
     <Dialog open onClose={onClose} size="m" title={t(L('Betaflight CLI', 'Betaflight CLI'))} actions={way === 'paste'
-      ? <Button variant="primary" disabled={!paste.run} onClick={() => paste.run?.()}>{t(L('Use this tune', 'Bu tune’u kullan'))}</Button>
+      ? <><Button variant="primary" disabled={!paste.run} onClick={() => paste.run?.()}>{t(L('Use this tune', 'Bu tune’u kullan'))}</Button>
+        <Button icon="upload" onClick={() => file.current?.click()}>{t(L('Pick a file', 'Dosya seç'))}</Button>
+        <input ref={file} type="file" accept=".txt,.cli,text/plain" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (f.size > 1_000_000) toast(L('That file is too big for a diff or a dump.', 'Bu dosya bir diff veya dump için fazla büyük.'), { kind: 'warn' }); else void f.text().then(paste.setText); }} /></>
       : <><Button variant="primary" icon="copy" onClick={() => void copyText(text, L('CLI text copied', 'CLI metni kopyalandı'))}>{t(L('Copy text', 'Metni kopyala'))}</Button><Button icon="data" onClick={() => { download(`${drone.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-tune.txt`, text); toast(L('File saved', 'Dosya kaydedildi'), { kind: 'ok' }); }}>{t(L('Save as file', 'Dosya olarak kaydet'))}</Button></>}>
       <SegmentedControl hideLabel label={t(L('Direction', 'Yön'))} value={way} onChange={setWay} options={[{ value: 'paste', label: t(L('From your drone', 'Drone’undan al')) }, { value: 'copy', label: t(L('To your drone', 'Drone’una ver')) }]} />
       {way === 'paste' ? paste.body : <>

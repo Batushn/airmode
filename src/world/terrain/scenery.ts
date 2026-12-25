@@ -1,6 +1,6 @@
 // What stands in the distance beyond the playable square: woods made of the tree cards of the vegetation module, hedges in the fields, a town.
 import * as THREE from 'three';
-import type { PrefabParams, QualityLevel, SkyId, TerrainDef } from '../../core/types';
+import type { PrefabParams, PrefabPart, QualityLevel, SkyId, TerrainDef } from '../../core/types';
 import type { Engine } from '../../render/engine';
 import { rng } from '../../render/noise';
 import type { WorldPrefabContext } from '../prefabs/context';
@@ -82,29 +82,35 @@ export class Scenery {
       if (!card) continue;
       // The crowns of a whole wood shade each other: single leaves may glisten, but not all trees towards the sun at once
       (card.material as THREE.MeshStandardMaterial).roughness = 0.92;
-      const mesh = new THREE.InstancedMesh(card.geometry, card.material as THREE.Material, list.length / 5);
-      const m = mesh.instanceMatrix.array as Float32Array, c3 = new THREE.Color();
-      let near = 0;
-      for (let i = 0; i < list.length / 5; i++) {
-        const [x, y, z, s, od] = list.slice(i * 5, i * 5 + 5) as [number, number, number, number, number], o = i * 16, a = (x * 12.9898 + z * 78.233) % 6.283, c = Math.cos(a) * s, q = Math.sin(a) * s;
-        m[o] = c; m[o + 2] = -q; m[o + 5] = s * (0.92 + 0.16 * ((a * 7) % 1)); m[o + 8] = q; m[o + 10] = c; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
-        // Stands of different age and every tree on its own: from afar a wood is a patchwork of greens, and darker than one tree in the sun
-        const stand = fbmNoise(x - 77, z + 41, 150), own = (a * 5.3) % 1, v = 0.42 + 0.42 * stand + 0.22 * own, warm = ((a * 11.7) % 1 - 0.45) * 0.3 + (stand - 0.5) * 0.35;
-        mesh.setColorAt(i, c3.setRGB(v * (1 + warm * 0.8), v, v * (1 - warm * 0.35)));
-        if (od < 260) near = i + 1;
-      }
-      const all = mesh.count;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.name = `woods ${picks[k]!.def.id}`;
-      mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.raycast = () => undefined;
-      mesh.receiveShadow = true;
-      // Only trees next to the border are inside the shadow cascades; the list is sorted by distance.
-      mesh.castShadow = engine.settings.quality !== 'low';
-      mesh.onBeforeShadow = () => { mesh.count = near; };
-      mesh.onAfterShadow = () => { mesh.count = all; };
-      this.owned.push(mesh, card.geometry);
-      this.root.add(mesh);
+      this.owned.push(card.geometry);
+      // One mesh for each quarter of the horizon: a view then leaves out the woods behind it.
+      for (let quarter = 0; quarter < 4; quarter++) this.stand(`woods ${picks[k]!.def.id}`, card, list.filter((_, i) => { const o = i - (i % 5); return (list[o]! > 0 ? 1 : 0) + (list[o + 2]! > 0 ? 2 : 0) === quarter; }));
     }
+  }
+  private stand(name: string, card: PrefabPart, list: number[]): void {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(card.geometry, card.material as THREE.Material, list.length / 5);
+    const m = mesh.instanceMatrix.array as Float32Array, c3 = new THREE.Color();
+    let near = 0;
+    for (let i = 0; i < list.length / 5; i++) {
+      const [x, y, z, s, od] = list.slice(i * 5, i * 5 + 5) as [number, number, number, number, number], o = i * 16, a = (x * 12.9898 + z * 78.233) % 6.283, c = Math.cos(a) * s, q = Math.sin(a) * s;
+      m[o] = c; m[o + 2] = -q; m[o + 5] = s * (0.92 + 0.16 * ((a * 7) % 1)); m[o + 8] = q; m[o + 10] = c; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
+      // Stands of different age and every tree on its own: from afar a wood is a patchwork of greens, and darker than one tree in the sun
+      const stand = fbmNoise(x - 77, z + 41, 150), own = (a * 5.3) % 1, v = 0.42 + 0.42 * stand + 0.22 * own, warm = ((a * 11.7) % 1 - 0.45) * 0.3 + (stand - 0.5) * 0.35;
+      mesh.setColorAt(i, c3.setRGB(v * (1 + warm * 0.8), v, v * (1 - warm * 0.35)));
+      if (od < 260) near = i + 1;
+    }
+    const all = mesh.count;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.name = name;
+    mesh.computeBoundingSphere(); mesh.matrixAutoUpdate = false; mesh.raycast = () => undefined;
+    mesh.receiveShadow = true;
+    // Only trees next to the border are inside the shadow cascades; the list is sorted by distance.
+    mesh.castShadow = this.engine.settings.quality !== 'low';
+    mesh.onBeforeShadow = () => { mesh.count = near; };
+    mesh.onAfterShadow = () => { mesh.count = all; };
+    this.owned.push(mesh);
+    this.root.add(mesh);
   }
 
   /** x, y, z, scale and distance to the border per tree, one list per species, near trees first. */

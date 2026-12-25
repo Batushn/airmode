@@ -737,8 +737,10 @@ export class InstanceSystem {
     const ortho = pe[15] === 1;
     // radius in pixels: perspective r * k / distance, orthographic r * k
     const k = ortho ? Math.abs(pe[0]!) * 1024 : Math.abs(pe[5]!) * 540;
-    const minPx = ortho ? 0.8 : this.settings.minPixels;
+    const minPx = ortho ? 1.5 : this.settings.minPixels;
     const inv = 1 / this.settings.lod;
+    // A cascade shows as much detail as the eye sees where a pixel is as large as its texel. From there on the shape for that distance is enough.
+    const coarse = shadow && ortho ? 0.3 / Math.abs(pe[0]!) : 0;
     const G = this.geos.length;
     if (view.counts.length < G) view.counts = new Int32Array(G + 64); else view.counts.fill(0);
     const counts = view.counts;
@@ -779,7 +781,7 @@ export class InstanceSystem {
         const proto = protos[protoOf[o]!]!;
         // measured from the surface of the bounding sphere: big buildings must not drop detail while the drone is at the wall
         let d = Math.max(0, dist - r) * inv;
-        if (shadow) d = Math.min(d * 1.5, Math.max(d, proto.far * 0.999));
+        if (shadow) d = Math.min(Math.max(d * 1.5, coarse), Math.max(d, proto.far * 0.999));
         if (d >= proto.far) continue;
         seen++;
         const base = slotOf[o]!;

@@ -33,7 +33,11 @@ describe('graphics preset', () => {
     ['NVIDIA GeForce RTX 4070', 8, false, 'ultra'], ['NVIDIA GeForce RTX 3060', 8, false, 'high'], ['NVIDIA GeForce GTX 1050 Ti', 8, false, 'medium'],
     ['AMD Radeon RX 7900 XTX', 16, false, 'ultra'], ['AMD Radeon RX 580', 8, false, 'medium'], ['Intel UHD Graphics 620', 8, false, 'low'],
     ['Apple M1', 8, false, 'medium'], ['Apple M2 Pro', 10, false, 'high'], ['Adreno (TM) 740', 8, true, 'medium'], ['Mali-G57', 8, true, 'low'],
-    ['Google SwiftShader', 32, false, 'low'], ['Something new', 16, false, 'high'],
+    ['Google SwiftShader', 32, false, 'low'], ['Something new', 16, false, 'medium'], ['Something new', 4, false, 'low'],
+    ['NVIDIA GeForce RTX 4070 Laptop GPU', 16, false, 'high'], ['NVIDIA GeForce RTX 2070', 8, false, 'high'], ['NVIDIA GeForce RTX 3080', 16, false, 'ultra'],
+    ['NVIDIA GeForce GTX 1650', 12, false, 'medium'], ['NVIDIA GeForce GTX 1660 Ti', 12, false, 'high'], ['NVIDIA GeForce RTX 3050 Laptop GPU', 12, false, 'medium'], ['NVIDIA GeForce MX250', 8, false, 'low'],
+    ['AMD Radeon RX 6500 XT', 12, false, 'medium'], ['AMD Radeon RX 7600', 12, false, 'high'], ['Intel Arc A770 Graphics', 16, false, 'high'], ['Intel Arc Graphics', 16, false, 'medium'],
+    ['GeForce GTX 980, or similar', 8, false, 'medium'], ['Radeon R9 200 Series, or similar', 8, false, 'medium'], ['Apple GPU', 6, true, 'medium'],
   ] as const)('%s', (name, cores, mobile, want) => expect(rateGpu(name, cores, mobile)).toBe(want));
 });
 

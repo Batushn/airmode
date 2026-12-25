@@ -59,7 +59,7 @@ function readEnv(v: unknown): EnvDef {
   return whole<EnvDef>({
     sky: ident(o.sky) ?? 'noon_clouds',
     sky_rotation: optNum(o.sky_rotation, -360, 360), exposure: optNum(o.exposure, -6, 6), sun_intensity: optNum(o.sun_intensity, 0, 5), ambient_intensity: optNum(o.ambient_intensity, 0, 5),
-    floodlight: flood && compact({ elevation: num(flood.elevation, 45, 5, 90), azimuth: flood.azimuth === undefined ? undefined : num(flood.azimuth, 0, -360, 360), lux: num(flood.lux, 30, 0, 1e6), radius: num(flood.radius, 100, 5, 4000), color: color(flood.color) }),
+    floodlight: flood && compact({ elevation: num(flood.elevation, 45, 5, 90), azimuth: flood.azimuth === undefined ? undefined : num(flood.azimuth, 0, -360, 360), lux: num(flood.lux, 30, 0, 1e6), radius: num(flood.radius, 100, 5, 4000), color: color(flood.color), glow: optNum(flood.glow, 0, 10) }),
     fog: fog && compact({ density: num(fog.density, 0.0005, 0, 0.2), height_falloff: optNum(fog.height_falloff, 0, 1), base_y: optNum(fog.base_y, -500, 2000), color: color(fog.color), max_opacity: optNum(fog.max_opacity, 0, 1) }),
     grade: grade && compact({ contrast: optNum(grade.contrast, 0.5, 2), saturation: optNum(grade.saturation, 0, 2), temperature: optNum(grade.temperature, -1, 1), tint: optNum(grade.tint, -1, 1), lift: optNum(grade.lift, -0.5, 0.5), gain: optNum(grade.gain, 0.2, 3) }),
     bloom: optNum(o.bloom, 0, 3), wetness: optNum(o.wetness, 0, 1),

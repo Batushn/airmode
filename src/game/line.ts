@@ -138,9 +138,25 @@ function backwards(n: Node, from: Vector3, to: Vector3): number {
 const side0 = new Vector3();
 const side1 = new Vector3();
 
+const side2 = new Vector3();
+const side3 = new Vector3();
+/** Of left, right and below: how many have something closer to the chord than `width`. For the last metres before and after an opening, which may be the mouth of a tunnel or stand behind a kerb. */
+function pinched(from: Vector3, to: Vector3, width: number, clear: NonNullable<LineSpec['clear']>): number {
+  let n = 0;
+  for (const s of [width, -width, 0]) {
+    side0.subVectors(to, from).cross(UP);
+    if (side0.lengthSq() < 1e-9) return 0;
+    if (s) side0.setLength(s); else side0.copy(UP).multiplyScalar(-width);
+    if (!clear(side2.copy(from).add(side0), side3.copy(to).add(side0))) n++;
+  }
+  return n;
+}
+
 const STEPS = 20;
+/** Half the width of the craft with a little air, for the way through openings. */
+type Limits = CraftLimits & { width?: number };
 /** Rough flight time of one segment: corner speeds plus the price of braking and accelerating. */
-function cost(a: Node, b: Node, l: CraftLimits, clear?: LineSpec['clear']): number {
+function cost(a: Node, b: Node, l: Limits, clear?: LineSpec['clear']): number {
   let time = 0;
   let last = -1;
   tmp2.copy(a.p);
@@ -154,7 +170,10 @@ function cost(a: Node, b: Node, l: CraftLimits, clear?: LineSpec['clear']): numb
     if (last >= 0) time += (Math.abs(v - last) * 0.5) / l.thrust;
     last = v;
     if (i > 0) {
-      if (clear && !clear(tmp2, tmp)) time += 3;
+      if (clear) {
+        if (!clear(tmp2, tmp)) time += 3;
+        else if (l.width && ((a.gate && i <= 2) || (b.gate && i >= STEPS - 1))) time += 1.2 * pinched(tmp2, tmp, l.width, clear);
+      }
       if (a.gate && i > 1) time += backwards(a, tmp2, tmp);
       if (b.gate && i < STEPS) time += backwards(b, tmp2, tmp);
       tmp2.copy(tmp);
@@ -163,7 +182,7 @@ function cost(a: Node, b: Node, l: CraftLimits, clear?: LineSpec['clear']): numb
   return time;
 }
 
-function optimise(nodes: Node[], closed: boolean, l: CraftLimits, clear?: LineSpec['clear']): void {
+function optimise(nodes: Node[], closed: boolean, l: Limits, clear?: LineSpec['clear']): void {
   const n = nodes.length;
   const step = new Float64Array([0.25, 0.2, 0.35, 0.35, 0.5, 0.5]);
   const local = (i: number): number => {
@@ -262,8 +281,19 @@ function blockedAt(a: Node, b: Node, radius: number, clear: NonNullable<LineSpec
   return hits;
 }
 
+/** Does the craft touch something right before or after an opening? */
+function scrapes(a: Node, b: Node, width: number, clear: NonNullable<LineSpec['clear']>): boolean {
+  const from = a.p.clone(), to = new Vector3();
+  for (let i = 1; i <= STEPS; i++, from.copy(to)) {
+    curve(a, b, i / STEPS, to);
+    if (((a.gate && i <= 2) || (b.gate && i >= STEPS - 1)) && pinched(from, to, width, clear)) return true;
+  }
+  return false;
+}
+
 export function planLine(spec: LineSpec): LinePath {
-  const { gates, circuit, limits, radius } = spec;
+  const { gates, circuit, radius } = spec;
+  const limits: Limits = { ...spec.limits, width: radius + 0.06 };
   if (!gates.length) throw new Error('a line needs gates');
   const margin = radius + 0.12 * Math.min(1, gates[0].size[0]);
   const cut = spec.cut ?? 0.7;
@@ -340,7 +370,12 @@ export function planLine(spec: LineSpec): LinePath {
         }
         if (found) { loop.splice(i + 1, 0, found); for (let g = 0; g < gateNode.length; g++) if (gateNode[g] > i) gateNode[g]++; i++; }
       }
-      if (!blocked) break;
+      if (!blocked) {
+        // Nothing in the way, but maybe a corner right beside an opening
+        const tight = loop.some((a, i) => (circuit || i < loop.length - 1) && scrapes(a, loop[(i + 1) % loop.length], limits.width!, clear));
+        if (tight) optimise(loop, circuit, limits, clear);
+        break;
+      }
       freeTangents();
       optimise(loop, circuit, limits, clear);
     }
@@ -418,9 +453,26 @@ export function planLine(spec: LineSpec): LinePath {
     const gate = gates[g % gates.length];
     lineAt(out.pos, out, markS[g], tmp).applyMatrix4(gate.inverse);
     // Leaning on an edge is planned, so it counts only half against the room.
-    out.gateRoom.push(Math.min(gate.size[0] / 2 - Math.abs(tmp.x) / 2, gate.size[1] / 2 - Math.abs(tmp.y) / 2) - radius);
+    const open = Math.min(gate.size[0] / 2 - Math.abs(tmp.x) / 2, gate.size[1] / 2 - Math.abs(tmp.y) / 2);
+    out.gateRoom.push((spec.clear ? Math.min(open, passage(out, markS[g], open, spec.clear)) : open) - radius);
   }
   return out;
+}
+
+/** Free width beside the line in the last metres before an opening and right after it, at most `open`. It is less when the opening has depth. */
+function passage(l: LinePath, s: number, open: number, clear: NonNullable<LineSpec['clear']>): number {
+  const at = new Vector3(), next = new Vector3(), side = new Vector3(), to = new Vector3();
+  let room = open;
+  // A plain frame is as thin as a hand, it is measured by its opening
+  for (const d of [-2, -1.4, -0.8, 0.8, 1.4]) {
+    if (s + d < 0 || s + d + 0.2 > l.length) continue;
+    lineAt(l.pos, l, s + d, at);
+    side.subVectors(lineAt(l.pos, l, s + d + 0.2, next), at).cross(UP);
+    if (side.lengthSq() < 1e-4) continue;
+    side.normalize();
+    for (const k of [-1, 1]) while (room > 0.1 && !clear(at, to.copy(at).addScaledVector(side, k * room))) room -= 0.08;
+  }
+  return room;
 }
 
 /** Two passes of a box filter over +- w points. The ends stay where they are. */

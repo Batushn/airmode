@@ -182,7 +182,8 @@ export function Stack({ panes, domain, view, cursor, markers = [], hidden, forma
       if (!m.label || (quiet && !(cur !== null && Math.abs(X(cur) - p) < 8))) continue;
       const tx = t(m.label);
       const tw = g.measureText(tx).width;
-      const a = Math.min(p + 7, R - tw);
+      // At the right edge the name changes to the other side of its mark.
+      const a = p + 7 + tw <= R ? p + 7 : p - 7 - tw;
       if (taken.some(([q0, q1]) => a < q1 + 8 && a + tw > q0 - 8)) continue;
       taken.push([a, a + tw]);
       g.fillStyle = '#dfe5e6';

@@ -48,15 +48,16 @@ export function EnvironmentPanel() {
         <Slider compact label={t(L('Brightness', 'Parlaklık'))} unit="EV" min={flood ? -6 : -3} max={flood ? 0 : 3} step={0.1} default={flood ? FLOODLIT.exposure : 0} value={env.exposure ?? 0} onChange={(v) => set({ exposure: v || undefined })} />
         {!flood && <Slider compact label={t(L('Sun', 'Güneş'))} min={0} max={3} step={0.05} default={1} value={env.sun_intensity ?? 1} onChange={(v) => set({ sun_intensity: v === 1 ? undefined : v })} />}
         <Slider compact label={t(L('Sky light', 'Gök ışığı'))} min={0} max={flood ? 6 : 3} step={0.05} default={flood ? FLOODLIT.ambient_intensity : 1} value={env.ambient_intensity ?? 1} onChange={(v) => set({ ambient_intensity: v === 1 ? undefined : v })} />
-        {(night || flood) && <Toggle label={night ? t(L('Floodlights', 'Projektörler')) : t(L('Key light', 'Ana ışık'))} value={!!flood} onChange={(on) => set(on ? FLOOD() : NO_FLOOD, L('Floodlights', 'Projektörler'))} />}
+        {(night || flood) && <Toggle label={night ? t(L('Stadium light', 'Stadyum ışığı')) : t(L('Key light', 'Ana ışık'))} value={!!flood} onChange={(on) => set(on ? FLOOD() : NO_FLOOD, L('Stadium light', 'Stadyum ışığı'))} />}
         {night && flood && <>
+          <p class="ed-note">{t(L('Lights the whole track evenly from one side, with shadows. Lamps and masts you place only add to it.', 'Tüm pisti bir yandan eşit aydınlatır, gölge de düşürür. Koyduğun lambalar ve direkler buna eklenir.'))}</p>
           <Slider compact label={t(L('Strength (lux)', 'Güç (lüks)'))} min={5} max={150} step={5} default={FLOODLIT.floodlight.lux} value={flood.lux} onChange={(lux) => setFlood({ lux })} />
           <Slider compact label={t(L('Height of the light', 'Işığın yüksekliği'))} unit="°" min={15} max={85} step={1} default={FLOODLIT.floodlight.elevation} value={flood.elevation} onChange={(elevation) => setFlood({ elevation })} />
           <Slider compact label={t(L('Reach (m)', 'Menzil (m)'))} min={20} max={400} step={5} value={flood.radius} onChange={(radius) => setFlood({ radius })} />
         </>}
       </Section>
       <Section title={t(L('Bounced light', 'Yansıyan ışık'))}>
-        <p class="ed-note">{t(stale ? L('You changed the map since the light was calculated. Shadows are correct, indirect light is old.', 'Işık hesaplandıktan sonra haritayı değiştirdin. Gölgeler doğru, dolaylı ışık eski.') : L('Indirect light matches the map.', 'Dolaylı ışık haritayla uyumlu.'))}</p>
+        <p class="ed-note">{t(busy ? L('One moment, you can go on working.', 'Bir an, sen çalışmaya devam edebilirsin.') : stale ? L('You changed the map since the light was calculated. Shadows are correct, indirect light is old.', 'Işık hesaplandıktan sonra haritayı değiştirdin. Gölgeler doğru, dolaylı ışık eski.') : L('Indirect light matches the map.', 'Dolaylı ışık haritayla uyumlu.'))}</p>
         <Button block variant={stale ? 'primary' : 'solid'} disabled={!!busy} onClick={() => { void ed.stage.bake(); }}>{t(L('Calculate the light', 'Işığı hesapla'))}</Button>
       </Section>
       <Section id="e-air" title={t(L('Haze', 'Pus'))}>

@@ -6,7 +6,7 @@ import { db } from '../../core/db';
 import { L as T, t } from '../../core/i18n';
 import { applyChanges, type Change } from '../../core/analysis/advice';
 import { duration, fromSim, type Axis, type Channel, type FlightLog, type Marker } from '../../core/analysis/log';
-import { flightBefore, flownSeconds, markersBetween } from '../../core/analysis/markers';
+import { flightBefore, flownDrone, flownSeconds, markersBetween } from '../../core/analysis/markers';
 import type { Report } from '../../core/analysis/report';
 import { deleteDrone, saveDrone, setSetting, userDrones } from '../../core/store';
 import type { DroneConfig } from '../../core/types';
@@ -77,21 +77,21 @@ const KEEP_S = 8;
 export async function capture(seconds = 60): Promise<Entry | null> {
   if (!app?.sim) return null;
   const before = flightBefore();
-  const old = before && (await take(before.records, before.markers, t(T('Flight before the reset', 'Sıfırlamadan önceki uçuş')), before.ended));
+  const old = before && (await take(before.records, before.markers, t(T('Flight before the reset', 'Sıfırlamadan önceki uçuş')), before.drone, before.ended));
   const rec = app.sim.blackbox(seconds);
   const flown = flownSeconds(rec);
   if (flown < 0.2) return old;
-  const now = await take(rec, markersBetween(rec[L.time], rec[rec.length - LOG_STRIDE + L.time]), t(T('Last flight', 'Son uçuş')));
+  const now = await take(rec, markersBetween(rec[L.time], rec[rec.length - LOG_STRIDE + L.time]), t(T('Last flight', 'Son uçuş')), flownDrone());
   return old && flown < KEEP_S && duration(old.log) > duration(now.log) ? old : now;
 }
-async function take(records: Float32Array, marks: Marker[], name: string, created?: string): Promise<Entry> {
+async function take(records: Float32Array, marks: Marker[], name: string, drone: DroneConfig | null, created?: string): Promise<Entry> {
   // The same flight seen again by another visit is not a new log.
   const end = [0, L.gyro_raw_roll, L.vbat].map((c) => records[records.length - LOG_STRIDE + c]).join('/');
   const same = entries.peek().find((e) => e.log.meta.headers.sim_end === end);
   if (same) return same;
   const log = fromSim(records, name, marks);
   log.meta.headers.sim_end = end;
-  return addLog(log, await job('put', { log }), currentDrone.peek() ?? null, false, created);
+  return addLog(log, await job('put', { log }), drone ?? currentDrone.peek() ?? null, false, created);
 }
 
 export async function importFiles(files: File[]): Promise<void> {

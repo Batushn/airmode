@@ -43,8 +43,8 @@ export function Traces({ a, b, match }: { a: Entry; b: Entry | null; match: Matc
     if (isOn('motors')) out.push({ id: 'motors', title: t(L('Motors', 'Motorlar')), unit: '%', scale: 'fixed', range: [0, 1], gain: 100, digits: 0, traces: four('m') });
     if (isOn('rpm') && ch.rpm0) out.push({ id: 'rpm', title: t(L('RPM', 'Devir')), unit: '× 1000', scale: 'zero', gain: 1e-3, digits: 1, traces: four('rpm') });
     if (isOn('throttle')) out.push({ id: 'throttle', title: t(L('Throttle', 'Gaz')), unit: '%', scale: 'fixed', range: [0, 1], gain: 100, digits: 0, weight: 0.7, traces: s('throttle', 't', t(L('Throttle', 'Gaz')), COLOR.target) });
-    if (isOn('battery') && ch.vbat) out.push({ id: 'battery', title: t(L('Voltage', 'Voltaj')), unit: 'V', scale: 'auto', digits: 2, weight: 0.7, traces: s('vbat', 'v', t(L('Pack', 'Pil')), COLOR.target) });
-    if (isOn('current') && ch.ibat) out.push({ id: 'current', title: t(L('Current', 'Akım')), unit: 'A', scale: 'zero', digits: 0, weight: 0.7, traces: s('ibat', 'a', t(L('Pack', 'Pil')), COLOR.target) });
+    if (isOn('battery') && ch.vbat) out.push({ id: 'battery', title: t(L('Voltage', 'Voltaj')), unit: 'V', scale: 'auto', digits: 2, weight: 0.7, traces: s('vbat', 'v', t(L('Pack', 'Batarya')), COLOR.target) });
+    if (isOn('current') && ch.ibat) out.push({ id: 'current', title: t(L('Current', 'Akım')), unit: 'A', scale: 'zero', digits: 0, weight: 0.7, traces: s('ibat', 'a', t(L('Pack', 'Batarya')), COLOR.target) });
     return out.filter((p) => p.traces.length);
   }, [a, b, match, ax, chosen, t(L('en', 'tr'))]);
   const markers = useMemo<StackMarker[]>(() => a.markers.map((m) => ({ x: m.t, kind: m.kind, label: m.label ?? KIND[m.kind] })), [a]);

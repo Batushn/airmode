@@ -122,6 +122,11 @@ function buildCluster(ctx: PrefabContext, p: PrefabParams): PrefabResult {
     const [step, lo, hi] = edge[lod]!;
     for (const s of shapes) addBoulder(m, s, clamp(Math.round((Math.max(...s.size) * 0.62) / (step * Math.sqrt(size))), lo, hi));
   }, 9 * Math.sqrt(size), 30 * Math.sqrt(size), size < 0.7 ? 160 : Infinity);
+  // Across a valley only the big ones of the group are left. Maps have hundreds of these, and every shadow map draws them again.
+  if (size >= 0.7 && count > 2) {
+    const m = new StoneMesh(), last = parts.at(-1)!, out = 80 * Math.sqrt(size); for (const [i, s] of shapes.slice(0, 3).entries()) addBoulder(m, s, i ? 1 : 2);
+    last.range = [last.range![0], out]; parts.push({ ...last, geometry: m.geometry(), range: [out, Infinity] });
+  }
   bounds.min.y = 0;
   return { parts, colliders: [{ shape: 'mesh', geometry: far.collider(), material: 'rock' }], bounds };
 }

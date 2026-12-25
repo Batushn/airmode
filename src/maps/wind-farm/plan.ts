@@ -42,7 +42,7 @@ export const ROADS: Road[] = [
   // the building site: assembly area in the south, tower sections in the north
   pad([388, 34], [452, 40], 40, 18), pad([384, -54], [384, 4], 17, 14),
   // farm yard, lay-by with the view
-  pad([-8, 107], [92, 107], 19, 10), pad([44, 84], [56, 84], 13, 6), { points: YARD_WAY, width: 5, falloff: 4, smooth: 12 }, pad([-12, 318], [6, 319], 9, 8),
+  pad([-8, 107], [92, 107], 19, 10), pad([44, 84], [56, 84], 13, 6), { points: YARD_WAY, width: 5, falloff: 4, smooth: 12 }, pad([-11, 319.5], [7, 320.5], 5.6, 4),
   { points: MAIN, width: 6.2, falloff: 8, smooth: 40, lower: 0.05 },
 ];
 
@@ -64,13 +64,15 @@ export const OPS: TerrainOp[] = [
 type Crop = 'wheat' | 'stubble' | 'sun' | 'soil';
 /** Convex corners in order. */
 const FIELDS: [Crop, XZ[]][] = [
+  // cut open in front of the lookout, so that a drone on its pad sees the valley
+  ['stubble', [[-40, 291], [22, 291], [22, 321], [-40, 321]]], ['stubble', [[-40, 292], [-18, 292], [-36, 262], [-58, 262]]],
   // around the lookout: wheat down the slope, the race runs over the stubble at its foot
   ['wheat', [[-150, 276], [128, 268], [150, 428], [-176, 430]]], ['stubble', [[-90, 178], [30, 170], [128, 178], [122, 260], [-88, 266]]],
   ['sun', [[-196, 208], [-98, 186], [-98, 268], [-168, 270], [-206, 262]]], ['wheat', [[140, 184], [298, 250], [270, 330], [142, 262]]],
   ['wheat', [[166, 276], [262, 340], [240, 440], [164, 428]]], ['soil', [[-300, 240], [-216, 226], [-190, 282], [-196, 400], [-290, 392]]],
   ['stubble', [[-560, 280], [-440, 268], [-420, 440], [-560, 470]]], ['wheat', [[-190, 444], [260, 446], [230, 610], [-210, 610]]], ['wheat', [[-330, 410], [-210, 410], [-230, 600], [-400, 600]]],
   // the valley behind the farm, half of it already harvested
-  ['stubble', [[-52, -46], [98, -34], [128, 60], [-30, 56]]], ['wheat', [[-70, -112], [52, -100], [92, -40], [-54, -51]]],
+  ['stubble', [[-54, -51], [16, -45.5], [20, 58], [-30, 56]]], ['stubble', [[16, -53.5], [92, -48], [128, 60], [18, 58]]], ['wheat', [[-70, -112], [16, -103], [16, -45.5], [-54, -51]]], ['wheat', [[14, -103], [52, -100], [92, -48], [14, -53.6]]],
   ['wheat', [[-152, -96], [-78, -112], [-60, -34], [-68, 40], [-110, 44], [-150, -10]]], ['sun', [[-300, -60], [-160, -100], [-158, -24], [-250, 6], [-310, 0]]],
   // the south side of the ridge
   ['wheat', [[-440, -232], [-300, -290], [-280, -120], [-440, -84]]], ['wheat', [[-292, -290], [-190, -310], [-86, -310], [-84, -122], [-270, -120]]],
@@ -98,9 +100,6 @@ function inside(p: readonly XZ[], x: number, z: number): number {
   for (let i = 0; i < p.length; i++) { const [ax, az] = p[i]!, [bx, bz] = p[(i + 1) % p.length]!; d = Math.min(d, (Math.sign(turn) * ((bx - ax) * (z - az) - (bz - az) * (x - ax))) / Math.hypot(bx - ax, bz - az)); }
   return d;
 }
-/** Flown or walked so often that nothing stands there any more: points, width. */
-const WORN: [XZ[], number][] = [[[[-22, 306], [-6, 304], [12, 306]], 9], [[[88, 229], [48, 228], [0, 226]], 5]];
-
 /** Four masks for the terrain layers: wheat, stubble, sunflowers, bare soil. */
 export function groundPaint(): string {
   const N = 512, d = new Uint8Array(N * N * 4), channel: Record<Crop, number> = { wheat: 0, stubble: 1, sun: 2, soil: 3 };
@@ -110,11 +109,10 @@ export function groundPaint(): string {
     const wx = (i / (N - 1) - 0.5) * SIZE, wz = (j / (N - 1) - 0.5) * SIZE;
     // Nobody ploughs along a ruler
     const x = wx + 3 * Math.sin(wz / 37) + 2 * Math.sin(wz / 15 + 1), z = wz + 3 * Math.sin(wx / 41 + 2) + 2 * Math.sin(wx / 17);
-    let verge = 1e9, worn = 0;
+    let verge = 1e9;
     for (const r of roads) if (wx > r.x0 && wx < r.x1 && wz > r.z0 && wz < r.z1) verge = Math.min(verge, toLine(r.points, wx, wz) - r.width / 2);
-    for (const [p, w] of WORN) worn = Math.max(worn, clamp(w / 2 + 1 - toLine(p, wx, wz)));
     const shore = Math.hypot((wx - POND.x) / 56, (wz - POND.z) / 52);
-    const free = Math.min(clamp((verge - 1.6) / 1.8), clamp((shore - 1) * 12), 1 - worn);
+    const free = Math.min(clamp((verge - 1.6) / 1.8), clamp((shore - 1) * 12));
     if (free <= 0) continue;
     for (const f of boxes) if (wx > f.x0 && wx < f.x1 && wz > f.z0 && wz < f.z1) {
       const v = clamp(inside(f.p, x, z) / 2.6) * free * 255, q = (j * N + i) * 4 + channel[f.crop];
@@ -132,3 +130,16 @@ export function seeded(seed: number): () => number {
   let a = seed | 0;
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+
+/** Telephone poles along the southern verge of the main road, and how high the ground is there. */
+export const POLES: XZ[] = (() => {
+  const out: XZ[] = [], step = 46;
+  let left = 24;
+  for (let i = 1; i < MAIN.length; i++) {
+    const [ax, az] = MAIN[i - 1]!, [bx, bz] = MAIN[i]!, d = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / d, uz = (bz - az) / d;
+    for (; left < d; left += step) out.push([Math.round((ax + ux * left + uz * 7.2 * Math.sign(-ux)) * 10) / 10, Math.round((az + uz * left - ux * 7.2) * 10) / 10]);
+    left -= d;
+  }
+  return out;
+})();
+export const POLE_Y = [13.4, 13.7, 13.3, 13.2, 14.7, 16, 15.4, 13.2, 12, 12.3, 12.9, 13.1, 12.6, 12.2, 11.3, 11.3, 11.3, 11.3, 12.7, 15.4, 18.9, 22.2, 23.8, 24.2, 23.1, 20.2, 14.9, 10.2, 9.7];

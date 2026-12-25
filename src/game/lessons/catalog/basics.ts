@@ -129,7 +129,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'left', title: L('Nose to the left', 'Burun solda'), text: L('Now half a turn, nose to the left. Hold it.', 'Şimdi yarım tur, burun sola. Tut.'), sticks: ANIM.yaw, goal: { type: 'hold', seconds: 7, zone: los(3.5), heading: { deg: 270, tol: 25 } }, markers: [{ kind: 'box', at: [hx, 2.6, hz], size: [7, 3.2, 7] }, { kind: 'arrow', at: [hx - 5, 0.1, hz], heading: 270 }] },
       { id: 'land', title: L('Land by eye', 'Gözle in'), text: L('Turn the tail towards you and land on the painted square.', 'Kuyruğu kendine çevir ve boyalı kareye in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2.4, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [4.8, 0, 4.8] }] },
     ],
-    two: [{ m: 'box_error', max: 2 }, { m: 'resets', max: 3 }], three: [{ m: 'box_error', max: 1.3 }, { m: 'touch', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'box_error', max: 2 }, { m: 'resets', max: 3 }], three: [{ m: 'box_error', max: 1.3 }, { m: 'touch', max: 1.6 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'nose-in', category: 'orientation', minutes: 5, level: 2, mode: 1, camera: 'los', gameplay: easy, after: ['side-in'],
@@ -142,7 +142,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'pads', title: L('Pad to pad, nose-in', 'Burun sana dönük, pedden pede'), text: L('Visit the west pad and the east pad while the drone keeps looking at you.', 'Drone sana bakmaya devam ederken batı ve doğu pedlerine git.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 1, heading: { deg: 180, tol: 40 }, zones: [PADS.west, PADS.east, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 3, h: [0.6, 6] })) } },
       { id: 'land', title: L('Land nose-in', 'Burun sana dönük in'), text: L('Stay nose-in and land in the middle.', 'Drone sana bakarken ortaya in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2.6, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [5.2, 0, 5.2] }] },
     ],
-    two: [{ m: 'time', max: 95 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 65 }, { m: 'touch', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 95 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 72 }, { m: 'touch', max: 1.6 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'square', category: 'orientation', minutes: 4, level: 2, mode: 0, gameplay: easy, after: ['hover-acro'],

@@ -6,8 +6,11 @@ import type { MaterialOpts, ModelId, PrefabContext, PrefabDef, PrefabParams, Tex
 type ContextModel = ReturnType<PrefabContext['model']>;
 export interface WorldPrefabContext extends PrefabContext {
   patch<T extends THREE.Material>(m: T, opts?: MaterialOpts & { wind?: boolean }): T;
-  /** Loads models and texture sets named by `needs` of the given prefabs. Missing assets are reported once and replaced by a stand-in. */
-  preload(items: { def: PrefabDef; params: PrefabParams }[], onProgress?: (done: number, total: number) => void): Promise<void>;
+  /**
+   * Loads models and texture sets named by `needs` of the given prefabs. Missing assets are reported once and replaced by a stand-in.
+   * `onModels`: from here on shapes can be built, materials show their mean colour until the textures are there.
+   */
+  preload(items: { def: PrefabDef; params: PrefabParams }[], onProgress?: (done: number, total: number) => void, onModels?: () => void): Promise<void>;
   /** For modules that keep materials or textures of their own: called when the world of this context is disposed. */
   onDispose(free: () => void): void;
   /** Called while a map is edited, with every material that is still in use: colour pickers leave hundreds of unused ones behind. */
@@ -71,7 +74,7 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
     onTrim: (f) => { trims.push(f); },
     trim(used) { for (const f of trims) f(used); },
     dispose() { trims.length = 0; for (const f of free.splice(0)) f(); models.clear(); },
-    async preload(items, onProgress) {
+    async preload(items, onProgress, onModels) {
       const wantedModels = new Set<ModelId>();
       const wantedTextures = new Set<TextureId>();
       for (const { def, params } of items) {
@@ -83,7 +86,7 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
       let done = 0;
       const step = () => onProgress?.(++done, total);
       await Promise.all([
-        ...[...wantedModels].map((m) => loadModel(m).then(step)),
+        Promise.all([...wantedModels].map((m) => loadModel(m).then(step))).then(onModels),
         ...[...wantedTextures].map((t) => assets.texture(t).then(step, (e: unknown) => { console.warn(`texture ${t} failed to load`, e); step(); })),
       ]);
     },

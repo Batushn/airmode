@@ -34,7 +34,8 @@ impl BatterySpec {
             mode: q[p::OPT_BATTERY].max(0.0) as u8,
             // about 26 g per Ah and cell for LiPo, 17 g for Li-ion, 1000 J/(kg K)
             heat_cap: cells * cap * if q[p::BATT_CHEM] > 1.5 { 17.0 } else { 26.0 },
-            avionics: (1.0 + 6.0 * g(p::VEH_MASS).max(0.0).sqrt()).min(12.0),
+            // Flight controller, receiver, camera and video transmitter: about 3 W for a whoop with analog video, 11 W for a 5 inch with digital video
+            avionics: (1.0 + 12.0 * g(p::VEH_MASS).max(0.0).sqrt()).min(16.0),
         }
     }
     pub fn ocv(&self, soc: f64) -> f64 {

@@ -2,7 +2,7 @@
 // what it is and how it moves is worked out in the vertex shader from the live textures of the terrain. Edits of the ground show at once.
 import * as THREE from 'three';
 import type { GraphicsSettings, TerrainDef, TerrainLayer } from '../../core/types';
-import type { TerrainUniforms } from '../terrain/shader';
+import { TERRAIN_HEIGHT, type TerrainUniforms } from '../terrain/shader';
 import { useRenderer } from './bake';
 import { COLS, COVERS, COVER_ROWS, FLOOR, KIND_COUNT, MIX_SLOTS, ROWS, SUN_BACK, clampDensity, coverAtlas, coverRow, guessCover, kindTable, mixTexture } from './cover';
 import { LEAF_LIGHT, SMOOTH_TAP, extend, swap, GRAIN } from './foliage';
@@ -20,6 +20,8 @@ export interface GrassEngine {
   readonly renderer: THREE.WebGLRenderer;
   readonly settings: GraphicsSettings;
   readonly materials: { patch<T extends THREE.Material>(m: T, o?: { wind?: boolean }): T };
+  readonly camera?: THREE.Camera;
+  readonly beforeDraw?: Set<(eyes: readonly THREE.PerspectiveCamera[]) => void>;
 }
 /** Rectangle on the ground where nothing grows: floors, foundations, parked containers. */
 export interface GrassGap { x: number; z: number; hx: number; hz: number; /** radians around +Y */ yaw?: number }
@@ -38,7 +40,7 @@ const RINGS: Record<GraphicsSettings['quality'], Ring[]> = {
     { cell: 24, from: 27, to: 72, tufts: 1.7, cards: 1, segments: 1, wide: 2.8, tall: 1.12 },
   ],
   high: [
-    { cell: 1, from: 0, to: 2.6, tufts: 330, cards: 1, segments: 6, wide: 1, tall: 1, blades: true },
+    { cell: 1, from: 0, to: 2.6, tufts: 330, cards: 1, segments: 4, wide: 1, tall: 1, blades: true },
     { cell: 3, from: 0, to: 9, tufts: 16, cards: 3, segments: 2, wide: 1, tall: 1 },
     { cell: 8, from: 9, to: 30, tufts: 8, cards: 2, segments: 1, wide: 1.45, tall: 1.03 },
     { cell: 24, from: 30, to: 90, tufts: 2.2, cards: 1, segments: 1, wide: 2.6, tall: 1.1 },
@@ -76,25 +78,18 @@ varying vec4 vGrass; // height in the tuft, light of the ground, random, share o
 varying vec3 vGrassTint; varying vec3 vGrassSoil;
 varying float vGrassBack;
 float grHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-float grWide(vec2 xz) {
-  float m = terWide.y - 1.0;
-  vec2 g = xz / terWide.x + 0.5;
-  vec2 f = clamp((1.0 - abs(mod(g, 2.0) - 1.0)) * m, vec2(0.0), vec2(m - 0.001));
-  ivec2 i = ivec2(f); vec2 t = f - vec2(i);
-  t = t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65;
-  return mix(mix(texelFetch(terHO, i, 0).r, texelFetch(terHO, i + ivec2(1, 0), 0).r, t.x), mix(texelFetch(terHO, i + ivec2(0, 1), 0).r, texelFetch(terHO, i + ivec2(1, 1), 0).r, t.x), t.y);
-}
-// The same surface as the terrain mesh: two triangles per sample
+${TERRAIN_HEIGHT}
+// The same surface as the terrain mesh: two triangles per sample, and beyond the square the scenery
 float grGround(vec2 xz, float od) {
-  float m = terGeo.z - 1.0;
   vec2 l = (xz + terGeo.w) / terGeo.x;
-  l = m - abs(mod(l, 2.0 * m) - m);
+  if (od > 0.0) return terWideH(xz) + terEdgeOffset(l);
+  float m = terGeo.z - 1.0;
   vec2 b = min(floor(l), vec2(m - 1.0)); vec2 t = l - b; ivec2 i = ivec2(b);
   float a = texelFetch(terH, i, 0).r, d = texelFetch(terH, i + ivec2(1, 1), 0).r;
   float h = t.x >= t.y
-    ? mix(a, 0.0, 0.0) + t.x * (texelFetch(terH, i + ivec2(1, 0), 0).r - a) + t.y * (d - texelFetch(terH, i + ivec2(1, 0), 0).r)
+    ? a + t.x * (texelFetch(terH, i + ivec2(1, 0), 0).r - a) + t.y * (d - texelFetch(terH, i + ivec2(1, 0), 0).r)
     : a + t.y * (texelFetch(terH, i + ivec2(0, 1), 0).r - a) + t.x * (d - texelFetch(terH, i + ivec2(0, 1), 0).r);
-  return od > 0.0 ? mix(h, grWide(xz), smoothstep(0.0, terWide.z, od)) : h;
+  return h;
 }
 `;
 
@@ -111,6 +106,8 @@ do {
   if (mod(floor(turn * 0.5), 2.0) > 0.5) q.y = -q.y;
   if (turn > 3.5) q = q.yx;
   vec2 xz = aCell + (q + 0.5) * grRing.z;
+  // most of a big cell lies outside the ring, and everything below costs texture reads
+  if (distance(xz, cameraPosition.xz) * 0.9 > grRing.y) break;
   float r1 = fract(aTuft.z + cellHash * 7.13), r2 = fract(aTuft.w + cellHash * 3.71);
 
   float od = length(max(abs(xz) - terGeo.w, 0.0));
@@ -121,7 +118,8 @@ do {
     vec2 g = 1.0 - abs(mod(xz / terWide.x + 0.5, 2.0) - 1.0);
     s0 = mix(s0, textureLod(terSO, vec3(g, 0.0), 0.0), wide); s1 = mix(s1, textureLod(terSO, vec3(g, 1.0), 0.0), wide);
     vec4 cover = textureLod(terSO, vec3(g, 2.0), 0.0) * wide;
-    if (max(cover.r, cover.g) > 0.25) break;
+    // woods, fields of the farmers and streets of the towns
+    if (max(cover.r, max(cover.g, cover.b)) > 0.25) break;
   }
   float w[6]; w[0] = s0.x; w[1] = s0.y; w[2] = s0.z; w[3] = s0.w; w[4] = s1.x; w[5] = s1.y;
   float all = 0.0; int layer = -1; vec3 ground = vec3(0.0);
@@ -140,7 +138,8 @@ do {
 
   float h0 = grGround(xz, od);
   vec4 f = textureLod(terF, muv * ((terGeo.z - 1.0) / terGeo.z) + 0.5 / terGeo.z, 0.0);
-  vec2 slope = f.xy * (1.0 - 2.0 * mod(floor(uv), 2.0)) * (1.0 - wide);
+  vec2 slope = f.xy;
+  if (od > 0.0) slope = vec2(grGround(xz + vec2(1.0, 0.0), od) - h0, grGround(xz + vec2(0.0, 1.0), od) - h0);
   if (r2 < smoothstep(0.62, 1.05, length(slope))) break;
   vec4 n1 = textureLod(amNoise, xz / 61.0, 0.0), n2 = textureLod(amNoise, xz / 9.7, 0.0), n3 = textureLod(amNoise, xz.yx / 430.0, 0.0);
   if (lay.w < 0.0 && fract(r1 * 53.7 + r2 * 29.3) > mix(1.0, smoothstep(0.4, 0.64, n2.r * 0.55 + n1.g * 0.45), -lay.w)) break;
@@ -330,9 +329,14 @@ class Cells {
   private readonly full: Uint8Array;
   private readonly order: Uint16Array;
   private readonly near: Float32Array;
+  /** Bit per view that sees a cell. */
+  private readonly seen: Uint8Array;
   private scan = 0;
-  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>;
-  private readonly at: THREE.InstancedBufferAttribute;
+  /** One mesh per view of the lens, they share everything except the list of cells. */
+  readonly meshes: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Material>[] = [];
+  private readonly at: THREE.InstancedBufferAttribute[] = [];
+  private readonly counts = [0, 0];
+  private second: THREE.Camera | null = null;
 
   constructor(readonly ring: Ring, geometry: THREE.InstancedBufferGeometry, material: THREE.Material, private readonly ground: GrassGround) {
     const m = Math.ceil(ring.to / ring.cell) + 1;
@@ -340,17 +344,26 @@ class Cells {
     const c = this.n * this.n;
     this.ix = new Int32Array(c).fill(1 << 30); this.iz = new Int32Array(c);
     this.lo = new Float32Array(c); this.hi = new Float32Array(c); this.full = new Uint8Array(c);
-    this.order = new Uint16Array(c); this.near = new Float32Array(c);
-    this.at = new THREE.InstancedBufferAttribute(new Float32Array(c * 2), 2);
-    this.at.setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute('aCell', this.at);
-    geometry.instanceCount = 0;
-    this.mesh = new THREE.Mesh(geometry, material);
-    this.mesh.name = `grass ${ring.from}-${ring.to} m`;
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
-    this.mesh.receiveShadow = true;
-    this.mesh.raycast = () => undefined;
+    this.order = new Uint16Array(c); this.near = new Float32Array(c); this.seen = new Uint8Array(c);
+    for (const v of [0, 1]) {
+      const g = v ? new THREE.InstancedBufferGeometry() : geometry;
+      if (v) { for (const [name, a] of Object.entries(geometry.attributes)) if (name !== 'aCell') g.setAttribute(name, a); g.setIndex(geometry.index); g.boundingSphere = geometry.boundingSphere; }
+      const at = new THREE.InstancedBufferAttribute(new Float32Array(c * 2), 2);
+      at.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aCell', at);
+      g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, material);
+      mesh.name = `grass ${ring.from.toFixed(0)}-${ring.to.toFixed(0)} m${v ? ' side' : ''}`;
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = true;
+      mesh.visible = false;
+      mesh.raycast = () => undefined;
+      // A camera that is not the second view (a reflection) draws the first list.
+      mesh.onBeforeRender = (_r, _s, camera) => { g.instanceCount = (camera === this.second) === (v === 1) ? this.counts[v]! : 0; };
+      this.at.push(at);
+      this.meshes.push(mesh);
+    }
   }
 
   private look(i: number): void {
@@ -371,8 +384,9 @@ class Cells {
   /** Everything has to be looked at again. */
   reset(): void { this.ix.fill(1 << 30); }
 
-  update(eye: THREE.Vector3, frustum: THREE.Frustum): number {
-    const { n, order, near, at } = this, { cell, from, to } = this.ring;
+  /** `eyes` and `frusta` of the one or two views that draw the picture. */
+  update(eye: THREE.Vector3, eyes: readonly THREE.Camera[], frusta: readonly THREE.Frustum[]): void {
+    const { n, order, near, seen, counts } = this, { cell, from, to } = this.ring, views = Math.min(2, eyes.length);
     const m = (n - 1) / 2, cx = Math.floor(eye.x / cell), cz = Math.floor(eye.z / cell);
     let count = 0;
     for (let dz = -m; dz <= m; dz++) for (let dx = -m; dx <= m; dx++) {
@@ -388,23 +402,30 @@ class Cells {
         const fx = Math.max(eye.x - x, x + cell - eye.x), fz = Math.max(eye.z - z, z + cell - eye.z), fy = Math.max(Math.abs(eye.y - this.lo[i]!), Math.abs(eye.y - this.hi[i]!));
         if (fx * fx + fy * fy + fz * fz < (from * 0.69) ** 2) continue;
       }
-      if (!frustum.intersectsBox(BOX)) continue;
+      let bits = 0;
+      for (let v = 0; v < views; v++) if (frusta[v]!.intersectsBox(BOX)) bits |= 1 << v;
+      if (!bits) continue;
       // near cells first, they hide the others
       let j = count++;
       for (; j > 0 && near[order[j - 1]!]! > d; j--) order[j] = order[j - 1]!;
-      order[j] = i; near[i] = d;
+      order[j] = i; near[i] = d; seen[i] = bits;
     }
-    const a = at.array as Float32Array;
-    for (let j = 0; j < count; j++) { const i = order[j]!; a[j * 2] = this.ix[i]! * cell; a[j * 2 + 1] = this.iz[i]! * cell; }
-    at.clearUpdateRanges();
-    if (count) { at.addUpdateRange(0, count * 2); at.needsUpdate = true; }
-    this.mesh.geometry.instanceCount = count;
-    this.mesh.visible = count > 0;
+    this.second = eyes[1] ?? null;
+    for (let v = 0; v < 2; v++) {
+      const at = this.at[v]!, a = at.array as Float32Array;
+      let k = 0;
+      if (v < views) for (let j = 0; j < count; j++) { const i = order[j]!; if (seen[i]! & (1 << v)) { a[k * 2] = this.ix[i]! * cell; a[k * 2 + 1] = this.iz[i]! * cell; k++; } }
+      counts[v] = k;
+      at.clearUpdateRanges();
+      if (k) { at.addUpdateRange(0, k * 2); at.needsUpdate = true; }
+      this.meshes[v]!.geometry.instanceCount = k;
+      this.meshes[v]!.visible = k > 0;
+    }
     // edits of the ground reach every cell within a second or two
     for (let k = 0; k < 6; k++) { this.scan = (this.scan + 1) % (n * n); if (this.ix[this.scan] !== 1 << 30) this.look(this.scan); }
-    return count;
   }
-  get triangles(): number { return ((this.mesh.geometry.index?.count ?? 0) / 3) * this.mesh.geometry.instanceCount; }
+  get cells(): number { return this.counts[0]! + this.counts[1]!; }
+  get triangles(): number { return ((this.meshes[0]!.geometry.index?.count ?? 0) / 3) * this.cells; }
 }
 const BOX = new THREE.Box3();
 const PV = new THREE.Matrix4();
@@ -415,7 +436,8 @@ export class Grass {
   readonly root = new THREE.Group();
   private rings: Cells[] = [];
   private readonly material: THREE.MeshStandardMaterial[] = [];
-  private readonly frustum = new THREE.Frustum();
+  private readonly frusta = [new THREE.Frustum(), new THREE.Frustum()];
+  private readonly one: THREE.Camera[] = [];
   private readonly eye = new THREE.Vector3();
   private readonly mix = mixTexture();
   private gap: THREE.DataTexture = NO_GAP;
@@ -436,6 +458,7 @@ export class Grass {
     this.root.name = 'grass';
     useRenderer(engine.renderer);
     this.configure();
+    engine.beforeDraw?.add(this.cull);
   }
 
   /** Air pushed down by the rotors: position of the drone, strength 0 (off) .. 1 (full throttle of a 5 inch quad) and size of the rotor disc in metres. Without a call the camera is taken for a hovering drone. */
@@ -511,7 +534,7 @@ export class Grass {
       this.material.push(m);
       const cells = new Cells(r, patchGeometry(r, density), m, this.ground);
       this.rings.push(cells);
-      this.root.add(cells.mesh);
+      this.root.add(...cells.meshes);
     });
   }
 
@@ -521,7 +544,7 @@ export class Grass {
     const u = this.ground.uniforms;
     const uniforms: Record<string, THREE.IUniform> = {
       ...this.shared, grRing: { value: new THREE.Vector4(ring.from, ring.to, ring.cell, ring.cards === 1 ? 1 : 0) }, grLook: { value: look }, grData: { value: atlas.textures[1]! }, grAtlas: { value: new THREE.Vector2(atlas.width, atlas.height) },
-      terGeo: u.terGeo, terWide: u.terWide, terLod: u.terLod, terH: u.terH, terHO: u.terHO, terF: u.terF, terS: u.terS, terSO: u.terSO, terTint: u.terTint, terAvg: u.terAvg, terLay: u.terLay,
+      terGeo: u.terGeo, terWide: u.terWide, terLod: u.terLod, terH: u.terH, terHO: u.terHO, terEdge: u.terEdge, terF: u.terF, terS: u.terS, terSO: u.terSO, terTint: u.terTint, terAvg: u.terAvg, terLay: u.terLay,
     };
     extend(m, 'veg-grass', (s) => {
       Object.assign(s.uniforms, uniforms);
@@ -584,28 +607,35 @@ export class Grass {
   update(dt: number, t: number, camera: THREE.Camera): void {
     void dt; void t;
     this.configure();
-    if (!this.rings.length) return;
     camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
-    PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(PV, camera.coordinateSystem, (camera as THREE.Camera & { reversedDepth?: boolean }).reversedDepth === true);
     if (!this.washOwn) this.wash(this.eye, 0.5, 0.4);
-    for (const r of this.rings) r.update(this.eye, this.frustum);
+    // The picture itself is culled when it is drawn, see Engine.beforeDraw
+    if (camera !== this.engine.camera || !this.engine.beforeDraw) { this.one[0] = camera; this.cull(this.one); }
   }
+  private readonly cull = (eyes: readonly THREE.Camera[]): void => {
+    for (let v = 0; v < eyes.length && v < 2; v++) {
+      const c = eyes[v]!;
+      PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+      this.frusta[v]!.setFromProjectionMatrix(PV, c.coordinateSystem, (c as THREE.Camera & { reversedDepth?: boolean }).reversedDepth === true);
+    }
+    for (const r of this.rings) r.update(this.eye, eyes, this.frusta);
+  };
 
   /** Tufts and triangles of the last frame. */
   get stats(): { cells: number; triangles: number } {
     let cells = 0, triangles = 0;
-    for (const r of this.rings) { cells += r.mesh.geometry.instanceCount; triangles += r.triangles; }
+    for (const r of this.rings) { cells += r.cells; triangles += r.triangles; }
     return { cells, triangles };
   }
 
   private clear(): void {
-    for (const r of this.rings) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); }
+    for (const r of this.rings) for (const m of r.meshes) { m.removeFromParent(); m.geometry.dispose(); }
     for (const m of this.material) m.dispose();
     this.rings = []; this.material.length = 0;
   }
   dispose(): void {
+    this.engine.beforeDraw?.delete(this.cull);
     this.clear();
     this.mix.dispose();
     if (this.gap !== NO_GAP) this.gap.dispose();

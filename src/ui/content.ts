@@ -32,8 +32,9 @@ export const pictures = { url: (id: string, small: boolean) => `${import.meta.en
 
 export interface LastSession { map: string; course?: string; mode: SessionRequest['mode'] }
 const LAST = 'airmode.last';
+/** With storage blocked even looking at localStorage throws, so nothing may touch it outside of this try. */
 function readLast(): LastSession | null { try { return JSON.parse(localStorage.getItem(LAST) ?? 'null') as LastSession | null; } catch { return null; } }
-export const lastSession = signal<LastSession | null>(typeof localStorage === 'undefined' ? null : readLast());
+export const lastSession = signal<LastSession | null>(readLast());
 
 let launching = false;
 /** Opens the loading screen, starts the session and returns to the menu when that fails. */
@@ -57,7 +58,10 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
   } catch (e) {
     console.error('session failed to start', e);
     back();
-    toast(t(L('The map could not be loaded: {why}', 'Harita yüklenemedi: {why}'), { why: e instanceof Error ? e.message : String(e) }), { kind: 'error', time: 9000 });
+    const why = e instanceof Error ? e.message : String(e), files = /fetch|network|load failed|dynamically imported|could not load/i.test(why);
+    toast(!navigator.onLine ? t(L('There is no connection and this map was never opened here. Maps you have flown before also work offline.', 'Bağlantı yok ve bu harita burada hiç açılmadı. Daha önce uçtuğun haritalar internetsiz de çalışır.'))
+      : files ? t(L('Some files of this map did not arrive. Check the connection and try again, or load the page again.', 'Bu haritanın bazı dosyaları inmedi. Bağlantıyı kontrol edip tekrar dene ya da sayfayı yenile.'))
+      : t(L('The map could not be loaded: {why}', 'Harita yüklenemedi: {why}'), { why }), { kind: 'error', time: 9000 });
   } finally { hud.loading.value = null; launching = false; }
 }
 /** The map on the loading screen before its definition has arrived. */

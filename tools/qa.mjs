@@ -42,7 +42,7 @@ const check = async () => {
       for (; t < limit && race.state.phase !== 'finished'; t += 0.1) {
         s.frozen = false; s.skip(0.1); s.frozen = true;
         const now = s.crashed;
-        if (now && now !== down) { const p = app.sim.state; f.crashes.push({ kind: now, t: +t.toFixed(1), gate: race.state.gate, at: [p[0], p[1], p[2]].map((v) => +v.toFixed(1)) }); if (f.crashes.length > 2) break; }
+        if (now && now !== down) { const p = app.sim.state; f.crashes.push({ kind: now, t: +t.toFixed(1), gate: race.state.gate, at: [p[1], p[2], p[3]].map((v) => +v.toFixed(1)) }); if (f.crashes.length > 2) break; }
         down = now;
         if (Math.round(t * 10) % 50 === 0) await wait(0);
       }
@@ -90,7 +90,7 @@ function write(id, courses) {
     for (const c of courses) {
       if (!c.time) continue;
       const a = c.time * 1.01, m = `medals: { bronze: ${up(a * 1.8, 0.5)}, silver: ${up(a * 1.35, 0.5)}, gold: ${up(a * 1.12, 0.1)}, author: ${up(a, 0.1)} }`;
-      const re = new RegExp(`(id: '${c.id}', name:[^\\n]*(?:\\n[^\\n]*){0,14}?)medals: \\{[^}]*\\}`);
+      const re = new RegExp(`(id: '${c.id}', name:[^\\n]*?(?:\\n[^\\n]*?){0,14}?)medals: \\{[^}]*\\}`);
       if (!re.test(part)) { console.log(`  no medals of ${id}/${c.id} in ${file}`); continue; }
       part = part.replace(re, (_, head) => head + m);
     }

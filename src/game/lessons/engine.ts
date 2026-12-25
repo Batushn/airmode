@@ -64,9 +64,9 @@ export interface LessonHud {
   message: L10n | null;
   level: 'info' | 'warn' | 'fail' | 'good';
   tip: L10n | null;
+  /** Advice about the last try, stays while the next one begins. */
+  last: L10n | null;
   attempt: number; assist: 0 | 1 | 2;
-  /** The advice is about the last try and stays while the next one begins. */
-  again: boolean;
   time: number; timeLeft?: number;
   lab: LabEntry[];
   result?: LessonResult;
@@ -341,11 +341,12 @@ export class LessonRunner {
     else if (this.phase === 'ready') message = f.armed ? L('Give some throttle to take over', 'Devralmak için biraz gaz ver') : null;
     else if (g.note) message = g.note;
     else if (!f.armed && !['arm', 'sticks', 'ack', 'land'].includes(s.goal.type)) message = null;
-    else if (g.violation && this.violated > 0.35) { message = VIOLATIONS[g.violation]; level = 'warn'; }
+    // Standing on the ground or just off it is no mistake yet
+    else if (!keep && this.airHere > 1.5 && g.violation && this.violated > 0.35) { message = VIOLATIONS[g.violation]; level = 'warn'; }
     return {
       id: this.def.id, title: this.def.title, phase: this.phase, step: this.index, steps: this.def.steps.length, stepTitle: s.title, text: s.text, focus: s.focus, sticks: s.sticks,
       confirm: this.phase === 'card' || s.goal.type === 'ack', progress: g.progress, gauges: g.gauges.map((x) => ({ ...x })), count: g.count, index: g.index, message, level,
-      tip: this.phase === 'fail' || keep ? this.why : this.tips.current, again: keep, attempt: this.attempt, assist: this.assist, time: this.time + this.stepT,
+      tip: this.phase === 'fail' ? this.why : keep ? null : this.tips.current, last: keep ? this.why : null, attempt: this.attempt, assist: this.assist, time: this.time + this.stepT,
       ...(s.time_limit ? { timeLeft: Math.max(0, s.time_limit * this.env.slack - this.stepT) } : {}), lab: this.lab.slice(), ...(this.result ? { result: this.result } : {}),
     };
   }

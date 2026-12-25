@@ -15,6 +15,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type {
   AssetProgress, LoadedModel, LoadedModelPart, LoadedSky, LoadedTextureArray, LoadedTextureSet, Manifest, ModelInfo, SkyInfo, TextureInfo,
 } from './assets';
+import { cutKtx2, skipFor } from './ktx2-cut';
 import type { ModelId, SkyId, TextureId } from './types';
 
 /** Radiance of the sky background in direction `dir` (unit vector, before sky_rotation). */
@@ -25,9 +26,16 @@ vec3 skyBackground(sampler2D base, sampler2D gain, vec3 dir) {
 }
 `;
 
+/** Largest side in pixels that is loaded of the maps of a texture set. */
+export interface TextureLimit { albedo: number; normal: number; arm: number; /** So many pixels per metre are plenty: the largest level is left out when the next one still has them. */ perMetre?: number }
+export const FULL_SIZE: TextureLimit = { albedo: Infinity, normal: Infinity, arm: Infinity };
+const MAPS = ['albedo', 'normal', 'arm'] as const;
+
 const MAX_DOWNLOADS = 6;
 const UPLOAD_SLICE_MS = 4;
 const RETRIES = 2;
+
+const WHOLE = { skip: 0, bytes: Infinity };
 
 type Task<T> = () => Promise<T>;
 /** Runs tasks with limited parallelism, first come first served. */
@@ -142,6 +150,10 @@ export class Assets {
   readonly memory = { textures: 0, geometry: 0 };
   /** Uploaded textures drop their CPU copy. Turn off when a second WebGL context has to use the same textures. */
   releaseCpuCopies = true;
+  /** For everything loaded from now on, see setLimit(). */
+  limit: TextureLimit = FULL_SIZE;
+  /** Sets that were loaded smaller than they are, with the limit they were loaded with. */
+  private readonly small = new Map<TextureId, TextureLimit>();
 
   private readonly textures = new Map<TextureId, Promise<LoadedTextureSet>>();
   private readonly placeholders = new Map<TextureId, LoadedTextureSet>();
@@ -205,9 +217,11 @@ export class Assets {
     return this.cached(this.textures, id, async () => {
       const info = this.manifest.textures[id];
       if (!info) { this.warn(`unknown texture "${id}"`); return this.checker ??= checkerSet(); }
-      return this.track(id, info.bytes ?? 0, async () => {
-        const [albedo, normal, arm] = await Promise.all([info.albedo, info.normal, info.arm].map(async (file) => {
-          const t = await this.ktx2Texture(file);
+      const limit = this.limit;
+      if (MAPS.some((m) => this.cut(info, m, limit).skip)) this.small.set(id, limit); else this.small.delete(id);
+      return this.track(id, this.sizeOf(info, limit), async () => {
+        const [albedo, normal, arm] = await Promise.all(MAPS.map(async (m) => {
+          const file = info[m], t = await this.ktx2Texture(file, this.ktx2, this.cut(info, m, limit));
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.anisotropy = this.anisotropy;
           t.name = file;
@@ -224,7 +238,7 @@ export class Assets {
    * smallest one (or `maxSize`). Unknown ids are replaced by the first known one.
    */
   textureArray(ids: TextureId[], opts: { maxSize?: number } = {}): Promise<LoadedTextureArray> {
-    const key = `${ids.join('|')}@${opts.maxSize ?? 0}`;
+    const limit = this.limit, key = `${ids.join('|')}@${opts.maxSize ?? 0}/${limit.albedo}/${limit.normal}/${limit.arm}/${limit.perMetre ?? 0}`;
     return this.cached(this.arrays, key, async () => {
       const known = ids.find((id) => id in this.manifest.textures) ?? Object.keys(this.manifest.textures)[0];
       const use = ids.map((id) => {
@@ -233,14 +247,17 @@ export class Assets {
         return known;
       });
       const infos = use.map((id) => this.manifest.textures[id]);
-      return this.track(ids.join(', '), infos.reduce((s, i) => s + (i.bytes ?? 0), 0), async () => {
-        const build = async (file: (i: TextureInfo) => string, maxSize: number) => {
+      return this.track(ids.join(', '), infos.reduce((s, i) => s + this.sizeOf(i, limit), 0), async () => {
+        const build = async (map: typeof MAPS[number], maxSize: number) => {
+          // All layers get the size of the smallest one, so there is no point in loading more of the others. The one that needs most pixels decides about leaving out a level.
+          const side = Math.min(maxSize, ...infos.map((i) => i.mips?.[map]?.[0] ?? Infinity), Math.max(...infos.map((i) => (i.mips?.[map]?.[0] ?? Infinity) / 2 ** this.cut(i, map, limit).skip)));
+          const file = (i: TextureInfo) => i[map], cut = (i: TextureInfo) => skipFor(i.mips?.[map], side);
           const unique = new Map<string, Promise<THREE.CompressedTexture>>();
-          for (const i of infos) if (!unique.has(file(i))) unique.set(file(i), this.ktx2Texture(file(i)));
+          for (const i of infos) if (!unique.has(file(i))) unique.set(file(i), this.ktx2Texture(file(i), this.ktx2, cut(i)));
           let layers = await Promise.all(infos.map((i) => unique.get(file(i))!));
           if (layers.some((l) => l.format !== layers[0].format)) {
             // Phones: ETC1S files arrive as ETC2 and UASTC files as ASTC. Transcode all of them to ETC2 instead.
-            for (const f of unique.keys()) unique.set(f, this.ktx2Texture(f, this.uniformKtx2()));
+            for (const i of infos) unique.set(file(i), this.ktx2Texture(file(i), this.uniformKtx2(), cut(i)));
             layers = await Promise.all(infos.map((i) => unique.get(file(i))!));
           }
           const t = stackLayers(layers, maxSize);
@@ -250,16 +267,49 @@ export class Assets {
           return t;
         };
         const max = opts.maxSize ?? Infinity;
-        const [albedo, normal, arm] = await Promise.all([build((i) => i.albedo, max), build((i) => i.normal, max), build((i) => i.arm, max)]);
+        const [albedo, normal, arm] = await Promise.all(MAPS.map((m) => build(m, Math.min(max, limit[m]))));
         return { ids: use, infos, albedo, normal, arm };
       });
     });
   }
 
+  /**
+   * How much of every texture is loaded from now on. Returns the sets that are now smaller than allowed; after refresh() a new texture(id) brings the
+   * better one. What is already loaded in a larger size stays.
+   */
+  setLimit(limit: TextureLimit): TextureId[] {
+    this.limit = limit;
+    return [...this.small].filter(([id, had]) => this.textures.has(id) && MAPS.some((m) => this.cut(this.textureInfo(id), m, had).skip > this.cut(this.textureInfo(id), m, limit).skip)).map(([id]) => id);
+  }
+  /** Loads the given sets again. The old textures live until the returned promise has resolved and `then` ran: whoever shows them changes over there. */
+  refresh(ids: readonly TextureId[], then: (id: TextureId, set: LoadedTextureSet) => void): void {
+    for (const id of ids) {
+      const old = this.textures.get(id), had = this.small.get(id);
+      this.textures.delete(id);
+      void this.texture(id).then(async (set) => {
+        // Without a connection the smaller one stays.
+        if (old && had && set === this.checker) { this.textures.set(id, old); this.small.set(id, had); return; }
+        then(id, set);
+        const was = await old;
+        if (was && was !== set && was !== this.checker) for (const m of MAPS) this.freeTexture(was[m]);
+      });
+    }
+  }
+  private cut(info: TextureInfo, map: typeof MAPS[number], limit: TextureLimit): { skip: number; bytes: number } {
+    const mips = info.mips?.[map], half = (mips?.[0] ?? 0) / 2;
+    return skipFor(mips, limit.perMetre && half >= limit.perMetre * info.size_m ? Math.min(limit[map], half) : limit[map]);
+  }
+  private sizeOf(info: TextureInfo, limit: TextureLimit): number {
+    if (!info.mips) return info.bytes ?? 0;
+    const cut = MAPS.map((m) => this.cut(info, m, limit).bytes);
+    return cut.every((b) => b === Infinity) ? info.bytes ?? 0 : cut.reduce((s, b, i) => s + (b < Infinity ? b : (info.bytes ?? 0) * [0.55, 0.35, 0.1][i]!), 0);
+  }
+
   sky(id: SkyId): Promise<LoadedSky> {
     return this.cached(this.skies, id, async () => {
       const info = this.manifest.skies[id];
-      if (!info) { this.warn(`unknown sky "${id}"`); return fallbackSky(); }
+      // The workbench behind the menus brings its own light and asks for no sky at all.
+      if (!info) { if (id) this.warn(`unknown sky "${id}"`); return fallbackSky(); }
       return this.track(id, info.bytes ?? 0, async () => {
         const [light, background, gain] = await Promise.all([info.light, info.background, info.gain].map(async (file) => {
           const t = await this.ktx2Texture(file);
@@ -384,11 +434,12 @@ export class Assets {
   }
   private emit(): void { for (const cb of this.listeners) cb({ ...this.progress }); }
 
-  private fetchBytes(path: string): Promise<ArrayBuffer> {
+  /** `bytes`: only the beginning of the file. A server that does not know ranges sends all of it. */
+  private fetchBytes(path: string, bytes = Infinity): Promise<ArrayBuffer> {
     return this.downloads.run(async () => {
       for (let attempt = 0; ; attempt++) {
         try {
-          const r = await fetch(this.base + path);
+          const r = await fetch(this.base + path, bytes < Infinity ? { headers: { Range: `bytes=0-${bytes - 1}` } } : undefined);
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return await r.arrayBuffer();
         } catch (e) {
@@ -410,8 +461,12 @@ export class Assets {
     return this.uniform;
   }
 
-  private async ktx2Texture(path: string, loader = this.ktx2): Promise<THREE.CompressedTexture> {
-    const buffer = await this.fetchBytes(path);
+  private async ktx2Texture(path: string, loader = this.ktx2, cut = WHOLE): Promise<THREE.CompressedTexture> {
+    let buffer = await this.fetchBytes(path, cut.bytes);
+    if (cut.skip) {
+      const part = cutKtx2(new Uint8Array(buffer), cut.skip);
+      if (part.byteLength !== buffer.byteLength) buffer = buffer.slice(0, part.byteLength);
+    }
     return new Promise((resolve, reject) => {
       loader.parse(buffer, resolve, (e: unknown) => reject(e instanceof Error ? e : new Error(`${path}: ${String(e)}`)));
     });

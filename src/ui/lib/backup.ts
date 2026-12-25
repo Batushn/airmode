@@ -20,7 +20,7 @@ export async function exportAll(): Promise<void> {
 export async function importAll(text: string): Promise<{ drones: number; maps: number; times: number }> {
   const b = JSON.parse(text) as Partial<Backup>;
   if (b.app !== 'airmode' || !Array.isArray(b.drones) || !Array.isArray(b.maps)) throw new Error('unknown file');
-  for (const d of b.drones) if (typeof d?.id === 'string' && d.parts) await saveDrone(d);
+  for (const d of b.drones) if (typeof d?.id === 'string' && Array.isArray(d.parts?.extras)) await saveDrone(d);
   for (const m of b.maps) if (typeof m?.id === 'string' && Array.isArray(m.objects)) await saveMap(m);
   const times = [...bestTimes.value];
   for (const n of b.times ?? []) {

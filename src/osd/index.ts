@@ -386,6 +386,8 @@ export function sampleState(): Float32Array {
   s.set([24, -31, 8, 12, 46, -19, -18, 22, 0, 35, -28, 6], S.pid_p_roll);
   return s;
 }
+/** What stands for the craft name: the pilot, once there is a real name, otherwise the drone. */
+export const osdName = (pilot: string, drone: string): string => (pilot.trim() && pilot !== 'Pilot' ? pilot.trim() : drone);
 export const sampleExtra = (craftName = 'AIRMODE'): OsdExtra => ({ signal: 0.92, linkQuality: 99, rssiDbm: -61, flightTime: 83, craftName, homeDistance: 86, homeBearing: -120, cells: 6, sticks: { roll: 0.35, pitch: 0.5, yaw: -0.15, throttle: 0.46 } });
 
 /** Cells an element covers, top left corner included. */

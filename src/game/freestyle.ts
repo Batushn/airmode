@@ -107,7 +107,7 @@ class Freestyle implements SessionExtension {
       goals: this.tasks.tasks.map(({ c, value, done }) => ({ label: c.text, done, value: c.need > 1 ? `${Math.floor(value)} / ${c.need}` : undefined })),
       tricks: [...this.combo.flown].map(([id, x]) => ({ name: TRICKS[id].name, count: x.count, points: x.points })).sort((a, b) => b.points - a.points),
       save: async () => { await saveRecording(recording); },
-      watch: () => { s.startReplay(recording); hud.result.value = null; },
+      watch: () => s.review(recording),
     });
     if (best && !s.demo) void setProgress(this.key, 0, this.score);
     if (this.daily && !s.demo) void setProgress(`daily/${dayKey()}`, this.tasks.tasks.length - this.tasks.left, this.score);

@@ -11,8 +11,11 @@ import type { Osd } from '../osd/index';
 import type { Engine } from '../render/engine';
 import type { ISim } from '../sim/api';
 import { goBack } from '../ui/kit/nav';
-import { flying, hud } from '../ui/hud-state';
-import { FrameClock } from './clock';
+import { bootError } from '../ui/screens/boot';
+import { presentable } from '../ui/garage/lib/fix';
+import { flying, hud, note } from '../ui/hud-state';
+import { download } from '../ui/lib/backup';
+import { FrameClock, FramePace } from './clock';
 import { Session, type ExtensionFactory } from './session';
 import { Stage } from './showroom';
 
@@ -55,7 +58,7 @@ export class App implements AppApi {
   private ticket = 0;
   private loading = false;
   private raf = 0;
-  private lastDrawn = 0;
+  private readonly pace = new FramePace();
   private failures = 0;
   /** Sees every frame, with the pilot's input while a session runs. Used by the attract mode. */
   watcher: ((dt: number, input: InputFrame | null) => void) | null = null;
@@ -69,6 +72,8 @@ export class App implements AppApi {
     on(window, 'pagehide', () => this.interrupt());
     // The drone would fly blind while another window has the keyboard, a radio keeps working.
     on(window, 'blur', () => { if (this.input.activeDevice.peek().source === 'keyboard') this.interrupt(); });
+    // Escape that ends the full screen never reaches the page.
+    on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) this.interrupt(); });
     on(window, 'resize', () => this.resize());
     const awake = (): void => this.audio.resume();
     on(window, 'pointerdown', awake, { passive: true });
@@ -86,9 +91,7 @@ export class App implements AppApi {
   private loop(now: number): void {
     this.raf = requestAnimationFrame(this.loop);
     const limit = this.session && !paused.peek() ? settings.peek().graphics.fps_limit : 60;
-    // A little tolerance, otherwise a limit equal to the display rate would drop every second frame.
-    if (limit > 0 && now - this.lastDrawn < 1000 / limit - 2) return;
-    this.lastDrawn = now;
+    if (!this.pace.due(now, limit)) return;
     const dt = this.clock.tick(now);
     try {
       this.frame(dt);
@@ -103,7 +106,11 @@ export class App implements AppApi {
     if (this.takeover && !this.session) { this.takeover.frame(dt); this.frames++; return; }
     if (this.session) {
       const input = this.input.poll(dt);
-      for (const a of input.actions) if (a === 'pause') this.togglePause();
+      for (const a of input.actions) {
+        if (a === 'pause') this.togglePause();
+        else if (a === 'screenshot') void this.snapshot();
+        else if (a === 'help') hud.keys.value = !hud.keys.value;
+      }
       this.session?.frame(dt, input);
       this.fitOsd();
       this.frames++;
@@ -128,8 +135,13 @@ export class App implements AppApi {
   }
   private togglePause(): void {
     if (this.loading || route.peek().screen !== 'game') return;
+    // The controller that flew is gone: its dialog is on the way, the drone must not fly on behind it.
+    if (hud.lostController.peek()) { if (!this.replayer) paused.value = true; return; }
     if (!paused.peek() && !this.replayer && flying.peek()) paused.value = true;
     else goBack();
+  }
+  private async snapshot(): Promise<void> {
+    try { download(`airmode-${this.session?.req.map.id ?? 'picture'}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`, await this.screenshot()); note(L('Picture saved to your downloads', 'Fotoğraf indirilenlere kaydedildi')); } catch (e) { console.error('the picture could not be taken', e); }
   }
   private interrupt(): void {
     if (this.session && !this.session.demo && !this.replayer && flying.peek() && !paused.peek()) paused.value = true;
@@ -140,14 +152,12 @@ export class App implements AppApi {
   /** Textures, light probes and shaders are gone with the context. A fresh page is quicker and safer than building everything twice. */
   private contextLost(): void {
     cancelAnimationFrame(this.raf);
-    try {
-      const again = Number(sessionStorage.getItem('airmode.lost') ?? 0);
-      if (this.session && !this.replayer) sessionStorage.setItem(LOST, JSON.stringify({ ...this.session.req, world: undefined }));
-      sessionStorage.setItem('airmode.lost', String(again + 1));
-      // A driver that keeps crashing must not reload forever.
-      if (again < 2) setTimeout(() => location.reload(), 400);
-      else hud.loading.value = { req: null, map: null, progress: 0, label: L('The graphics driver stopped. Load the page again, lower the quality if it keeps happening.', 'Ekran kartı sürücüsü durdu. Sayfayı yenile, devam ederse kaliteyi düşür.') };
-    } catch { location.reload(); }
+    // A driver that keeps crashing must not reload forever. Without storage nobody can count, then the pilot decides.
+    let times = Infinity;
+    try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
+    if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
+    try { if (this.session && !this.replayer && !this.session.demo) sessionStorage.setItem(LOST, JSON.stringify({ ...this.session.req, world: undefined })); } catch { /* the map is too large to keep: the start screen comes back instead */ }
+    setTimeout(() => location.reload(), 400);
   }
   /** Session that was running when the graphics context was lost. */
   static interrupted(): SessionRequest | null {
@@ -181,7 +191,8 @@ export class App implements AppApi {
       this.audio.setAmbience(req.map.env.ambience);
       bus.emit('session:start', req);
       this.clock.reset();
-      try { sessionStorage.removeItem('airmode.lost'); } catch { /* storage is blocked: nothing to forget */ }
+      // Only a flight that lasts shows that the graphics driver is well again. Forgotten any earlier, a map that kills it would reload forever.
+      setTimeout(() => { try { sessionStorage.removeItem('airmode.lost'); } catch { /* storage is blocked: nothing to forget */ } }, 60_000);
     } finally { if (ticket === this.ticket) this.loading = false; }
   }
   resume(): void { paused.value = false; this.audio.resume(); this.clock.reset(); }
@@ -203,7 +214,7 @@ export class App implements AppApi {
     bus.emit('session:end');
   }
   applyDrone(d: DroneConfig): void { void this.session?.applyDrone(d).catch((e: unknown) => console.error('drone could not be changed', e)); }
-  showroom(d: DroneConfig | null, view: ShowroomView, explode = 0): void { this.closeEditor(); if (!this.session && !this.loading) void this.stage.show(d, view, explode); }
+  showroom(d: DroneConfig | null, view: ShowroomView, explode = 0): void { this.closeEditor(); if (!this.session && !this.loading) void this.stage.show(d && presentable(d), view, explode); }
 
   async edit(map: MapDef | null): Promise<void> {
     const ticket = ++this.ticket;
@@ -233,6 +244,7 @@ export class App implements AppApi {
     } finally { hud.loading.value = null; }
   }
   get replayer(): ReplayControls | null { return this.session?.replay ?? null; }
+  closeReplay(): boolean { return this.session?.closeReview() ?? false; }
   photo(on: boolean): void { this.session?.setPhoto(on); this.clock.reset(); }
   screenshot(w?: number, h?: number): Promise<Blob> { return this.engine.screenshot(w, h); }
 

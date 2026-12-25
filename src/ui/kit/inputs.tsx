@@ -210,7 +210,7 @@ export function TextField({ label, hint, hideLabel, value, onChange, placeholder
 
 const HEX = /^#?([0-9a-f]{6})$/i;
 /** Swatches, a free colour picker and hex entry. */
-export function ColorField({ label, hint, hideLabel, value, onChange, swatches = [], disabled, class: cls }: FieldProps & { value: string; onChange: (v: string) => void; swatches?: string[] }) {
+export function ColorField({ label, hint, hideLabel, value, onChange, swatches = [], names, disabled, class: cls }: FieldProps & { value: string; onChange: (v: string) => void; swatches?: string[]; /** Words for swatches that stand for more than a colour, e.g. the factory finish. */ names?: Record<string, string> }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [value]);
@@ -220,7 +220,7 @@ export function ColorField({ label, hint, hideLabel, value, onChange, swatches =
       <input class="k-hex" type="text" aria-label={`${label}, hex`} value={draft ?? value} maxLength={7} spellcheck={false} disabled={disabled}
         onInput={(e) => { const v = e.currentTarget.value; setDraft(v); const m = HEX.exec(v.trim()); if (m) onChange(`#${m[1]!.toLowerCase()}`); }} onBlur={() => setDraft(null)} />}>
       <div class="k-swatches">
-        {swatches.map((c) => <button key={c} type="button" class="k-swatch" style={{ background: c }} aria-label={`${label} ${c}`} aria-pressed={same(c)} disabled={disabled} onClick={() => { clickSound(); onChange(c); }} />)}
+        {swatches.map((c) => <button key={c} type="button" class="k-swatch" style={{ background: c }} aria-label={`${label} ${names?.[c] ?? c}`} title={names?.[c]} aria-pressed={same(c)} disabled={disabled} onClick={() => { clickSound(); onChange(c); }} />)}
         <span class={`k-swatch k-swatch-any ${swatches.some(same) ? '' : 'on'}`} style={{ '--c': value } as CSSProperties}>
           <input id={id} type="color" value={value} disabled={disabled} onInput={(e) => onChange(e.currentTarget.value)} />
         </span>

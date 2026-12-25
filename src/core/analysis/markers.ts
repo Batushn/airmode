@@ -4,17 +4,20 @@
 import { L, LOG_STRIDE, S } from '../../sim/gen';
 import { app } from '../app';
 import { bus } from '../events';
-import type { L10n } from '../types';
+import type { DroneConfig, L10n } from '../types';
 import type { Marker, MarkerKind } from './log';
 
 const MAX = 400;
 /** Shorter hops are not worth keeping, they would push out a real flight. */
 export const MIN_FLIGHT_S = 4;
-export interface PastFlight { records: Float32Array; markers: Marker[]; ended: string }
+export interface PastFlight { records: Float32Array; markers: Marker[]; ended: string; drone: DroneConfig | null }
 let past: PastFlight | null = null;
 /** The flight before the last respawn, null when there was none of at least MIN_FLIGHT_S. */
 export const flightBefore = (): PastFlight | null => past;
 const ring: Marker[] = [];
+let craft: DroneConfig | null = null;
+/** The drone that wrote the blackbox. A lesson lends one, and the one in the hangar may have changed since. */
+export const flownDrone = (): DroneConfig | null => craft;
 
 const now = (): number => app?.sim?.state[S.time] ?? 0;
 function add(kind: MarkerKind, label?: L10n): void {
@@ -24,14 +27,15 @@ function add(kind: MarkerKind, label?: L10n): void {
   ring.push({ t, kind, label });
   if (ring.length > MAX) ring.shift();
 }
-bus.on('session:start', () => { ring.length = 0; });
+bus.on('session:start', (req) => { ring.length = 0; craft = req.drone; });
+bus.on('drone:tuned', (d) => { craft = d; });
 bus.on('drone:reset', () => { ring.length = 0; });
 bus.on('drone:before_reset', () => {
   const sim = app?.sim;
   if (!sim || sim.state[S.time] < MIN_FLIGHT_S) return;
   const records = sim.blackbox(60);
   if (flownSeconds(records) < MIN_FLIGHT_S) return;
-  past = { records, markers: markersOf(records), ended: new Date().toISOString() };
+  past = { records, markers: markersOf(records), ended: new Date().toISOString(), drone: craft };
 });
 bus.on('drone:crash', () => add('crash', { en: 'Crash', tr: 'Çarpma' }));
 bus.on('drone:prop_break', (e) => add('prop', { en: `Prop ${e.motor + 1} broken`, tr: `${e.motor + 1}. pervane kırıldı` }));

@@ -53,7 +53,7 @@ void main() {
   vec3 c = yiq(uv);
   // The camera sharpens before it sends, that is where the white rims around dark branches come from.
   vec3 s = yiq(uv - vec2(uTexel, 0.0)) + yiq(uv + vec2(uTexel, 0.0));
-  c.x += (c.x - s.x * 0.5) * uSharp;
+  c.x += (c.x - s.x * 0.5) * uSharp * (1.0 - 0.8 * textureLod(tSrc, uv, 0.0).a);
   c = mix(c, (c + s * 0.5) * 0.5, vec3(0.35, 0.8, 0.8));
   float inside = step(0.0, x) * step(x, 1.0);
   float phase = mod(px.x + 2.0 * mod(line + uSeed.z, 2.0), 4.0);
@@ -132,11 +132,17 @@ void main() {
   vec2 px = vUv * size;
   vec2 mb = floor(px / 16.0);
   vec2 bl = floor(px / 8.0), in8 = px / 8.0 - bl;
-  vec3 c = textureLod(tSrc, vUv, 0.0).rgb;
+  vec4 mid = textureLod(tSrc, vUv, 0.0);
+  vec3 c = mid.rgb;
   vec2 t = uSize.zw;
-  if (uSharp > 0.0) {
+  {
+    // Alpha says how much the motion blurred this pixel: the pattern of the blur is smoothed instead of sharpened.
     vec3 n = textureLod(tSrc, vUv + vec2(t.x, 0.0), 0.0).rgb + textureLod(tSrc, vUv - vec2(t.x, 0.0), 0.0).rgb + textureLod(tSrc, vUv + vec2(0.0, t.y), 0.0).rgb + textureLod(tSrc, vUv - vec2(0.0, t.y), 0.0).rgb;
     c = clamp(c + clamp((c - n * 0.25) * uSharp * 1.4, -0.12, 0.12), 0.0, 1.0);
+    if (mid.a > 0.01) {
+      vec2 h = t * 0.6667;
+      c = mix(c, 0.25 * (textureLod(tSrc, vUv + h, 0.0).rgb + textureLod(tSrc, vUv - h, 0.0).rgb + textureLod(tSrc, vUv + vec2(h.x, -h.y), 0.0).rgb + textureLod(tSrc, vUv + vec2(-h.x, h.y), 0.0).rgb), mid.a);
+    }
   }
   // Low frequencies of the 8x8 block: four samples joined linearly inside the block only, so neighbours do not match when little else is sent.
   // The worse the rate, the further inside the samples sit and the less a deblocking filter could hide the grid.

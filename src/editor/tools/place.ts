@@ -114,7 +114,7 @@ export class PlaceTool implements Tool {
   /** Fills the circle until the spacing is used up. */
   private dab(p: Pointer): void {
     const { ed } = this, b = this.brush.peek(), s = this.stroke!;
-    const hit = ed.hit(p, new Set(ed.map.objects.map((o) => o.id).filter((id) => ed.object(id)?.prefab === this.prefab)));
+    const hit = ed.hit(p, new Set(ed.map.objects.filter((o) => o.prefab === this.prefab).map((o) => o.id)));
     if (!hit) return;
     this.center = hit.point; this.normal = hit.normal;
     const others = ed.map.objects.filter((o) => o.prefab === this.prefab).map((o) => o.pos);

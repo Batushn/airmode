@@ -52,7 +52,9 @@ describe('cold towers', () => {
     for (const o of [...map.objects, ...map.scatter!.flatMap((s) => s.items)]) { const d = getPrefab(o.prefab)!, n = d.needs?.(resolveParams(d, o.params)); n?.textures?.forEach((t) => add('textures', t)); n?.models?.forEach((m) => add('models', m)); }
     for (const l of map.terrain!.layers) add('textures', l.texture);
     add('skies', map.env.sky);
-    expect([...bytes.values()].reduce((a, b) => a + b, 0) / 1e6).toBeLessThan(45);
+    const mb = [...bytes.values()].reduce((a, b) => a + b, 0) / 1e6;
+    if (process.env.LEVELS) console.log('download', mb.toFixed(1), 'MB,', [...bytes].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${(v / 1e6).toFixed(1)}`).join(', '));
+    expect(mb).toBeLessThan(45);
   }, 60_000);
   it('is listed with the same data', () => {
     const entry = MAPS.find((m) => m.id === map.id)!;

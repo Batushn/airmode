@@ -134,6 +134,9 @@ export interface SplatSource {
   paths?: Paths | null;
 }
 
+/** Masks of a layer that are no painted channel, by their number in the loop below. */
+const MASKS = ['', 'flow', 'sediment', 'rock', 'noise', 'path'], PAINTED = 6;
+
 /**
  * Evaluates the layer rules. Two RGBA8 slices: weights 0..3, then weights 4..5, flow, roads: 128 + 20 per metre from the edge inwards.
  * Later layers cover earlier ones.
@@ -145,9 +148,13 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
   const m = n - 1, slice = res * res * 4;
   const w = new Float32Array(MAX_LAYERS);
   const deg = 180 / Math.PI;
+  // One shape of object for all rules: this loop runs two million times while a map loads.
   const rules = layers.map((l) => {
-    const bare = !l.slope && !l.height && !l.mask;
-    return { ...l, mask: l.mask ?? (bare ? 'noise' : undefined), amount: l.noise ?? 0.35, fade: l.height ? Math.max(6, Math.min(60, Math.max(l.height[1] - l.height[0], l.height[3] - l.height[2]))) : 0 };
+    const mask = l.mask ?? (!l.slope && !l.height ? 'noise' : undefined), known = MASKS.indexOf(mask ?? '');
+    return {
+      slope: l.slope ?? null, height: l.height ?? null, kind: !mask ? 0 : known < 0 ? PAINTED : known, channel: mask && known < 0 ? mask.charCodeAt(5) - 48 : 0,
+      amount: l.noise ?? 0.35, fade: l.height ? Math.max(6, Math.min(60, Math.max(l.height[1] - l.height[0], l.height[3] - l.height[2]))) : 0,
+    };
   });
   for (let tz = r.z0; tz <= r.z1; tz++) {
     const z = ((tz + 0.5) / res - 0.5) * size;
@@ -160,9 +167,9 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
       const h = H[i] * a + H[i + 1] * b + H[i + n] * c + H[i + n + 1] * d;
       const gx = S[i * 2] * a + S[i * 2 + 2] * b + S[(i + n) * 2] * c + S[(i + n) * 2 + 2] * d;
       const gz = S[i * 2 + 1] * a + S[i * 2 + 3] * b + S[(i + n) * 2 + 1] * c + S[(i + n) * 2 + 3] * d;
-      const slope = Math.atan(Math.hypot(gx, gz)) * deg;
-      const mask = (k: number) => M[i * 4 + k] * a + M[i * 4 + 4 + k] * b + M[(i + n) * 4 + k] * c + M[(i + n) * 4 + 4 + k] * d;
-      const flow = mask(1);
+      const slope = Math.atan(Math.sqrt(gx * gx + gz * gz)) * deg;
+      const m0 = i * 4, m1 = m0 + 4, m2 = (i + n) * 4, m3 = m2 + 4;
+      const flow = M[m0 + 1] * a + M[m1 + 1] * b + M[m2 + 1] * c + M[m3 + 1] * d;
       const n1 = patchNoise(x, z, 17) - 0.5, n2 = patchNoise(z + 400, x - 700, 4.3) - 0.5;
       const wobble = n1 * 1.3 + n2 * 0.9;
       const road = paths ? paths.edge[tz * res + tx] : 99, crown = paths ? paths.crown[tz * res + tx] : 0;
@@ -173,17 +180,17 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
           const l = rules[k], e = wobble * l.amount;
           if (l.slope) t *= range(l.slope, slope + e * 22);
           if (t > 0 && l.height) t *= range(l.height, h + e * l.fade * 1.6);
-          if (t > 0 && l.mask) switch (l.mask) {
-            case 'flow': t *= smooth(0.32, 0.62, flow + e * 0.5); break;
-            case 'sediment': t *= smooth(0.25, 0.6, mask(2) + e * 0.6); break;
-            case 'rock': t *= smooth(0.3, 0.7, mask(0) + e * 0.6); break;
-            case 'noise': t *= smooth(0.40, 0.72, fbmNoise(x + k * 517, z - k * 231, 58) + (l.amount - 0.5) * 0.36 + n1 * 0.10 + n2 * 0.07); break;
-            case 'path': t *= (1 - smooth(-0.55, 0.6, road + (n1 * 0.7 + n2 * 0.5) * l.amount)) * (1 - crown * smooth(0.3, 0.75, 0.55 + n1 * 0.8 + n2 * 0.5)); break;
+          if (t > 0) switch (l.kind) {
+            case 0: break;
+            case 1: t *= smooth(0.32, 0.62, flow + e * 0.5); break;
+            case 2: t *= smooth(0.25, 0.6, M[m0 + 2] * a + M[m1 + 2] * b + M[m2 + 2] * c + M[m3 + 2] * d + e * 0.6); break;
+            case 3: t *= smooth(0.3, 0.7, M[m0] * a + M[m1] * b + M[m2] * c + M[m3] * d + e * 0.6); break;
+            case 4: t *= smooth(0.40, 0.72, fbmNoise(x + k * 517, z - k * 231, 58) + (l.amount - 0.5) * 0.36 + n1 * 0.10 + n2 * 0.07); break;
+            case 5: t *= (1 - smooth(-0.55, 0.6, road + (n1 * 0.7 + n2 * 0.5) * l.amount)) * (1 - crown * smooth(0.3, 0.75, 0.55 + n1 * 0.8 + n2 * 0.5)); break;
             default: {
               if (!paint) { t = 0; break; }
-              const ch = l.mask.charCodeAt(5) - 48;
               const px = Math.min(PAINT_N - 1.001, Math.max(0, (x / size + 0.5) * (PAINT_N - 1))), pz = Math.min(PAINT_N - 1.001, Math.max(0, (z / size + 0.5) * (PAINT_N - 1)));
-              const jx = Math.floor(px), jz = Math.floor(pz), pu = px - jx, pv = pz - jz, q = (jz * PAINT_N + jx) * 4 + ch;
+              const jx = Math.floor(px), jz = Math.floor(pz), pu = px - jx, pv = pz - jz, q = (jz * PAINT_N + jx) * 4 + l.channel;
               const p = ((paint[q] * (1 - pu) + paint[q + 4] * pu) * (1 - pv) + (paint[q + PAINT_N * 4] * (1 - pu) + paint[q + PAINT_N * 4 + 4] * pu) * pv) / 255;
               t *= p <= 0 ? 0 : smooth(0.12, 0.88, p + e * 0.7 * Math.min(1, p * 4) * Math.min(1, (1 - p) * 4));
             }

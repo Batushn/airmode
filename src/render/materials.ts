@@ -123,6 +123,11 @@ export class Materials {
     }
   }
 
+  /** @internal shows better versions of these texture sets as soon as they are loaded */
+  refresh(ids: readonly TextureId[]): void {
+    this.assets.refresh(ids, (id, t) => { const s = this.bound.get(id)?.slots; if (s) { s.a.value = t.albedo; s.n.value = t.normal; s.r.value = t.arm; } });
+  }
+
   /** Forgets cached materials nobody draws any more. Call it after a map was disposed. */
   trim(scene: THREE.Object3D): void {
     const used = new Set<THREE.Material>();

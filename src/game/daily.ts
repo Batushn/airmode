@@ -13,9 +13,9 @@ export const dayKey = (d = new Date()): string => d.toISOString().slice(0, 10);
 export interface Daily { day: string; map: string; drone?: string; seed: number }
 type MapLike = Pick<MapEntry, 'id' | 'category' | 'scale' | 'drone'> & { user?: boolean };
 
-/** The map of the day. No map comes twice within a round of all maps. */
+/** The map of the day. No map comes twice within a round. The training ground is for lessons, a day there would be no treat. */
 export function dailyFor(maps: readonly MapLike[], date = new Date()): Daily | null {
-  const day = dayKey(date), list = maps.filter((m) => !m.user).slice().sort((a, b) => (a.id < b.id ? -1 : 1));
+  const day = dayKey(date), list = maps.filter((m) => !m.user && m.category !== 'training').slice().sort((a, b) => (a.id < b.id ? -1 : 1));
   if (!list.length) return null;
   const n = Math.floor(Date.parse(`${day}T00:00:00Z`) / 864e5), round = Math.floor(n / list.length), r = randomFrom(hash(`round ${round}`));
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }

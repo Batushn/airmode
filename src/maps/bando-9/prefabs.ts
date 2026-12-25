@@ -513,7 +513,14 @@ const basin = prefab({
       for (let i = 0; i < n; i++) { if (broken && (i === 3 || i === 4)) continue; k.at(-len / 2 + (i + 0.5) * l, 0, 0, () => { concFloor(k, k.r(0.74, 0.92)).box(0, top - 0.17, w / 2, l - 0.03, 0.34, w, { bevel: 0.025 }); }, k.r(-0.4, 0.4), 0, k.r(-0.25, 0.25)); }
       conc(k, 0.8).box(0, deep / 2, 0.18, len + 0.4, -deep, 0.3, { bevel: 0.01 });
       k.at(0, 0, 0.03, () => { k.detail(140, () => { for (let x = -len / 2; x < len / 2 - 1; x += 2.2) k.decal(k.pick(['streak0', 'moss', 'grime', 'leak']), x + 1.1, -0.18, 2.4, 0.5, { z: 0.008, alpha: 0.95 }); }); }, 180);
-      if (broken) { conc(k, 0.8); for (let i = 0; i < 5; i++) k.chunk(-len / 2 + 3.4 * l + k.r(-1.5, 2.2), -0.15, k.r(-1.2, 0.8), k.r(0.6, 1.3), 0.3, k.r(0.5, 1), 0.3); }
+      if (!broken) return;
+      // The two missing slabs slid in: they stand on the floor and lean on the wall, so only their upper ends break the surface
+      for (const [i, lean, turn] of [[3, 51, -5], [4, 57, 7]]) {
+        const a = (lean * Math.PI) / 180, foot = -0.03 - Math.cos(a) * Math.min(l, -BASIN.floor / Math.sin(a));
+        k.at(-len / 2 + (i + 0.5) * l, BASIN.floor, foot, () => concFloor(k, k.r(0.62, 0.75)).box(0, 0.17, l / 2, w, 0.34, l - 0.03, { bevel: 0.025 }), turn, -lean);
+      }
+      conc(k, 0.8);
+      for (let i = 0; i < 7; i++) k.chunk(-len / 2 + k.r(3.1, 4.9) * l, 0.03, k.r(0.1, 0.26), k.r(0.12, 0.26), 0.09, k.r(0.1, 0.18), 0.35);
     };
     k.at(0, 0, hz, () => side(hx * 2 + w * 2, false)); k.at(0, 0, -hz, () => side(hx * 2 + w * 2, true), 180);
     k.at(hx, 0, 0, () => side(hz * 2, false), 90); k.at(-hx, 0, 0, () => side(hz * 2, false), -90);

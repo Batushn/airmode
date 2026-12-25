@@ -4,7 +4,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, Group, IcosahedronGeomet
 import { AFTER, glow, NEXT } from '../guide';
 import { clamp } from './flight';
 import type { LessonRunner } from './engine';
-import { zoneCentre } from './goals';
+import { GatesGoal, zoneCentre } from './goals';
 
 const HOT = new Color(1, 0.45, 0.1);
 const to = new Vector3(), fwd = new Vector3(), side = new Vector3(), up = new Vector3(), at = new Vector3(), bx = new Vector3(), by = new Vector3();
@@ -29,7 +29,10 @@ export class LessonCues {
   readonly root = new Group();
   private readonly world: ShaderMaterial = glow();
   private readonly near: ShaderMaterial = glow();
+  private readonly veil: ShaderMaterial = glow();
   private readonly diamond = new Mesh(tinted(new OctahedronGeometry(1).scale(0.62, 1, 0.62), NEXT, (_x, y) => 0.45 + 0.5 * Math.abs(y)), this.world);
+  /** The same mark behind a wall or a rock: on a map nobody knows yet the next place is often hidden. */
+  private readonly behind = new Mesh(tinted(new OctahedronGeometry(1).scale(0.62, 1, 0.62), NEXT, (_x, y) => 0.16 + 0.2 * Math.abs(y)), this.veil);
   private readonly pointer = new Mesh(arrow(), this.near);
   private readonly mover = new Group();
   private readonly stem = new Mesh(tinted(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, -1, 0, -0.5, -1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, -1, 0.5, 0, -1, -0.5], 3)).setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]), AFTER, (_x, y) => (y < -0.5 ? 0.05 : 0.5)), this.world);
@@ -38,9 +41,10 @@ export class LessonCues {
 
   constructor() {
     this.root.name = 'lesson cues';
-    this.world.uniforms.uNear.value = 1.4;
+    this.world.uniforms.uNear.value = this.veil.uniforms.uNear.value = 1.4;
+    this.veil.depthTest = false;
     this.mover.add(new Mesh(tinted(new IcosahedronGeometry(0.24, 2), HOT, (_x, y) => 0.75 + y), this.world), new Mesh(tinted(new TorusGeometry(0.55, 0.035, 8, 40).rotateX(Math.PI / 2), HOT, () => 0.9), this.world));
-    this.root.add(this.diamond, this.pointer, this.mover, this.stem);
+    this.root.add(this.diamond, this.behind, this.pointer, this.mover, this.stem);
     this.root.traverse((o) => { o.renderOrder = 21; if (o instanceof Mesh) { o.castShadow = o.receiveShadow = false; o.frustumCulled = false; } });
     this.pointer.renderOrder = 30;
   }
@@ -48,7 +52,7 @@ export class LessonCues {
   update(dt: number, runner: LessonRunner, camera: PerspectiveCamera, exposure: number, ground: (x: number, z: number) => number): void {
     this.time += dt;
     const live = runner.phase !== 'done' && runner.phase !== 'praise', g = runner.goal, type = runner.step?.goal.type, target = live && type !== 'sticks' && type !== 'arm' && type !== 'ack' ? g?.target : null;
-    this.world.uniforms.uLevel.value = this.near.uniforms.uLevel.value = 1 / Math.max(1e-4, exposure);
+    this.world.uniforms.uLevel.value = this.near.uniforms.uLevel.value = this.veil.uniforms.uLevel.value = 1 / Math.max(1e-4, exposure);
     const mv = live ? g?.mover : undefined;
     this.mover.visible = this.stem.visible = !!mv;
     if (mv) {
@@ -57,17 +61,19 @@ export class LessonCues {
       this.stem.position.copy(this.mover.position);
       this.stem.scale.set(0.05, Math.max(0.1, mv[1] - ground(mv[0], mv[2])), 0.05);
     }
-    if (!target) { this.diamond.visible = this.pointer.visible = false; this.aside = 0; return; }
+    if (!target) { this.diamond.visible = this.behind.visible = this.pointer.visible = false; this.aside = 0; return; }
     to.set(target[0], target[1], target[2]).sub(camera.position);
     const d = to.length();
-    // Rings and lines show the way themselves, the diamond is for places in the open
-    const open = !mv && (type === 'hold' || type === 'visit' || type === 'spots' || type === 'land' || type === 'orbit');
-    this.diamond.visible = open && d > 4;
+    // Rings and lines show the way themselves, the diamond is for places in the open and for the next gate of a whole track
+    const tour = type === 'course' || type === 'spots', open = !mv && (tour || type === 'hold' || type === 'visit' || type === 'land' || type === 'orbit');
+    this.diamond.visible = open && d > (type === 'course' ? 1.5 : 4);
+    this.behind.visible = this.diamond.visible && tour;
     if (this.diamond.visible) {
-      const s = clamp(d * 0.014, 0.12, 1.4);
+      const s = clamp(d * 0.014, type === 'course' ? 0.05 : 0.12, tour ? 7 : 1.4);
       this.diamond.position.set(target[0], target[1] + this.lift(runner) + s * 1.6 + Math.sin(this.time * 2.4) * s * 0.25, target[2]);
       this.diamond.scale.setScalar(s);
       this.diamond.rotation.y = this.time * 1.4;
+      this.behind.position.copy(this.diamond.position); this.behind.scale.copy(this.diamond.scale); this.behind.rotation.copy(this.diamond.rotation);
     }
     // Out of the picture: an arrow near the edge, turned towards the target
     const e = camera.matrixWorld.elements;
@@ -95,12 +101,13 @@ export class LessonCues {
   private lift(runner: LessonRunner): number {
     const g = runner.step.goal;
     const z = g.type === 'hold' ? g.zone : g.type === 'visit' ? g.zones[Math.min(runner.goal.index, g.zones.length - 1)] : undefined;
+    if (g.type === 'course' && runner.goal instanceof GatesGoal) return runner.goal.current.spec.size[1] / 2;
     if (!z) return g.type === 'land' ? 1.2 : g.type === 'orbit' ? 0 : 0.8;
     return z.shape === 'box' ? z.half[1] : z.shape === 'sphere' ? z.r * 0.85 : z.at[1] + z.h[1] - zoneCentre(z)[1];
   }
   dispose(): void {
     this.root.removeFromParent();
     this.root.traverse((o) => { if (o instanceof Mesh) (o.geometry as BufferGeometry).dispose(); });
-    this.world.dispose(); this.near.dispose();
+    this.world.dispose(); this.near.dispose(); this.veil.dispose();
   }
 }

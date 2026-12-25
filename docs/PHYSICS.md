@@ -119,7 +119,9 @@ A rotor that only the air turns runs forwards when the air comes from above and 
 **Duct.** `prop.duct` weakens the tip loss, raises the wake area ratio from 0.5 towards 0.64, adds lip thrust that fades in edgewise flow, and adds the
 momentum drag and pitching moment of the turned air. A full duct gains 12 % static thrust at equal power (test). Shrouds in the laboratory gain up to 94 %
 (Pereira 2008), but with tip gaps of 0.1 % of the diameter; the gap of a cinewhoop is 20 times that. No thrust stand data of a real cinewhoop duct against
-the open propeller was found, so this number is an estimate.
+the open propeller was found, so this number is an estimate. The garage uses 0.3 for moulded and polycarbonate ducts, 0.35 for TPU and 0.12 for bare carbon rings
+(`DUCT` in `src/drone/physics.ts`): +4 to 9 % thrust per rpm squared. Higher values turn so much passing air that the craft hangs in it. At 0.85 a 427 g cinewhoop
+needed 25 degrees for 6 m/s and 40 for 9 m/s; a real ducted craft of 410 g does 8 m/s at its limit of 25 degrees (section 10).
 
 ## 4. Wakes
 
@@ -154,6 +156,8 @@ quadrotors, more than for a single rotor. Ceilings pull with `0.08 / (z/R + 0.25
 - Drag areas on the three body axes, `F = -1/2 rho |v| CdA_i v_i`. The vertical one grows by up to 50 % at a small angle of attack (a flat body makes more
   normal force than the plain cross flow). Acts in the centre of pressure, so an offset gives a pitching moment. Rotational damping comes from the
   same areas. The wash on the arms costs 6 % of the frame's top area as download.
+- The garage takes the areas from the silhouettes of the parts, times 1.4 (`ROUGH` in `src/drone/physics.ts`) for what an outline does not show: antennas,
+  wires, screws, gaps and the slipstream on arms and motors. The factor is fitted to the published speeds in section 10. Action cameras bring their own area.
 - Mean wind follows `ln((h + z0) / z0)` with z0 = 5 cm, referenced to 10 m.
 - Turbulence: Dryden spectra with the low altitude scales of MIL-F-8785C, plus uncorrelated small eddies per rotor (Kolmogorov scaling).
 - Gusts: 1 - cos, 0.8 to 3 s long, every 1.5 to 7 s, mostly along the wind.
@@ -163,6 +167,7 @@ quadrotors, more than for a single rotor. Ceilings pull with `0.08 / (z/R + 0.25
 Open circuit voltage tables for LiPo, LiHV and Li-ion. The DC resistance is split: 70 % ohmic, 36 % with 0.35 s, plus 50 % with 25 s (the slow part comes on
 top because published DC resistance is read after about a second). Resistance follows `exp(1900 (1/T - 1/298))` and rises when the pack is nearly empty. The
 pack heats itself. All four motors and the avionics share one bus voltage, solved in closed form, so a punch on one motor sags the others.
+The electronics draw 1 + 12 sqrt(mass in kg) watts, at most 16: about 3 W for a whoop with analog video, 11 W for a 5 inch with digital video (an estimate).
 
 6S 1300 mAh, 4.2 mOhm per cell (tests): 25.2 V, 21.5 V after 3 s of full throttle at about 165 A, 24.5 V five seconds later. Half full at 120 A: 3.42 V
 per cell after one second, 3.38 V after five. A punch from hover draws 550 A for a few milliseconds and pulls the pack to 17 V; the filtered values on an OSD
@@ -511,7 +516,8 @@ The maker lists current and thrust at 3.7 V but no rpm. The chord comes from the
 
 ## 10. The whole craft against published numbers
 
-Reference: 5 inch, 680 g, 6S 1300 mAh, 1950 kv, 51433 with 9.1 mm chord, no action camera (the schema defaults).
+Reference: 5 inch, 680 g, 6S 1300 mAh, 1950 kv, 51433 with 9.1 mm chord, no action camera (the schema defaults). It is a clean craft with 58 cm2 of frontal drag
+area, so it is faster than the builds of the garage, whose drag is fitted to real ones further down.
 
 | | Simulated | Published |
 | --- | --- | --- |
@@ -520,7 +526,7 @@ Reference: 5 inch, 680 g, 6S 1300 mAh, 1950 kv, 51433 with 9.1 mm chord, no acti
 | 0 to 100 km/h, from hover | 0.53 s | |
 | Vertical climb | 173 km/h | |
 | Hover throttle (duty) | 25 % | GEPRC Vapor D5 19 % (stick position, other weight) |
-| Hover current, avionics included | 6.0 A at mid charge, 5.6 A on a full pack, 141 W | |
+| Hover current, avionics included | 6.2 A at mid charge, 5.8 A on a full pack, 146 W | |
 | Hover time to 80 % used | 10 min | |
 | Power in level flight against hover | 0.89 at 9 m/s, 1.0 at 15, 1.34 at 20, 2.1 at 25, 3.3 at 30, 5.1 at 35 m/s | |
 | Full throttle current | 166 A | 4 x 38 to 46 A on thrust stands |
@@ -531,33 +537,64 @@ Reference: 5 inch, 680 g, 6S 1300 mAh, 1950 kv, 51433 with 9.1 mm chord, no acti
 | Peak angular acceleration roll / pitch / yaw | 51 000 / 46 000 / 12 400 deg/s2 | |
 | Thrust to weight, disk loading | 10.4, 127 N/m2 | |
 
+### Speed and lean against craft that exist
+
+Ten craft with a published top speed, rebuilt from the nearest parts of the catalogue with their weight, kv and propeller. Speed is the trimmed level top speed at
+60 % charge. `tests/drone.test.ts` keeps each within 17 % and the average between -4 and +5 %. Some published figures are GPS readings, some are the maker's
+or an estimate of the reviewer, and nobody writes down the state of the pack.
+
+| Craft | Published | Silhouettes alone, old ducts | Now |
+| --- | --- | --- | --- |
+| 5 inch, 698 g, 2207 1960 kv ([Vapor D5](https://oscarliang.com/geprc-vapor-d5-o4/)) | 165 km/h | 182 | 167 |
+| 5 inch, 697 g, 1880 kv ([Mario 5](https://oscarliang.com/speedybee-mario-5)) | up to 150 | 186 | 170 |
+| 3.5 inch, 473 g, 2006 2550 kv ([Seeker35](https://oscarliang.com/deepspace-seeker35/)) | 170 | 181 | 165 |
+| 3 inch, 273 g, 4S ([Seeker3](https://oscarliang.com/deepspace-seeker3/)) | 150 | 170 | 153 |
+| 3 inch cinewhoop, 426 g ([Talon Pro](https://oscarliang.com/hglrc-talon-pro-3inch-cinewhoop/)) | 100 to 110 | 133 | 121 |
+| 3.5 inch cinewhoop, 583 g ([Cinebot35](https://oscarliang.com/geprc-cinebot35/)) | 140 to 150 | 139 | 127 |
+| 75 mm whoop, 41 g ([Meteor75 Pro II](https://oscarliang.com/betafpv-meteor75-pro-ii-analog/)) | 85 | 93 | 83 |
+| 65 mm whoop, 25 g ([retailer](https://www.unmannedtechshop.co.uk/blogs/knowledge-base/fpv-drone-top-speed-how-fast-real-world-by-build-class)) | 50 to 70 | 67 | 59 |
+| 7 inch, 1450 g, 900 kv ([ArduPilot log](https://discuss.ardupilot.org/t/7-arducopter-top-speed-limited-to-150-km-h/144157)) | 150 | 143 | 133 |
+| 7.5 inch, 1621 g ([Chimera7 Pro V2](https://shop.iflight.com/Chimera7-Pro-V2-6S-HD-Pro1881)) | 140 | 161 | 152 |
+
+How far a craft leans at a speed is what the camera angle is chosen for, so it matters more than the top speed:
+
+| Nose down, level flight | Simulated | Published |
+| --- | --- | --- |
+| 5 inch, 10 degrees | 9.7 m/s | 9 m/s at 12.5 degrees, a boxier 676 g research craft ([IMAV 2022](https://www.imavs.org/papers/2022/4.pdf)); about 9 from the drag identified on a sleek one ([One Net](https://arxiv.org/abs/2504.21586)) |
+| 5 inch, 25 / 45 / 53 degrees | 18 / 26 / 29.5 m/s | 26 m/s at 53 degrees, 29 m/s at 65 ([ArduPilot logs](https://discuss.ardupilot.org/t/high-speed-auto-mission/74217)) |
+| Cinewhoop 3 inch, 25 / 40 degrees | 8.6 / 12.1 m/s | 8 m/s at 25 degrees, the limits a maker sets for a ducted 410 g craft; one pilot reads 16 m/s near 40 on a similar one |
+| 65 mm whoop, 25 / 45 degrees | 5.8 / 8.9 m/s | none found |
+
+The frontal drag area of `vanta-5-freestyle` is 77 cm2. Identified from flights: about 65 cm2 for a 966 g racer ([MonoRace](https://arxiv.org/abs/2601.15222)).
+
 ### The craft of the garage
 
 Presets as the game builds them (`src/drone/presets.ts`), through the same solver. T/W on the sagging pack. The parts live in
-another place and change without this file: this is a snapshot of 25 December 2026, the test suite does not check it.
+another place and change without this file: this is a snapshot of 25 December 2026, the test suite does not check it. The last column is five seconds of falling level with
+the throttle at zero, idling props included.
 
 | Preset | Weight | T/W | Hover duty, current | Top speed | Max current | Spin up 63 % | Roll acceleration | Falls flat at |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| whoop-65, 1S | 27 g | 4.7 | 35 %, 3.2 A | 80 km/h | 20 A | 25 ms | 105 000 deg/s2 | 11 m/s |
-| whoop-75, 2S | 44 g | 5.8 | 25 %, 2.2 A | 95 km/h | 29 A | 25 ms | 110 000 | 12 m/s |
-| toothpick-3, 4S | 131 g | 9.7 | 24 %, 1.9 A | 141 km/h | 42 A | 26 ms | 165 000 | 15 m/s |
-| cinewhoop-3, 6S | 427 g | 6.6 | 30 %, 4.6 A | 136 km/h | 74 A | 23 ms | 65 000 | 18 m/s |
-| vanta-5-freestyle, 6S | 626 g | 10.7 | 26 %, 6.0 A | 184 km/h | 146 A | 30 ms | 94 000 | 19 m/s |
-| race-5, 6S | 487 g | 15.5 | 21 %, 4.8 A | 234 km/h | 191 A | 25 ms | 144 000 | 21 m/s |
-| longrange-7, 6S Li-ion | 1198 g | 6.0 | 31 %, 9.2 A | 139 km/h | 134 A | 42 ms | 51 000 | 17 m/s |
-| lifter-10, 6S | 2044 g | 8.7 | 27 %, 12.7 A | 150 km/h | 328 A | 49 ms | 34 000 | 15 m/s |
+| whoop-65, 1S | 27 g | 4.3 | 37 %, 3.5 A | 68 km/h | 20 A | 25 ms | 97 000 deg/s2 | 9 m/s |
+| whoop-75, 2S | 44 g | 5.4 | 26 %, 2.3 A | 81 km/h | 29 A | 25 ms | 104 000 | 10 m/s |
+| toothpick-3, 4S | 131 g | 9.6 | 24 %, 1.9 A | 130 km/h | 42 A | 26 ms | 163 000 | 11 m/s |
+| cinewhoop-3, 6S | 427 g | 6.2 | 31 %, 5.0 A | 125 km/h | 76 A | 23 ms | 61 000 | 14 m/s |
+| vanta-5-freestyle, 6S | 626 g | 10.6 | 27 %, 6.1 A | 169 km/h | 146 A | 30 ms | 93 000 | 16 m/s |
+| race-5, 6S | 487 g | 15.4 | 21 %, 4.8 A | 216 km/h | 191 A | 25 ms | 143 000 | 16 m/s |
+| longrange-7, 6S Li-ion | 1198 g | 5.9 | 31 %, 9.3 A | 129 km/h | 134 A | 42 ms | 51 000 | 13 m/s |
+| lifter-10, 6S | 2044 g | 8.7 | 27 %, 12.9 A | 141 km/h | 328 A | 49 ms | 34 000 | 12 m/s |
 
 Single arms at full throttle against the closest stand table. The propellers are not the same, so this checks the level, not the model:
 
 | Arm | Simulated | Stand |
 | --- | --- | --- |
 | vanta-5-freestyle, 5.1x3.6 at 22.1 V | 1668 g, 35.1 A, 32 500 rpm | 1651 g, 42.3 A, 32 500 rpm (V2207 V2 1950 kv, T5143S) |
-| cinewhoop-3, 5 blade 76 mm in its duct at 23.4 V | 761 g, 39 200 rpm | 722 g, 44 100 rpm (Cine 30, DT76-3 without duct) |
-| whoop-65, 31 mm at 3.7 V | 31.6 g, 4.5 A | 27.8 g, 4.4 A (EX0802 25000 kv, 1219-3) |
+| cinewhoop-3, 5 blade 76 mm in its duct at 23.4 V | 730 g, 38 600 rpm | 722 g, 44 100 rpm (Cine 30, DT76-3 without duct) |
+| whoop-65, 31 mm at 3.7 V | 30.6 g, 4.5 A | 27.8 g, 4.4 A (EX0802 25000 kv, 1219-3) |
 
 Steady cruise lasts longer than any pilot reports because nobody flies steadily: 4 to 6 minutes of a 5 inch correspond to 10 to 16 A on average, 2 to 3 minutes
-of hard flying to 21 to 31 A, which is 13 to 19 % of the full throttle current of the reference. The top speed of ducted craft hangs on the drag area of ducts
-and canopy. No measurement of that was found, so it is an estimate of the parts catalogue.
+of hard flying to 21 to 31 A, which is 13 to 19 % of the full throttle current of the reference. Economical cruise is still too cheap: about 3 Wh/km for
+`vanta-5-freestyle` at 58 km/h, where a lighter 3.5 inch on a 6S 3000 mAh pack is reported to cover 13 to 14 km at 50 km/h, some 4 Wh/km.
 
 ## 11. Closed loop with Betaflight
 
@@ -637,40 +674,40 @@ Power in still air. Hover time and the minutes of hard flying (punches, flips, s
 
 | Preset | Weight | T/W full / 3.6 V | Hover | Hover time | Top speed | Punch from hover | Hard flying | Hottest winding |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vanta-5-freestyle | 626 g | 10.7 / 9.0 | 26 %, 6.0 A | 10.4 min | 184 km/h | 7.9 g, 3.46 V per cell | 21 A, 2.9 min | 102 C |
-| bando-4s | 600 g | 7.6 / 6.3 | 33 %, 8.1 A | 8.9 min | 144 km/h | 5.5 g, 3.53 V per cell | 27 A, 2.7 min | 86 C |
-| race-5 | 487 g | 15.5 / 13.0 | 21 %, 4.8 A | 11.0 min | 234 km/h | 12.5 g, 3.32 V per cell | 35 A, 1.5 min | 112 C |
-| spec-race | 518 g | 11.8 / 9.8 | 25 %, 5.1 A | 9.9 min | 201 km/h | 7.8 g, 3.33 V per cell | 24 A, 2.1 min | 91 C |
-| cinewhoop-3 | 427 g | 6.6 / 5.6 | 30 %, 4.6 A | 8.9 min | 136 km/h | 4.8 g, 3.68 V per cell | 18 A, 2.3 min | 130 C |
-| whoop-65 | 27 g | 4.6 / 3.9 | 35 %, 3.3 A | 4.4 min | 77 km/h | 2.7 g, 3.99 V per cell | 5 A, 2.6 min | 56 C |
-| whoop-75 | 44 g | 5.7 / 4.9 | 25 %, 2.2 A | 6.6 min | 93 km/h | 3.9 g, 3.86 V per cell | 4 A, 3.3 min | 69 C |
-| toothpick-3 | 131 g | 9.7 / 8.3 | 24 %, 1.9 A | 11.5 min | 141 km/h | 7.2 g, 3.61 V per cell | 6 A, 3.8 min | 70 C |
-| cine-35 | 339 g | 7.5 / 6.4 | 29 %, 4.7 A | 8.8 min | 152 km/h | 5.2 g, 3.59 V per cell | 20 A, 2.1 min | 84 C |
-| poyraz-6 | 808 g | 11.7 / 9.9 | 23 %, 7.1 A | 12.2 min | 190 km/h | 8.8 g, 3.31 V per cell | 30 A, 2.8 min | 108 C |
-| longrange-7 | 1198 g | 6.0 / 4.3 | 31 %, 9.2 A | 31.3 min | 139 km/h | 4.0 g, 2.82 V per cell | 37 A, 7.8 min | 92 C |
-| punch-8s | 1202 g | 14.6 / 12.6 | 19 %, 6.0 A | 17.6 min | 182 km/h | 10.7 g, 3.26 V per cell | 53 A, 2.0 min | 132 C |
-| lifter-10 | 2044 g | 8.7 / 7.5 | 27 %, 12.7 A | 18.8 min | 150 km/h | 5.9 g, 3.69 V per cell | 71 A, 3.4 min | 114 C |
-| trainer-5 | 582 g | 6.2 / 5.1 | 36 %, 7.6 A | 9.5 min | 112 km/h | 2.7 g, 3.65 V per cell | 17 A, 4.3 min | 64 C |
+| vanta-5-freestyle | 626 g | 10.6 / 8.8 | 27 %, 6.1 A | 10.3 min | 169 km/h | 7.8 g, 3.46 V per cell | 22 A, 2.9 min | 102 C |
+| bando-4s | 600 g | 7.5 / 6.2 | 33 %, 8.2 A | 8.8 min | 133 km/h | 5.4 g, 3.53 V per cell | 27 A, 2.7 min | 86 C |
+| race-5 | 487 g | 15.4 / 12.9 | 21 %, 4.8 A | 10.9 min | 216 km/h | 12.3 g, 3.32 V per cell | 36 A, 1.5 min | 115 C |
+| spec-race | 518 g | 11.7 / 9.7 | 25 %, 5.2 A | 9.8 min | 184 km/h | 7.7 g, 3.33 V per cell | 24 A, 2.1 min | 92 C |
+| cinewhoop-3 | 427 g | 6.2 / 5.3 | 31 %, 5.0 A | 8.1 min | 125 km/h | 4.5 g, 3.67 V per cell | 19 A, 2.1 min | 139 C |
+| whoop-65 | 27 g | 4.3 / 3.6 | 37 %, 3.5 A | 4.2 min | 68 km/h | 2.5 g, 3.99 V per cell | 6 A, 2.5 min | 57 C |
+| whoop-75 | 44 g | 5.4 / 4.7 | 26 %, 2.3 A | 6.2 min | 81 km/h | 3.6 g, 3.85 V per cell | 4 A, 3.2 min | 69 C |
+| toothpick-3 | 131 g | 9.6 / 8.2 | 24 %, 1.9 A | 11.4 min | 130 km/h | 7.1 g, 3.61 V per cell | 6 A, 3.8 min | 70 C |
+| cine-35 | 339 g | 7.4 / 6.3 | 29 %, 4.7 A | 8.6 min | 138 km/h | 5.1 g, 3.60 V per cell | 20 A, 2.0 min | 86 C |
+| poyraz-6 | 808 g | 11.5 / 9.8 | 23 %, 7.1 A | 12.1 min | 175 km/h | 8.7 g, 3.31 V per cell | 31 A, 2.8 min | 109 C |
+| longrange-7 | 1198 g | 5.9 / 4.3 | 31 %, 9.3 A | 30.9 min | 129 km/h | 3.9 g, 2.81 V per cell | 37 A, 7.7 min | 91 C |
+| punch-8s | 1202 g | 14.5 / 12.5 | 19 %, 6.1 A | 17.4 min | 172 km/h | 10.5 g, 3.28 V per cell | 55 A, 1.9 min | 135 C |
+| lifter-10 | 2044 g | 8.7 / 7.4 | 27 %, 12.9 A | 18.6 min | 141 km/h | 5.8 g, 3.68 V per cell | 72 A, 3.4 min | 115 C |
+| trainer-5 | 582 g | 6.0 / 5.0 | 37 %, 7.8 A | 9.3 min | 102 km/h | 2.6 g, 3.65 V per cell | 17 A, 4.3 min | 64 C |
 
 Response to a stick movement of 40 ms, roll / pitch / yaw. Overshoot and settling (within 5 % or 5 deg/s) at half stick, delay is the gyro behind the setpoint, propwash the error from 10
 to 60 Hz when the craft catches itself after 2.3 s of falling into its own wake, RMS / peak:
 
 | Preset | Full rates | Delay | Overshoot | Settled after | Full stick roll | Bounce back | Propwash |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| vanta-5-freestyle | 800 / 800 / 650 deg/s | 8 / 10 / 6 ms | 1 / 1 / 5 % | 57 / 60 / 77 ms | 0.50 s | 2 % | 12.0 / 53 deg/s |
-| bando-4s | 860 / 860 / 680 deg/s | 10 / 12 / 7 ms | 3 / 1 / 3 % | 59 / 62 / 55 ms | 0.48 s | 1 % | 15.2 / 62 deg/s |
-| race-5 | 620 / 620 / 540 deg/s | 1 / 2 / 2 ms | 2 / 2 / 1 % | 63 / 65 / 63 ms | 0.63 s | 2 % | 7.9 / 30 deg/s |
-| spec-race | 600 / 600 / 520 deg/s | 8 / 8 / 5 ms | 1 / 2 / 2 % | 68 / 70 / 70 ms | 0.65 s | 2 % | 8.6 / 32 deg/s |
-| cinewhoop-3 | 400 / 400 / 350 deg/s | 11 / 13 / 7 ms | 4 / 5 / 4 % | 71 / 72 / 54 ms | 0.98 s | 8 % | 11.8 / 50 deg/s |
-| whoop-65 | 850 / 850 / 650 deg/s | 8 / 9 / 5 ms | 1 / 1 / 6 % | 57 / 58 / 60 ms | 0.48 s | 2 % | 8.0 / 26 deg/s |
-| whoop-75 | 820 / 820 / 650 deg/s | 8 / 8 / 5 ms | 4 / 4 / 10 % | 55 / 56 / 66 ms | 0.49 s | 4 % | 16.3 / 47 deg/s |
-| toothpick-3 | 840 / 840 / 660 deg/s | 8 / 9 / 6 ms | 1 / 1 / 8 % | 58 / 70 / 63 ms | 0.49 s | 6 % | 21.3 / 93 deg/s |
-| cine-35 | 600 / 600 / 480 deg/s | 9 / 13 / 7 ms | 1 / 2 / 5 % | 59 / 66 / 63 ms | 0.65 s | 6 % | 16.2 / 72 deg/s |
-| poyraz-6 | 720 / 720 / 560 deg/s | 9 / 11 / 8 ms | 1 / 2 / 3 % | 59 / 63 / 55 ms | 0.57 s | 2 % | 12.0 / 49 deg/s |
-| longrange-7 | 500 / 500 / 380 deg/s | 16 / 18 / 13 ms | 2 / 2 / 4 % | 91 / 92 / 85 ms | 0.79 s | 5 % | 15.3 / 58 deg/s |
-| punch-8s | 650 / 650 / 460 deg/s | 11 / 12 / 9 ms | 1 / 1 / 4 % | 76 / 77 / 54 ms | 0.65 s | 2 % | 10.8 / 37 deg/s |
-| lifter-10 | 300 / 300 / 220 deg/s | 22 / 23 / 14 ms | 3 / 4 / 6 % | 92 / 94 / 83 ms | 1.26 s | 5 % | 12.6 / 38 deg/s |
-| trainer-5 | 300 / 300 / 240 deg/s | 16 / 18 / 11 ms | 4 / 5 / 3 % | 72 / 75 / 59 ms | 1.25 s | 7 % | 13.5 / 32 deg/s |
+| vanta-5-freestyle | 800 / 800 / 650 deg/s | 8 / 10 / 6 ms | 1 / 1 / 5 % | 57 / 60 / 77 ms | 0.50 s | 2 % | 11.4 / 50 deg/s |
+| bando-4s | 860 / 860 / 680 deg/s | 10 / 12 / 7 ms | 3 / 1 / 3 % | 59 / 62 / 55 ms | 0.48 s | 1 % | 14.6 / 59 deg/s |
+| race-5 | 620 / 620 / 540 deg/s | 1 / 2 / 2 ms | 2 / 2 / 1 % | 63 / 65 / 63 ms | 0.63 s | 2 % | 7.5 / 29 deg/s |
+| spec-race | 600 / 600 / 520 deg/s | 8 / 8 / 5 ms | 1 / 2 / 2 % | 68 / 70 / 70 ms | 0.65 s | 2 % | 8.1 / 32 deg/s |
+| cinewhoop-3 | 400 / 400 / 350 deg/s | 11 / 13 / 7 ms | 4 / 5 / 4 % | 71 / 72 / 54 ms | 0.98 s | 8 % | 10.1 / 41 deg/s |
+| whoop-65 | 850 / 850 / 650 deg/s | 8 / 9 / 5 ms | 1 / 1 / 6 % | 57 / 58 / 60 ms | 0.48 s | 2 % | 5.3 / 22 deg/s |
+| whoop-75 | 820 / 820 / 650 deg/s | 8 / 8 / 5 ms | 4 / 4 / 10 % | 55 / 56 / 66 ms | 0.49 s | 4 % | 12.4 / 42 deg/s |
+| toothpick-3 | 840 / 840 / 660 deg/s | 8 / 9 / 6 ms | 1 / 1 / 8 % | 58 / 70 / 63 ms | 0.49 s | 6 % | 20.5 / 82 deg/s |
+| cine-35 | 600 / 600 / 480 deg/s | 9 / 13 / 7 ms | 1 / 2 / 5 % | 59 / 66 / 63 ms | 0.65 s | 6 % | 14.5 / 69 deg/s |
+| poyraz-6 | 720 / 720 / 560 deg/s | 9 / 11 / 8 ms | 1 / 2 / 3 % | 59 / 63 / 55 ms | 0.57 s | 2 % | 11.2 / 48 deg/s |
+| longrange-7 | 500 / 500 / 380 deg/s | 16 / 18 / 13 ms | 2 / 2 / 4 % | 91 / 92 / 85 ms | 0.79 s | 5 % | 14.8 / 51 deg/s |
+| punch-8s | 650 / 650 / 460 deg/s | 11 / 12 / 9 ms | 1 / 1 / 4 % | 76 / 77 / 54 ms | 0.65 s | 2 % | 10.2 / 34 deg/s |
+| lifter-10 | 300 / 300 / 220 deg/s | 22 / 23 / 14 ms | 3 / 4 / 6 % | 92 / 94 / 83 ms | 1.26 s | 5 % | 12.6 / 37 deg/s |
+| trainer-5 | 300 / 300 / 240 deg/s | 16 / 18 / 11 ms | 4 / 5 / 3 % | 72 / 75 / 59 ms | 1.25 s | 7 % | 14.5 / 32 deg/s |
 
 What comparable craft do:
 
@@ -687,8 +724,7 @@ What comparable craft do:
 
 Hover times come out longer than the listings of ready built craft: the model counts 6 W for all electronics of a 5 inch, a digital
 video system alone can need more.
-Not covered by data: speed of an 8 or 10 inch craft of this weight, motor temperatures, and propwash of a whole craft with a known tune. The top speed of `whoop-65` is still
-above the logs, and `toothpick-3` shakes visibly in propwash whatever the tune: 131 g on 3 inch discs follow every eddy.
+Not covered by data: speed of an 8 or 10 inch craft of this weight, motor temperatures, and propwash of a whole craft with a known tune. `toothpick-3` shakes visibly in propwash whatever the tune: 131 g on 3 inch discs follow every eddy.
 
 Events carry these values in `aux`: contact = approach speed in m/s, scrape = sliding speed in m/s (its impulse field is the normal force in N),
 prop strike, prop break and motor burn = motor index, crash = velocity change in m/s, water = speed at entry.

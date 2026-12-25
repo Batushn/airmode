@@ -4,7 +4,7 @@ import { L } from '../core/i18n';
 import type { GateDef, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
 import { BENCH, BOX, BOX_MID, CLUSTERS, GAP, holeAt, OPEN_TILES, STREET, X, Z } from './office-hours/plan';
 import './office-hours/prefabs';
-import { ZONES, type ZoneId } from './office-hours/rooms';
+import { PAD, ZONES, type ZoneId } from './office-hours/rooms';
 
 /** Compass heading instead of yaw: 0 = north = -Z, 90 = east = +X. */
 const put = (id: string, prefab: string, pos: Vec3, heading = 0, params?: PrefabParams): ObjectDef => ({ id, prefab, pos, rot: [0, -heading, 0], ...(params ? { params } : {}) });
@@ -43,20 +43,20 @@ const map: MapDef = {
     wind: { x: 0.4, z: -0.2, turbulence: 0.06, gust: 0.15 }, ambience: ['indoor', 'city'],
   },
   objects: [...floor, ...gates, ...city], scatter: [],
-  spawns: [{ pos: [-13.6, 0.445, 1.5], yaw: -90 }, { pos: [mid(GAP.lift.a), 0.02, -7.4], yaw: 180 }, { pos: [BOX_MID.x, 0.76, BOX_MID.z], yaw: 90 }, { pos: [9.2, 0.02, 10.8], yaw: 90 }],
+  spawns: [{ pos: [PAD[0], 0.445, PAD[1]], yaw: -82 }, { pos: [mid(GAP.lift.a), 0.02, -7.4], yaw: 180 }, { pos: [BOX_MID.x, 0.76, BOX_MID.z], yaw: 90 }, { pos: [9.2, 0.02, 10.8], yaw: 90 }],
   courses: [
     {
-      id: 'shift', name: L('Late Shift GP', 'Fazla Mesai GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 100, silver: 75, gold: 62, author: 55 },
+      id: 'shift', name: L('Late Shift GP', 'Fazla Mesai GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 67.5, silver: 51, gold: 41.9, author: 37.5 },
       gates: [{ object: 'hoop-start' }, { object: 'arch-aisle' }, { object: 'hoop-corner' }, door(GAP.serverSouth.a, Z.server, 0), door(GAP.serverWest.a, X.server, 270), door(GAP.print.a, X.open, 270), gap(HATCH, 270, [1.38, 0.86]), gap(LOBBY, 180, [1.86, 2.3])],
       line: [[7.0, 1.0, 3.3], [13.7, 1.25, -6.4], [12.6, 1.3, -8.0], [-11.4, 1.5, -7.0], [-11.4, 1.3, -1.2]],
     },
     {
-      id: 'void', name: L('Ceiling job', 'Tavan arası'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 80, silver: 60, gold: 50, author: 44 },
+      id: 'void', name: L('Ceiling job', 'Tavan arası'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 66, silver: 49.5, gold: 41, author: 36.6 },
       gates: [gap([X.open, 3.2, 0.5], 90, [1.6, 0.68]), gap([mid(GAP.transit.a), 3.22, Z.server], 0, [1.1, 0.64]), { pos: [diveX, 2.8, diveZ], rot: [-90, 0, 0], size: [1.12, 1.12], kind: 'dive' }, door(GAP.serverWest.a, X.server, 270), box('n', 180), box('s', 180), { object: 'arch-main' }],
       line: [[4.7, 3.36, 0.5], [8.8, 3.25, 0.4], [10.25, 1.3, -7.2], [8.6, 1.3, -8.2], [-6.6, 1.5, -0.9], [-9.2, 2.2, 0.6], [-7.4, 2.8, 2.3], [-5.4, 3.12, 0.9]],
     },
     {
-      id: 'floor', name: L('Round the floor', 'Kat turu'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 40, silver: 30, gold: 25, author: 22 },
+      id: 'floor', name: L('Round the floor', 'Kat turu'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 33, silver: 24.5, gold: 20.3, author: 18.1 },
       gates: [{ object: 'hoop-start' }, gap([mid(GAP.terraceWest.a), 1.3, Z.s], 180, [2.6, 2.4]), { object: 'hoop-terrace' }, gap([mid(GAP.terraceEast.a), 1.25, Z.s], 0, [2.0, 2.3]), gap([BENCH.x, 0.36, BENCH.z1], 0, [BENCH.w - 0.16, 0.62]), { object: 'hoop-main' }, box('e', 270), box('w', 270), gap(LOBBY, 0, [1.86, 2.3]), gap(HATCH, 90, [1.38, 0.86]), door(GAP.print.a, X.open, 90), door(GAP.serverWest.a, X.server, 90)],
       line: [[-5.7, 1.35, 3.6], [-6.4, 1.3, 10.4], [12.6, 1.35, 10.5], [BENCH.x, 0.36, 2.4], [12.4, 1.1, -0.9], [5.1, 1.35, -3.7], [0.2, 1.4, -4.8], [-6.5, 1.5, -4.0], [-11.0, 1.4, -3.7], [-11.6, 1.45, -7.0]],
     },
@@ -66,7 +66,7 @@ const map: MapDef = {
     { name: L('Ceiling void', 'Asma tavan'), pos: [-2.6, 3.25, 0.5], yaw: -90, pitch: 0 }, { name: L('Workshop table', 'Atölye masası'), pos: [2.6, 1.7, 3.5], yaw: -140, pitch: -14 }, { name: L('Hot desks', 'Ortak masa'), pos: [12.0, 1.7, 8.2], yaw: -10, pitch: -10 },
     { name: L('Terrace', 'Teras'), pos: [-13.6, 1.7, 10.2], yaw: -96, pitch: -2 }, { name: L('Lift lobby', 'Asansör holü'), pos: [-13.6, 1.6, -6.2], yaw: -52, pitch: -2 },
   ],
-  bounds: { radius: 20, ceiling: 6.5 }, probe: { min: [-15.1, -0.1, -9.1], max: [15.1, 3.95, 12.3], cell: 0.4 }, drone: 'whoop-65',
-  thumb: { pos: [-9.2, 1.75, 1.9], yaw: -72, pitch: -3, fov: 78 },
+  bounds: { radius: 20, ceiling: 6.5 }, probe: { min: [-15.1, -0.1, -9.1], max: [15.1, 3.95, 12.3], cell: 0.45 }, drone: 'whoop-65',
+  thumb: { pos: [-6.3, 1.5, 0.1], yaw: -64, pitch: -1, fov: 82 },
 };
 export default map;

@@ -1,5 +1,5 @@
 // One stay on a map: loading, start block, flying, crash, reset, race, replay. The application calls frame() once per displayed frame.
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector2, Vector3 } from 'three';
 import { bus } from '../core/events';
 import { L } from '../core/i18n';
 import { bestFor, paused, setSetting, settings, submitTime } from '../core/store';
@@ -7,12 +7,13 @@ import type { BestTime, BuiltWorld, CourseDef, DroneConfig, DroneModel, Gameplay
 import type { GameAudio } from '../audio/index';
 import { buildDroneModel, part, toSimParams } from '../drone/index';
 import type { Input } from '../input/index';
-import type { Osd, OsdExtra } from '../osd/index';
+import { osdName, type Osd, type OsdExtra } from '../osd/index';
 import type { Engine } from '../render/engine';
 import type { ISim } from '../sim/api';
 import { E, EVENT_TYPE, I, P, S, STATE_COUNT } from '../sim/gen';
 import { simModule } from '../sim/sim';
-import { hud, note, type CrashView, type PromptKind, type ResultView } from '../ui/hud-state';
+import { presentable } from '../ui/garage/lib/fix';
+import { gatePointer, hud, note, showTip, type CrashView, type PromptKind, type ResultView } from '../ui/hud-state';
 import { buildWorld } from '../world/build';
 import { Autopilot, CraftModel, planCourse, type FlightPlan } from './autopilot';
 import { suggestMedals } from './bot-flight';
@@ -23,7 +24,7 @@ import { gateDir, gatePos } from './gate-math';
 import { Ghost, type GhostKind } from './ghost';
 import { RaceGuide } from './guide';
 import { HudBridge } from './hud-bridge';
-import { clamp, levelLook, smoothstep } from './maths';
+import { clamp, ease, levelLook, smoothstep } from './maths';
 import { applyEnvironment, withTune } from './params';
 import { Race } from './race';
 import { Playback, Recorder, bestKey, loadRecording, makePose, saveRecording } from './recording';
@@ -64,13 +65,24 @@ const BOT_RESET = 1.5;
 const REWIND = 5;
 const REWIND_SHOW = 0.75;
 const OUT_SECONDS = 5;
+/** Seconds under control after a hit until it is forgiven. */
+const CAUGHT = 0.45;
 const CAMERAS: CameraMode[] = ['fpv', 'chase', 'los'];
 const a = new Vector3();
 const b = new Vector3();
 const c = new Vector3();
+const uv = new Vector2();
 const q = new Quaternion();
 const v3 = (v: Vector3): Vec3 => [v.x, v.y, v.z];
 const q4 = (x: Quaternion): Quat => [x.x, x.y, x.z, x.w];
+/** True once per browser, for explanations that nobody wants to read twice. */
+const told = new Set<string>();
+function firstTime(what: string): boolean {
+  if (told.has(what)) return false;
+  told.add(what);
+  try { const k = `airmode.told.${what}`; if (localStorage.getItem(k)) return false; localStorage.setItem(k, '1'); } catch { /* storage is blocked: once per visit */ }
+  return true;
+}
 const EMPTY: InputFrame = { roll: 0, pitch: 0, yaw: 0, throttle: 0, arm: false, mode: 0, turtle: false, launch: false, actions: [], source: 'none' };
 
 /** A flight that is shown in place of the own one, e.g. how a step of a lesson is done: cameras, model and sound follow it. */
@@ -92,6 +104,8 @@ export class Session {
   course: CourseDef | null = null;
   gates: ResolvedGate[] = [];
   plan: FlightPlan | null = null;
+  /** Racing line of the course around everything solid. */
+  private track: FlightPlan['line'] | undefined;
   bot: Autopilot | null = null;
   replay: ReplayPlayer | null = null;
   extension: SessionExtension | null = null;
@@ -114,6 +128,14 @@ export class Session {
   private phase: Phase = 'fly';
   private crash: CrashView['kind'] | null = null;
   private crashAge = 0;
+  /** Last hard hit, change of velocity in m/s, and the seconds since. */
+  private shock = 0;
+  private shockAge = 9;
+  /** Hardest contact of the last moment, m/s, and seconds since then. */
+  private knock = 0;
+  private knockAge = 9;
+  /** Seconds of controlled flight since a hit. */
+  private free = 0;
   private hold: Hold | null = null;
   private flipped = 0;
   private stuck = 0;
@@ -152,13 +174,22 @@ export class Session {
   private pendingResult: ResultView | null = null;
   private attempts = 0;
   private inPool = false;
+  /** Crashes of this stay in acro. */
+  private falls = 0;
+  /** Seconds of a bad picture, until it was explained once. */
+  private noisy = 0;
+  /** Seconds the next gate has been out of the picture. */
+  private blind = 0;
+  /** The result page the running replay was opened from. */
+  private reviewed: ResultView | null = null;
   private worker: Worker | null = null;
   private readonly off: (() => void)[] = [];
   /** Seconds armed since the last reset, the flight timer of the goggles. */
   private airtime = 0;
 
   private constructor(readonly deps: SessionDeps, readonly req: SessionRequest) {
-    this.drone = req.drone;
+    // A drone from storage or from a share code may carry a part that no longer exists.
+    this.drone = presentable(req.drone);
     const cast: ISim['raycast'] = (o, d, m) => deps.sim.raycast(o, d, m);
     this.rig = new CameraRig(cast);
     this.signal = new SignalModel(cast);
@@ -196,6 +227,8 @@ export class Session {
       this.course = map.courses[i] ?? null;
       this.gates = world.gates[i] ?? [];
     }
+    // Balloons, rotors and flags have no place yet, their bodies all lie at the middle of the map. The racing line would go around that heap and through the real thing.
+    world.update(0, this.worldTime, engine.camera);
     this.findStart();
     if (this.course && this.gates.length && (req.mode === 'race' || req.mode === 'editor_test')) this.setupRace();
     this.placeStand();
@@ -258,7 +291,8 @@ export class Session {
     const best = bestFor(this.req.map.id, course.id);
     this.race = new Race(course, gates, bus.emit as never, { best, tolerance: settings.value.gameplay.gate_assist ? 0.45 : undefined });
     this.plan = planCourse(course, gates, this.craft, { level: 0.6, start: { pos: this.start.pos, dir: a.set(0, 0, -1).applyQuaternion(this.start.quat).clone() }, clear: (x, y) => this.clear(x, y) });
-    this.guide.setLine(this.plan.line);
+    this.track = this.plan.line;
+    this.guide.setLine(this.track);
     void this.loadGhosts(best);
   }
   /** Straight way free of obstacles? */
@@ -344,7 +378,7 @@ export class Session {
   private async setGhost(kind: GhostKind, rec: Recording): Promise<void> {
     const { engine } = this.deps;
     try {
-      const g = await Ghost.create(rec, kind, { model: (d) => buildDroneModel(d, engine), params: (d) => toSimParams(d), patch: (m) => engine.materials.patch(m) });
+      const g = await Ghost.create(rec, kind, { model: (d) => buildDroneModel(presentable(d), engine), params: (d) => toSimParams(presentable(d)), patch: (m) => engine.materials.patch(m) });
       if (this.disposed) { g.dispose(); return; }
       this.ghosts[kind]?.dispose();
       this.ghosts[kind] = g;
@@ -360,7 +394,7 @@ export class Session {
       worker.onerror = (e) => resolve({ ok: false, error: e.message });
       void simModule().then((module) => {
         const job: BotJob = {
-          module, params: this.params, course, drone: this.drone, map: this.req.map.id, levels,
+          module, params: this.params, course, drone: this.drone, map: this.req.map.id, levels, line: this.track,
           gates: this.gates.map((g) => ({ matrix: g.matrix.toArray(), size: g.size, kind: g.kind, both: g.both })),
           spawn: { pos: this.start.pos.toArray(), quat: this.start.quat.toArray() },
         };
@@ -446,9 +480,10 @@ export class Session {
   /** Flight mode asked for by a lesson. The pilot can still switch. */
   setMode(mode: number): void { this.forcedMode = mode; this.lastMode = -1; }
 
-  async applyDrone(d: DroneConfig): Promise<void> {
-    const old = this.drone;
+  async applyDrone(wanted: DroneConfig): Promise<void> {
+    const old = this.drone, d = presentable(wanted);
     this.drone = d;
+    bus.emit('drone:tuned', d);
     const look = JSON.stringify([old.parts, old.appearance, old.battery_mount, old.battery_offset_mm, old.props_out, old.camera_tilt_deg]) !== JSON.stringify([d.parts, d.appearance, d.battery_mount, d.battery_offset_mm, d.props_out, d.camera_tilt_deg]);
     if (look) {
       const { engine } = this.deps;
@@ -496,7 +531,7 @@ export class Session {
     this.deps.osd.reset();
     this.phase = 'fly';
     this.crash = null;
-    this.crashAge = this.flipped = this.stuck = this.outside = this.sunk = this.dead = 0;
+    this.crashAge = this.free = this.flipped = this.stuck = this.outside = this.sunk = this.dead = this.shock = 0;
     this.airtime = 0;
     this.launched = false;
     this.ramp = 1;
@@ -683,9 +718,11 @@ export class Session {
     this.extension?.draw?.(simDt, engine.camera.position);
 
     this.picture(dt, onboard);
+    if (onboard && !still) this.explainNoise(dt);
     const t2 = performance.now();
     engine.render(dt);
     const t3 = performance.now();
+    this.pointAtGate(still ? 0 : dt);
     audio.update(state, engine.camera, still ? 0 : dt);
     this.interface(dt, state, input, onboard);
     const t4 = performance.now();
@@ -755,23 +792,36 @@ export class Session {
   private readonly onEvent = (r: Float32Array): void => {
     const pos: Vec3 = [r[E.x], r[E.y], r[E.z]];
     switch (r[E.type]) {
-      case EVENT_TYPE.contact: bus.emit('drone:contact', { pos, normal: [r[E.nx], r[E.ny], r[E.nz]], impulse: r[E.impulse], material: r[E.material] }); break;
+      case EVENT_TYPE.contact:
+        if (r[E.aux] > this.knock || this.knockAge > 0.1) { this.knock = r[E.aux]; this.knockAge = 0; }
+        bus.emit('drone:contact', { pos, normal: [r[E.nx], r[E.ny], r[E.nz]], impulse: r[E.impulse], speed: r[E.aux], material: r[E.material] });
+        break;
       case EVENT_TYPE.prop_strike: bus.emit('drone:prop_strike', { motor: r[E.aux] | 0, pos }); break;
       case EVENT_TYPE.prop_break: bus.emit('drone:prop_break', { motor: r[E.aux] | 0, pos }); break;
-      case EVENT_TYPE.crash: this.setCrash('crash', r[E.impulse]); break;
+      case EVENT_TYPE.crash: this.setCrash('crash', r[E.impulse], r[E.aux]); break;
       case EVENT_TYPE.arm: bus.emit('drone:arm'); break;
       case EVENT_TYPE.disarm: if (!this.hold) bus.emit('drone:disarm'); break;
+      case EVENT_TYPE.motor_burn:
+        this.deps.audio.play('motor_burn', 1, pos);
+        showTip(L('A motor burned out', 'Bir motor yandı'), L('It ran too hot for too long. Smaller props or shorter full throttle keep the motors cool.', 'Uzun süre fazla ısındı. Daha küçük pervane ya da kısa tam gaz motorları serin tutar.'));
+        break;
     }
   };
 
-  private setCrash(kind: CrashView['kind'], impulse = 0): void {
+  /** @param speed change of velocity in the hit, 0 when the flight ended without one */
+  private setCrash(kind: CrashView['kind'], impulse = 0, speed = 0): void {
+    // Hits after the first one are felt too, e.g. when the wreck comes down from a roof.
+    if (this.crash && speed > this.shock * 0.6) { this.shock = speed; this.shockAge = 0; }
     if (this.crash || this.finishAge >= 0) return;
-    if (this.extension?.ownsReset) { bus.emit('drone:crash', { pos: v3(this.at), impulse }); return; }
+    this.shock = speed;
+    this.shockAge = 0;
+    if (this.extension?.ownsReset) { bus.emit('drone:crash', { pos: v3(this.at), impulse, speed }); return; }
     // At the bottom of a pond the hit is felt before the water has done its work.
     if (kind === 'crash' && this.deps.sim.state[S.in_water] > 0.5) kind = 'water';
     this.crash = kind;
-    this.crashAge = 0;
-    bus.emit('drone:crash', { pos: v3(this.at), impulse });
+    this.crashAge = this.free = 0;
+    this.comfort();
+    bus.emit('drone:crash', { pos: v3(this.at), impulse, speed });
   }
 
   /** Looks for everything that ends a flight: upside down, stuck, wet, out of bounds, no propellers left. */
@@ -793,13 +843,16 @@ export class Session {
     }
 
     if (!this.extension?.ownsReset) {
-      if (s[S.crashed] > 0.5) this.setCrash('crash');
+      const broken = Math.min(s[S.phealth0], s[S.phealth1], s[S.phealth2], s[S.phealth3]) < 0.35;
+      // The simulator also reports a whole drone that lies on its back: that one can still be turned over.
+      // A broken propeller ends the flight a moment before the hit is measured, the contact tells how hard it was.
+      if (s[S.crashed] > 0.5) this.setCrash(!broken && contact && upY < 0.4 ? 'flipped' : 'crash', 0, this.knockAge < 0.1 && this.knock > 2 ? this.knock : 0);
+      this.knockAge += dt;
       this.sunk = s[S.in_water] > 0.5 ? this.sunk + dt : 0;
       if (this.sunk > 0.15) this.setCrash('water');
       this.flipped = contact && upY < UPSIDE_DOWN && speed < 1.2 && !f.turtle ? this.flipped + dt : 0;
       if (this.flipped > 0.9) this.setCrash('flipped');
       // Full throttle and no movement: caught in a net, under a table, props gone
-      const broken = Math.min(s[S.phealth0], s[S.phealth1], s[S.phealth2], s[S.phealth3]) < 0.35;
       this.stuck = contact && this.launched && !f.turtle && speed < 0.4 && ((s[S.armed] > 0.5 && f.throttle > 0.35) || broken) ? this.stuck + dt : 0;
       if (this.stuck > (broken ? 1.2 : 2.2)) this.setCrash(broken ? 'crash' : 'stuck');
       // Empty pack: the drone stays where it came down.
@@ -808,6 +861,10 @@ export class Session {
       if (this.crash === 'flipped' && f.turtle) this.crash = null;
       if (this.crash === 'flipped' && upY > 0.7) this.crash = null;
       if (this.crash === 'stuck' && speed > 1.5) this.crash = null;
+      // A hit that the pilot catches is no crash: flying on under control, or standing on its feet with everything in place.
+      const control = s[S.armed] > 0.5 && s[S.crashed] < 0.5 && !broken && Math.hypot(s[S.wx], s[S.wy], s[S.wz]) < 9 && (contact ? upY > 0.8 && speed < 1 : f.throttle > 0.05);
+      this.free = control ? this.free + dt : 0;
+      if (this.crash === 'crash' && this.free > CAUGHT) this.crash = null;
     }
 
     const far = Math.hypot(s[S.px], s[S.pz]) - map.bounds.radius;
@@ -900,8 +957,10 @@ export class Session {
     if (!this.replay) this.signal.update(dt, subject.pos, subject.quat, subject.vel.length(), cfg.signal_loss);
     const system = this.signal.radio.system;
     feed.style = !onboard ? 'clean' : cfg.style === 'camera' ? (system === 'analog' ? 'analog' : 'digital') : cfg.style;
-    // A hard crash shakes the plug of the transmitter: the picture breaks up for a moment.
-    const shock = this.crash === 'crash' ? smoothstep(0.7, 0.05, this.crashAge) * 0.7 : this.crash === 'water' ? smoothstep(0, 0.8, this.crashAge) : 0;
+    // A hit shakes the plug of the transmitter: the picture breaks up for a moment, a flicker after a bump and a dark half second after a wall at full speed.
+    const force = smoothstep(2, 17, this.shock);
+    this.shockAge += dt;
+    const shock = this.crash === 'water' ? smoothstep(0, 0.8, this.crashAge) : force * smoothstep(0.25 + 0.65 * force, 0.03, this.shockAge) * 0.95;
     feed.signal = onboard && !this.replay ? this.signal.video * (1 - shock) : 1;
     feed.vignette = onboard ? cfg.vignette : 0;
     feed.grain = onboard ? cfg.grain : 0;
@@ -914,11 +973,48 @@ export class Session {
       engine.setLens(lens);
     }
   }
+  /** Acro is hard with the first radio, and with keys even more. After three crashes there is no doubt that a way in is welcome. */
+  private comfort(): void {
+    if (this.demo || this.req.mode === 'race' || this.lastMode > 0 || ++this.falls !== 3 || !firstTime('angle')) return;
+    const keys = this.deps.input.activeDevice.peek().source === 'keyboard', key = Object.entries(settings.peek().controls.keyboard).find(([, c]) => c === 'mode')?.[0].replace(/^Key/, '');
+    showTip(L('Everybody crashes here at first', 'Burada önce herkes düşer'), keys && key
+      ? L(`In angle mode the drone levels itself when you let go. The ${key} key switches the flight mode. The lessons under Training build up acro step by step.`, `Angle modunda drone, sen bırakınca kendini düzeltir. Uçuş modunu ${key} tuşu değiştirir. Eğitim bölümündeki dersler acro’yu adım adım öğretir.`)
+      : L('In angle mode the drone levels itself when you let go. The flight mode button or switch changes it. The lessons under Training build up acro step by step.', 'Angle modunda drone, sen bırakınca kendini düzeltir. Uçuş modunu mod tuşu ya da anahtarı değiştirir. Eğitim bölümündeki dersler acro’yu adım adım öğretir.'));
+  }
+  /** A picture that breaks up looks like a fault of the program to somebody who never flew FPV. Said once, then never again. */
+  private explainNoise(dt: number): void {
+    const { signal } = this, bad = signal.video < 0.62 && !this.crash && !this.replay && !this.guest && !this.demo;
+    this.noisy = bad ? this.noisy + dt : 0;
+    if (this.noisy < 0.6 || !firstTime('noise')) return;
+    showTip(L('The picture breaks up', 'Görüntü bozuluyor'), signal.obstacle > 6
+      ? L('Something stands between you and the drone, a hill or a building, and holds back its video signal. Climb or come back and it clears up. How strong this is can be set under Settings, Goggles.', 'Seninle drone arasında bir tepe ya da bina var, görüntü sinyali zor geçiyor. Yüksel ya da geri dön, düzelir. Ne kadar bozulacağını Ayarlar, Gözlük bölümünden seçebilirsin.')
+      : L('The drone is far away from you and its video signal gets weak. Come back and it clears up. How strong this is can be set under Settings, Goggles.', 'Drone senden çok uzakta, görüntü sinyali zayıfladı. Geri dön, düzelir. Ne kadar bozulacağını Ayarlar, Gözlük bölümünden seçebilirsin.'));
+  }
+  /** Where the next gate is while the picture does not show it: an arrow at the edge, the way the pilot has to turn. */
+  private pointAtGate(dt: number): void {
+    const { guide } = this, { engine } = this.deps, gate = guide.root.visible && !this.guest && !this.crash ? guide.target : undefined, x = gatePointer;
+    let want = 0;
+    if (gate) {
+      gatePos(gate, a);
+      x.distance = a.distanceTo(this.subject.pos);
+      const seen = engine.project(a, uv) && uv.x > 0.02 && uv.x < 0.98 && uv.y > 0.03 && uv.y < 0.97;
+      this.blind = seen ? 0 : this.blind + dt;
+      if (this.blind > 0.2) {
+        want = 1;
+        a.applyMatrix4(engine.camera.matrixWorldInverse);
+        // Behind the camera height hardly matters: the way there is a turn.
+        const side = a.z > 0 ? (a.x < 0 ? -1 : 1) * Math.hypot(a.x, a.z) : a.x;
+        x.angle = Math.atan2(side, a.y);
+        x.missed = guide.off;
+      }
+    } else this.blind = 0;
+    x.on += (want - x.on) * ease(dt, 0.08);
+  }
   private prompt(s: Float32Array, f: InputFrame): PromptKind | null {
     if (this.bot || this.replay || this.guest || this.phase !== 'fly') return null;
     if (this.crash) return this.crash === 'flipped' ? 'turtle' : null;
     if (f.source === 'none') return 'no_input';
-    if (s[S.armed] > 0.5) return this.hold || (this.race?.frozen === false && !this.launched && this.time > 1.5 && this.practice) ? 'throttle_up' : null;
+    if (s[S.armed] > 0.5) return this.hold || (!this.launched && !this.extension?.ownsReset && !this.race?.frozen && (this.race ? this.race.state.time : this.time) > 1.2) ? 'throttle_up' : null;
     const block = this.deps.input.armBlock.peek();
     if (block) return block;
     switch (s[S.arm_block]) { case 1: return 'throttle'; case 2: return 'tilted'; case 3: return 'turtle'; case 4: return 'battery'; }
@@ -947,7 +1043,7 @@ export class Session {
     const dx = this.start.pos.x - s[S.px], dz = this.start.pos.z - s[S.pz];
     x.homeDistance = Math.hypot(dx, dz);
     x.homeBearing = (Math.atan2(dx, -dz) * 180) / Math.PI - s[S.att_yaw];
-    x.cells = this.params[P['batt.cells']]; x.craftName = this.drone.name;
+    x.cells = this.params[P['batt.cells']]; x.craftName = osdName(settings.peek().pilot_name, this.drone.name);
     x.launch = input.launch && this.race?.frozen === true;
     this.deps.osd.draw(s, x);
   }
@@ -974,12 +1070,10 @@ export class Session {
     const { map } = this.req;
     const recording = this.recorder.finish({ drone: this.drone, map: map.id, course: course.id, time });
     const previous = bestFor(map.id, course.id)?.time;
-    // The replay has to exist before the result closes: the interface looks for it in that moment.
-    const watch = (): void => { this.startReplay(recording); hud.result.value = null; };
     this.finish({
       kind: 'race', map, drone: this.drone.name, course, time, laps, medal: race.state.medal, previous, best,
       save: async () => { await saveRecording(recording); },
-      watch,
+      watch: () => this.review(recording),
     });
     if (this.demo) return; // the bot sets no records
     const key = bestKey(map.id, course.id);
@@ -1007,11 +1101,34 @@ export class Session {
   startReplay(rec: Recording): ReplayPlayer {
     const { sim } = this.deps;
     this.replay = new ReplayPlayer(rec, new RotorTable(sim, this.params));
-    this.rig.tv = new TvDirector(this.replay.playback, (o, d, m) => sim.raycast(o, d, m), (x, z) => this.world.groundHeight(x, z), this.subject.radius);
+    this.rig.tv = new TvDirector(this.replay.playback, (o, d, m) => sim.raycast(o, d, m), (x, z) => this.world.groundHeight(x, z), this.subject.radius, this.world.crowns?.());
     this.rig.setMode('tv', this.subject);
     this.guide.root.visible = false;
     for (const g of Object.values(this.ghosts)) if (g) g.root.visible = false;
     return this.replay;
+  }
+  /** Shows the flight behind the open result page. */
+  review(rec: Recording): void {
+    const result = hud.result.peek();
+    // The replay has to exist before the result closes: the interface looks for it in that moment.
+    this.startReplay(rec);
+    hud.result.value = null;
+    this.reviewed = result;
+  }
+  /** Closes a replay that was opened from the result page and opens that page again. False for any other replay. */
+  closeReview(): boolean {
+    const result = this.reviewed;
+    if (!this.replay || !result) return false;
+    this.replay = this.reviewed = null;
+    this.rig.tv = null;
+    // The simulator stood still meanwhile: the drone hovers where it was behind the finish.
+    this.readSubject(this.deps.sim.state);
+    this.rig.setMode('orbit', this.subject);
+    this.listenFree();
+    this.cut();
+    hud.visible.value = true;
+    hud.result.value = result;
+    return true;
   }
   stopReplay(): void {
     if (!this.replay) return;

@@ -1,5 +1,5 @@
 // Finds the smallest change that makes a compatibility problem go away without making a new one.
-import { checkCompatibility, computeLayout, hasPart, part, PRESETS, SPECS, type PartSpec } from '../../../drone';
+import { checkCompatibility, computeLayout, hasPart, part, PRESETS, SPECS, type FrameSpec, type PartSpec } from '../../../drone';
 import { L } from '../../../core/i18n';
 import type { DroneConfig, DroneStats, L10n } from '../../../core/types';
 
@@ -47,7 +47,8 @@ function apart(a: PartSpec, b: PartSpec): number {
 }
 const fits = (c: DroneConfig, id: string, kind: SingleKind): DroneConfig => ({ ...c, parts: { ...c.parts, [kind]: id } });
 
-export function findFix(c: DroneConfig, issue: Issue): Fix | null {
+/** `keep` is a part that is not up for discussion. */
+export function findFix(c: DroneConfig, issue: Issue, keep?: SingleKind): Fix | null {
   const key = issueKey(issue), before = weigh(checkCompatibility(c));
   let best: Fix | null = null, cost = Infinity;
   const offer = (config: DroneConfig, price: number, label: () => L10n, kinds: string[]) => {
@@ -80,7 +81,7 @@ export function findFix(c: DroneConfig, issue: Issue): Fix | null {
   const items = computeLayout(presentable(c)).items, idealPack = items.reduce((a, i) => (i.kind === 'battery' ? a : a + i.mass), 0) * 0.5;
   const distance = (cur: PartSpec, p: PartSpec) => (p.kind === 'battery' ? 1.2 * near(p.mass_g, idealPack) + 0.3 * apart(cur, p) : apart(cur, p));
   const single = (kinds: SingleKind[]) => {
-    for (const k of kinds) { const cur = now(k); for (const p of SPECS) if (p.kind === k && p.id !== c.parts[k]) offer(fits(c, p.id, k), EFFORT[k] * (0.4 + distance(cur, p)), () => L(`Fit ${name(p)}`, `${name(p)} tak`), [k]); }
+    for (const k of kinds) { if (k === keep) continue; const cur = now(k); for (const p of SPECS) if (p.kind === k && p.id !== c.parts[k]) offer(fits(c, p.id, k), EFFORT[k] * (0.4 + distance(cur, p)), () => L(`Fit ${name(p)}`, `${name(p)} tak`), [k]); }
   };
   if (/Unknown part/.test(issue.text.en)) single((Object.keys(EFFORT) as SingleKind[]).filter((k) => !hasPart(c.parts[k]))); else single(wanted);
   // Boards of one stack often have to change together.
@@ -97,6 +98,23 @@ export function findFixes(c: DroneConfig, issues: Issue[]): Map<string, Fix> {
   const all = issues.map((i) => findFix(c, i)).filter((f) => f !== null).map((fix) => { const left = checkCompatibility(fix.config); return { fix, keys: new Set(left.map(issueKey)), rest: weigh(left) }; }), out = new Map<string, Fix>();
   for (const i of issues) { const k = issueKey(i); let best: (typeof all)[number] | undefined; for (const f of all) if (!f.keys.has(k) && (!best || f.rest < best.rest)) best = f; if (best) out.set(k, best.fix); }
   return out;
+}
+
+/** A flying start on a bare frame: what the factory fits on the closest size, changed only where this frame wants something else. */
+export function buildOn(frame: string): DroneConfig {
+  const want = part<FrameSpec>(frame), far = (d: DroneConfig) => { const f = part<FrameSpec>(d.parts.frame); return 4 * Math.abs(Math.log(f.prop_max_in / want.prop_max_in)) + (!!f.guards === !!want.guards ? 0 : 1) + (f.layout === want.layout ? 0 : 0.1) + near(f.mass_g, want.mass_g) * 0.3; };
+  const from = PRESETS.reduce((a, b) => (far(b) < far(a) ? b : a));
+  // The props fill the frame, the rest of the factory build follows from there.
+  const props = SPECS.filter((p) => p.kind === 'prop' && p.diameter_in <= want.prop_max_in), had = part<PartSpec>(from.parts.prop), miss = (p: PartSpec) => (p.kind === 'prop' ? 5 * Math.log(want.prop_max_in / p.diameter_in) : 0) + apart(had, p);
+  const prop = props.reduce((a, b) => (miss(b) < miss(a) ? b : a), props[0]).id;
+  let c: DroneConfig = { ...from, parts: { ...from.parts, frame, prop, extras: [] } };
+  for (let i = 0; i < 12; i++) {
+    c = { ...c, battery_offset_mm: [centreBattery(c), c.battery_offset_mm[1]] };
+    const best = checkCompatibility(c).map((x) => findFix(c, x, 'frame')).filter((f) => f !== null).reduce<{ c: DroneConfig; w: number } | null>((a, f) => { const w = weigh(checkCompatibility(f.config)); return !a || w < a.w ? { c: f.config, w } : a; }, null);
+    if (!best) break;
+    c = best.c;
+  }
+  return c;
 }
 
 /** Offset that puts the centre of gravity between the motors, found with the real mass model. */

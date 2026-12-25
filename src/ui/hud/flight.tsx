@@ -1,17 +1,18 @@
 // What the pilot sees while flying. Kept out of the corners, they belong to the OSD.
 import type { ComponentChildren } from 'preact';
 import { useComputed } from '@preact/signals';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { app } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
 import type { L10n, Sticks } from '../../core/types';
 import { STICK_MODES } from '../../input/index';
-import { demoSticks, flying, hud, sticks, touching, type PromptKind } from '../hud-state';
-import { Button, Icon, type IconName } from '../kit';
-import { delta, int, pct, time } from '../lib/format';
+import { demoSticks, flying, gatePointer, hud, sticks, touching, type PromptKind } from '../hud-state';
+import { Button, decimal, Icon, type IconName } from '../kit';
+import { delta, height, int, millions, pct, time } from '../lib/format';
 import { keyName } from '../lib/commands';
 import { StickView, type StickSource } from '../lib/sticks';
-import { ActionHint } from './action-hint';
+import { ActionHint, KeyList } from './action-hint';
 import type { StickAnim } from '../../game/lessons/types';
 
 // ───────────────────────── race
@@ -58,6 +59,31 @@ export function RaceHint() {
   return <Banner kind="bad" icon="warning" title={t(r.wrong_way ? L('Wrong way', 'Ters yön') : L('Gate missed', 'Kapıyı kaçırdın'))} text={r.wrong_way ? undefined : t(L('Turn back or go to the last gate', 'Geri dön ya da son kapıya git'))} hint={r.wrong_way ? undefined : <ActionHint action="reset_checkpoint" />} />;
 }
 
+/** Arrow towards the next gate while it is out of sight. The game writes `gatePointer` every frame, this only moves the element. */
+export function GatePointer() {
+  const root = useRef<HTMLDivElement>(null), far = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let id = 0, shown = '', label = '';
+    const draw = () => {
+      id = requestAnimationFrame(draw);
+      const e = root.current, p = gatePointer, on = p.on < .02 ? 0 : Math.min(1, p.on);
+      if (!e || !far.current) return;
+      const key = on ? `${on.toFixed(2)}|${p.angle.toFixed(3)}|${p.missed}` : '';
+      if (key !== shown) {
+        shown = key;
+        e.style.opacity = String(on);
+        if (on) { e.style.setProperty('--x', Math.sin(p.angle).toFixed(4)); e.style.setProperty('--y', (-Math.cos(p.angle)).toFixed(4)); e.style.setProperty('--a', `${p.angle.toFixed(4)}rad`); e.classList.toggle('missed', p.missed); }
+      }
+      if (!on) return;
+      const text = height(p.distance);
+      if (text !== label) far.current.textContent = label = text;
+    };
+    draw();
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return <div ref={root} class="gate-pointer" style={{ opacity: 0 }} aria-hidden="true"><svg viewBox="0 0 48 30"><path d="M4 26 24 5 44 26" /></svg><span ref={far} class="t-num" /></div>;
+}
+
 // ───────────────────────── messages
 
 function Banner({ kind = 'plain', icon, title, text, hint }: { kind?: 'plain' | 'bad'; icon?: IconName; title: string; text?: string; hint?: ComponentChildren }) {
@@ -66,6 +92,7 @@ function Banner({ kind = 'plain', icon, title, text, hint }: { kind?: 'plain' | 
 
 type Say = { title: L10n; text?: L10n };
 const TOUCH_ARM = L('Tap Arm, then push the left thumb up.', 'Arm’a dokun, sonra sol başparmağını yukarı it.');
+const LEFT_STICK: Say = { title: L('Armed', 'Arm oldu'), text: L('Push the left stick up to take off.', 'Kalkmak için sol stick’i yukarı it.') };
 const PROMPT: Record<PromptKind, Record<'radio' | 'gamepad' | 'keyboard' | 'touch', Say>> = {
   arm: {
     radio: { title: L('Arm to start', 'Başlamak için arm et'), text: L('Throttle down, then flip your arm switch.', 'Gazı kapat, sonra arm anahtarını çevir.') },
@@ -89,8 +116,8 @@ function all(s: Say): Record<'radio' | 'gamepad' | 'keyboard' | 'touch', Say> { 
 export function Prompt() {
   const p = hud.prompt.value, src = touching.value ? 'touch' : hud.source.value;
   if (!p || hud.crash.value) return null;
-  const s = PROMPT[p][src === 'radio' || src === 'gamepad' || src === 'touch' ? src : 'keyboard'];
-  const hint = src === 'touch' ? undefined : p === 'arm' ? <ActionHint action="arm_toggle" /> : p === 'turtle' || p === 'tilted' ? <span class="keys-pair"><ActionHint action="turtle">Turtle</ActionHint><ActionHint action="reset">Reset</ActionHint></span> : p === 'battery' ? <ActionHint action="reset">Reset</ActionHint> : undefined;
+  const s = p === 'throttle_up' && src === 'gamepad' && app.input.activeDevice.value.device?.profile.axes.throttle.index === 1 ? LEFT_STICK : PROMPT[p][src === 'radio' || src === 'gamepad' || src === 'touch' ? src : 'keyboard'];
+  const hint = src === 'touch' ? undefined : p === 'arm' ? <span class="keys-pair"><ActionHint action="arm_toggle" />{!hud.keys.value && <ActionHint action="help">{t(L('Keys', 'Tuşlar'))}</ActionHint>}</span> : p === 'throttle_up' && src !== 'radio' && !hud.keys.value ? <ActionHint action="help">{t(L('Keys', 'Tuşlar'))}</ActionHint> : p === 'turtle' || p === 'tilted' ? <span class="keys-pair"><ActionHint action="turtle">Turtle</ActionHint><ActionHint action="reset">Reset</ActionHint></span> : p === 'battery' ? <ActionHint action="reset">Reset</ActionHint> : undefined;
   return <Banner title={t(s.title)} text={s.text && t(s.text)} hint={hint} />;
 }
 
@@ -101,7 +128,7 @@ export function Crash() {
   return (
     <div class="crash" role="status">
       <b class="t-wide">{t(title)}</b>
-      {c.resetIn !== undefined ? <span class="t-num">{t(c.atGate ? L('Back at the last gate in {s}', '{s} sn sonra son kapıdan') : L('Back at the start in {s}', '{s} sn sonra baştan'), { s: Math.max(0, c.resetIn).toFixed(1) })}</span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
+      {c.resetIn !== undefined ? <span class="t-num">{t(c.atGate ? L('Back at the last gate in {s} s', '{s} sn sonra son kapıya dönüyorsun') : L('Back at the start in {s} s', '{s} sn sonra başa dönüyorsun'), { s: decimal(Math.max(0, c.resetIn).toFixed(1)) })}</span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
     </div>
   );
 }
@@ -113,10 +140,18 @@ export function Warnings() {
   return (
     <div class="warnings">
       {o && <div class="bounds" role="alert"><b class="t-num t-wide">{Math.ceil(o.seconds)}</b><div><strong>{t(L('Turn back', 'Geri dön'))}</strong><span>{t(L('You are leaving the map.', 'Haritanın dışına çıkıyorsun.'))}</span></div></div>}
-      {f && <Banner kind="bad" icon="warning" title={t(L('Radio link lost', 'Kumanda bağlantısı koptu'))} text={f.seconds !== undefined ? t(L('Failsafe in {s} s', 'Failsafe {s} sn sonra'), { s: f.seconds.toFixed(1) }) : undefined} />}
-      {b && <div class={`batt batt-${b.level}`} role="status"><Icon name="battery" /><b>{t(b.level === 'critical' ? L('Land now', 'Hemen in') : L('Battery low', 'Pil azaldı'))}</b><span class="t-num">{b.cell.toFixed(2)} V</span></div>}
+      {f && <Banner kind="bad" icon="warning" title={t(L('Radio link lost', 'Kumanda bağlantısı koptu'))} text={f.seconds !== undefined ? t(L('Failsafe in {s} s', 'Failsafe {s} sn sonra'), { s: decimal(f.seconds.toFixed(1)) }) : undefined} />}
+      {b && <div class={`batt batt-${b.level}`} role="status"><Icon name="battery" /><b>{t(b.level === 'critical' ? L('Land now', 'Hemen in') : L('Battery low', 'Pil azaldı'))}</b><span class="t-num">{decimal(b.cell.toFixed(2))} V</span></div>}
     </div>
   );
+}
+
+export function Tip() {
+  const x = hud.tip.value;
+  return x && <div key={x.id} class="banner tip" role="status"><Icon name="info" size={1.5} /><div><b>{t(x.title)}</b><span>{t(x.text)}</span></div></div>;
+}
+export function Keys() {
+  return hud.keys.value && !touching.value ? <KeyList class="hud-keys" /> : null;
 }
 
 export function Note() {
@@ -144,7 +179,7 @@ const AXES: Record<keyof Sticks, { name: L10n; keys: [string, string]; upright: 
 const keyOf = (command: string): string | null => { const code = Object.entries(settings.value.controls.keyboard).find(([, c]) => c === command)?.[0]; return code ? t(keyName(code)) : null; };
 /** Which hand does what, below the two sticks: with a radio or a pad the axes, on the keyboard the keys. */
 function StickLegend({ anim }: { anim: StickAnim }) {
-  const src = hud.source.value, keyboard = src !== 'radio' && src !== 'gamepad', order = STICK_MODES[settings.value.osd.sticks_mode];
+  const src = hud.source.value, keyboard = src !== 'radio' && src !== 'gamepad' && !touching.value, order = STICK_MODES[settings.value.osd.sticks_mode];
   const row = (a: keyof Sticks) => {
     const x = AXES[a], on = !anim.focus || anim.focus.includes(a), keys = keyboard ? x.keys.map(keyOf) : [];
     return <span key={a} class={on ? 'on' : ''}>{keys[0] && keys[1] ? <><kbd>{keys[0]}</kbd><kbd>{keys[1]}</kbd></> : <i>{x.upright ? '↕' : '↔'}</i>}{t(x.name)}</span>;
@@ -168,7 +203,7 @@ export function LessonPanel() {
   // Between two thumbs there is only room for the goals. The text comes back with a tap.
   const brief = small && !l.waiting && !showing && !open;
   return (
-    <section class={`lesson ${small ? 'lesson-touch' : ''}`} data-brief={brief || undefined} data-hit aria-label={t(l.title)} onClick={small ? () => setOpen(!open) : undefined}>
+    <section class={`lesson ${small ? 'lesson-touch' : ''}`} data-brief={brief || undefined} data-wait={l.waiting || undefined} data-hit aria-label={t(l.title)} onClick={small ? () => setOpen(!open) : undefined}>
       <div class="lesson-steps" role="img" aria-label={t(L('Step {n} of {m}', 'Adım {n} / {m}'), { n: l.step + 1, m: l.steps })}>{Array.from({ length: l.steps }, (_, i) => <i key={i} class={i < l.step ? 'done' : ''}>{i === l.step && <u style={{ transform: `scaleX(${l.progress ?? 0})` }} />}</i>)}</div>
       <h2>{t(l.stepTitle)}</h2>
       <p>{t(l.text)}</p>
@@ -181,7 +216,8 @@ export function LessonPanel() {
         {l.anim && <StickLegend anim={l.anim} />}
       </>}
       {l.eased && !showing && <p class="lesson-focus"><Icon name="info" size={1.1} />{t(L('The limits of this step are wider now.', 'Bu adımın sınırları şimdi daha geniş.'))}</p>}
-      {l.tip && <p class="lesson-tip" role="status">{l.again && <b>{t(L('Last try', 'Son deneme'))}</b>}{t(l.tip)}</p>}
+      {l.last && <p class="lesson-tip" role="status"><b>{t(L('Last try', 'Son deneme'))}</b>{t(l.last)}</p>}
+      {l.tip && <p class="lesson-tip" role="status">{t(l.tip)}</p>}
       {showing && <footer>
         <Button size="s" variant="primary" onClick={l.stop}>{t(L('My turn', 'Sıra bende'))}{enter}</Button>
         <span class="lesson-time">{showing.slow ? t(L('Half speed', 'Yarı hızda')) : ''}</span>
@@ -236,7 +272,7 @@ export function StatsOverlay() {
   if (!hud.showStats.value || !s) return null;
   const rows: [string, string][] = [
     ['fps', String(Math.round(s.fps))], [t(L('Frame', 'Kare')), `${s.frameMs.toFixed(1)} ms`], ['GPU', `${s.gpuMs.toFixed(1)} ms`], [t(L('Physics', 'Fizik')), `${s.simMs.toFixed(2)} ms`],
-    [t(L('Draw calls', 'Çizim çağrısı')), String(s.calls)], [t(L('Triangles', 'Üçgen')), `${int(s.triangles / 1000)}k`], [t(L('Resolution', 'Çözünürlük')), pct(s.scale)],
+    [t(L('Draw calls', 'Çizim çağrısı')), String(s.calls)], [t(L('Triangles', 'Üçgen')), millions(s.triangles)], [t(L('Resolution', 'Çözünürlük')), pct(s.scale)],
     ...(s.inputHz ? [[t(L('Controller', 'Kumanda')), `${Math.round(s.inputHz)} Hz`] as [string, string]] : []),
   ];
   return <dl class="stats-hud" aria-label={t(L('Performance', 'Performans'))}>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd class="t-num">{v}</dd></div>)}</dl>;

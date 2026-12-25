@@ -55,8 +55,9 @@ export function groundPaint(): string {
     // two strips of grass with trees break the forecourt
     for (const [x0, x1, z0, z1] of [[-68, -60, -70, -8], [-68, -60, 8, 74], [-50, -12, 72, 79], [12, 50, 72, 79]] as const) paved *= 1 - box(x, z, x0, x1, z0, z1);
     d[q] = paved * M;
-    d[q + 1] = pitch * (Math.floor((z + 200) / 5.6) % 2 ? 1 : 0) * M;
-    d[q + 2] = clamp((2.7 - near) / 0.7) * M;
+    // soft from stripe to stripe: the ground shader frays hard borders like those of wild grass
+    d[q + 1] = pitch * clamp(0.5 - 0.9 * Math.sin((z / 5.6) * Math.PI)) * M;
+    d[q + 2] = clamp((3.2 - near) / 1.2) * M;
     d[q + 3] = pitch * clamp((4.6 - near) / 2.6) * 0.62 * M;
   }
   const z = deflateSync(d, { level: 6 });

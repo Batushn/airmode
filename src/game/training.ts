@@ -5,14 +5,16 @@ import { go, progress } from '../core/store';
 import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Vec3 } from '../core/types';
 import { I, S } from '../sim/gen';
 import { demoSticks, hud, note, type LessonGoalView } from '../ui/hud-state';
+import { inUnits, mph, speed } from '../ui/lib/format';
 import { gateAt } from './gate-math';
-import { courseGates, courseRoute } from './lesson-course';
+import { courseGates, courseLine, courseRoute } from './lesson-course';
 import { LessonMarkers } from './lesson-markers';
 import { LessonCues } from './lessons/cues';
-import { GatesGoal, type Gauge } from './lessons/goals';
+import { crossGate, GatesGoal, type Gauge } from './lessons/goals';
 import { flyLesson, GHOST_STRIDE, sampleGhost, type StepGhost } from './lessons/ghost';
 import { lessonById, lessonHud, LESSONS, LessonRunner, nextLesson, type LessonHost, type LessonHud } from './lessons/index';
 import type { GateSpec, LessonDef } from './lessons/types';
+import type { LinePath } from './line';
 import type { ExtensionFactory, Guest, Session, SessionExtension } from './session';
 
 const p = new Vector3();
@@ -22,13 +24,15 @@ const e = new Vector3();
 const resolved = (g: GateSpec): ResolvedGate => gateAt(g.at, -g.heading, [g.size[0], g.size[1]], { pitch: g.pitch ?? 0, both: g.both, kind: g.shape === 'flag' ? 'flag' : 'gate' });
 
 function gaugeText(g: Gauge): string {
+  // Like on the OSD
+  if (g.id === 'speed') return speed(g.value * 3.6);
   const n = Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? String(Math.round(g.value)) : g.value.toFixed(1), tr = lang.peek() === 'tr';
   if (g.unit === '%') return tr ? `%${n}` : `${n}%`;
   return (tr ? n.replace('.', ',') : n) + (g.unit === '°' ? '°' : ` ${tr && g.unit === 's' ? 'sn' : g.unit}`);
 }
 
 /** A demonstration under way: first from outside, short ones a second time through the goggles. */
-interface Show { ghost: StepGhost; t: number; round: 0 | 1; rounds: 1 | 2; speed: number; guest: Guest }
+interface Show { ghost: StepGhost; t: number; round: 0 | 1; rounds: 1 | 2; speed: number; guest: Guest; /** Gates passed so far */ passed: number; last: Vector3 }
 const row = new Float32Array(GHOST_STRIDE), later = new Float32Array(GHOST_STRIDE);
 /** Moves that are over in a second are shown at half speed. */
 const QUICK = ['trick', 'recover', 'freefall', 'snaps', 'propwash', 'punch'];
@@ -41,6 +45,9 @@ export class Training implements SessionExtension {
   private readonly cues = new LessonCues();
   private readonly courses: Record<string, GateSpec[]>;
   private gates: ResolvedGate[] = [];
+  /** The way through an unknown track as a trail of arrows. Laps after the first are flown without. */
+  private line: LinePath | null = null;
+  private readonly lines = new Map<number, LinePath>();
   private epoch = -1;
   private ghosts: StepGhost[] | null = null;
   private show: Show | null = null;
@@ -86,10 +93,10 @@ export class Training implements SessionExtension {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, goals: [], progress: h.progress, anim: h.sticks, showing: { slow: show.speed < 1, onboard: show.guest.camera === 'fpv' }, stop: this.stop,
       text: show.guest.camera === 'fpv' ? L('Once more through the goggles. Watch the sticks and the horizon together.', 'Bir kez daha, gözlükten. Stick’leri ve ufku birlikte izle.') : L('This is how the step is flown. Watch which stick moves, and when.', 'Adım böyle uçulur. Hangi stick’in ne zaman oynadığını izle.'),
     };
-    const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en} ${h.tip.en}`, tr: `${h.message.tr} ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
+    const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en}. ${h.tip.en}`, tr: `${h.message.tr}. ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
     return {
-      id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: h.text, focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
-      waiting: h.confirm, tip, again: h.again, attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
+      id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: inUnits(h.text), focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
+      waiting: h.confirm, tip: tip && inUnits(tip), last: h.last && inUnits(h.last), attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
       next: h.confirm ? this.next : undefined, skip: h.phase === 'fly' || h.phase === 'fail' || h.phase === 'ready' ? this.skip : undefined, demo: this.hasDemo ? this.demo : undefined,
     };
   }
@@ -106,8 +113,10 @@ export class Training implements SessionExtension {
     if (!ghost) { note(L('No demonstration for this step', 'Bu adımın gösterimi yok')); return; }
     const speed = QUICK.includes(runner.step.goal.type) ? 0.5 : 1, los = this.def.camera === 'los';
     const guest: Guest = { subject: { pos: new Vector3(), quat: new Quaternion(), vel: new Vector3(), vibration: 0, rotorHz: 0, radius: s.subject.radius }, throttle: 0, camera: los ? 'los' : 'chase' };
-    this.show = { ghost, t: -0.6, round: 0, rounds: los || ghost.duration / speed > 16 ? 1 : 2, speed, guest };
+    this.show = { ghost, t: -0.6, round: 0, rounds: los || ghost.duration / speed > 16 ? 1 : 2, speed, guest, passed: 0, last: new Vector3() };
+    s.guide.seek(0);
     this.pose(this.show);
+    this.show.last.copy(guest.subject.pos);
     s.setGuest(guest);
     this.refresh();
   };
@@ -132,8 +141,10 @@ export class Training implements SessionExtension {
     x.t += dt * x.speed;
     if (x.t > x.ghost.duration + 0.4) {
       if (x.round + 1 >= x.rounds) { this.stop(); return; }
-      x.round = 1; x.t = -0.6;
+      x.round = 1; x.t = -0.6; x.passed = 0;
       this.pose(x);
+      x.last.copy(x.guest.subject.pos);
+      this.s.guide.seek(0);
       this.s.setCamera('fpv', true);
       this.refresh();
     }
@@ -144,7 +155,7 @@ export class Training implements SessionExtension {
     const { runner } = this;
     if (runner.phase === 'done') return;
     // The own drone and the lesson wait while something is shown
-    if (this.show) { this.s.deps.sim.input[I.frozen] = 1; this.play(this.show, dt); return; }
+    if (this.show) { this.s.deps.sim.input[I.frozen] = 1; this.play(this.show, dt); if (this.show) this.follow(this.show); return; }
     if (runner.phase === 'card') {
       // Pilots with a radio in their hands confirm the card by pushing the throttle.
       this.cardT += dt;
@@ -155,8 +166,9 @@ export class Training implements SessionExtension {
     if (runner.epoch !== this.epoch) this.enter();
     const goal = runner.goal;
     if (goal instanceof GatesGoal && this.gates.length) {
-      const n = this.gates.length, i = goal.index;
-      this.s.guide.setGates(i < goal.count ? this.gates[i % n] : undefined, i + 1 < goal.count ? this.gates[(i + 1) % n] : undefined, runner.phase === 'fail');
+      this.mark(goal, goal.index, runner.phase === 'fail' || !!goal.note);
+      // Back to the last gate after a crash or past a missed one: the trail starts there again
+      if (goal.note || runner.phase !== 'fly') this.s.guide.seek(goal.index);
     }
     if (runner.phase === 'praise' || runner.phase === 'fail') {
       const h = lessonHud.peek();
@@ -165,12 +177,31 @@ export class Training implements SessionExtension {
     }
     if ((runner.phase as string) === 'done') this.done();
   }
+  private mark(goal: GatesGoal, i: number, missed: boolean): void {
+    const n = this.gates.length;
+    this.s.guide.setGates(i < goal.count ? this.gates[i % n] : undefined, i + 1 < goal.count ? this.gates[(i + 1) % n] : undefined, missed);
+  }
+  /** The marks go along with the drone of the demonstration. */
+  private follow(x: Show): void {
+    const { goal } = this.runner, a = x.last, b = x.guest.subject.pos;
+    if (!(goal instanceof GatesGoal) || !this.gates.length) return;
+    if (x.passed < goal.count && crossGate(goal.frames[x.passed % this.gates.length], a.x, a.y, a.z, b.x, b.y, b.z)?.hit) x.passed++;
+    a.copy(b);
+    this.mark(goal, x.passed, false);
+  }
   private enter(): void {
     const { runner } = this;
     this.epoch = runner.epoch;
     this.markers.show(runner.markers, this.ground);
     this.gates = runner.goal instanceof GatesGoal ? runner.goal.frames.map((f) => resolved(f.spec)) : [];
     if (!this.gates.length) this.s.guide.setGates(undefined, undefined, false);
+    const g = runner.step.goal, i = runner.index;
+    if (g.type === 'course' && (g.laps ?? 1) === 1 && this.gates.length) {
+      const { s } = this, f = runner.flight;
+      if (!this.lines.has(i)) this.lines.set(i, courseLine(s.req.map, s.world.gates, s.craft, g.course, 1, [f.x, f.y, f.z], f.heading, s.clear));
+      this.line = this.lines.get(i)!;
+    } else this.line = null;
+    this.s.guide.setLine(this.line);
     if (runner.assist > this.eased) note(L('The limits are a little wider now. Take your time.', 'Sınırlar biraz genişledi. Acele etme.'));
     this.eased = runner.assist;
   }
@@ -182,7 +213,8 @@ export class Training implements SessionExtension {
     this.markers.root.visible = !this.s.replay && !this.s.photo && this.runner.phase !== 'done';
     this.cues.root.visible = this.markers.root.visible && !this.show;
     if (this.cues.root.visible) this.cues.update(dt, this.runner, engine.camera, engine.exposure, this.ground);
-    if (this.s.guide.root.visible) this.s.guide.update(dt, this.s.subject.pos, this.s.subject.vel.length(), engine.exposure, false);
+    const x = this.show ? this.show.guest.subject : this.s.subject;
+    if (this.s.guide.root.visible) this.s.guide.update(dt, x.pos, x.vel.length(), engine.exposure, !!this.line);
   }
 
   private done(): void {
@@ -195,7 +227,7 @@ export class Training implements SessionExtension {
     s.finish({
       kind: 'lesson', map: s.req.map, drone: s.drone.name, stars: r.stars, score: r.score, time: r.time,
       lesson: { id: def.id, title: def.title, note: lessonNote },
-      goals: [{ label: L('All steps flown', 'Bütün adımlar uçuldu'), done: !r.skipped, star: 1 }, ...r.criteria.map((c) => ({ label: c.text, done: c.ok && !r.skipped, value: c.value, star: c.star }))],
+      goals: [{ label: L('All steps flown', 'Bütün adımlar uçuldu'), done: !r.skipped, star: 1 }, ...r.criteria.map((c) => ({ label: inUnits(c.text), done: c.ok && !r.skipped, value: mph(c.value), star: c.star }))],
       next: other && { label: { en: `Next: ${other.title.en}`, tr: `Sıradaki: ${other.title.tr}` }, run: () => this.open(other.id) },
     });
   }

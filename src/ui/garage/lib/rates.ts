@@ -61,7 +61,7 @@ function curve(type: number, r: RawRate, stick: number): number {
   return c * base / clamp(1 - x * sf, 0.01, 1);
 }
 /** Slope at the centre: deg/s per full stick. */
-export const centreOf = (type: number, r: RawRate): number => rateAt(type, r, 0.01) * 100;
+export const centreOf = (type: number, r: RawRate): number => rateAt(type, r, 0.0005) * 2000;
 export const maxOf = (type: number, r: RawRate): number => rateAt(type, r, 1);
 
 const GRID = Array.from({ length: 40 }, (_, i) => (i + 1) / 40);

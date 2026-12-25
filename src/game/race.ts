@@ -167,8 +167,9 @@ export class Race {
     s.lapTimes.push(lap);
     this.lapResults.push({ time: lap, splits: this.lapSplits, valid: true });
     const best = lap < this.bestLap;
+    const delta = this.bestLap < Infinity ? lap - this.bestLap : undefined;
     if (best) this.bestLap = lap;
-    this.emit('race:lap', { lap: s.lapTimes.length, time: lap, best });
+    this.emit('race:lap', { lap: s.lapTimes.length, time: lap, best, delta });
     if (this.passed < this.total) s.lap++;
     this.beginLap(time);
   }

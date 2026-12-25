@@ -36,10 +36,12 @@ export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: Pa
   // The three numbers of a rate curve mean something else in every rate system.
   const m = /^rates\.(rc|super|expo)_/.exec(p.key), rate = m && RATE_FIELDS[Math.round(valueIn(drone, 'rates.type'))]?.[m[1] as 'rc' | 'super' | 'expo'];
   // The idle speed is stored in hundreds of rpm, like in Betaflight, nobody has to know that.
-  const rpm = p.unit === 'x100 rpm', by = rate ? rate.scale : rpm ? 100 : 1, unit = rate ? rate.unit : rpm ? 'rpm' : p.unit === 'us' ? 'µs' : p.unit, d = rate ? rate.digits : digits(p.step);
+  const rpm = p.unit === 'x100 rpm', by = rate ? rate.scale : rpm ? 100 : 1, unit = rate ? rate.unit : rpm ? 'rpm' : p.unit === 'us' ? 'µs' : p.unit, d = rate ? rate.digits : Math.max(digits(p.step), def % 1 ? 1 : 0);
   const show = (x: number) => (p.options ? t(p.options[Math.round(x)] ?? p.options[0]) : p.toggle ? t(x ? L('on', 'açık') : L('off', 'kapalı')) : p.off && x === 0 ? t(p.off) : withUnit(num(x * by, d), unit === 'enum' || unit === 'bool' ? '' : unit.replace('deg', '°')));
   const set = (x: number) => setTune({ [p.key]: Math.abs(x - def) < 1e-9 ? null : x }, { key: p.key });
   const label = where && p.axis ? `${rate ? t(rate.label) : t(p.group).split(',')[0]} ${t(p.label).toLocaleLowerCase(lang.value)}` : t(p.label), reset = Math.abs(v - def) > 1e-9;
+  // A coarse grid that starts beside the round numbers (1, 11, 21) would never let anybody type 300.
+  const step = p.step > 1 && (p.def - p.min) % p.step ? 1 : p.step;
   const max = Math.max(REACH[p.key] ?? p.max, v, def), cli = CLI_NAME.get(p.key);
   // The scale has its own way back to the default, switches and lists need one beside them.
   const plain = p.toggle || p.options, back = plain && <button type="button" class={`k-reset ${reset ? '' : 'k-hidden'}`} tabIndex={reset ? 0 : -1} aria-hidden={!reset} title={t(L('Default: {v}', 'Varsayılan: {v}'), { v: show(def) })} aria-label={`${label}: ${t(L('Default: {v}', 'Varsayılan: {v}'), { v: show(def) })}`} onClick={() => setTune({ [p.key]: null })}><Icon name="reset" size={0.95} /></button>;
@@ -48,7 +50,7 @@ export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: Pa
       <div class="g-tune-name"><span>{p.axis && <i style={{ background: `var(--axis-${p.axis})` }} />}{label}</span>{where ? <small>{where}</small> : cli && <small>{cli}</small>}{changed && <b>{t(L('was {v}', 'önce {v}'), { v: show(was) })}</b>}</div>
       {p.toggle ? <Toggle class="g-bare" label={label} value={v > 0.5} onChange={(x) => set(x ? 1 : 0)} />
         : p.options ? (p.options.length <= 4 ? <SegmentedControl hideLabel size="s" label={label} value={Math.round(v)} onChange={set} options={p.options.map((o, value) => ({ value, label: t(o) }))} /> : <Select hideLabel label={label} value={Math.round(v)} onChange={set} options={p.options.map((o, value) => ({ value, label: t(o) }))} />)
-          : <Slider compact hideLabel label={label} value={v} min={p.min} max={max} step={p.step} default={def} color={p.axis ? `--axis-${p.axis}` : undefined} format={(x) => (p.off && x === 0 ? t(p.off) : show(x))} parse={(s) => (p.off && s.trim().toLocaleLowerCase(lang.value) === t(p.off) ? 0 : parseNum(s) / by)} onChange={set} class="g-tune-slider" />}
+          : <Slider compact hideLabel label={label} value={v} min={p.min} max={max} step={step} default={def} color={p.axis ? `--axis-${p.axis}` : undefined} format={(x) => (p.off && x === 0 ? t(p.off) : show(x))} parse={(s) => (p.off && s.trim().toLocaleLowerCase(lang.value) === t(p.off) ? 0 : parseNum(s) / by)} onChange={set} class="g-tune-slider" />}
       {back}
       {(!terse || off) && <p class="g-tune-help">{off ? t(L('No effect right now, another setting switches this off.', 'Şu an etkisi yok, başka bir ayar bunu devre dışı bırakıyor.')) : t(rate ? rate.hint : p.help)}</p>}
     </div>
@@ -69,7 +71,8 @@ export function TabEditor({ drone, tab, children }: { drone: DroneConfig; tab: T
 
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 export function searchParams(q: string): ParamInfo[] {
-  const words = fold(q).split(/[\s_]+/).filter(Boolean);
+  // Everything is written gyro here, some pilots spell it the way they say it.
+  const words = fold(q).replace(/jiro/g, 'gyro').split(/[\s_]+/).filter(Boolean);
   if (!words.length) return [];
   const score = (p: ParamInfo) => { const name = fold(`${p.label.en} ${p.label.tr} ${p.group.en} ${p.group.tr} ${CLI_NAME.get(p.key) ?? ''} ${p.key}`.replace(/[_.]/g, ' ')), text = fold(`${p.help.en} ${p.help.tr}`); let s = 0; for (const w of words) { if (name.includes(w)) s += name.split(' ').some((x) => x.startsWith(w)) ? 3 : 2; else if (text.includes(w)) s += 1; else return 0; } return s; };
   return [...PARAMS.values()].map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.p).slice(0, 40);

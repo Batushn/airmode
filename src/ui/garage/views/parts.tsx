@@ -41,7 +41,7 @@ export function facts(p: PartSpec): string[] {
   }
 }
 interface Facet { label: L10n; of: (p: PartSpec) => string; name?: (v: string) => string }
-const FACET: Partial<Record<Kind, Facet>> = {
+export const FACET: Partial<Record<Kind, Facet>> = {
   frame: { label: L('Prop size', 'Pervane ölçüsü'), of: (p) => { const d = (p as FrameSpec).prop_max_in; return d < 2.2 ? 'whoop' : d < 4.5 ? '3' : d < 5.6 ? '5' : '7'; }, name: (v) => ({ whoop: 'Whoop', 3: '2-4"', 5: '5"', 7: '6-10"' })[v] ?? v },
   motor: { label: L('Stator', 'Stator'), of: (p) => { const d = parseInt((p as MotorSpec).stator.slice(0, 2), 10); return d < 12 ? 'a' : d < 21 ? 'b' : d < 25 ? 'c' : 'd'; }, name: (v) => ({ a: '07-11', b: '12-20', c: '22-24', d: '25-31' })[v] ?? v },
   prop: { label: L('Size', 'Ölçü'), of: (p) => { const d = (p as PropSpec).diameter_in; return d < 2.2 ? 'w' : d < 4.6 ? '3' : d < 5.6 ? '5' : '7'; }, name: (v) => ({ w: 'Whoop', 3: '2-4"', 5: '5"', 7: '6-10"' })[v] ?? v },

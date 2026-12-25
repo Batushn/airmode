@@ -409,7 +409,7 @@ export class GameAudio {
     on('session:start', () => { this.pilot = null; this.now = 0; this.lastHit = this.lastTick = -1; this.nextBeep = 0; this.lostTimer = -1; this.cellAverage = 4.2; this.wasWet = false; this.duck = this.appliedDuck = 1; this.levels(0.05); this.shot('esc_start', 'motors', 0.16, { delay: 0.5 }); });
     on('session:end', () => { this.endScrape(); this.setAmbience([]); hush(); });
     on('drone:contact', (e) => { this.material = MATERIAL_NAMES[e.material] ?? 'default'; this.hit(e.impulse / this.mass, this.material, e.pos); });
-    on('drone:crash', (e) => this.hit(Math.max(3, e.impulse / this.mass), this.material, e.pos));
+    on('drone:crash', (e) => { if (e.speed > 0) this.hit(Math.max(3, e.speed), this.material, e.pos); });
     on('drone:prop_strike', (e) => { if (this.now - this.lastTick > 0.035) { this.lastTick = this.now; this.shot('prop_tick', 'crash', 0.45 + Math.random() * 0.2, { rate: 0.85 + Math.random() * 0.4, pos: e.pos }); } });
     on('drone:prop_break', (e) => this.shot('prop_break', 'crash', 0.9, { rate: 0.95 + Math.random() * 0.1, pos: e.pos }));
     on('drone:arm', () => this.shot('arm', 'motors', 0.2, { pos: this.here() }));

@@ -32,7 +32,7 @@ const HALF = [0.75, 0.75, 0.75, 1.7, 1.9];
 
 /** Level places: x, z, radius, blend, height. */
 const LEVELS: [number, number, number, number, number][] = [
-  [CLEARING.x, CLEARING.z, CLEARING.r - 4, 16, CLEARING.y], [YARD.x, YARD.z, YARD.r - 3, 14, YARD.y], [COVERED[0], COVERED[1], 11, 20, 3.55], [FOOTLOG[0], FOOTLOG[1], 9, 18, 3.5], [SPRING[0], SPRING[1], 3.5, 9, 1.5], [CABIN[0], CABIN[1], 6.5, 9, 1.85],
+  [YARD.x, YARD.z, YARD.r - 3, 14, YARD.y], [COVERED[0], COVERED[1], 11, 20, 3.55], [FOOTLOG[0], FOOTLOG[1], 9, 18, 3.5], [SPRING[0], SPRING[1], 4.5, 20, 1.4], [CABIN[0], CABIN[1], 6.5, 9, 1.6],
 ];
 export const lakeEdge = (x: number, z: number): number => { const dx = (x - LAKE.x) / LAKE.rx, dz = (z - LAKE.z) / LAKE.rz; return Math.hypot(dx, dz) * (0.86 + 0.28 * noise(x * 0.055 + 4, z * 0.055)); };
 
@@ -42,6 +42,7 @@ function base(x: number, z: number): number {
   h += 0.55 * (fbm(x * 0.11, z * 0.11) - 0.5);
   const t = Math.hypot(x - TOWER.x, z - TOWER.z) * (0.9 + 0.2 * noise(x * 0.09, z * 0.09));
   h = lerp(h, 3 + TOWER.rise, smooth(33, 6.5, t));
+  h = lerp(h, CLEARING.y(z), smooth(CLEARING.r + 12, CLEARING.r - 4, Math.hypot(x - CLEARING.x, z - CLEARING.z)));
   for (const [lx, lz, lr, lf, ly] of LEVELS) h = lerp(h, ly, smooth(lr + lf, lr, Math.hypot(x - lx, z - lz)));
   return h;
 }
@@ -56,8 +57,9 @@ function shape(x: number, z: number): number {
   if (way.d < half + 4) h = lerp(beds[way.line]![way.i]! - 0.1, h, smooth(half, half + 3.6, way.d));
   const e = lakeEdge(x, z);
   if (e < 1.36) h = lerp(LAKE.bed, h, smooth(0.74, 1.36, e));
-  const b = toBrook(x, z), wide = 1.2 + 0.9 * noise(x * 0.14, z * 0.14);
-  if (b.d < 11) h = lerp(Math.min(h, -0.65), h, smooth(wide, 6.2 + 2 * noise(x * 0.07 + 5, z * 0.07), b.d));
+  // no canal: bays and shallow banks, but not where something spans it
+  const b = toBrook(x, z), free = smooth(11, 22, Math.min(Math.hypot(x - COVERED[0], z - COVERED[1]), Math.hypot(x - FOOTLOG[0], z - FOOTLOG[1]))), bay = free * smooth(0.42, 0.8, noise(x * 0.085 + 11, z * 0.085 + 2)), wide = 1.2 + 0.9 * noise(x * 0.14, z * 0.14) + 2 * bay;
+  if (b.d < 15) h = lerp(Math.min(h, -0.65), h, smooth(wide, 6.2 + 2 * noise(x * 0.07 + 5, z * 0.07) + 5.5 * bay + 1.6 * free * noise(x * 0.31, z * 0.31), b.d));
   return h;
 }
 
@@ -94,7 +96,7 @@ export function paint(): string {
     // Wheels leave two ruts and a green strip in between, boots a single one
     const rut = road ? Math.max(clamp(1.25 - Math.abs(way.d - 0.95) / 0.6), 0.35 * clamp(half + 0.6 - way.d)) : clamp((half + 0.75 - way.d) / 0.9);
     const clearing = Math.hypot(x - CLEARING.x, z - CLEARING.z) + (n - 0.45) * 22, yard = Math.hypot(x - YARD.x, z - YARD.z) + (n - 0.45) * 14;
-    const start = clamp(1.3 - Math.hypot((x - 4) / 5.5, (z - 62) / 6)) * 0.9, porch = clamp(1.25 - Math.hypot(x + 18, z - 39.5) / 5) * 0.8;
+    const start = clamp(1.2 - Math.hypot((x - 4) / 4.6, (z - 62.5) / 4.6)) * 0.9, porch = clamp(1.25 - Math.hypot(x + 18, z - 39.5) / 5) * 0.8;
     const chips = smooth(YARD.r + 1, YARD.r - 8, yard);
     d[q] = 255 * clamp(Math.max(rut * (0.7 + n), start, porch, chips * 0.4 * n));
     d[q + 1] = 255 * smooth(0.55, -0.1, h + (n - 0.45) * 0.9);

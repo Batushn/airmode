@@ -1,4 +1,4 @@
-// Help drawn into the world: brackets on the next gate, a trail of soft arrows along the racing line, a pointer when the gate is out of sight.
+// Help drawn into the world: brackets on the next gate, a trail of soft arrows along the racing line. Out of sight the gate gets a pointer in the interface (Session.pointAtGate).
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import type { ResolvedGate } from '../core/types';
 import { lineAt, nearestOn, type LinePath } from './line';
@@ -94,6 +94,10 @@ export class RaceGuide {
   private gate: ResolvedGate | undefined;
   private second: ResolvedGate | undefined;
   private missed = false;
+
+  /** Gate that is due now. */
+  get target(): ResolvedGate | undefined { return this.gate; }
+  get off(): boolean { return this.missed; }
 
   constructor() {
     this.root.name = 'race guide';

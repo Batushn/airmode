@@ -13,15 +13,17 @@ import { go, loadStore, route, settings, userMaps, saveMap, type Screen } from '
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
 import '../core/analysis/markers';
 import { GameAudio } from '../audio/index';
-import { droneStats, PRESETS, toSimParams } from '../drone/index';
+import { checkCompatibility, droneStats, PRESETS, toSimParams } from '../drone/index';
 import { Input } from '../input/index';
 import { Osd } from '../osd/index';
 import { Engine } from '../render/engine';
 import { loadSim } from '../sim/sim';
 import { allMaps, currentDrone, droneById, launch, loadContent, mapInfo, infoOf, type MapInfo } from '../ui/content';
+import { presentable } from '../ui/garage/lib/fix';
 import { hud } from '../ui/hud-state';
 import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
 import { toast } from '../ui/kit';
+import { guessGpu } from '../ui/lib/gpu';
 import { App } from './app-impl';
 import { Attract } from './attract';
 import type { CameraMode } from './cameras';
@@ -58,13 +60,15 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     const app = new App({ engine, sim, input, audio, osd, osdCanvas, view: canvas, hooks: { extension, mapOf, editor } });
     installApp(app);
     expose.__app = app;
-    const content = loadContent({ maps: () => maps(o.maps ?? []), drones: async () => ({ presets: PRESETS, stats: (d) => droneStats(d, sim.performance(toSimParams(d))) }), lessons });
+    const content = loadContent({ maps: () => maps(o.maps ?? []), drones: async () => ({ presets: PRESETS, stats: (d) => { const p = presentable(d), s = droneStats(p, sim.performance(toSimParams(p))); return p === d ? s : { ...s, issues: checkCompatibility(d) }; } }), lessons });
     bootProgress(0.95, L('Opening the hangar', 'Hangar açılıyor'));
     await content;
     // From here on the first screen is up: loadStore() sets `booted`.
-    await loadStore();
+    const known = await loadStore();
     const quality = query.get('quality') as QualityLevel | null;
     if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[quality] } };
+    // A shared link opens a map before the first steps, where the preset is chosen otherwise.
+    else if (!known) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[guessGpu().quality] } };
     if (query.get('lang')) settings.value = { ...settings.value, language: query.get('lang') === 'tr' ? 'tr' : 'en' };
     input.applySettings(settings.value.controls);
     engine.applySettings(settings.value.graphics);

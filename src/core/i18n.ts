@@ -2,7 +2,8 @@ import { signal } from '@preact/signals';
 import type { L10n } from './types';
 
 export type Lang = 'en' | 'tr';
-export const lang = signal<Lang>('en');
+/** The start screen speaks the language of the browser, the stored choice arrives a moment later. */
+export const lang = signal<Lang>(typeof document === 'undefined' ? 'en' : detectLanguage());
 
 /** Text of a bilingual literal in the current language. Reading it inside a component subscribes to language changes. */
 export function t(text: L10n, vars?: Record<string, string | number>): string {

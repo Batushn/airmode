@@ -4,7 +4,7 @@ import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
 import { flying, hud, touching } from '../hud-state';
 import { IconButton, navEnabled } from '../kit';
-import { Countdown, Crash, Freestyle, FreeTasks, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Warnings } from './flight';
+import { Countdown, Crash, Freestyle, FreeTasks, GatePointer, Keys, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Tip, Warnings } from './flight';
 import { Loading } from './loading';
 import { LostController, PauseMenu, PhotoBar, ReplayBar, Result, TouchButtons } from './menus';
 
@@ -23,11 +23,13 @@ export function GameLayer() {
     <div class="hud" data-paused={paused.value || !!hud.result.value || undefined}>
       {wantsTouch && <div ref={touch} class="hud-touch" />}
       {show && <>
+        <GatePointer />
         <div class="hud-top"><RaceClock /><LapToast /><Freestyle /><RaceHint /></div>
         <LessonPanel />
         <FreeTasks />
         <Countdown />
-        <div class="hud-low"><Crash /><Prompt /><Note /><StickOverlay /></div>
+        <Keys />
+        <div class="hud-low"><Tip /><Crash /><Prompt /><Note /><StickOverlay /></div>
       </>}
       {hud.visible.value && <Warnings />}
       <StatsOverlay />

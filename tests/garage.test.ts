@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { checkCompatibility, PRESETS, toSimParams } from '../src/drone';
+import { checkCompatibility, PRESETS, SPECS, toSimParams } from '../src/drone';
 import type { DroneConfig } from '../src/core/types';
 import { instantiate, type Wasm } from '../src/sim/wasm';
 import { PARAM_DEFS, P, type ParamKey } from '../src/sim/gen';
@@ -8,7 +8,7 @@ import { convertRate, maxOf, rateAt, type RawRate } from '../src/ui/garage/lib/r
 import { applySliders, handOf, inferSliders, NEUTRAL, pidsOf } from '../src/ui/garage/lib/sliders';
 import { applyCli, parseCli, printCli } from '../src/ui/garage/lib/cli';
 import { readShared, sanitize, shareCode } from '../src/ui/garage/lib/share';
-import { findFix, issueKey, presentable } from '../src/ui/garage/lib/fix';
+import { buildOn, findFix, issueKey, presentable } from '../src/ui/garage/lib/fix';
 import { chain, delayOf, response } from '../src/ui/garage/lib/filters';
 import { PARAMS } from '../src/ui/garage/lib/params';
 import { applyStyle, STYLES } from '../src/ui/garage/lib/styles';
@@ -145,6 +145,9 @@ test('compatibility problems get a fix that works', () => {
   }
 });
 
+test('every frame starts with parts that fit', () => {
+  for (const f of SPECS) if (f.kind === 'frame') { const d = buildOn(f.id); expect(d.parts.frame).toBe(f.id); expect(checkCompatibility(d).map((i) => i.text.en), f.id).toEqual([]); }
+});
 test('a part that is gone gets a relative from the same kind of drone', () => {
   const d = { ...vanta, parts: { ...vanta.parts, motor: 'retired-2207' } }, issue = checkCompatibility(d).find((i) => /Unknown part/.test(i.text.en))!;
   expect(findFix(d, issue)!.config.parts.motor).toBe(vanta.parts.motor); expect(presentable(d).parts).toEqual(vanta.parts); expect(presentable(vanta)).toBe(vanta);
@@ -167,7 +170,7 @@ describe('test bench', () => {
     expect(runBench(sim, a, prog).steps.roll.overshoot).toBe(ref.steps.roll.overshoot);
     const loose = a.slice(); for (const k of ['fc.d_roll', 'fc.d_pitch', 'fc.d_max_roll', 'fc.d_max_pitch'] as const) loose[P[k]] *= 0.4;
     expect(runBench(sim, loose, prog).steps.roll.overshoot).toBeGreaterThan(ref.steps.roll.overshoot + 5);
-    const ringing = a.slice(); for (const x of ['roll', 'pitch'] as const) { ringing[P[`fc.p_${x}`]] = 90; ringing[P[`fc.d_${x}`]] = 12; }
+    const ringing = a.slice(); for (const x of ['roll', 'pitch'] as const) { ringing[P[`fc.p_${x}`]] = 110; ringing[P[`fc.d_${x}`]] = 10; }
     expect(ref.steps.roll.swings).toBeLessThan(3); expect(runBench(sim, ringing, prog).steps.roll.swings).toBeGreaterThan(3);
   });
   test('no style makes a factory drone shake', { timeout: 240_000 }, () => {

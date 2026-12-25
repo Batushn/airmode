@@ -48,6 +48,9 @@ const LABEL = {
 
 /** What the bounce light was calculated from, besides the geometry. */
 const LIT_BY = ['sky', 'sky_rotation', 'sun_intensity', 'ambient_intensity', 'floodlight'] as const;
+const lightOf = (env: MapDef['env']): string => JSON.stringify(LIT_BY.map((k) => env[k] ?? null));
+/** Up to this many pieces the bounce light follows a new sky by itself, above it waits for the button. */
+const RELIGHT = 600;
 /** Work that waits until the user pauses. */
 const IDLE = { terrain: false, scatter: false, water: false, layers: false, grass: false };
 
@@ -60,9 +63,12 @@ export class Stage {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private slow = { ...IDLE };
   private queue: Promise<void> = Promise.resolve();
-  private envBusy = false;
+  private envWork: Promise<void> | null = null;
   private envNext: MapDef['env'] | null = null;
-  /** True once geometry changed after the last bake. */
+  private baking: Promise<void> | null = null;
+  private relit: ReturnType<typeof setTimeout> | undefined;
+  private lent = false;
+  /** True once geometry or sky changed after the last bake. */
   lightStale = false;
   onBusy: (b: Busy | null) => void = () => undefined;
   /** After gates or spawns were resolved again. */
@@ -72,7 +78,7 @@ export class Stage {
   private constructor(readonly world: LiveWorld, readonly engine: Engine, map: MapDef) { this.applied = map; }
 
   static async create(map: MapDef, engine: Engine, sim: ISim | null, onProgress?: (p: number, l: L10n) => void): Promise<Stage> {
-    return new Stage(await buildWorld(working(map), engine, sim, onProgress), engine, map);
+    return new Stage(await buildWorld(working(map), engine, sim, onProgress, false), engine, map);
   }
 
   get map(): MapDef { return this.applied; }
@@ -101,7 +107,7 @@ export class Stage {
     if (d.terrain) this.applyTerrain(map, d.terrain);
     // Trees keep clear of gates and buildings, so they are placed again once the hand rests
     if (map.scatter.length && (d.added.length || d.updated.length || d.removed.length || d.courses || d.spawns)) this.slow.scatter = true;
-    if (d.env && LIT_BY.some((k) => JSON.stringify(before.env[k]) !== JSON.stringify(map.env[k]))) this.lightStale = true;
+    if (d.env && lightOf(before.env) !== lightOf(map.env)) this.relight();
     if (d.added.length || d.updated.length || d.removed.length || d.terrain) { this.lightStale = true; this.engine.invalidateShadows(); }
     if (Object.values(this.slow).some(Boolean)) this.later();
   }
@@ -144,12 +150,17 @@ export class Stage {
   private setEnv(env: MapDef['env']): void {
     this.world.def.env = env;
     this.envNext = env;
-    if (this.envBusy) return;
-    this.envBusy = true;
-    void (async () => {
+    this.envWork ??= (async () => {
       while (this.envNext && !this.dead) { const e = this.envNext; this.envNext = null; await this.world.setEnvironment(e).catch((x: unknown) => console.error('environment', x)); }
-      this.envBusy = false;
+      this.envWork = null;
     })();
+  }
+  /** Bounce light belongs to its sky: that of noon would glow in the night. The plain light of the new sky takes over at once, its bounce light follows. */
+  private relight(): void {
+    this.lightStale = true;
+    this.engine.setProbes(null);
+    clearTimeout(this.relit);
+    if (!this.lent && this.engine.settings.probes && this.applied.objects.length > 0 && this.applied.objects.length <= RELIGHT) this.relit = setTimeout(() => { void this.bake(); }, 900);
   }
   /** Expensive parts wait until the user pauses. */
   private later(): void {
@@ -178,11 +189,22 @@ export class Stage {
       this.onBusy(null);
     }));
   }
-  async bake(): Promise<void> {
+  bake(): Promise<void> {
+    clearTimeout(this.relit);
+    return (this.baking ??= this.bakeNow().catch((e: unknown) => console.error('bounce light', e)).finally(() => { this.baking = null; }));
+  }
+  private async bakeNow(): Promise<void> {
     await this.settle();
+    await this.envWork;
+    if (this.dead) return;
     this.setGhost(null); this.flushGhost();
+    const map = this.applied;
     this.onBusy({ label: LABEL.bake, p: 0 });
-    try { await this.world.rebake((p) => this.onBusy({ label: LABEL.bake, p })); this.lightStale = false; } finally { this.onBusy(null); }
+    try { await this.world.rebake((p) => this.onBusy({ label: LABEL.bake, p })); } finally { this.onBusy(null); }
+    // The map may have moved on in the meantime
+    if (lightOf(map.env) !== lightOf(this.applied.env)) { this.relight(); return; }
+    this.lightStale = map.objects !== this.applied.objects || map.terrain !== this.applied.terrain;
+    this.onBusy(null);
   }
 
   // ── ghost: the piece on the cursor is a real object, so it looks exactly like it will after the click
@@ -284,6 +306,8 @@ export class Stage {
 
   /** Prepares the running world for a flight. `spawn` replaces the start block. */
   async lend(spawn?: MapDef['spawns'][number]): Promise<LiveWorld> {
+    this.lent = true;
+    clearTimeout(this.relit);
     this.setGhost(null); this.flushGhost();
     await this.settle();
     await new Promise((r) => { setTimeout(r, 0); }); // objects that were hidden arrive a moment later
@@ -293,13 +317,14 @@ export class Stage {
   }
   /** Puts the world back after the flight. */
   restore(): void {
+    this.lent = false;
     this.world.def.spawns = this.applied.spawns;
     this.world.refreshCourses();
     this.engine.setFeed({ style: 'clean', signal: 1, vignette: 0, grain: 0, sharpen: 0 });
     this.engine.cut();
     this.engine.invalidateShadows();
   }
-  dispose(): void { this.dead = true; clearTimeout(this.timer); this.world.dispose(); }
+  dispose(): void { this.dead = true; clearTimeout(this.timer); clearTimeout(this.relit); this.world.dispose(); }
 }
 
 /** The world edits its own copy of the lists, the document stays immutable. */

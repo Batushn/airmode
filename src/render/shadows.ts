@@ -63,6 +63,11 @@ export class SunShadows {
   private cascades: Cascade[] = [];
   private tile = 0;
   private trigger = new THREE.PerspectiveCamera();
+  /**
+   * The world under another name. three keeps the set of lamps per scene, and a set that changes between the shadow pass and the picture makes it
+   * look up the program of every material again, in every frame: a fifth of all script time and most of the garbage.
+   */
+  private readonly stage = new THREE.Scene();
   private dir = new THREE.Vector3(0, 1, 0);
   private toLight = new THREE.Matrix4();
   private fromLight = new THREE.Matrix4();
@@ -84,6 +89,7 @@ export class SunShadows {
     this.trigger.layers.set(LAYER_TRIGGER);
     this.shadow.camera.layers.mask = 1 | (1 << LAYER_SHADOW_ONLY);
     this.shadow.autoUpdate = false;
+    this.stage.matrixWorldAutoUpdate = false;
     this.reversed = renderer.state.buffers.depth.getReversed();
     this.canSoften = renderer.extensions.has('OES_texture_float_linear') && renderer.extensions.has('EXT_color_buffer_float');
     const geo = new THREE.BufferGeometry();
@@ -245,7 +251,8 @@ export class SunShadows {
     r.autoClear = false;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
-    r.render(scene, this.trigger);
+    this.stage.children = scene.children;
+    r.render(this.stage, this.trigger);
     r.shadowMap.enabled = false;
     this.debug.drawn = due.length;
     if (this.blockers) this.reduce(due);

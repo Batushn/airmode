@@ -1,5 +1,5 @@
 // All views of a flight. Every camera is built from continuous rotations, nothing here can flip when the drone passes overhead or rolls through zenith.
-import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three';
+import { MathUtils, Quaternion, Vector3, type Box3, type PerspectiveCamera } from 'three';
 import type { DroneModel, InputFrame, Vec3 } from '../core/types';
 import type { ISim } from '../sim/api';
 import { DEG, Tracker, clamp, ease, smoothstep, wrapPi } from './maths';
@@ -19,6 +19,8 @@ const UP = new Vector3(0, 1, 0);
 const a = new Vector3();
 const b = new Vector3();
 const c = new Vector3();
+const half = new Vector3();
+const TINY = new Vector3(0.05, 0.05, 0.05);
 const qa = new Quaternion();
 const o3: Vec3 = [0, 0, 0];
 const d3: Vec3 = [0, 0, 0];
@@ -176,6 +178,9 @@ class PilotCamera {
     pos.copy(this.eye);
     a.copy(s.pos).addScaledVector(s.vel, 0.04).sub(pos);
     const d = Math.max(0.3, a.length());
+    // Below eye level the drone sits in the lower part of the picture: a pilot looks over it and keeps the horizon and the track in view.
+    const flat = Math.hypot(a.x, a.z), down = Math.atan2(-a.y, flat);
+    if (down > 0 && flat > 0.05) a.y = -Math.tan(down - Math.min(down * 0.6, this.fov * DEG * 0.26)) * flat;
     quat.copy(this.track.aim(a, dt, 0.06, 0.25));
     // The eye concentrates on a distant drone. It should not shrink below what a pilot can still read.
     const want = clamp((2 * Math.atan((s.radius * 26) / d)) / DEG, 13, 64) / this.zoom;
@@ -298,7 +303,11 @@ export class TvDirector {
   private current = -1;
   private readonly track = new Tracker();
 
-  constructor(play: Playback, private readonly cast: Cast, private readonly ground: (x: number, z: number) => number, radius = 0.15) {
+  /** Crowns near the part that is being planned. */
+  private leaves: Box3[] = [];
+
+  /** @param crowns bounds of trees and bushes: leaves stop no ray and no drone, but a camera between them shows nothing else */
+  constructor(play: Playback, private readonly cast: Cast, private readonly ground: (x: number, z: number) => number, radius = 0.15, crowns: readonly Box3[] = []) {
     const pose = makePose();
     const p = new Vector3();
     const dir = new Vector3();
@@ -318,6 +327,7 @@ export class TvDirector {
       if (dir.lengthSq() < 0.5) dir.set(0, 0, -1).applyQuaternion(pose.quat).setY(0);
       dir.normalize();
       side.set(-dir.z, 0, dir.x);
+      this.leaves = crowns.filter((x) => Math.hypot((x.min.x + x.max.x) / 2 - p.x, (x.min.z + x.max.z) / 2 - p.z) < 45 + (x.max.x - x.min.x) / 2);
       let best = 0.55;
       let chosen: Vector3 | null = null;
       for (let i = 0; i < 12; i++) {
@@ -336,13 +346,29 @@ export class TvDirector {
   private rate(play: Playback, spot: Vector3, from: number, to: number, pose: Pose): number {
     let seen = 0;
     const N = 6;
+    for (const x of this.leaves) {
+      const low = x.min.y + 0.1 * (x.max.y - x.min.y), reach = 0.45 * (x.max.x - x.min.x) + 0.3;
+      if (spot.y > low && spot.y < x.max.y + 0.3 && Math.hypot((x.min.x + x.max.x) / 2 - spot.x, (x.min.z + x.max.z) / 2 - spot.z) < reach) return 0;
+    }
     for (let i = 0; i < N; i++) {
       play.sample(from + ((to - from) * (i + 0.5)) / N, pose);
       const d = spot.distanceTo(pose.pos);
       if (d < 0.8) return 0;
-      if (openWay(this.cast, spot, pose.pos, -0.2) >= 0.999) seen += d > 40 ? 0.4 : 1;
+      if (openWay(this.cast, spot, pose.pos, -0.2) >= 0.999 && !this.hidden(spot, pose.pos)) seen += d > 40 ? 0.4 : 1;
     }
     return seen / N;
+  }
+  /** Does a crown stand between the two? It is taken as an egg above the bare part of the trunk. */
+  private hidden(from: Vector3, to: Vector3): boolean {
+    for (const x of this.leaves) {
+      const h = x.max.y - x.min.y;
+      c.set((x.min.x + x.max.x) / 2, x.min.y + 0.6 * h, (x.min.z + x.max.z) / 2);
+      half.set(0.4 * (x.max.x - x.min.x), 0.36 * h, 0.4 * (x.max.z - x.min.z)).max(TINY);
+      a.copy(from).sub(c).divide(half); b.copy(to).sub(c).divide(half).sub(a);
+      const t = clamp(-a.dot(b) / Math.max(1e-6, b.lengthSq()), 0, 1);
+      if (a.addScaledVector(b, t).lengthSq() < 1) return true;
+    }
+    return false;
   }
   /** Returns false when this part should be shown by the chase camera. */
   update(dt: number, t: number, s: Subject, pos: Vector3, quat: Quaternion): boolean {

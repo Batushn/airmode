@@ -28,8 +28,15 @@ export function date(iso: string): string {
   return d.toLocaleDateString(lang.value === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 }
 export const speed = (kmh: number) => (units.value === 'imperial' ? `${Math.round(kmh / 1.609)} mph` : `${Math.round(kmh)} km/h`);
+/** Lessons are written in km/h. With an imperial OSD every speed in the text becomes mph. */
+export const inUnits = (x: L10n): L10n => (units.value === 'imperial' ? { en: mph(x.en), tr: mph(x.tr) } : x);
+export const mph = (s: string): string => (units.value === 'imperial' ? s.replace(/(\d+)(?:(\D{1,5})(\d+))? km\/h/g, (_, a: string, to: string | undefined, b: string | undefined) => `${Math.round(+a / 1.609)}${b ? `${to}${Math.round(+b / 1.609)}` : ''} mph`) : s);
 export const size = (m: number) => (units.value === 'imperial' ? `${Math.round(m * 3.281 / 10) * 10} ft` : m >= 1000 ? `${decimal((m / 1000).toFixed(1))} km` : `${Math.round(m)} m`);
+/** Short distances in flight, where 3 280 ft would say nothing. */
+export const height = (m: number) => (units.value === 'imperial' ? `${Math.round(m * 3.281)} ft` : `${Math.round(m)} m`);
 export const weight = (g: number) => (units.value === 'imperial' ? `${decimal((g / 28.35).toFixed(1))} oz` : `${Math.round(g)} g`);
+/** 1.42 M, for counts nobody reads to the last digit. */
+export const millions = (n: number) => `${decimal((n / 1e6).toFixed(2))} M`;
 export const bytes = (n: number) => (n > 1e6 ? `${decimal((n / 1e6).toFixed(1))} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 export const CATEGORY: Record<MapDef['category'], L10n> = {

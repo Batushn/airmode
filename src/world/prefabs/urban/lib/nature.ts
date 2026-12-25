@@ -18,8 +18,9 @@ export function leafUv(shape: LeafShape, v0 = 0, v1 = 1): number[] { const u = S
 const HELP = /* glsl */ `
 vec3 natH(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 vec2 natQ() { vec3 a = abs(vObjN); return a.x > a.y && a.x > a.z ? vObjP.zy : (a.y > a.z ? vObjP.xz : vObjP.xy); }
-vec3 natBump(vec3 n, vec3 p, float h) { vec3 dx = dFdx(p), dy = dFdy(p), r1 = cross(dy, n), r2 = cross(n, dx); float d = dot(dx, r1); return normalize(abs(d) * n - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2)); }
-vec2 natTilt = vec2(0.0); float natHeight = 0.0;
+/** dh: change of the height from pixel to pixel. */
+vec3 natBump(vec3 n, vec3 p, vec2 dh) { vec3 dx = dFdx(p), dy = dFdy(p), r1 = cross(dy, n), r2 = cross(n, dx); float d = dot(dx, r1); return normalize(abs(d) * n - sign(d) * (dh.x * r1 + dh.y * r2)); }
+vec2 natTilt = vec2(0.0), natSlope = vec2(0.0); float natHeight = 0.0;
 `;
 const LEAF = /* glsl */ `
 varying vec2 vLeaf;
@@ -61,7 +62,7 @@ float leafShape(float kind, vec2 p) {
   return 0.97 * pow(sin(3.1415 * pow(y, 0.52)), 0.75) - ax;
 }
 `;
-/** Each body changes diffuseColor and may set natTilt (leaning leaves) or natHeight (metres of relief). */
+/** Each body changes diffuseColor and may set natTilt (leaning leaves), natHeight (metres of relief) or natSlope (its change per pixel). */
 const BODY: Record<NatureKind, string> = {
   leaf: /* glsl */ `{
     float kind = floor(vLeaf.x * 0.5 + 0.0001); vec2 p = vec2((vLeaf.x - 2.0 * kind) * 2.0 - 1.0, vLeaf.y); if (leafShape(kind, p) < 0.0) discard;
@@ -96,13 +97,17 @@ const BODY: Record<NatureKind, string> = {
     diffuseColor.rgb *= 0.95 + 0.06 * (b.g - 0.5) + 0.05 * (c.r - 0.5);
   }`,
   soil: /* glsl */ `{
-    vec2 p = natQ(); float px = max(length(dFdx(p)), length(dFdy(p))) / 0.01, deep = 1.0, speck = 0.0; vec3 a = smudge(1.1), g = smudge(7.0); p += 0.02 * (vec2(a.g, smudge(1.7).r) - 0.5);
+    // The slope is computed, not taken from screen derivatives of the height: those are the same for 2 x 2 pixels and crumbs this small turn into blocks.
+    vec2 p = natQ(), dx = dFdx(p), dy = dFdy(p), slope = vec2(0.0); float px = max(length(dx), length(dy)), deep = 1.0, speck = 0.0; vec3 a = smudge(1.1), g = smudge(7.0); p += 0.02 * (vec2(a.g, smudge(1.7).r) - 0.5);
     for (int k = 0; k < 3; k++) {
-      // the relief has to be continuous and wider than a few pixels: the bump comes from screen derivatives, which turn into blocks otherwise
-      float size = k == 0 ? 0.061 : k == 1 ? 0.023 : 0.0095, fade = 1.0 - smoothstep(0.08, 0.3, px * 0.01 / size), tone = 0.74, high = 0.0; vec2 q = p / size + float(k) * 5.3, c = floor(q), f = q - c;
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)); vec3 h = natH(c + o + float(k) * 41.0); float r = 0.14 + 0.72 * h.z * h.z, e = length((f - o - h.xy) * vec2(1.0, 0.75 + 0.5 * h.x)) / r, up = r * (1.0 - e * e); if (up > high) { high = up; tone = 0.72 + 0.5 * h.y; if (k == 2) speck = step(0.99, h.x) * step(e, 0.6) * fade; } }
-      natHeight += size * 0.6 * high * fade; deep *= mix(1.0, tone, fade * 0.75);
+      float size = k == 0 ? 0.061 : k == 1 ? 0.023 : 0.0095, fade = 1.0 - smoothstep(0.12, 0.45, px / size), tone = 0.74, high = 0.0; vec2 q = p / size + float(k) * 5.3, c = floor(q), f = q - c, lean = vec2(0.0);
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j)); vec3 h = natH(c + o + float(k) * 41.0); float r = 0.14 + 0.72 * h.z * h.z; vec2 s = vec2(1.0, 0.75 + 0.5 * h.x), e = (f - o - h.xy) * s / r; float up = r * (1.0 - dot(e, e));
+        if (up > high) { high = up; lean = -2.0 * e * s; tone = 0.72 + 0.5 * h.y; if (k == 2) speck = step(0.99, h.x) * step(dot(e, e), 0.36) * fade; }
+      }
+      slope += 0.42 * lean * fade; deep *= mix(1.0, tone, fade * 0.75);
     }
+    natSlope = vec2(dot(slope, dx), dot(slope, dy));
     diffuseColor.rgb *= deep * (0.72 + 0.6 * a.g) * (0.8 + 0.4 * g.r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.36), speck);
   }`,
 };
@@ -123,7 +128,7 @@ function material(ctx: PrefabContext, kind: NatureKind): THREE.MeshStandardMater
     sh.uniforms.uSmudge = { value: smudgeTexture() };
     sh.vertexShader = SMUDGE_VERT_PARS + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + SMUDGE_VERT);
     sh.fragmentShader = SMUDGE_PARS + HELP + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + BODY[kind])
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind === 'foliage' ? 'normal = normalize(normal + vec3(natTilt, 0.0));' : 'normal = natBump(normal, -vViewPosition, natHeight);'}`);
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${kind === 'foliage' ? 'normal = normalize(normal + vec3(natTilt, 0.0));' : 'normal = natBump(normal, -vViewPosition, natSlope + vec2(dFdx(natHeight), dFdy(natHeight)));'}`);
   };
   m.customProgramCacheKey = () => `airmode-nature-${kind}`;
   if (ctx.patch) m = ctx.patch(m, { triplanar: false });

@@ -24,6 +24,13 @@ export function inertia(items: MassItem[], cg: Vec3): Vec3 {
   return [ix * 1e-9, iy * 1e-9, iz * 1e-9];
 }
 
+/**
+ * What a silhouette does not show: antennas, wires, screws and gaps, and the slipstream that hits arms and motors faster than the craft flies. Fitted to ten
+ * craft with a published top speed (150 to 170 km/h for a 5 inch, 105 to 145 for ducted ones, 50 to 85 for whoops), 1 % off on average and at most 15 %.
+ * How far a craft leans at a speed follows: 10 degrees for 10 m/s and 45 for 26 m/s with a 5 inch. docs/PHYSICS.md, section 10.
+ */
+const ROUGH = 1.4;
+
 /** Drag areas in m2 from the silhouettes, with the height and the fore-aft position of their centre (mm, build frame). */
 export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: number; cz: number } {
   const d = l.frame.design, whoop = d.build === 'whoop';
@@ -50,7 +57,7 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
   }
   if (l.hoopRadius) parts.push([4 * l.hoopRadius * 5, 4 * l.hoopRadius * 5, 8 * Math.PI * l.hoopRadius * 4, l.propY - 8, 0, 1.1]);
   let x = 0, y = 0, z = 0, my = 0, mz = 0;
-  for (const [f, s, t, cy, cz, cd] of parts) { z += f * cd; x += s * cd; y += t * cd; my += (f + s) * cd * cy; mz += s * cd * cz; }
+  for (const [f, s, t, cy, cz, c] of parts) { const cd = c * ROUGH; z += f * cd; x += s * cd; y += t * cd; my += (f + s) * cd * cy; mz += s * cd * cz; }
   for (const e of l.extras_) {
     const a = e.part.cda_add * 1e6;
     x += a; z += a; y += a * 0.7; my += 2 * a * e.pos[1]; mz += a * e.pos[2];
@@ -62,7 +69,11 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
 const CHEM = { lipo: 0, lihv: 1, liion: 2 } as const;
 /** How far the lip of a duct stands out over its wall, mm. */
 const LIP = { moulded: 1.5, tpu: 2.4, pc: 1.6, carbon: 0 } as const;
-const DUCT = { moulded: 0.5, tpu: 0.85, pc: 0.7, carbon: 0.2 } as const;
+/**
+ * How much of an ideal shroud a duct is. With a gap of 4 % of the radius little is left of the gain in thrust, and only part of the air that flies past is turned:
+ * a ducted craft of 410 g with 3 inch props does 8 m/s when it leans by 25 degrees, and values of 0.7 and more would hold it back to 6.
+ */
+const DUCT = { moulded: 0.3, tpu: 0.35, pc: 0.3, carbon: 0.12 } as const;
 
 export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array {
   const l = computeLayout(c);

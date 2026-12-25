@@ -28,7 +28,7 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
   computed, not made up. 14 ready builds from a 27 g whoop to a 10 inch lifter.
 - **Tuning**: every value a tuner expects, live in flight, with a step response bench, CLI import and export, and a blackbox viewer with spectrum and
   advice.
-- **Training**: a curriculum from the first hover to matty flips, with a ghost that shows the sticks, and feedback that says what went wrong.
+- **Training**: 59 lessons from the first hover to matty flips, with a demonstration that shows the sticks, and feedback that says what went wrong. A short plan for every day and a stick exercise for the radio on your desk.
 - **20 maps**: race tracks, bandos, a port, a canyon, mountains, a whoop house at real scale.
 - **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
 - **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
@@ -67,9 +67,10 @@ npm run dev
 
 ## Limits worth knowing
 
-A simulator is a model. AIRMODE does not claim to be identical to your quad: thrust is within about 6 % of the thrust-stand tables on average
-and up to 18 % off in the worst row, frames do not flex, and wakes do not know walls. The document on physics says so in detail. Report what feels
-wrong with a blackbox log, that is the most useful bug report there is.
+A simulator is a model. AIRMODE does not claim to be identical to your quad. Against 104 rows of published thrust-stand tables the RMS error is
+3.4 % for rpm, 8.7 % for current and 7.2 % for thrust, and the worst thrust row is 24 % off. Frames do not flex, wakes do not know walls, and whoops
+fly a little too long at part throttle. [docs/PHYSICS.md](docs/PHYSICS.md) says so in detail. Report what feels wrong with a blackbox log, that is the
+most useful bug report there is.
 
 ## Licence and credits
 

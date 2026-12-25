@@ -82,7 +82,11 @@ export class Terrain {
   readonly field: Field;
   readonly wide: Wide;
   readonly mesh: THREE.Mesh;
+  /** The part of the ground that the second view of a wide lens sees. */
+  private readonly side: THREE.Mesh;
   private readonly edge: Edge;
+  /** Highest point of the square. */
+  private crest = 0;
 
   private layers: TerrainLayer[];
   private weights: Uint8Array;
@@ -211,13 +215,20 @@ export class Terrain {
     this.shadowMesh.customDepthMaterial = this.depth;
     this.shadowMesh.onBeforeShadow = (_r, _o, _c, cam) => {
       const o = cam as THREE.OrthographicCamera;
-      this.lod.shadow.instanceCount = this.lod.shadowCount(o.isOrthographicCamera ? (o.right - o.left) / 2 : 100);
+      this.lod.shadow.instanceCount = this.lod.shadowCount(this.shadowReach(o.isOrthographicCamera ? (o.right - o.left) / 2 : 100));
     };
     this.shadowMesh.onAfterShadow = () => { this.lod.shadow.instanceCount = 0; };
-    for (const m of [this.mesh, this.shadowMesh]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => undefined; }
+    this.side = new THREE.Mesh(this.lod.side, this.material);
+    this.side.name = 'ground side';
+    this.side.receiveShadow = true;
+    // Two views, two lists: a camera that is not the second one (a reflection, a preview) draws the first.
+    this.mesh.onBeforeRender = (_r, _s, camera) => { this.lod.view.instanceCount = camera === this.second ? 0 : this.lod.patchesOf(0); };
+    this.side.onBeforeRender = (_r, _s, camera) => { this.lod.side.instanceCount = camera === this.second ? this.lod.patchesOf(1) : 0; };
+    for (const m of [this.mesh, this.side, this.shadowMesh]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => undefined; }
     this.scenery = new Scenery(this, engine);
-    this.root.add(this.mesh, this.shadowMesh, this.scenery.root);
+    this.root.add(this.mesh, this.side, this.shadowMesh, this.scenery.root);
     this.meanAlbedo();
+    engine.beforeDraw?.add(this.cull);
   }
 
   // ─── Queries
@@ -284,7 +295,21 @@ export class Terrain {
       }
     }
     if (this.sunStale > 0 && performance.now() > this.sunStale) this.lightInner();
-    this.lod.update(camera, this.eye);
+    // The camera of the picture is culled when it is drawn, see Engine.beforeDraw. This is for others, a reflection for example.
+    if (camera !== this.engine.camera) { this.one[0] = camera; this.cull(this.one); }
+  }
+  private readonly cull = (eyes: readonly THREE.Camera[]): void => {
+    this.second = eyes[1] ?? null;
+    this.lod.update(eyes, this.eye);
+    this.side.visible = !!this.second;
+  };
+  private second: THREE.Camera | null = null;
+  private readonly one: THREE.Camera[] = [];
+  /** Horizontal distance from the camera within which the ground can throw a shadow into a cascade of this radius. */
+  private shadowReach(radius: number): number {
+    const up = Math.max(this.sunDir.y, 0.08), flat = Math.sqrt(Math.max(1 - up * up, 0));
+    const above = Math.max(2, this.crest - Math.min(this.height(this.eye.x, this.eye.z), this.eye.y) + radius * 0.3);
+    return Math.min(radius * (0.6 + 1.25 / Math.max(up, 0.25)) + (above * flat) / up, radius * 1.6 + 140);
   }
   /** Patches drawn in the last frame, for statistics. */
   get patches(): number { return this.lod.patches; }
@@ -368,6 +393,7 @@ export class Terrain {
 
   dispose(): void {
     this.disposed = true;
+    this.engine.beforeDraw?.delete(this.cull);
     this.root.removeFromParent();
     const u = this.uniforms;
     for (const t of [u.terH, u.terHO, u.terF, u.terFO, u.terS, u.terSO]) t.value?.dispose();
@@ -395,6 +421,7 @@ export class Terrain {
     this.lod.dispose();
     this.lod = this.makeLod();
     this.mesh.geometry = this.lod.view;
+    this.side.geometry = this.lod.side;
     this.shadowMesh.geometry = this.lod.shadow;
     this.setDefines();
     this.material.needsUpdate = true;
@@ -535,6 +562,8 @@ export class Terrain {
       for (let z = bz * q; z <= bz * q + q; z++) for (let x = bx * q; x <= bx * q + q; x++) { const v = h[z * n + x]; if (v < lo) lo = v; if (v > hi) hi = v; }
       this.blocks[(bz * b + bx) * 2] = lo; this.blocks[(bz * b + bx) * 2 + 1] = hi;
     }
+    this.crest = -1e9;
+    for (let i = 1; i < this.blocks.length; i += 2) if (this.blocks[i] > this.crest) this.crest = this.blocks[i];
   }
   private bounds(x: number, z: number, s: number, out: [number, number]): void {
     const m = this.n - 1, q = this.blockN, b = m / q, cell = this.field.cell, half = this.size / 2;

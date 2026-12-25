@@ -9,13 +9,14 @@ import { concFloor, corr, corrRust, dist, footing, glazing, jagged, ladder, rail
 import { RACE_PREFABS } from '../../world/prefabs/race/index';
 import { getPrefab, registerPrefabs } from '../../world/prefabs/registry';
 import '../../world/prefabs/urban/index';
+import '../alpine-dive/prefabs';
 import { extend, swap } from '../../world/vegetation/foliage';
 import { INDOORS } from './plan';
 
 const TAU = Math.PI * 2;
 /** The scans are khaki; sixty winters of soot and rain are grey. The stains of the towers are their own, so the material hardly varies. */
 const shell = (k: Kit, s: number): Kit => k.tex('concrete_slab_wall', { variation: 0.14 }, [0.77 * s, 0.87 * s, 1.01 * s]);
-const conc = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.22, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 3.1 } }, [0.7 * s, 0.81 * s, 1.06 * s]);
+const conc = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.22, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 3.1 } }, [0.84 * s, 0.85 * s, 1.14 * s]);
 
 // ───────── snow
 
@@ -43,6 +44,8 @@ export function frosted<T extends THREE.Material>(m: T): T {
         // Across the wind, so that nothing is stretched on the faces that catch the rime
         vec2 capW = vec2(vAmPos.x * 0.5 - vAmPos.z * 0.86, vAmPos.y);
         float capR = texture(amNoise, capW / 71.0).b * 0.62 + texture(amNoise, capW / 23.0 + 0.37).r * 0.38;
+        // Nothing stays on steep walls, whatever their normal map says
+        capM *= smoothstep(0.42, 0.62, capG.y);
         capM = max(capM, smoothstep(0.35, 0.95, dot(capG, vec3(-0.86, 0.12, -0.5))) * smoothstep(0.38, 0.8, capR) * 0.55) * (1.0 - capIn);
         ${m.transparent ? 'diffuseColor.a *= 1.0 - capM;' : /* glsl */ `
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70, 0.735, 0.79) * (0.9 + 0.16 * capB), capM);
@@ -239,6 +242,6 @@ const SNOWED = ['power_station', 'hangar', 'chimney', 'concrete_frame', 'factory
   'gate_hoop', 'start_podium'];
 const shared = [...INDUSTRIAL, ...RACE_PREFABS];
 export const COLD: PrefabDef[] = [...own, ...SNOWED.map((id) => winter(shared.find((d) => d.id === id)!))];
-/** Cars and piers come from the urban kit, which registers itself. */
-for (const id of ['van', 'car', 'pier', 'rowing_boat', 'street_lamp']) { const d = getPrefab(id); if (d) COLD.push(winter(d)); }
+/** Cars and piers come from the urban kit, ploughed banks from the mountains; both register themselves. */
+for (const id of ['van', 'car', 'pier', 'rowing_boat', 'street_lamp', 'snow_bank']) { const d = getPrefab(id); if (d) COLD.push(winter(d)); }
 registerPrefabs(COLD);

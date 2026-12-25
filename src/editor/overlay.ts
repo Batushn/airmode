@@ -7,6 +7,7 @@ export interface Stroke { color: string; width?: number; dash?: number[]; alpha?
 export type P2 = { x: number; y: number };
 const NEAR = 0.05;
 const _v = new THREE.Vector3();
+const CORNERS = Array.from({ length: 8 }, () => new THREE.Vector3());
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const;
 
 export class Overlay {
@@ -106,16 +107,28 @@ export class Overlay {
     this.stroke(s);
   }
   /** Only the corners of a box: quiet, still shows the size. */
-  corners(m: THREE.Matrix4, b: THREE.Box3, s: Stroke, share = 0.22): void {
-    const c: THREE.Vector3[] = [];
-    for (let i = 0; i < 8; i++) c.push(new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m));
+  corners(m: THREE.Matrix4, b: THREE.Box3, s: Stroke, share = 0.22): void { this.ctx.beginPath(); this.cornerPath(m, b, share); this.stroke(s); }
+  /** Corners of many boxes in one stroke, a stroke for each would take most of the frame. */
+  manyCorners(boxes: readonly (readonly [THREE.Matrix4, THREE.Box3])[], s: Stroke, share: number): void {
     this.ctx.beginPath();
+    for (const [m, b] of boxes) this.cornerPath(m, b, share);
+    this.stroke(s);
+  }
+  private cornerPath(m: THREE.Matrix4, b: THREE.Box3, k: number): void {
+    const c = CORNERS;
+    for (let i = 0; i < 8; i++) c[i].set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m);
     for (const [i, j] of EDGES) {
-      const p = c[i], q = c[j], k = share;
+      const p = c[i], q = c[j];
       this.seg(p.x, p.y, p.z, p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k);
       this.seg(q.x, q.y, q.z, q.x + (p.x - q.x) * k, q.y + (p.y - q.y) * k, q.z + (p.z - q.z) * k);
     }
-    this.stroke(s);
+  }
+  /** A small square in the middle of every box, for selections of hundreds of pieces. */
+  marks(boxes: readonly (readonly [THREE.Matrix4, THREE.Box3])[], color: string): void {
+    const c = this.ctx;
+    c.beginPath();
+    for (const [m, b] of boxes) { const p = this.project(...b.getCenter(_v).applyMatrix4(m).toArray()); if (p) c.rect(p.x - 2.5, p.y - 2.5, 5, 5); }
+    c.fillStyle = color; c.fill();
   }
   /** Circle around `c` in the plane of `a` and `b` (unit vectors). */
   circle(c: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3, r: number, s: Stroke, from = 0, to = Math.PI * 2, n = 72, front?: THREE.Vector3): void {

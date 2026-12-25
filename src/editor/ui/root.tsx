@@ -125,7 +125,7 @@ function BottomBar({ panel }: { /** Opens and closes the panel of the step in sm
           <ToolButton icon={{ ed: 'ground' }} label={L('New pieces follow the ground', 'Yeni parçalar zemini izler')} on={pr.ground} onClick={() => ed.patchPrefs({ ground: !pr.ground })} />
           <ToolButton icon={{ ed: 'slope' }} label={L('Lean new pieces along the surface', 'Yeni parçaları yüzeye yatır')} keys="N" on={pr.normal} onClick={() => ed.patchPrefs({ normal: !pr.normal })} />
         </div>
-        <div class="ed-tools" role="group" aria-label={t(L('View', 'Görünüm'))}>
+        <div class="ed-tools ed-view" role="group" aria-label={t(L('View', 'Görünüm'))}>
           <ToolButton icon={{ ed: 'ruler' }} label={L('Tape measure', 'Şerit metre')} keys="K" on={tool === 'path' && ed.path.measuring} onClick={() => { if (tool === 'path' && ed.path.measuring) ed.setTool('select'); else ed.path.measure(); }} />
           <ToolButton icon={{ ed: 'top' }} label={L('Map view from above', 'Yukarıdan harita görünümü')} keys="T" on={ed.topView.value} onClick={() => ed.setTop(!ed.topView.peek())} />
           <ToolButton icon={{ ed: 'focus' }} label={L('Show the selection, or everything', 'Seçimi ya da her şeyi göster')} keys="F" onClick={() => ed.focusSelection()} />

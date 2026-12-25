@@ -3,7 +3,7 @@
 import { L } from '../core/i18n';
 import type { CourseDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
 import { besideBrook, besideWay, ground, lakeEdge, paint, RES, sculpt, SIZE } from './pine-run/ground';
-import { ARCH, BROOK_IN, BROOK_OUT, CABIN, CLEARING, closest, COVERED, curve, FOOTLOG, GRID, headingAt, LAKE, ROADS, seeded, SPRING, TOWER, TRAIL_EAST, TRAIL_SOUTH, TRAIL_WEST, type XZ, YARD } from './pine-run/plan';
+import { ARCH, BROOK_IN, BROOK_OUT, CABIN, CLEARING, closest, COVERED, curve, FOOTLOG, GRID, headingAt, LAKE, ROADS, seeded, SPRING, SUN, TOWER, TRAIL_EAST, TRAIL_SOUTH, TRAIL_WEST, type XZ, YARD } from './pine-run/plan';
 import './pine-run/prefabs';
 
 /** Compass heading instead of yaw, standing on the ground. */
@@ -46,9 +46,9 @@ const works: ObjectDef[] = [
 
 const lakeside: ObjectDef[] = [
   put('cabin', 'log_cabin', CABIN, -45, { lit: 0.9, seed: 4 }),
-  fix('pier', 'pier', [17, 0, 15.5], 0, { length: 12, width: 2, height: 0.7, depth: 3, head: 3.5, rail: 'none', lamps: false }),
+  fix('pier', 'pier', [17, 0, 19.1], 0, { length: 17, width: 2, height: 0.7, depth: 3, head: 3.5, rail: 'none', lamps: false }),
   fix('boat', 'rowing_boat', [20.4, 0, 12], 172, { color: 'green' }), fix('boat2', 'rowing_boat', [-12.5, 0.02, 17.6], 40, { color: 'red', bob: 0.4, seed: 4 }),
-  put('podium', 'start_podium', [GRID[0], GRID[1] + 0.6], 0, { count: 4, tilt: 30, color: ORANGE }),
+  put('podium', 'start_podium', [GRID[0], GRID[1] + 3.2], 0, { count: 4, tilt: 30, color: ORANGE }),
   put('map_board', 'trail_map', [10.6, 50.5], -24),
   put('tent', 'pilot_tent', [-8, 66], 100, { color: GREEN, accent: '#efe9da', width: 3, depth: 3 }),
   put('tent_table', 'gear_table', [14.5, 63], 82, { seed: 5 }), put('picnic', 'picnic_table', [19, 31], 24, { kind: 'old', seed: 3 }), put('picnic2', 'picnic_table', [-14.5, 47.5], 70, { kind: 'old', set: false, seed: 8 }),
@@ -95,27 +95,49 @@ const lanes: ObjectDef[] = (() => {
     if (rnd() > 0.72 || Math.min(...LINES.map((q) => closest(q, x, z).d)) < 2.7 || besideBrook(x, z) < 6.5 || lakeEdge(x, z) < 1.2 || Math.hypot(x - CLEARING.x, z - CLEARING.z) < CLEARING.r + 3 || Math.hypot(x - YARD.x, z - YARD.z) < YARD.r + 2 || Math.hypot(x - TOWER.x, z - TOWER.z) < 11 || closest(out, x, z).d < 3.4 || closest(solid, x, z).d < 5 || ROADS.some((q) => closest(curve(q), x, z).d < 4)) continue;
     // over the brook course only what stands on the banks
     out.push([x, z]);
-    objects.push(put(`t${objects.length}`, kind < 0.9 ? 'tree_pine' : 'tree_snag', [r2(x), r2(z)], turn, kind < 0.9 ? { variant: [2, 3, 1][Math.floor(kind * 10) % 3]!, height: 18 } : { variant: 1 + Math.floor(rnd() * 2), height: 13 }, 0, { scale: r2(0.86 + rnd() * 0.32) }));
+    objects.push(put(`t${objects.length}`, kind < 0.9 ? 'tree_pine' : 'tree_snag', [r2(x), r2(z)], turn, kind < 0.9 ? { variant: Math.floor(kind * 10) % 4 ? 3 : 2, height: 18 } : { variant: 1 + Math.floor(rnd() * 2), height: 13 }, 0, { scale: r2(0.86 + rnd() * 0.32) }));
   }
+  return objects;
+})();
+
+// ───────── light in the mist
+
+const shafts: ObjectDef[] = (() => {
+  const rnd = seeded(77), out: XZ[] = [], objects: ObjectDef[] = [];
+  const shaft = (x: number, z: number): void => {
+    // The light comes from the north-east and starts between the crowns, over open ground nothing holds it back
+    const a = (SUN.azimuth * Math.PI) / 180, u = x + Math.sin(a) * 14, v = z - Math.cos(a) * 14;
+    if (lakeEdge(x, z) < 1.3 || lakeEdge(u, v) < 1.3 || Math.hypot(u - CLEARING.x, v - CLEARING.z) < CLEARING.r + 2 || Math.hypot(u - YARD.x, v - YARD.z) < YARD.r || closest(out, x, z).d < 7) return;
+    out.push([x, z]);
+    const k = rnd();
+    objects.push(put(`shaft${objects.length}`, 'sun_shaft', [r2(x), r2(z)], SUN.azimuth, k < 0.4 ? { height: 11, width: 2.6, power: 0.1 } : k < 0.75 ? { height: 13, width: 3.6, power: 0.085 } : { height: 14, width: 5.4, power: 0.065 }, -0.4));
+  };
+  for (const line of [EAST, WEST, SOUTH]) for (let i = 9; i < line.length - 8; i += 14) if (rnd() < 0.85) shaft(line[i]![0] + (rnd() - 0.5) * 9, line[i]![1] + (rnd() - 0.5) * 9);
+  // edge of the clearing and the shore, seen from the start
+  for (const [x, z] of [[30, 38], [27, 56], [34, 47], [-33, 49], [-36, 40], [37, 26], [30, -46], [44, -40], [-20, -38], [-44, -26], [52, 30], [22, 70]] as const) shaft(x, z);
   return objects;
 })();
 
 // ───────── forest
 
-const PINES = [1, 2, 3, 4].map((variant) => ({ prefab: 'tree_pine', weight: variant === 3 ? 3 : 2, params: { variant, height: 18 } }));
-const SPRUCES = [1, 2, 3, 4].map((variant) => ({ prefab: 'tree_spruce', weight: 1.1, params: { variant, height: 16 } }));
+const PINES = [1, 2, 3, 4].map((variant) => ({ prefab: 'tree_pine', weight: variant === 3 ? 5 : 1.1, params: { variant, height: 18 } }));
+const SPRUCES = [1, 2, 3, 4].map((variant) => ({ prefab: 'tree_spruce', weight: variant === 3 ? 2 : 0.9, params: { variant, height: 16 } }));
 const OPEN = [{ x: CLEARING.x, z: CLEARING.z, r: CLEARING.r + 1 }, { x: YARD.x, z: YARD.z, r: YARD.r + 4 }, { x: TOWER.x, z: TOWER.z, r: 9.5 }, { x: CABIN[0], z: CABIN[1], r: 8 }, { x: SPRING[0], z: SPRING[1], r: 5 }, { x: LAKE.x + 6, z: 24, r: 11 }, { x: LAKE.x + 4, z: -38, r: 7 }];
 const brookside = (pts: readonly XZ[], width: number): ScatterDef['area'] => ({ shape: 'path', points: pts.map((p): [number, number] => [p[0], p[1]]), width });
 const scatter: ScatterDef[] = [
-  { items: [...PINES, ...SPRUCES, { prefab: 'tree_birch', weight: 0.7, params: { variant: 1, height: 14 } }, { prefab: 'tree_birch', weight: 0.6, params: { variant: 3, height: 14 } }, { prefab: 'tree_snag', weight: 0.5, params: { variant: 1, height: 13 } }], count: 1750, seed: 5, area: { shape: 'circle', x: 0, z: 0, r: 152 }, exclude: OPEN, cluster: 0.22, scale: [0.72, 1.28], min_distance: 3.7, sink: 0.05 },
+  { items: [...PINES, ...SPRUCES, { prefab: 'tree_birch', weight: 1.2, params: { variant: 3, height: 14 } }, { prefab: 'tree_snag', weight: 0.5, params: { variant: 1, height: 13 } }], count: 1420, seed: 5, area: { shape: 'circle', x: 0, z: 0, r: 152 }, exclude: OPEN, cluster: 0.2, scale: [0.74, 1.3], min_distance: 4, sink: 0.05 },
   // the slopes around the valley, only seen from afar
-  { items: [...PINES, ...SPRUCES.map((s) => ({ ...s, weight: 1.6 }))], count: 1100, seed: 8, exclude: [{ x: 0, z: 0, r: 151 }], scale: [0.95, 1.45], min_distance: 5.4, sink: 0.05 },
+  { items: [...PINES, ...SPRUCES.map((s) => ({ ...s, weight: 1.6 }))], count: 880, seed: 8, exclude: [{ x: 0, z: 0, r: 151 }], scale: [0.95, 1.45], min_distance: 5.4, sink: 0.05 },
   { items: [{ prefab: 'sapling_spruce', params: { variant: 1, height: 2.4 } }, { prefab: 'sapling_spruce', params: { variant: 3, height: 1.6 } }, { prefab: 'sapling_pine', params: { variant: 2, height: 3 } }], count: 210, seed: 12, area: { shape: 'circle', x: 0, z: 0, r: 135 }, exclude: OPEN, cluster: 0.75, scale: [0.6, 1.35], min_distance: 1.2 },
   { items: [{ prefab: 'bush_b', params: { variant: 1 } }, { prefab: 'bush_a', params: { variant: 2 } }], count: 70, seed: 19, area: { shape: 'circle', x: 0, z: 0, r: 120 }, exclude: OPEN.map((o) => ({ ...o, r: o.r - 4 })), cluster: 0.7, scale: [0.6, 1.1] },
-  { items: [1, 2, 3, 4].map((variant) => ({ prefab: 'plant_fern', params: { variant } })), count: 260, seed: 23, area: { shape: 'circle', x: 0, z: 0, r: 120 }, exclude: OPEN, cluster: 0.8, scale: [0.8, 1.5], min_distance: 0.7, collide: false },
-  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant } })), count: 120, seed: 29, area: { shape: 'circle', x: 0, z: 0, r: 128 }, exclude: OPEN, cluster: 0.5, scale: [0.6, 1.5], sink: 0.1, align: 0.5 },
-  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant } })), count: 70, seed: 31, area: brookside(BROOK_IN, 8), height: [-0.35, 1.2], scale: [0.5, 1.3], min_distance: 0.9, sink: 0.12, align: 0.4 },
-  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant } })), count: 90, seed: 37, area: brookside(BROOK_OUT, 8), height: [-0.35, 1.2], scale: [0.5, 1.3], min_distance: 0.9, sink: 0.12, align: 0.4 },
+  { items: [1, 2, 3, 4].map((variant) => ({ prefab: 'plant_fern', params: { variant } })), count: 90, seed: 23, area: { shape: 'circle', x: 0, z: 0, r: 120 }, exclude: OPEN, cluster: 0.8, scale: [0.8, 1.5], min_distance: 0.7, collide: false },
+  // where people pass close by, the edges of the trail are green
+  ...([[TRAIL_EAST, 130, 61], [TRAIL_WEST, 100, 62], [TRAIL_SOUTH, 30, 63]] as const).map(([line, count, seed]): ScatterDef => ({ items: [1, 2, 3, 4].map((variant) => ({ prefab: 'plant_fern', params: { variant } })), count, seed, area: brookside(line, 13), exclude: OPEN, cluster: 0.5, scale: [0.8, 1.6], min_distance: 0.8, collide: false })),
+  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant, cap: 'moss' } })), count: 120, seed: 29, area: { shape: 'circle', x: 0, z: 0, r: 128 }, exclude: OPEN, cluster: 0.5, scale: [0.6, 1.5], sink: 0.1, align: 0.5 },
+  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant, cap: 'moss' } })), count: 70, seed: 31, area: brookside(BROOK_IN, 8), height: [-0.35, 1.2], scale: [0.5, 1.3], min_distance: 0.9, sink: 0.12, align: 0.4 },
+  { items: [1, 2, 3, 4, 5, 6].map((variant) => ({ prefab: 'rock_mossy', params: { variant, cap: 'moss' } })), count: 90, seed: 37, area: brookside(BROOK_OUT, 8), height: [-0.35, 1.2], scale: [0.5, 1.3], min_distance: 0.9, sink: 0.12, align: 0.4 },
+  // green and stones on the banks
+  ...([[BROOK_IN, 80, 71], [BROOK_OUT, 80, 72]] as const).map(([line, count, seed]): ScatterDef => ({ items: [1, 2, 3, 4].map((variant) => ({ prefab: 'plant_fern', params: { variant } })), count, seed, area: brookside(line, 17), height: [0.35, 6], exclude: OPEN, cluster: 0.45, scale: [0.8, 1.7], min_distance: 0.7, align: 0.6, collide: false })),
   { items: [{ prefab: 'log_a' }, { prefab: 'log_b' }, { prefab: 'stump_a', params: { variant: 1 } }, { prefab: 'stump_a', params: { variant: 2 } }, { prefab: 'roots_a', params: { variant: 1 } }], count: 90, seed: 43, area: { shape: 'circle', x: 0, z: 0, r: 125 }, exclude: OPEN, scale: [0.8, 1.4], sink: 0.05, align: 0.8 },
 ];
 
@@ -128,17 +150,19 @@ function along(line: readonly XZ[], from: XZ, to: XZ, h: number, step = 9): Vec3
 }
 const onBridge: Vec3 = [COVERED[0], DECK + 1.4, COVERED[1]];
 const single: CourseDef = {
-  id: 'single', name: L('Single track', 'Tek patika'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 135, silver: 101, gold: 84, author: 75 },
+  id: 'single', name: L('Single track', 'Tek patika'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 152, silver: 114, gold: 94.6, author: 84.5 },
   gates: [{ object: 'arch', kind: 'finish' }, { object: 'e2' }, { object: 'tower' }, { object: 'e4' }, { object: 'e5' }, { object: 'bridge' }, { object: 'e7' }, { object: 'e8' }, { object: 'e9' }, { object: 'e10' }],
-  line: [[4, 3.4, 44], [3.6, 2.2, 22], [3, 1.6, -6], ...along(EAST, [2, -36], [78, 4], 1.5), onBridge, ...along(EAST, [65, 24], [4, 64], 1.5)],
+  line: [[4, 3.9, 44], [3.6, 2.4, 22], [3, 1.6, -6], ...along(EAST, [2, -36], [78, 4], 1.5), onBridge, ...along(EAST, [65, 24], [4, 64], 1.5)],
 };
+/** Middle of the open cab on top of the lookout. */
+const CAB: Vec3 = [TOWER.x, r2(ground(TOWER.x, TOWER.z) + TOWER.height + 1.8), TOWER.z];
 const watch: CourseDef = {
   id: 'watch', name: L('Fire watch', 'Yangın nöbeti'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 63, silver: 47, gold: 39, author: 35 },
-  gates: [{ object: 'arch', kind: 'finish' }, { object: 'tower', opening: 4 }, { object: 'w3' }, { object: 'w4' }, { pos: [YARD.x, r2(ground(YARD.x, YARD.z) + 1.5), YARD.z], rot: [0, -headingAt(TRAIL_WEST, [YARD.x, YARD.z]), 0], size: [4.4, 2.8], kind: 'checkpoint' }, { object: 'w6' }, { object: 'w7' }, { object: 'w8' }],
-  line: [[4, 3.4, 44], [6, 6, 14], [14, 22, -22], [26, r2(ground(TOWER.x, TOWER.z) + TOWER.height + 1.8), -62], [14, 36, -92], [-6, 24, -96], [-22, 11, -84], ...along(WEST, [-38, -74], [-9, 54], 1.6)],
+  gates: [{ object: 'arch', kind: 'finish' }, { pos: CAB, rot: [0, 180 - towerHeading, 0], size: [3.8, 1.45] }, { object: 'w3' }, { object: 'w4' }, { pos: [YARD.x, r2(ground(YARD.x, YARD.z) + 1.5), YARD.z], rot: [0, -headingAt(TRAIL_WEST, [YARD.x, YARD.z]), 0], size: [4.4, 2.8], kind: 'checkpoint' }, { object: 'w6' }, { object: 'w7' }, { object: 'w8' }],
+  line: [[4, 3.9, 44], [8, 5, 18], [24, 14, -8], [46, 28, -32], [58, 38, -52], [53, 42, -70], [40, 43, -68], CAB, [13, 42.8, -56.5], [0, 37, -54.5], [-13, 25, -60], [-25, 12, -68], ...along(WEST, [-38, -74], [-68, -78.6], 1.6), [FOOTLOG[0], 5.35, FOOTLOG[1]], ...along(WEST, [-94, -53], [-9, 54], 1.6)],
 };
 const brook: CourseDef = {
-  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 58, silver: 43, gold: 36, author: 32 },
+  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 55, silver: 41.5, gold: 34.3, author: 30.6 },
   gates: [{ object: 'b1' }, { object: 'footbridge' }, { object: 'fallen1' }, { object: 'b4' }, { object: 'fallen2' }, { object: 'bridge', opening: 1 }, { object: 'b7' }, { object: 'b8' }, { object: 'b9' }, { object: 'e9' }, { object: 'e10' }, { object: 'arch', kind: 'finish' }],
   line: [...along(BROOK, [-97, -80], [112, 40], 1.4), [119, 2.6, 52], ...along(SOUTH, [121, 60], [70, 103], 1.5), ...along(EAST, [54, 101], [4, 50], 1.5)],
 };
@@ -150,14 +174,14 @@ const map: MapDef = {
   blurb: L('First light over a valley full of pines. Skim the lake, thread the legs of the fire lookout, shoot through the covered bridge, or stay low and follow the brook under it.', 'Çam dolu bir vadide sabahın ilk ışığı. Gölü sıyır, yangın kulesinin ayakları arasından geç, çatılı köprüye dal; ya da alçakta kal, köprünün altından dereyi izle.'),
   category: 'race', scale: 'normal', difficulty: 3, tags: ['race', 'forest', 'nature', 'gaps', 'mist', 'lake'],
   env: {
-    sky: 'misty', sky_rotation: 42, exposure: 0.1, floodlight: { elevation: 24, azimuth: 50, lux: 15000, radius: 900, color: '#ffd9a6' }, fog: { density: 0.0052, height_falloff: 0.02, base_y: 2 }, grade: { contrast: 1.08, saturation: 1.06, temperature: 0.05 }, bloom: 1.1,
+    sky: 'misty', sky_rotation: 54, exposure: 0.1, floodlight: { ...SUN, lux: 16500, radius: 900, color: '#ffe0b4', glow: 3.2 }, fog: { density: 0.0043, height_falloff: 0.02, base_y: 2 }, grade: { contrast: 1.08, saturation: 1.06, temperature: 0.05 }, bloom: 1.1,
     wetness: 0.25, wind: { x: 0.9, z: 0.5, turbulence: 0.1, gust: 0.15 }, temperature_c: 9, ambience: ['forest', 'river', 'wind'],
   },
   terrain: {
-    size: SIZE, resolution: RES, horizon: 'forest', grass: { density: 0.72, height: 0.3 }, ops: [{ op: 'flat', height: 0 }],
+    size: SIZE, resolution: RES, horizon: 'forest', grass: { density: 0.62, height: 0.3 }, ops: [{ op: 'flat', height: 0 }],
     layers: [
-      { texture: 'forrest_ground_01', grass: 0.6, cover: 'forest' },
-      { texture: 'brown_mud_leaves_01', mask: 'noise', noise: 0.6, grass: 0.25, cover: 'forest', tint: '#d8d0c4' },
+      { texture: 'forrest_ground_01', grass: 0.95, cover: 'forest', albedo: '#57523a' },
+      { texture: 'brown_mud_leaves_01', mask: 'noise', noise: 0.6, grass: 0.6, cover: 'forest', albedo: '#494029' },
       { texture: 'leafy_grass', mask: 'paint2', noise: 0.5, grass: 1, cover: 'meadow', tint: '#a1bd8d' },
       { texture: 'wood_chip_path', mask: 'paint3', noise: 0.6, grass: 0, cover: 'none', material: 'dirt' },
       { texture: 'gravel_ground_01', mask: 'paint1', noise: 0.6, grass: 0.12, cover: 'reeds', albedo: '#6d675c' },
@@ -166,10 +190,10 @@ const map: MapDef = {
     paint: paint(), sculpt: sculpt(),
   },
   water: { y: 0, kind: 'lake', wave: 0.05, clarity: 1.6, color: '#1e2c26', bounds: { x: 32, z: -10, hx: 160, hz: 90 } },
-  objects: [...works, ...lakeside, ...yard, ...details, ...lanes],
+  objects: [...works, ...lakeside, ...yard, ...details, ...lanes, ...shafts],
   scatter,
   spawns: [
-    { pos: [GRID[0], 0.4, GRID[1]], yaw: 0, snap: true },
+    { pos: [GRID[0], 0.05, GRID[1]], yaw: 0, snap: true },
     { pos: [SPRING[0], 0.1, SPRING[1]], yaw: -165, snap: true },
     { pos: [YARD.x + 9, 0.1, YARD.z + 12], yaw: 60, snap: true },
   ],

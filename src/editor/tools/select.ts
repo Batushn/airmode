@@ -325,13 +325,14 @@ export class SelectTool implements Tool {
   }
   drawSelection(o: Overlay, handles = true): void {
     const { ed } = this;
-    const many = ed.sel.length > 60;
+    const boxes: [THREE.Matrix4, THREE.Box3][] = [];
     for (const r of ed.sel) {
-      if (r[0] !== 'o') continue;
-      const id = r.slice(2), m = ed.stage.matrix(id), i = ed.stage.info(id);
-      if (!m || !i) continue;
-      if (many) o.corners(m, i.bounds, { color: ACCENT, width: 1.25 }, 0.12); else { o.box(m, i.bounds, { color: 'rgb(17 23 26 / .5)', width: 3 }); o.box(m, i.bounds, { color: ACCENT, width: 1.5 }); }
+      const id = r[0] === 'o' ? r.slice(2) : '', m = id && ed.stage.matrix(id), i = id && ed.stage.info(id);
+      if (m && i) boxes.push([m, i.bounds]);
     }
+    if (boxes.length > 400) o.marks(boxes, ACCENT);
+    else if (boxes.length > 60) o.manyCorners(boxes, { color: ACCENT, width: 1.25 }, 0.12);
+    else for (const [m, b] of boxes) { o.box(m, b, { color: 'rgb(17 23 26 / .5)', width: 3 }); o.box(m, b, { color: ACCENT, width: 1.5 }); }
     if (handles) ed.gizmo.draw(o);
   }
   draw(o: Overlay): void {

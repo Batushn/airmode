@@ -17,8 +17,8 @@ export function estimateThrust(l: Layout): { thrust_g: number; current_a: number
   const pitch = Math.min(1.25, prop.aero.pitch_in / prop.diameter_in) / 0.7;
   const solidity = prop.blades * prop.aero.chord_mm * 1e-3 / (Math.PI * D / 2) / 0.15;
   // Power laws fitted to the blade element model of am-vehicle over every prop near the size of every preset (3.5 % rms).
-  const ct = 0.195 * pitch ** 0.906 * solidity ** 0.633 * size ** 0.076 * prop.ct_scale * (l.duct ? 1.1 : 1);
-  const cp = 0.0953 * pitch ** 1.361 * solidity ** 0.91 * size ** -0.06 * prop.cq_scale * (l.duct ? 0.943 : 1);
+  const ct = 0.195 * pitch ** 0.906 * solidity ** 0.633 * size ** 0.076 * prop.ct_scale * (l.duct ? 1.05 : 1);
+  const cp = 0.0953 * pitch ** 1.361 * solidity ** 0.91 * size ** -0.06 * prop.cq_scale * (l.duct ? 0.985 : 1);
   const kt = 60 / (2 * Math.PI * motor.kv), rPack = battery.r_cell_ohm * battery.cells, v0 = FULL[battery.chem] * battery.cells;
   // Hot copper, the FETs and the commutation reactance that grows with speed, as in motor.rs.
   const warm = motor.r_ohm * 1.5 + l.esc.r_on_ohm, react = motor.r_ohm * 0.63e-4 * Math.max(1, motor.mass_g / 33) ** 0.54 * motor.poles * Math.PI;

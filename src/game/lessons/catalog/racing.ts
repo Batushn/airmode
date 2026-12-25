@@ -20,9 +20,9 @@ export const RACING: LessonDef[] = [
     brief: L('The shortest way is rarely the fastest. Enter wide, touch the inside of the corner and let the drone run out towards the next gate.', 'En kısa yol nadiren en hızlısıdır. Virajı geniş aç, iç noktaya değ ve drone\'u sonraki kapıya doğru bırak.'),
     start: grid, steps: [
       { id: 'learn', title: L('Learn the track', 'Pisti öğren'), text: L('One slow lap through all eleven gates. Remember what comes next.', 'On bir kapının hepsinden yavaş bir tur. Sırada ne olduğunu aklında tut.'), sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
-      { id: 'push', title: L('Find the line', 'Çizgiyi bul'), text: L('Another lap from the start block, under forty seconds.', 'Kalkıştan bir tur daha, kırk saniyenin altında.'), start: grid, time_limit: 48, sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
+      { id: 'push', title: L('Find the line', 'Çizgiyi bul'), text: L('Another lap from the start block, in under a minute.', 'Kalkıştan bir tur daha, bir dakikanın altında.'), start: grid, time_limit: 60, sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
     ],
-    two: [{ m: 'best_split', max: 40 }, { m: 'resets', max: 4 }], three: [{ m: 'best_split', max: 28 }, { m: 'centring', min: 50 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'best_split', max: 46 }, { m: 'resets', max: 5 }], three: [{ m: 'best_split', max: 34 }, { m: 'centring', min: 50 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'holeshot', category: 'racing', minutes: 3, level: 3, drone: 'race-5', gameplay: race, after: ['racing-line'],
@@ -53,9 +53,9 @@ export const RACING: LessonDef[] = [
     brief: L('A race is won with the lowest speed of the lap, not with the highest. Roll earlier, pull harder, and never let the drone go flat in the middle of the corner.', 'Yarış, turun en yüksek değil en düşük hızıyla kazanılır. Daha erken yatır, daha sert çek ve virajın ortasında drone\'un düzleşmesine izin verme.'),
     start: flying, steps: [
       { id: 'look', title: L('Smooth first', 'Önce akıcı'), text: L('Through the four gates around the hairpin. Watch your lowest speed.', 'Virajın etrafındaki dört kapıdan geç. En düşük hızına dikkat et.'), sticks: ANIM.turn, goal: { type: 'gates', gates: corner }, markers: corner.map(mark) },
-      { id: 'fast', title: L('Never below eight', 'Sekizin altına düşme'), text: L('Again. At least eight metres per second in every gate.', 'Bir daha. Her kapıda en az saniyede sekiz metre.'), start: flying, sticks: ANIM.turn, goal: { type: 'gates', gates: corner.map((g) => ({ ...g, min_speed: 8 })) }, markers: corner.map(mark), demo: [{ do: 'race', gates: corner, speed: 14 }, { do: 'level', s: 1 }] },
+      { id: 'fast', title: L('Never below thirty', 'Otuzun altına düşme'), text: L('Again. At least 30 km/h in every gate.', 'Bir daha. Her kapıda en az 30 km/h.'), start: flying, sticks: ANIM.turn, goal: { type: 'gates', gates: corner.map((g) => ({ ...g, min_speed: 8.3 })) }, markers: corner.map(mark), demo: [{ do: 'race', gates: corner, speed: 14 }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'time', max: 48 }, { m: 'min_speed', min: 4 }], three: [{ m: 'time', max: 36 }, { m: 'min_speed', min: 7 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 58 }, { m: 'min_speed', min: 15 / 3.6 }], three: [{ m: 'time', max: 42 }, { m: 'min_speed', min: 25 / 3.6 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'consistency', category: 'racing', minutes: 7, level: 4, drone: 'race-5', gameplay: race, after: ['racing-line'],
@@ -65,7 +65,7 @@ export const RACING: LessonDef[] = [
     start: grid, steps: [
       { id: 'laps', title: L('Three laps', 'Üç tur'), text: L('Three laps without a miss. The difference between the laps counts, not the time.', 'Kapı kaçırmadan üç tur. Süre değil, turlar arasındaki fark önemli.'), sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT, laps: 3 }, markers: CIRCUIT.map(mark) },
     ],
-    two: [{ m: 'spread', max: 14 }, { m: 'resets', max: 3 }], three: [{ m: 'spread', max: 6 }, { m: 'best_split', max: 30 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'spread', max: 18 }, { m: 'resets', max: 3 }], three: [{ m: 'spread', max: 8 }, { m: 'best_split', max: 34 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'race-day', category: 'racing', minutes: 6, level: 4, map: 'meadow-gp', drone: 'race-5', gameplay: { damage: 1, wind: 1, battery: 1 }, after: ['consistency', 'holeshot'],
@@ -105,7 +105,7 @@ export const CINEMATIC: LessonDef[] = [
     brief: L('Fly where the target will be, not where it is. In turns take the inside: your way gets shorter and the picture gets better.', 'Hedefin olduğu yere değil, olacağı yere uç. Virajda içeride kal: yolun kısalır, görüntü güzelleşir.'),
     start: { at: [-14, 3.2, 46], heading: 0, air: true }, steps: [
       { id: 'slow', title: L('At a run', 'Koşu temposu'), text: L('Stay between four and fourteen metres behind it for fifteen seconds.', 'On beş saniye boyunca dört ile on dört metre arkasında kal.'), sticks: ANIM.forward, goal: { type: 'track', path: lapRoad, speed: 5.5, dist: [3.5, 15], frame: 26, seconds: 15 } },
-      { id: 'fast', title: L('Faster', 'Daha hızlı'), text: L('Now at nine metres per second, for twenty seconds.', 'Şimdi saniyede dokuz metre, yirmi saniye boyunca.'), start: { at: [-14, 3.2, 46], heading: 0, air: true }, sticks: ANIM.forward, goal: { type: 'track', path: lapRoad, speed: 9, dist: [3.5, 16], frame: 26, seconds: 20 } },
+      { id: 'fast', title: L('Faster', 'Daha hızlı'), text: L('Now it does 32 km/h, for twenty seconds.', 'Şimdi hedef 32 km/h ile gidiyor, yirmi saniye boyunca.'), start: { at: [-14, 3.2, 46], heading: 0, air: true }, sticks: ANIM.forward, goal: { type: 'track', path: lapRoad, speed: 9, dist: [3.5, 16], frame: 26, seconds: 20 } },
     ],
     two: [{ m: 'accuracy', min: 60 }, { m: 'frame_error', max: 14 }], three: [{ m: 'accuracy', min: 82 }, { m: 'frame_error', max: 9 }, { m: 'resets', max: 0 }],
   },
@@ -116,7 +116,7 @@ export const CINEMATIC: LessonDef[] = [
     brief: L('Going up is throttle, going down is the hard part: take it off before the crest, or the drone floats away from the slope.', 'Çıkış gazla olur, zor olan iniştir: gazı tepeye varmadan al, yoksa drone yamaçtan uzaklaşır.'),
     start: { at: [MOUNDS[0].x, 3, MOUNDS[0].z + 32], heading: 0, air: true }, steps: [
       { id: 'loose', title: L('Two to four metres', 'İki ile dört metre arası'), text: L('Follow the ground at about two and a half metres, as slowly as you like.', 'Yeri yaklaşık iki buçuk metreden takip et, istediğin kadar yavaş.'), sticks: ANIM.altitude, goal: { type: 'path', path: { kind: 'terrain', points: mounds, height: 2.5 }, radius: 2.4, alt: [0.8, 4.4] }, markers: [{ kind: 'path', path: { kind: 'terrain', points: mounds, height: 2.5 } }], demo: [{ do: 'fly', path: { kind: 'terrain', points: mounds, height: 2.5 }, speed: 6 }, { do: 'level', s: 1 }] },
-      { id: 'tight', title: L('Lower and faster', 'Daha alçak, daha hızlı'), text: L('Again at six metres per second or more, below three metres above the ground.', 'Bir daha, en az saniyede altı metre ve yerden üç metrenin altında.'), start: { at: [MOUNDS[0].x, 3, MOUNDS[0].z + 34], heading: 0, air: true }, sticks: ANIM.altitude, goal: { type: 'path', path: { kind: 'terrain', points: mounds, height: 1.9 }, radius: 1.9, alt: [0.5, 3.4], speed: [5.5, 20] }, markers: [{ kind: 'path', path: { kind: 'terrain', points: mounds, height: 1.9 } }], demo: [{ do: 'fly', path: { kind: 'terrain', points: mounds, height: 1.9 }, speed: 8 }, { do: 'level', s: 1 }] },
+      { id: 'tight', title: L('Lower and faster', 'Daha alçak, daha hızlı'), text: L('Again at 20 km/h or more, and never more than three metres above the ground.', 'Bir daha, en az 20 km/h ile ve yerden en fazla üç metre yüksekte.'), start: { at: [MOUNDS[0].x, 3, MOUNDS[0].z + 34], heading: 0, air: true }, sticks: ANIM.altitude, goal: { type: 'path', path: { kind: 'terrain', points: mounds, height: 1.9 }, radius: 1.9, alt: [0.5, 3.4], speed: [5.5, 20] }, markers: [{ kind: 'path', path: { kind: 'terrain', points: mounds, height: 1.9 } }], demo: [{ do: 'fly', path: { kind: 'terrain', points: mounds, height: 1.9 }, speed: 8 }, { do: 'level', s: 1 }] },
     ],
     two: [{ m: 'path_error', max: 1.3 }, { m: 'accuracy', min: 65 }], three: [{ m: 'path_error', max: 0.8 }, { m: 'accuracy', min: 85 }, { m: 'resets', max: 0 }],
   },

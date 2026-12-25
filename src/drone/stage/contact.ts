@@ -15,7 +15,8 @@ export class ContactShadow {
   readonly gain = { value: 1 };
   private readonly target: THREE.WebGLRenderTarget;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.OrthographicCamera();
+  /** The shader projects on its own. This one only has to contain everything, or small drones are culled and cast nothing. */
+  private readonly camera = new THREE.OrthographicCamera(-50, 50, 50, -50, -50, 50);
   private readonly material: THREE.ShaderMaterial;
   private readonly fade: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly samples: LightSample[] = lightSamples(SAMPLES);

@@ -223,7 +223,7 @@ const map: MapDef = {
     { pos: at(-17, Y[3] + 0.03, -9.6), yaw: 128 },
   ],
   courses: [
-    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 99.5, silver: 74.6, gold: 62, author: 55.3 }, drone: 'race-5' },
+    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 97.7, silver: 73.3, gold: 60.8, author: 54.3 }, drone: 'race-5' },
     { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, gates: inside, line: climb, medals: { bronze: 28.4, silver: 21.3, gold: 17.7, author: 15.8 }, drone: 'race-5' },
     { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, gates: line9, line: down, medals: { bronze: 27.4, silver: 20.5, gold: 17, author: 15.2 }, drone: 'race-5' },
   ],
@@ -233,7 +233,7 @@ const map: MapDef = {
   ],
   bounds: { radius: 125, ceiling: 90 },
   probe: { min: [-68, -0.4, -44], max: [80, 14.4, 2], cell: 1.4 },
-  drone: 'race-5',
+  drone: 'vanta-5-freestyle',
   thumb: { pos: [41, 2.4, 27], yaw: 56, pitch: 6, fov: 62 },
 };
 export default map;

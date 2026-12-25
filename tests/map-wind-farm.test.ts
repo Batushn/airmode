@@ -22,8 +22,8 @@ const { encodeTerrain } = await import('../src/world/terrain/spec');
 const { instantiate } = await import('../src/sim/wasm');
 const { P, S } = await import('../src/sim/gen');
 const { PRESETS, toSimParams } = await import('../src/drone/index');
-const { CraftModel } = await import('../src/game/autopilot');
-const { flyCourse } = await import('../src/game/bot-flight');
+const { CraftModel, planCourse } = await import('../src/game/autopilot');
+const { flyCourse, spawnDir } = await import('../src/game/bot-flight');
 
 const file = 'public/airmode_sim.wasm', real = existsSync(file) && readFileSync(file).length > 100_000;
 const N = map.terrain!.resolution, SIZE = map.terrain!.size;
@@ -42,6 +42,7 @@ describe.skipIf(!real)('wind farm', () => {
     if (process.env.NOTES) {
       for (const [n, x, z] of [['lookout', -6, 318], ['farm', 30, 98], ['mill', -195, 50], ['hero', 215, -12], ['site', 400, 20], ['t3', -105, -347], ['t6', 375, -290], ['foot', 0, -80], ['tube', 384, -30], ['pond', -92, 108]] as const) note(n, ground(x, z).toFixed(1));
       for (const id of ['barn', 'shed', 'tube1', 'tube2', 'dive', 'crane', 'mill']) note(id, source.object(id)!.openings.map((o, i) => { const e = resolveCourse({ gates: [{ object: id, opening: i }] } as never, source)[0]!.matrix.elements; return `${i}: at ${[e[12], e[13], e[14]].map((q) => q!.toFixed(1)).join(' ')} heads ${((Math.atan2(-e[8]!, e[10]!) * 180) / Math.PI).toFixed(0)} size ${o.size.map((q) => q.toFixed(1)).join('x')}`; }).join(' | '));
+      const { POLES } = await import('../src/maps/wind-farm/plan'); note('straight', [48, 30, 15, 0, -15, -30, -45, -64, -90, -110, -128].map((x) => +ground(x, x > 0 ? 227 : 226 + x * 0.19).toFixed(1))); note('poles', POLES.map(([x, z]) => +ground(x, z).toFixed(1)));
       const pond = map.water!, b = pond.bounds!; let low = 1e9; for (let a = 0; a < 200; a++) { const t = (a / 200) * 4, s = Math.floor(t), f = (t - s) * 2 - 1, [x, z] = [[f, -1], [1, f], [f, 1], [-1, f]][s]!; low = Math.min(low, ground(b.x + x! * b.hx, b.z + z! * b.hz)); } note('pond rim lowest', low.toFixed(2), 'water', pond.y);
     }
   }, 120_000);
@@ -96,10 +97,11 @@ describe.skipIf(!real)('wind farm', () => {
       note(course.id, 'starts at', floor.toFixed(1));
       const spawn = { pos: new THREE.Vector3(x, floor - p[P['col.body_bottom']]! + 0.012, z), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180) };
       for (const level of levels) {
+        if (process.env.NOTES && process.env.PLAN) { const q = planCourse(course, gates[i]!, new CraftModel(sim, p), { level, clear, start: { pos: spawn.pos, dir: spawnDir(spawn.quat) } }), [from, to] = process.env.PLAN.split(',').map(Number) as [number, number]; for (let k = 0; k < q.line.n; k += 9) if (q.profile.time[k]! >= from && q.profile.time[k]! <= to) note('plan', q.profile.time[k]!.toFixed(1), ...[0, 1, 2].map((a) => q.line.pos[k * 3 + a]!.toFixed(1)), 'v', q.profile.speed[k]!.toFixed(1)); }
         const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level, spawn, drone, map: map.id, clear }), at = [S.px, S.py, S.pz].map((k) => sim.state[k]!.toFixed(1)).join(' ');
-        note(course.id, level, { t: +r.time.toFixed(2), laps: r.laps.map((q) => +q.toFixed(2)), splits: r.splits.map((q) => +q.toFixed(1)), top: +r.topSpeed.toFixed(1), dev: +r.deviation.toFixed(2), fin: r.finished, crash: r.crashed, miss: r.misses, blocked: r.blocked, plan: +r.planned.toFixed(1) }, at);
+        note(course.id, level, { gates: gates[i]!.slice(0, 6).map((g) => +g.matrix.elements[13]!.toFixed(1)), t: +r.time.toFixed(2), laps: r.laps.map((q) => +q.toFixed(2)), splits: r.splits.map((q) => +q.toFixed(1)), top: +r.topSpeed.toFixed(1), dev: +r.deviation.toFixed(2), fin: r.finished, crash: r.crashed, miss: r.misses, blocked: r.blocked, plan: +r.planned.toFixed(1) }, at);
         if (r.crashed || !r.finished || r.misses || r.blocked) bad.push([course.id, level, at]);
-        if (process.env.NOTES && process.env.TRACE) { const s = r.recording as unknown as { p?: ArrayLike<number> }; note(Object.keys(s)); }
+        if (process.env.NOTES && process.env.TRACE) { const d = r.recording.data, [from, to] = process.env.TRACE.split(',').map(Number) as [number, number]; for (let k = 0; k < d.length; k += 12 * 6) if (d[k]! >= from && d[k]! <= to) note(...[0, 1, 2, 3].map((q) => d[k + q]!.toFixed(1)), 'above', (d[k + 2]! - ground(d[k + 1]!, d[k + 3]!)).toFixed(1)); }
       }
     }
     if (!process.env.LEVELS) expect(bad).toEqual([]);

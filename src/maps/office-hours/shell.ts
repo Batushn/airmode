@@ -69,7 +69,7 @@ function duct(b: Build, a: P3, c: P3, r: number): void {
 
 export function structure(b: Build): void {
   const white = painted(b, '#e4e0d6'), ink = painted(b, '#3a4854'), clay = painted(b, '#b26a48'), slab = b.tex('concrete_slab_wall', { tint: '#c9ccd0' }), bronze = b.pal('#23262a', 0.38, 0.5), amber = b.pal('#e2a02a', 0.35, 0.2);
-  const carpet = b.tuv('dirty_carpet', { tint: '#a8b4c2' }), lane = b.tuv('dirty_carpet', { tint: '#565e69' }), poured = b.tex('concrete_floor_worn_001', { tint: '#d6d3cc' }), t = 0.14, h = t / 2;
+  const carpet = b.tuv('dirty_carpet', { tint: '#dfe6ee' }), lane = b.tuv('dirty_carpet', { tint: '#7f8894' }), poured = b.tex('concrete_floor_worn_001', { tint: '#f4f0e8', roughness: 0.6 }), t = 0.14, h = t / 2;
   // ── floors
   const flat = (s: Surf, x0: number, x1: number, z0: number, z1: number, y = 0): void => b.quad(s, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], { uv: [x0, z1, x1, z1, x1, z0, x0, z0] });
   flat(floorOf(b, 'terrazzo').floor, X.w, X.print, Z.n - 1.6, Z.rooms); flat(floorOf(b, 'rubber').floor, X.print, X.open, Z.n, Z.rooms); flat(poured, X.w, X.open, Z.rooms, Z.s); flat(carpet, X.open, X.server, Z.n, Z.server); flat(carpet, X.open, X.e, Z.server, Z.s); flat(ceramic(b, '#a7acb2', 'slab'), X.server, X.e, Z.n, Z.server);

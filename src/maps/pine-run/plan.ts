@@ -4,13 +4,16 @@
 export type XZ = readonly [x: number, z: number];
 
 export const LAKE = { x: 4, z: -6, rx: 42, rz: 27, bed: -2.3 };
-export const CLEARING = { x: 0, z: 50, r: 25, y: 1.7 };
+/** The clearing falls towards the shore, so that the water is in the first picture. */
+export const CLEARING = { x: 0, z: 50, r: 25, y: (z: number): number => 0.5 + 3.4 * Math.min(1.1, Math.max(0, (z - 23) / 38)) ** 1.25 };
+/** Compass direction and height of the low sun behind the mist. */
+export const SUN = { azimuth: 38, elevation: 28 };
 export const CABIN: XZ = [-22, 35];
 /** Fire lookout on its knoll, seen from the whole valley. The trail runs between its legs. */
 export const TOWER = { x: 26, z: -62, height: 30, rise: 8.2 };
 /** Where the forestry stacks its logs. */
 export const YARD = { x: -104, z: 6, r: 20, y: 4.4 };
-export const SPRING: XZ = [-103, -103];
+export const SPRING: XZ = [-105, -101];
 export const ARCH: XZ = [4, 44];
 export const GRID: XZ = [4, 61];
 

@@ -86,7 +86,7 @@ const cloth = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'n
 const phone = (ctx: PrefabContext, tint: string): THREE.MeshStandardMaterial => custom(ctx, `night phone ${tint}`, () => new THREE.MeshStandardMaterial({ color: '#101214', emissive: tint, emissiveIntensity: 5, roughness: 0.4 }));
 
 /** Adds the people in three levels of detail and a few phones and light sticks. */
-export function crowd(k: Kit, people: readonly Person[], near = 24, mid = 62): void {
+export function crowd(k: Kit, people: readonly Person[], near = 17, mid = 46): void {
   const edges = [0, near, mid, Infinity], mat = cloth(k.ctx);
   for (const d of [0, 1, 2] as const) {
     const m = new Mesh();

@@ -20,7 +20,7 @@
 // modules   (names) => [{ id, nodes, ... }] splits a kit; every field above can be overridden per module.
 //           nodes are names or { node, move: [x, y, z], flip: x } for kits that come exploded (flip mirrors at a plane of constant x),
 //           at: [x, y, z] is the origin of the module in the source, slab: [lo, hi] keeps only the pieces between two planes of constant x
-export const TEX = { S: [512, 512, 256], M: [1024, 512, 512], L: [1024, 1024, 512], XL: [2048, 2048, 1024], CLIFF: [2048, 2048, 512], FACADE: [1024, 1024, 512] };
+export const TEX = { S: [512, 512, 256], M: [1024, 512, 512], ROOM: [1024, 512, 256], L: [1024, 1024, 512], XL: [2048, 2048, 1024], CLIFF: [2048, 2048, 512], FACADE: [1024, 1024, 512] };
 
 export const GROUPS = {
   rocks: { tris: 6000, tex: TEX.L, normal: { rdo: 7 }, bake: true, solid: 500, tags: ['rock', 'nature'], twoSided: false },
@@ -28,7 +28,7 @@ export const GROUPS = {
   plants: { tris: 7000, tex: TEX.M, solid: 0, foliage: true, tags: ['plant', 'nature'] },
   industrial: { tris: 5000, tex: TEX.M, solid: 200, tags: ['industrial'] },
   urban: { tris: 5000, tex: TEX.M, solid: 250, tags: ['urban'] },
-  indoor: { tris: 4000, tex: TEX.M, solid: 150, tags: ['indoor'] },
+  indoor: { tris: 4000, tex: TEX.ROOM, solid: 150, tags: ['indoor'] },
 };
 
 /** One module per root node whose name matches; `name` turns the match into the id. */
@@ -174,7 +174,7 @@ export const SPECS = {
   ocean_buoy: { tris: 6000 }, lateral_sea_marker: { tris: 7000 },
   lifebuoy: { tris: 3000, tex: TEX.S, solid: 120 },
   modular_wooden_pier: { main: 'section_02', tris: 6000, tex: TEX.L, normal: { rdo: 7 }, solid: 400, tags: ['kit', 'pier'], modules: (names) => each(/_(section_\d+|planks|poles)$/)(names).map((m) => ({ ...m, ...PIER[m.id] })) },
-  dutch_ship_medium: { tris: 26000, tex: TEX.L, normal: { rdo: 7 }, solid: 2500, origin: 'keep', cut: { dutch_ship_medium_sails: 'sails_alpha' }, twoSidedMaterials: /sails/ },
+  dutch_ship_medium: { tris: 26000, tex: TEX.M, solid: 2500, origin: 'keep', cut: { dutch_ship_medium_sails: 'sails_alpha' }, twoSidedMaterials: /sails/ },
 
   // ── indoor
   sofa_03: { cut: { sofa_03_fringe: 'opacity' } },
@@ -194,7 +194,7 @@ export const SPECS = {
   ceramic_vase_01: { tris: 2500, tex: TEX.S },
   football: { main: 'inflated', tris: 2000, tex: TEX.S, solid: 80, modules: each(/_(inflated|deflated)$/) },
   boombox: { cut: { boombox_speakers: 'speakers_opacity' }, solid: 60, erase: { boombox: [[13, 116, 28, 18], [552, 380, 128, 132, -190, 0]] } },
-  gamepad: { scale: 0.38, tris: 2500, tex: TEX.S, solid: 0 },
+  gamepad: { tris: 2500, tex: TEX.S, solid: 0 },
   cassette_player: { glass: { cassette_player_flap: 'opaque' }, erase: { cassette_player_body: [[382, 795, 158, 22, 0, 22]] }, tris: 2000, tex: TEX.S, solid: 0 },
   food_apple_01: { tris: 1000, tex: TEX.S, solid: 0 },
   wooden_bowl_01: { tris: 1500, tex: TEX.S, solid: 0 },

@@ -26,7 +26,7 @@ export function pad(b: Build, pos: P3, r: number): void {
 
 /** Four work places back to back. From further away a desk is a top, two legs and its screens. */
 export function cluster(b: Build, seed: number): void {
-  const w = 1.7, d = 1.65, h = seed % 2 ? 1.35 : 1.2, tint = ['#7d8f96', '#8f8a7c', '#6f8794', '#8b9a86', '#7f8494'][seed % 5]!;
+  const w = 1.7, d = 1.65, h = seed % 2 ? 1.35 : 1.2, tint = ['#7fa3b4', '#c0935c', '#6b93ad', '#93ad86', '#9a92b4'][seed % 5]!;
   for (let i = 0; i < 4; i++) {
     const g = i % 2 ? 1 : -1, x = (Math.floor(i / 2) - 0.5) * w, k = seed * 3 + i, n = 1 + ((i + seed) % 2), lit = (seed * 7 + i * 5) % 9 < 5, late = seed === 3 && i === 1, W = w - 0.12, col = pick(b.rng, ['#25282d', '#2f4a5c', '#5a6066']), yaw = 158 + b.rng() * 64, cx = (b.rng() - 0.5) * 0.3, cz = 1.1 + b.rng() * 0.16;
     b.at([x, 0, 0], () => b.at([0, 0, 0.03], () => {
@@ -37,11 +37,12 @@ export function cluster(b: Build, seed: number): void {
     }), [0, g > 0 ? 0 : 180, 0]);
   }
   cubicleWall(b, 2 * w, h, [0, 0, 0], 0, tint); for (const [i, x] of [-w, 0, w].entries()) for (const g of [-1, 1]) cubicleWall(b, d - 0.05, i === 1 ? h : h * 0.84, [x, 0, (g * d) / 2], 90, tint);
+  for (const q of [-1, 1]) for (const g of [-1, 1]) if ((seed + q + g) % 3 !== 0) b.lod(0, 16, () => b.at([q * (w + 0.0225), 0.62, (g * d) / 2], () => pinned(b, 1.05, 0.62, [0, 0, 0], 4), [0, q * 90, 0]));
   if (seed === 4) b.at([-w + 0.15, h, 0], () => { ball(b, 0.11, [0.2, 0, 0], 'football'); }); if (seed === 5) plant(b, 'trailing', [0.4, h, 0], 1.1);
 }
 
 function lobby(b: Build): void {
-  const m = b.pal('#aeb2b4', 0.26, 0.92), dark = b.pal('#1c1e21', 0.4, 0.5), dig = (k: string): ((g: CanvasRenderingContext2D, w: number, h: number) => void) => (g, w, h) => { g.fillStyle = '#050505'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff7a1f'; g.font = `700 ${h * 0.8}px "Courier New", monospace`; g.fillText(k, w / 2, h * 0.54); };
+  const m = b.pal('#8d9093', 0.42, 0.35), dark = b.pal('#1c1e21', 0.4, 0.5), dig = (k: string): ((g: CanvasRenderingContext2D, w: number, h: number) => void) => (g, w, h) => { g.fillStyle = '#050505'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff7a1f'; g.font = `700 ${h * 0.8}px "Courier New", monospace`; g.fillText(k, w / 2, h * 0.54); };
   on(b, 's', [-13.5, 0, Z.n], () => { b.frame(dark, 1.3, 2.25, 0.1, 0.03, [0, 1.125, 0], { outer: true }); for (const g of [-1, 1]) b.box(m, [0.545, 2.13, 0.02], [g * 0.275, 1.07, 0.008], { bevel: 0.003, c: 'metal' }); sign(b, 'floor-g', 0.24, 0.12, [0, 2.38, 0.012], dig('G')); b.box(dark, [0.28, 0.16, 0.01], [0, 2.38, 0.005]); });
   // The open lift: a steel box with a mirror
   const [x0, x1] = GAP.lift.a, cx = (x0 + x1) / 2, w = 1.5, z1 = Z.n - 0.2, d = 1.35; b.at([cx, 0, z1 - d / 2], () => {
@@ -85,10 +86,44 @@ function glassBox(b: Build): void {
 
 function server(b: Build): void {
   for (const [x, yaw] of [[RACKS.west, 90], [RACKS.east, -90]] as P2[]) { for (let i = 0; i < RACKS.n; i++) serverRack(b, [x, 0, RACKS.z0 + 0.305 + i * 0.61], yaw, { on: 1, open: false }); const z0 = RACKS.z0, z1 = RACKS.z0 + RACKS.n * 0.61, fx = x + (yaw > 0 ? 0.52 : -0.52); led(b, [[fx, 2.075, z0], [fx, 2.075, z1]], '#25b8ff', 1.2, false); led(b, [[fx, 0.03, z0], [fx, 0.03, z1]], '#25b8ff', 0.8, false); for (const g of [z0 - 0.012, z1 + 0.012]) b.box(b.pal('#22252a', 0.4, 0.4), [1.0, 2.04, 0.02], [x, 1.03, g], { bevel: 0.003 }); }
-  for (const z of [-6.9, -5.9, -4.9]) { glow(b, [RACKS.aisle, 2.0, z], 0.8, '#2f9cff', 6); glow(b, [RACKS.aisle, 0.4, z], 0.35, '#25d8ff', 5); } glow(b, [7.0, 2.3, -6.2], 0.5, '#5aa4ff', 6); glow(b, [13.8, 2.3, -6.4], 0.7, '#9fc6ff', 7); glow(b, [10.2, 2.3, -8.3], 0.4, '#7fb4ff', 6);
+  for (const z of [-6.9, -5.9, -4.9]) { glow(b, [RACKS.aisle, 2.0, z], 0.6, '#2f9cff', 6); glow(b, [RACKS.aisle, 0.5, z], 0.14, '#25d8ff', 5); } glow(b, [7.0, 2.3, -6.2], 0.5, '#5aa4ff', 6); glow(b, [13.8, 2.3, -6.4], 0.7, '#9fc6ff', 7); glow(b, [10.2, 2.3, -8.3], 0.4, '#7fb4ff', 6);
   on(b, 'w', [X.e, 0, -6.6], () => { b.box(b.pal('#d9dad6', 0.4), [1.9, 2.0, 0.6], [0, 1.0, 0.3], { bevel: 0.012, c: 'metal' }); for (const x of [-0.48, 0.48]) for (let i = 0; i < 16; i++) b.box(b.pal('#3f4246', 0.6), [0.78, 0.022, 0.006], [x, 1.2 + i * 0.045, 0.603], { rot: [24, 0, 0] }); b.box(b.pal('#e8e4da', 0.4, 0, { color: '#3cff7a', k: 5 }), [0.03, 0.03, 0.01], [0.8, 1.05, 0.603]); });
   b.at([14.4, 0, -8.4], () => { b.cyl(b.pal('#c0261c', 0.3), 0.14, 1.3, [0, 0.65, 0], { seg: 20, bevel: 0.05, c: 'metal' }); b.cyl(b.pal('#c0261c', 0.3), 0.14, 1.3, [-0.32, 0.65, 0], { seg: 20, bevel: 0.05, c: 'metal' }); b.tube(steel(b), [[-0.32, 1.32, 0], [-0.32, 1.42, 0], [0, 1.42, 0], [0, 1.32, 0]], 0.02, { seg: 8 }); });
   near(b, () => { cardboard(b, [0.5, 0.34, 0.4], [6.65, 0, -4.4], 8, { open: true }); cable(b, [[6.9, 0.01, -4.6], [7.3, 0.01, -5.1], [7.6, 0.01, -4.7], [7.1, 0.01, -4.3]], 0.006, '#e0b52c'); });
+}
+
+/** Where the first spawn stands: an ottoman in the lounge. */
+export const PAD = [-11.5, 1.75] as const;
+/** Spots on a rail under the slab, aimed at the floor of the start. */
+function trackLights(b: Build): void {
+  const k = black(b), y = 3.02, z = 3.35; b.box(k, [8.6, 0.035, 0.04], [-9.4, y, z], { bevel: 0.004, c: 'metal' }); for (const x of [-13.2, -11.2, -7.2, -5.6]) b.cyl(k, 0.004, SLAB - y, [x, (SLAB + y) / 2, z], { seg: 5 });
+  for (const [i, x] of [-13, -11.4, -9.8, -8.6, -7, -5.6].entries()) b.at([x, y - 0.11, z], () => { b.cyl(k, 0.045, 0.16, [0, 0, 0], { seg: 18, bevel: 0.006, c: 'metal' }); b.cyl(b.pal('#ffffff', 0.4, 0, { color: '#ffdcb0', k: 10 }), 0.034, 0.004, [0, -0.081, 0], { seg: 16 }); }, [i % 2 ? 24 : 30, 0, (i % 3) * 8 - 8]);
+  for (const [x, q] of [[-12.4, 0.5], [-9.6, 0.75], [-6.8, 0.75]] as P2[]) glow(b, [x, 2.5, 2.2], q, '#ffdcb0', 7);
+}
+/** Race night: tape on the floor, a banner at the edge of the ceiling and the pit with its flight cases. */
+function raceNight(b: Build): void {
+  const tape = b.pal('#e2a02a', 0.8), strip = (x0: number, z0: number, x1: number, z1: number): void => { const L = Math.hypot(x1 - x0, z1 - z0); b.box(tape, [L + 0.03, 0.002, 0.05], [(x0 + x1) / 2, 0.002, (z0 + z1) / 2], { rot: [0, (Math.atan2(-(z1 - z0), x1 - x0) * 180) / Math.PI, 0], skip: 'yxXzZ' }); };
+  b.shadow(false, () => {
+    b.plane(b.art('office-checker', 96, 384, (g, w, h) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 16; j++) { g.fillStyle = (i + j) % 2 ? '#f1ede2' : '#17181b'; g.fillRect((i * w) / 4, (j * h) / 16, w / 4 + 1, h / 16 + 1); } }), 0.33, 1.3, [-7.0, 0.0025, 1.6], [-90, 0, 0]);
+    for (const [z, a, c] of [[0.95, 2.72, -4.9], [2.25, 3.88, -5.35]] as P3[]) { strip(-10.2, z, -7.0, z); strip(-7.0, z, c, a); strip(c, a, X.open - 0.04, a); }
+    for (const [i, x] of [-10.0, -9.4, -8.8].entries()) for (const g of [-1, 1]) b.box(tape, [0.4, 0.002, 0.07], [x + 0.12, 0.002, 1.6 + g * 0.13], { rot: [0, g * 45, 0], skip: 'yxXzZ', tone: 0.7 + i * 0.15 });
+  });
+  on(b, 'w', [X.open - 0.07, 3.13, 3.05], () => {
+    const art = b.art('office-banner', 1040, 200, (g, w, h) => {
+      g.fillStyle = '#e8412f'; g.fillRect(0, 0, w, h); for (const q of [0, 1]) for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) { g.fillStyle = (i + j) % 2 ? '#f6f1e4' : '#17181b'; g.fillRect((q ? w - 125 : 0) + i * 25, j * 25, 25, 25); }
+      g.fillStyle = '#fbf6ea'; g.font = '900 104px "Arial Black", Arial, sans-serif'; g.fillText('LATE SHIFT GP', w / 2, h * 0.42, w - 300); g.font = '700 38px Arial, sans-serif'; g.fillStyle = '#ffd9a8'; g.fillText('FAZLA MESAİ KUPASI   /   7. KAT   /   22:00', w / 2, h * 0.83, w - 310);
+    });
+    b.plane(art, 2.6, 0.5, [0, 0, 0.004]); b.plane(b.pal('#8f2a20', 0.9), 2.6, 0.5, [0, 0, -0.004], [0, 180, 0]); b.cbox('fabric', [2.6, 0.5, 0.012], [0, 0, 0]); for (const g of [-1, 1]) { b.cyl(steel(b), 0.012, 0.012, [g * 1.27, 0.22, 0.006], { rot: [90, 0, 0], seg: 12 }); b.cyl(black(b), 0.003, 0.5, [g * 1.27, 0.47, 0], { seg: 5 }); }
+  });
+  const kase = (pos: P3, yaw: number, w: number, h: number, d: number, fn?: (y: number) => void): void => b.at(pos, () => {
+    const al = b.pal('#c3c6c8', 0.32, 0.9), B = b.pal('#22252b', 0.55); b.box(B, [w, h, d], [0, h / 2 + 0.06, 0], { bevel: 0.008, c: 'wood' }); for (const gx of [-1, 1]) for (const gz of [-1, 1]) { b.box(al, [0.036, h + 0.012, 0.036], [gx * (w / 2 - 0.011), h / 2 + 0.06, gz * (d / 2 - 0.011)], { bevel: 0.003, c: 'metal' }); b.cyl(black(b), 0.028, 0.022, [gx * (w / 2 - 0.08), 0.03, gz * (d / 2 - 0.08)], { rot: [0, 0, 90], seg: 14 }); }
+    for (const y of [0.062, 0.06 + h * 0.62, 0.058 + h]) { for (const g of [-1, 1]) { b.box(al, [w - 0.04, 0.026, 0.02], [0, y, g * (d / 2 - 0.005)], { bevel: 0.002, c: 'metal' }); b.box(al, [0.02, 0.026, d - 0.04], [g * (w / 2 - 0.005), y, 0], { bevel: 0.002, c: 'metal' }); } }
+    near(b, () => { for (const x of [-w * 0.28, w * 0.28]) b.box(al, [0.09, 0.11, 0.008], [x, 0.06 + h * 0.62, d / 2 + 0.006], { bevel: 0.003 }); sign(b, 'case', 0.24, 0.1, [0, 0.06 + h * 0.3, d / 2 + 0.002], (g, W, H) => { g.fillStyle = '#e8412f'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = `900 ${H * 0.62}px Arial`; g.fillText('PIT 7', W / 2, H * 0.55); }, 'print', 400); }, 14); fn?.(h + 0.07);
+  }, [0, yaw, 0]);
+  kase([-9.75, 0, 3.35], 196, 0.95, 0.5, 0.55, (y) => near(b, () => {
+    quad(b, [-0.24, y, -0.06], 30); whoop(b, [0.05, y, -0.12], 12, '#2b9fd9'); b.box(b.pal('#2b2e34', 0.5), [0.16, 0.05, 0.12], [0.3, y + 0.025, -0.1], { bevel: 0.008 }); b.box(b.pal('#9fe8ff', 0.3, 0, { color: '#58c8ff', k: 4 }), [0.07, 0.002, 0.04], [0.3, y + 0.051, -0.1]); for (let i = 0; i < 4; i++) lipo(b, [0.2 + i * 0.05, y, 0.12], 0, i % 2 ? '#c9a227' : '#2f8f5a'); goggles(b, [-0.12, y, 0.16], 170); cable(b, [[0.3, y + 0.02, -0.17], [0.3, y + 0.01, -0.3], [0.32, 0.01, -0.34], [0.7, 0.005, -0.9]], 0.004);
+  }, 16));
+  kase([-10.6, 0, 3.8], 158, 0.62, 0.36, 0.5, (y) => near(b, () => { transmitter(b, [-0.1, y, 0], 15); cardboard(b, [0.2, 0.12, 0.16], [0.16, y, 0.02], -14, { label: 1 }); }, 16));
 }
 
 function lounge(b: Build): void {
@@ -105,13 +140,14 @@ function lounge(b: Build): void {
   // sofas around a rug at the corner of the glass
   rug(b, 3.4, 2.5, [-12.3, 0.002, 6.35], 'kilim', 0); b.at([-12.3, 0, 8.55], () => sofa(b, 3, fabric(b, 'rust'), { throw: false }), [0, 180, 0]); b.at([-14.35, 0, 6.3], () => sofa(b, 2, fabric(b, 'grey'), { throw: true }), [0, 90, 0]); b.at([-10.6, 0, 5.3], () => armchairOf(b, 'lounge', 'teal'), [0, 220, 0]);
   b.at([-12.3, 0, 6.35], () => { const y = coffeeOf(b, 'walnut'); near(b, () => { stack(b, 3, [-0.25, y, 0]); mug(b, [0.1, y, 0.12]); whoop(b, [0.3, y, -0.06], 30, '#2b9fd9'); lipo(b, [0.12, y, -0.14], 20); }); }); floorLamp(b, [-14.45, 0, 8.4], 1.3); glow(b, [-14.3, 1.7, 8.2], 0.6, '#ffc985', 6);
-  b.at([-5.55, 0, 6.2], () => foosball(b), [0, 82, 0]); beanbag(b, [-9.9, 0, 7.9], '#c96a4a', 200); plant(b, 'monstera', [-14.45, 0, 3.7], 1.5, '#d7d1c4'); plant(b, 'palm', [-9.0, 0, 3.75], 1.45, '#3a3d42'); plant(b, 'ficus', [-4.75, 0, 8.35], 1.35, '#b7654a'); plant(b, 'snake', [-5.2, 0, -2.2], 1.3, '#d7d1c4');
-  pendant(b, 'paper', [-12.3, SLAB, 6.35], 1.15, 1.2, { k: 0.01 }); glow(b, [-12.3, 2.3, 6.35], 0.9, '#ffce96', 8); glow(b, [-7, 3.2, 2], 0.45, '#ffdcb4', 8);
+  b.at([-5.55, 0, 6.2], () => foosball(b), [0, 82, 0]); beanbag(b, [-9.9, 0, 7.9], '#c96a4a', 200); plant(b, 'monstera', [-14.45, 0, 3.7], 1.5, '#d7d1c4'); plant(b, 'palm', [-8.55, 0, 4.95], 1.45, '#3a3d42'); plant(b, 'ficus', [-4.75, 0, 8.35], 1.35, '#b7654a'); plant(b, 'snake', [-5.2, 0, -2.2], 1.3, '#d7d1c4');
+  pendant(b, 'paper', [-12.3, SLAB, 6.35], 1.15, 1.2, { k: 0.01 }); glow(b, [-12.3, 2.3, 6.35], 0.9, '#ffce96', 8); trackLights(b);
   // ottoman with the take-off pad
-  b.at([-13.6, 0, 1.5], () => { b.cushion(fabric(b, 'denim'), [0.72, 0.4, 0.72], [0, 0.23, 0], { puff: 0.03, round: 0.2, n: 8 }); b.cbox('fabric', [0.7, 0.4, 0.7], [0, 0.22, 0]); pad(b, [0, 0.43, 0], 0.22); });
+  b.at([PAD[0], 0, PAD[1]], () => { b.cushion(fabric(b, 'denim'), [0.72, 0.4, 0.72], [0, 0.23, 0], { puff: 0.03, round: 0.2, n: 8 }); b.cbox('fabric', [0.7, 0.4, 0.7], [0, 0.22, 0]); pad(b, [0, 0.43, 0], 0.22); });
+  raceNight(b);
   // shelf between lounge and desks, some cells are empty on purpose
   b.at([-4.25, 0, 5.0], () => shelf(b, 1.5, 1.85, 0.36, { cols: 2, rows: 3, gaps: [[0, 1], [1, 2]], fill: 0.85 }), [0, 90, 0]);
-  near(b, () => { ball(b, 0.12, [-10.7, 0, 3.4], 'basket'); basket(b, [-4.6, 0, 3.75], [0.4, 0.34, 0.4]); }, 14);
+  near(b, () => { ball(b, 0.12, [-13.7, 0, 0.2], 'basket'); basket(b, [-4.6, 0, 3.75], [0.4, 0.34, 0.4]); }, 14);
 }
 
 function hotDesks(b: Build): void {

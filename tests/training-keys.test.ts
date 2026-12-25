@@ -101,6 +101,27 @@ describe.skipIf(!hasSim)('keyboard', () => {
     const r = await steer(id, skill, 2);
     expect(r.finished, `${r.runner.step?.id}: ${r.fails.join(', ')}`).toBe(true);
   }, 120_000);
+  it('a throttle key that stays down climbs faster and faster, but never like a rocket', async () => {
+    const sim = await newSim();
+    for (const drone of PRESETS) {
+      const p = toSimParams(drone, { ...defaultSettings().gameplay, battery: 0 });
+      for (const k of ['env.wind_x', 'env.wind_z', 'env.turbulence', 'env.gust'] as const) p[P[k]] = 0;
+      sim.setParams(p); sim.reset([0, 60, 0], [0, 0, 0, 1]);
+      sim.input.fill(0); sim.input[I.link] = 1; sim.input[I.mode] = 1;
+      for (let i = 0; i < 40; i++) { sim.input[I.arm] = i > 20 ? 1 : 0; sim.step(0.01); }
+      const hover = hoverStick(sim, p)!, keys = new KeySticks(), up = new Set(['throttle_up' as const]), none = new Set<never>(), climb: number[] = [];
+      sim.teleport([0, 60, 0], [0, 0, 0, 1], [0, 0, 0]); keys.throttle = hover;
+      for (let i = 0; i < 700; i++) {
+        keys.update(0.01, i < 400 ? up : none, 1, false, hover, 'air', sim.state[S.vy]);
+        sim.input[I.throttle] = keys.throttle; sim.step(0.01); climb.push(sim.state[S.vy]);
+      }
+      const said = `${drone.id}: ${climb[100].toFixed(1)} m/s after 1 s, ${climb[210].toFixed(1)} after 2, ${climb[399].toFixed(1)} after 4, ${climb[699].toFixed(1)} three seconds after the key`;
+      expect(climb[100], said).toBeGreaterThan(1);
+      expect(climb[399], said).toBeGreaterThan(climb[100]);
+      expect(Math.max(...climb), said).toBeLessThan(12);
+      expect(Math.abs(climb[699]), said).toBeLessThan(0.5);
+    }
+  }, 120_000);
   it('the hover point is that of the stick, also behind a soft throttle curve', async () => {
     const sim = await newSim();
     for (const drone of PRESETS) for (const battery of [0, 1] as const) {

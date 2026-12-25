@@ -50,6 +50,8 @@ const SINK_LOW = 0.6;
 /** How much more it is when the key stays down. */
 const SPEED_MORE = 4;
 const SPEED_BRAKE = 0.3;
+/** m/s over that speed at which the extra throttle of a key that stays down is gone. */
+const MORE_FADE = 4;
 /**
  * Help for the keyboard throttle: none, or that of Angle mode on the ground, in the air and `low`, where the key for down is a landing. `held`: the drone hangs in the air until the pilot takes over. A key has
  * no position to start from, so it takes over at hover, in every mode.
@@ -108,7 +110,8 @@ export class KeySticks {
     this.thrHeld += STEP;
     const t = this.throttle, air = assist !== 'ground', low = assist === 'low', more = low && dir < 0 ? 0 : Math.max(0, this.thrHeld - HOVER_HOLD) * HOVER_MORE;
     if (dir > 0) {
-      const want = Math.min(1, hover * (HOVER_UP - Math.min(HOVER_UP - 1, Math.max(0, climb - (low ? CLIMB_LOW : CLIMB) - more * SPEED_MORE) * SPEED_BRAKE)) + more);
+      const over = Math.max(0, climb - (low ? CLIMB_LOW : CLIMB) - more * SPEED_MORE);
+      const want = Math.min(1, hover * (HOVER_UP - Math.min(HOVER_UP - 1, over * SPEED_BRAKE)) + Math.min(1, more) * Math.max(0, 1 - over / MORE_FADE));
       this.throttle += clamp(want - t, -1.2 * speed * STEP, 1.2 * speed * STEP);
     }
     // In the air the motors keep pulling, on the ground the throttle closes

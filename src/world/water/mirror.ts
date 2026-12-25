@@ -25,7 +25,7 @@ export class Mirror {
     const above = this.at.y - this.y;
     surface.visible = true;
     if (above < 0.02 || above > 500) return;
-    const w = Math.max(16, engine.size.x >> 1), h = Math.max(16, engine.size.y >> 1);
+    const w = Math.max(16, engine.drawn.x >> 1), h = Math.max(16, engine.drawn.y >> 1);
     if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
 
     c.near = main.near; c.far = main.far; c.fov = Math.min(150, main.fov * 1.08); c.aspect = main.aspect;

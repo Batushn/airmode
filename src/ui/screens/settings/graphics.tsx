@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
-import { GRAPHICS_PRESETS } from '../../../core/defaults';
+import { presetFor } from '../../../core/defaults';
+import { device } from '../../../core/device';
 import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { GraphicsSettings, QualityLevel } from '../../../core/types';
@@ -11,23 +12,25 @@ import { guessGpu } from '../../lib/gpu';
 import { Group, Page } from './index';
 
 export const QUALITY = [
-  { value: 'low', label: L('Low', 'Düşük'), hint: L('Laptops with built-in graphics.', 'Dahili ekran kartlı laptoplar.') },
-  { value: 'medium', label: L('Medium', 'Orta'), hint: L('Older gaming cards, newer laptops.', 'Eski oyun kartları, yeni laptoplar.') },
-  { value: 'high', label: L('High', 'Yüksek'), hint: L('Recent graphics cards.', 'Güncel ekran kartları.') },
-  { value: 'ultra', label: L('Ultra', 'Ultra'), hint: L('Everything on, for strong cards.', 'Her şey açık, güçlü kartlar için.') },
-] as const satisfies { value: QualityLevel; label: { en: string; tr: string }; hint: { en: string; tr: string } }[];
+  { value: 'low', label: L('Low', 'Düşük'), hint: L('Laptops with built-in graphics.', 'Dahili ekran kartlı laptoplar.'), phone: L('Most phones, and every phone that gets warm.', 'Çoğu telefon, ve ısınan her telefon.') },
+  { value: 'medium', label: L('Medium', 'Orta'), hint: L('Older gaming cards, newer laptops.', 'Eski oyun kartları, yeni laptoplar.'), phone: L('Phones and tablets of the last two years.', 'Son iki yılın telefon ve tabletleri.') },
+  { value: 'high', label: L('High', 'Yüksek'), hint: L('Recent graphics cards.', 'Güncel ekran kartları.'), phone: L('The strongest tablets, plugged in.', 'En güçlü tabletler, şarjdayken.') },
+  { value: 'ultra', label: L('Ultra', 'Ultra'), hint: L('Everything on, for strong cards.', 'Her şey açık, güçlü kartlar için.'), phone: L('More than any phone manages for long.', 'Hiçbir telefonun uzun süre kaldıramayacağı kadar.') },
+] as const satisfies { value: QualityLevel; label: { en: string; tr: string }; hint: { en: string; tr: string }; phone: { en: string; tr: string } }[];
+/** The hint of a preset for this kind of device. */
+export const qualityHint = (q: (typeof QUALITY)[number]): string => t(device.mobile ? q.phone : q.hint);
 const steps = (...l: { en: string; tr: string }[]) => l.map((x, i) => ({ value: i, label: t(x) }));
 
 export function Graphics() {
-  const g = settings.value.graphics, base = GRAPHICS_PRESETS[g.quality];
+  const g = settings.value.graphics, base = presetFor(g.quality);
   const set = (p: Partial<GraphicsSettings>) => setSetting('graphics', p);
   const changed = (Object.keys(base) as (keyof GraphicsSettings)[]).filter((k) => g[k] !== base[k] && k !== 'target_fps' && k !== 'fps_limit').length;
   const [gpu, setGpu] = useState<string | null>(null);
-  const detect = () => { const r = guessGpu(); setGpu(r.name); set(GRAPHICS_PRESETS[r.quality]); toast(t(L('Set to {q}', '{q} seçildi'), { q: t(QUALITY.find((q) => q.value === r.quality)!.label) }) + (r.name ? `: ${r.name}` : ''), { kind: 'ok' }); };
+  const detect = () => { const r = guessGpu(); setGpu(r.name); set(presetFor(r.quality)); toast(t(L('Set to {q}', '{q} seçildi'), { q: t(QUALITY.find((q) => q.value === r.quality)!.label) }) + (r.name ? `: ${r.name}` : ''), { kind: 'ok' }); };
   return (
     <Page side={<Stats gpu={gpu} />}>
       <Group title={t(L('Preset', 'Hazır ayar'))} action={<Button size="s" variant="ghost" icon="search" onClick={detect}>{t(L('Detect', 'Algıla'))}</Button>}>
-        <SegmentedControl hideLabel label={t(L('Preset', 'Hazır ayar'))} value={g.quality} onChange={(q) => set({ ...GRAPHICS_PRESETS[q], target_fps: g.target_fps, fps_limit: g.fps_limit })} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: t(q.hint) }))} />
+        <SegmentedControl hideLabel label={t(L('Preset', 'Hazır ayar'))} value={g.quality} onChange={(q) => set({ ...presetFor(q), target_fps: g.target_fps, fps_limit: g.fps_limit })} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: qualityHint(q) }))} />
         {changed > 0 && <p class="group-note"><span>{t(L('{n} settings differ from the preset.', '{n} ayar hazır ayardan farklı.'), { n: changed })}</span><Button size="s" variant="ghost" icon="reset" onClick={() => set({ ...base, target_fps: g.target_fps, fps_limit: g.fps_limit })}>{t(L('Undo changes', 'Değişiklikleri geri al'))}</Button></p>}
       </Group>
       {canFill && <Group title={t(L('Window', 'Pencere'))}><Toggle label={t(L('Full screen', 'Tam ekran'))} value={filled.value} onChange={toggleFull} /></Group>}
@@ -35,6 +38,7 @@ export function Graphics() {
         <Select side label={t(L('Target', 'Hedef'))} value={g.target_fps} onChange={(v) => set({ target_fps: v })} options={([30, 60, 90, 120, 144, 240] as const).map((v) => ({ value: v, label: `${v} fps` }))} />
         <Toggle label={t(L('Adjust resolution automatically', 'Çözünürlüğü otomatik ayarla'))} value={g.auto_resolution} onChange={(v) => set({ auto_resolution: v })} hint={t(L('Lowers the resolution for a moment when the target is missed.', 'Hedefin altında kalınca çözünürlüğü kısa süre düşürür.'))} />
         <Slider label={t(L('Resolution', 'Çözünürlük'))} value={g.resolution_scale} default={base.resolution_scale} min={.4} max={1.5} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ resolution_scale: v })} />
+        <SegmentedControl label={t(L('Enlarging', 'Büyütme'))} value={g.upscaler} onChange={(v) => set({ upscaler: v })} options={[{ value: 'fsr', label: 'FSR 1', hint: t(L('Keeps edges sharp when the picture is drawn below 100 %.', 'Resim %100\'ün altında çizilince kenarları keskin tutar.')) }, { value: 'smooth', label: t(L('Smooth', 'Yumuşak')), hint: t(L('Plain stretch, a little softer.', 'Düz germe, biraz daha yumuşak.')) }]} />
         <Select side label={t(L('Frame limit', 'Kare sınırı'))} value={g.fps_limit} onChange={(v) => set({ fps_limit: v })} options={[0, 60, 90, 120, 144, 165, 240].map((v) => ({ value: v, label: v ? `${v} fps` : t(L('None', 'Yok')) }))} />
       </Group>
       <Group title={t(L('Picture', 'Görüntü'))}>

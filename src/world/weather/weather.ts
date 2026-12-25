@@ -111,7 +111,7 @@ export class Weather {
     this.drift.addScaledVector(this.fall, dt);
     if (this.drift.lengthSq() > 1e10) this.drift.set(0, 0, 0);
 
-    const size = this.engine.size, cam = this.engine.camera, pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(size.y, 1);
+    const size = this.engine.drawn, cam = this.engine.camera, pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(size.y, 1);
     for (const l of this.layers) {
       l.u.wAmount!.value = this.amount;
       l.u.wPixel!.value = pixel;

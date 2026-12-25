@@ -1,4 +1,5 @@
 // First guess of the graphics preset from what the browser tells about the machine. The engine lowers the resolution by itself when it was too optimistic.
+import { device } from '../../core/device';
 import type { QualityLevel } from '../../core/types';
 
 export interface GpuGuess { quality: QualityLevel; /** Readable name of the graphics chip, if the browser gives it away */ name: string | null; webgl2: boolean; software: boolean }
@@ -33,7 +34,7 @@ export function guessGpu(): GpuGuess {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const raw = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  const mobile = matchMedia('(pointer: coarse) and (hover: none)').matches;
+  const mobile = device.mobile;
   const name = clean(raw), known = !!info && !/^(webkit webgl|mozilla)$/i.test(raw);
   return { quality: rateGpu(name, navigator.hardwareConcurrency || 4, mobile), name: known ? name : null, webgl2: true, software: /swiftshader|llvmpipe|basic render/i.test(raw) };
 }

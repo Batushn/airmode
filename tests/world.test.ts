@@ -224,7 +224,7 @@ describe('live world', () => {
   const setup = () => {
     const c = ctx(), scene = new THREE.Scene(), calls = { lights: 0, dynamic: [] as { id: number; pos: number[]; vel: number[] }[], world: 0 };
     const engine = {
-      scene, camera: new THREE.PerspectiveCamera(), size: new THREE.Vector2(1600, 900), settings: { quality: 'high', probes: false, view_distance: 1 }, assets: { texture: () => Promise.resolve({}), model: () => Promise.reject(new Error('none')) },
+      scene, camera: new THREE.PerspectiveCamera(), size: new THREE.Vector2(1600, 900), drawn: new THREE.Vector2(1600, 900), settings: { quality: 'high', probes: false, view_distance: 1 }, assets: { texture: () => Promise.resolve({}), model: () => Promise.reject(new Error('none')) },
       materials: { material: c.material, plain: c.plain, patch: (m: THREE.Material) => m, adopt: <T>(m: T) => m, trim: () => undefined },
       setEnvironment: () => Promise.resolve(), setGround: () => undefined, setProbes: () => undefined, invalidateShadows: () => undefined, precompile: () => Promise.resolve(),
       setLights: (l: unknown[]) => { calls.lights = l.length; },

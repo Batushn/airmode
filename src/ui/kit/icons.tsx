@@ -20,6 +20,7 @@ const icons = {
   goggles: () => <><path d="M3 8h18v8a2 2 0 0 1-2 2h-4l-1.5-3h-3L9 18H5a2 2 0 0 1-2-2z" /><path d="M1 11v3M23 11v3" /></>,
   sound: () => <><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z" /><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6a8.5 8.5 0 0 1 0 12" /></>,
   screen: () => <><rect x="3" y="4" width="18" height="12.5" rx="1.5" /><path d="M8 20.5h8M12 16.5v4" /></>,
+  rotate: () => <><rect x="3" y="11" width="18" height="9" rx="1.5" /><path d="M6 8a6.5 6.5 0 0 1 11.2-3.2" /><path d="M18.2 2v3.6h-3.6" /></>,
   osd: () => <><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4" /><path d="M8 12h2.5M13.5 12H16M12 8.5V10M12 14v1.5" /></>,
   fullscreen: () => <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
   data: () => <><path d="M12 3v11" /><path d="m7.5 9.5 4.5 4.5 4.5-4.5" /><path d="M4 16v4.5h16V16" /></>,

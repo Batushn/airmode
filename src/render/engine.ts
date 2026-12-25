@@ -16,6 +16,7 @@ import type { PatchShared } from './patch';
 import { Post, Screen, type DepthMode, type PostInput, type PostQuality } from './post';
 import { SunShadows } from './shadows';
 import { Sky } from './sky';
+import { Upscaler } from './upscale';
 
 export { LAYER_SHADOW_ONLY } from './shadows';
 export type { Lamp, LampDef } from './lights';
@@ -33,7 +34,37 @@ const TIERS: Record<GraphicsSettings['quality'], Tier> = {
   high: { dpr: 2, anisotropy: 8, bloomDivider: 1, bloomLevels: 6, shafts: true, taps: 8, lights: 8, edge: 1 },
   ultra: { dpr: 2, anisotropy: 16, bloomDivider: 1, bloomLevels: 7, shafts: true, taps: 12, lights: 8, edge: 1.15 },
 };
+/**
+ * Phones and tablets: the screen has two to four pixels per CSS pixel, more than a small chip can fill. The picture is drawn for at most this many
+ * pixels and the browser enlarges it the rest of the way; what the game draws below that comes from the resolution setting and FSR.
+ */
+const MOBILE: Record<GraphicsSettings['quality'], { dpr: number; pixels: number }> = {
+  low: { dpr: 1.5, pixels: 1.0e6 }, medium: { dpr: 1.75, pixels: 1.4e6 }, high: { dpr: 2, pixels: 2.0e6 }, ultra: { dpr: 2.5, pixels: 2.8e6 },
+};
 const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const;
+
+/** Why there is no graphics context. `blocked`: WebGL is switched off or was taken away after a crash of the graphics driver; `old`: only WebGL 1; `features`: a part the renderer needs is missing. */
+export class GraphicsError extends Error {
+  constructor(readonly reason: 'blocked' | 'old' | 'features', readonly detail: string) { super(`WebGL 2: ${reason}${detail ? ` (${detail})` : ''}`); this.name = 'GraphicsError'; }
+}
+
+/** The graphics context, with a second try without the wish for the fast chip, which some drivers refuse. */
+function openContext(canvas: HTMLCanvasElement): WebGL2RenderingContext {
+  let why = '';
+  const note = (e: Event): void => { why = (e as WebGLContextEvent).statusMessage || why; };
+  canvas.addEventListener('webglcontextcreationerror', note);
+  const base: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false };
+  const gl = canvas.getContext('webgl2', { ...base, powerPreference: 'high-performance' }) ?? canvas.getContext('webgl2', base);
+  canvas.removeEventListener('webglcontextcreationerror', note);
+  if (!gl) {
+    let old = false;
+    try { old = !!document.createElement('canvas').getContext('webgl'); } catch { /* no WebGL at all */ }
+    throw new GraphicsError(typeof WebGL2RenderingContext === 'undefined' || old ? 'old' : 'blocked', why);
+  }
+  // The scene is drawn in half floats. Every WebGL 2 device of the last ten years can do that, some only with the smaller of the two extensions.
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new GraphicsError('features', 'EXT_color_buffer_float');
+  return gl;
+}
 /** What the presets load of every texture. Low needs a quarter and medium half of the download; on high only levels are left out that show from less than a metre away. */
 const TEXTURES: Record<GraphicsSettings['quality'], TextureLimit> = {
   low: { albedo: 512, normal: 512, arm: 256 }, medium: { albedo: 1024, normal: 512, arm: 512 }, high: { ...FULL_SIZE, perMetre: 490 }, ultra: FULL_SIZE,
@@ -59,6 +90,8 @@ export class Engine {
   env: EnvDef | null = null;
   /** Size of the picture in device pixels. */
   readonly size = new THREE.Vector2(1, 1);
+  /** Size the scene is drawn at before it is enlarged to `size`: smaller with a resolution below 100 % and while the automatic resolution saves. */
+  readonly drawn = new THREE.Vector2(1, 1);
   contextLost = false;
 
   /**
@@ -74,6 +107,11 @@ export class Engine {
   private screen: Screen;
   private post: Post;
   private feed: Feed;
+  private upscaler: Upscaler;
+  /** Size the scene and its effects are drawn at. Smaller than the picture when it is enlarged afterwards. */
+  private inner = { w: 1, h: 1, up: false };
+  /** Seconds in a row below 20 frames per second while the automatic resolution is on. */
+  private strain = 0;
   private timer: GpuTimer;
   private lens = new Lens();
   private lensDef: LensDef | null = null;
@@ -108,18 +146,16 @@ export class Engine {
   private tmp = new THREE.Vector3();
 
   /** Creates the renderer on a canvas and loads the asset manifest. */
-  static async create(canvas: HTMLCanvasElement, settings: GraphicsSettings): Promise<Engine> {
-    const attributes: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false };
-    const gl = canvas.getContext('webgl2', attributes);
-    if (!gl) throw new Error('WebGL 2 is not available');
+  static async create(canvas: HTMLCanvasElement, settings: GraphicsSettings, o: { mobile?: boolean } = {}): Promise<Engine> {
+    const gl = openContext(canvas);
     // Reversed depth keeps a prop at 3 cm and a ridge at 4 km apart without any cost. Without the extension depth is logarithmic.
     const reversed = !!gl.getExtension('EXT_clip_control');
     const renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed });
     const assets = await Assets.load(renderer);
-    return new Engine(renderer, assets, settings, reversed ? 'reversed' : 'log');
+    return new Engine(renderer, assets, settings, reversed ? 'reversed' : 'log', !!o.mobile);
   }
 
-  private constructor(readonly renderer: THREE.WebGLRenderer, readonly assets: Assets, settings: GraphicsSettings, mode: DepthMode) {
+  private constructor(readonly renderer: THREE.WebGLRenderer, readonly assets: Assets, settings: GraphicsSettings, mode: DepthMode, private readonly mobile: boolean) {
     const r = renderer;
     this.settings = { ...settings };
     r.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade already writes display values
@@ -147,6 +183,7 @@ export class Engine {
     this.screen = new Screen(r, this.frame);
     this.post = new Post(this.screen, this.timer, mode);
     this.feed = new Feed(this.screen);
+    this.upscaler = new Upscaler(this.screen);
     this.input = { targets: this.views, lens: this.lens, camera: this.camera, motion: null, shutter: 0, bloom: 0, vignette: 0, grain: 0, aberration: 0, sharpen: 0, drops: 0, aoRadius: 0.7, shaftTint: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0) };
     this.lut = gradeLut();
     this.post.lut = this.lut;
@@ -293,13 +330,15 @@ export class Engine {
 
   private layout(): void {
     const g = this.settings, tier = TIERS[g.quality], c = this.renderer.domElement;
-    const dpr = Math.min(globalThis.devicePixelRatio || 1, tier.dpr);
-    const k = dpr * Math.min(1, g.resolution_scale);
+    const cssW = c.clientWidth || c.width, cssH = c.clientHeight || c.height;
+    let dpr = Math.min(globalThis.devicePixelRatio || 1, tier.dpr);
+    if (this.mobile) { const m = MOBILE[g.quality]; dpr = Math.min(globalThis.devicePixelRatio || 1, m.dpr, Math.sqrt(m.pixels / Math.max(1, cssW * cssH))); }
+    const fit = Math.min(1, g.resolution_scale), ss = Math.max(1, g.resolution_scale);
     // Below half a pixel per pixel of the page gates turn into blocks
-    this.pacer.floor = THREE.MathUtils.clamp(Math.ceil(10 / k) / 20, MIN_SCALE, 0.75);
+    this.pacer.floor = THREE.MathUtils.clamp(Math.ceil(10 / (dpr * fit)) / 20, MIN_SCALE, 0.75);
     const max = this.renderer.capabilities.maxTextureSize;
-    const w = Math.min(max, this.forced?.w ?? Math.max(1, Math.round((c.clientWidth || c.width) * k)));
-    const h = Math.min(max, this.forced?.h ?? Math.max(1, Math.round((c.clientHeight || c.height) * k)));
+    const w = Math.min(max, this.forced?.w ?? Math.max(1, Math.round(cssW * dpr)));
+    const h = Math.min(max, this.forced?.h ?? Math.max(1, Math.round(cssH * dpr)));
     if (w !== this.canvasSize.x || h !== this.canvasSize.y || c.width !== w || c.height !== h) this.renderer.setSize(w, h, false);
     this.canvasSize.set(w, h);
     const aspect = this.lensDef?.aspect;
@@ -307,14 +346,18 @@ export class Engine {
     if (aspect && Math.abs(aspect / (w / h) - 1) > 0.01) { if (aspect < w / h) rw = Math.round(h * aspect); else rh = Math.round(w / aspect); }
     this.rect = { x: (w - rw) >> 1, y: (h - rh) >> 1, w: rw, h: rh };
     this.size.set(rw, rh);
-    this.post.resize(rw, rh);
-    this.feed.resize(rw, rh);
+    // Scene, effects and goggles are drawn smaller and enlarged at the end: the automatic resolution then saves on everything, not only on the scene.
+    const k = this.forced ? 1 : fit * this.pacer.scale, up = k < 0.99;
+    const iw = up ? Math.max(1, Math.round(rw * k)) : rw, ih = up ? Math.max(1, Math.round(rh * k)) : rh;
+    this.inner = { w: iw, h: ih, up };
+    this.drawn.set(iw, ih);
+    this.post.resize(iw, ih);
+    this.feed.resize(iw, ih);
+    this.stats.scale = (iw / rw) * ss;
 
-    const scale = Math.max(1, g.resolution_scale) * (this.forced ? 1 : this.pacer.scale);
-    this.stats.scale = scale * Math.min(1, g.resolution_scale);
     const cam = this.camera;
-    this.lens.setup(this.lensDef, rw, rh, cam.near, cam.far, scale * scale * tier.edge);
-    const sizes = this.lens.flat ? [{ width: Math.round(rw * scale), height: Math.round(rh * scale) }] : this.lens.views;
+    this.lens.setup(this.lensDef, iw, ih, cam.near, cam.far, ss * ss * tier.edge);
+    const sizes = this.lens.flat ? [{ width: Math.round(iw * ss), height: Math.round(ih * ss) }] : this.lens.views;
     const samples = g.antialias === 'msaa' ? 4 : 0;
     this.views.splice(sizes.length).forEach(free);
     sizes.forEach((s, i) => {
@@ -395,13 +438,18 @@ export class Engine {
     const shutter = dt > 1e-4 && !still ? Math.min(1.2, (g.motion_blur / 60) / dt) : 0;
     const sunny = s.hasSun && s.info.kind !== 'night';
     const sun = this.sky.irradiance, m = Math.max(sun.r, sun.g, sun.b, 1e-6), haze = THREE.MathUtils.clamp(f.get('fogA', 0) * 900, 0.35, 1.6);
-    const clean = o.style === 'clean', needFeed = this.feed.active, i = this.input;
+    const clean = o.style === 'clean', needFeed = this.feed.active, i = this.input, up = this.inner.up ? this.upscaler.source(this.inner.w, this.inner.h) : null;
     i.motion = this.havePrev ? this.motion : null; i.shutter = shutter;
     i.bloom = g.bloom * (this.env?.bloom ?? 1) * 0.15; i.vignette = o.vignette; i.grain = clean ? o.grain * 0.5 : o.grain;
-    i.aberration = clean ? 0 : 0.0022; i.sharpen = needFeed ? 0 : o.sharpen; i.drops = o.drops ?? 0;
+    i.aberration = clean ? 0 : 0.0022; i.sharpen = needFeed || up ? 0 : o.sharpen; i.drops = o.drops ?? 0;
     i.shaftTint.copy(sun).multiplyScalar(sunny ? (0.16 * haze) / m : 0); i.sunDir.copy(s.sunDir);
-    post.render(i, needFeed ? post.ldrTarget(4) : null, this.rect);
-    if (needFeed) { timer.begin('feed'); this.feed.render(post.ldrTarget(4), this.rect, dt, this.time); }
+    post.render(i, needFeed ? post.ldrTarget(4) : up, this.rect);
+    if (needFeed) { timer.begin('feed'); this.feed.render(post.ldrTarget(4), up, this.rect, dt, this.time); }
+    if (up) {
+      timer.begin('upscale');
+      // The goggles sharpen their own picture already; RCAS only gives back what the enlargement took.
+      if (g.upscaler === 'fsr') this.upscaler.render(this.rect, needFeed ? 0.4 : 0.35 + 0.65 * o.sharpen); else this.upscaler.stretch(this.rect);
+    }
 
     if (!still) this.meter(dt);
     timer.endFrame();
@@ -447,11 +495,17 @@ export class Engine {
     st.fps = 1000 / Math.max(st.frameMs, 0.01);
     // One long frame is a hitch, several in a row are a machine that needs help most of all.
     this.late = wall > 0.2 ? this.late + 1 : 0;
+    // A machine that the smaller picture cannot help, or that is short of processor time: fewer plants, a shorter view and no shadows help both.
+    this.strain = g.auto_resolution && st.frameMs > 50 && !document.hidden ? this.strain + wall : Math.max(0, this.strain - wall * 2);
     if (!g.auto_resolution || this.late === 1 || document.hidden) return;
     if (!this.pacer.update(wall, st.frameMs, this.timer.available ? st.gpuMs : 0, g.target_fps)) return;
     this.sizeDirty = true;
     this.timer.reset();
   }
+
+  /** Seconds in a row below 20 frames per second, with the automatic resolution on: the settings ask too much of this machine. */
+  get strained(): number { return this.strain; }
+  relax(): void { this.strain = 0; }
 
   /** Median GPU time of every pass in ms, while the timer extension exists. */
   get timings(): Record<string, number> { return this.timer.passes; }
@@ -516,6 +570,7 @@ export class Engine {
     this.shadows.dispose();
     this.post.dispose();
     this.feed.dispose();
+    this.upscaler.dispose();
     this.screen.dispose();
     this.timer.dispose();
     this.probes.dispose();

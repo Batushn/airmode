@@ -604,7 +604,9 @@ export class Post {
     if (!s || s.z.width !== w || s.z.height !== h) {
       if (s) { s.z.dispose(); s.a.dispose(); s.b.dispose(); }
       const o: THREE.RenderTargetOptions = { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
-      s = this.aoT[k] = { z: new THREE.WebGLRenderTarget(w, h, { ...o, format: THREE.RedFormat, type: THREE.FloatType }), a: new THREE.WebGLRenderTarget(w, h, o), b: new THREE.WebGLRenderTarget(w, h, o) };
+      // Distances in 32 bit floats where the device can draw them; 16 bit ones are still good to a few centimetres within the reach of the shading.
+      const z = this.screen.renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType;
+      s = this.aoT[k] = { z: new THREE.WebGLRenderTarget(w, h, { ...o, format: THREE.RedFormat, type: z }), a: new THREE.WebGLRenderTarget(w, h, o), b: new THREE.WebGLRenderTarget(w, h, o) };
     }
     this.mZ.uniforms.tDepth!.value = t.depthTexture;
     this.screen.draw(this.mZ, s.z);

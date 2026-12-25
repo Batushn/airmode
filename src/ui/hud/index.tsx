@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { app } from '../../core/app';
+import { device } from '../../core/device';
 import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
 import { flying, hud, touching } from '../hud-state';
-import { IconButton, navEnabled } from '../kit';
+import { Icon, IconButton, navEnabled } from '../kit';
 import { Countdown, Crash, Freestyle, FreeTasks, GatePointer, Keys, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Tip, Warnings } from './flight';
 import { PilotTags, RoomResult, Standings, TogetherBanner } from './together';
 import { room } from '../online';
@@ -34,6 +35,7 @@ export function GameLayer() {
         <Keys />
         <div class="hud-low"><Tip /><Crash /><Prompt /><Note /><StickOverlay /></div>
       </>}
+      {device.mobile && isFlying && <p class="turn-hint" role="status"><Icon name="rotate" size={1.75} />{t(L('Turn the phone sideways: the sticks need both thumbs.', 'Telefonu yan çevir: stickler iki başparmak ister.'))}</p>}
       {hud.visible.value && <Warnings />}
       <StatsOverlay />
       {touching.value && isFlying && <TouchButtons />}

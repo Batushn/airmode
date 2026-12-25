@@ -1,7 +1,7 @@
 // First start: language, controller, graphics. Every step has a working default, so all of it can be skipped.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { app } from '../../core/app';
-import { GRAPHICS_PRESETS } from '../../core/defaults';
+import { presetFor } from '../../core/defaults';
 import { L, t } from '../../core/i18n';
 import { go, setSetting, settings } from '../../core/store';
 import { Button, Icon, SegmentedControl, Tag, TextField, type IconName } from '../kit';
@@ -11,7 +11,7 @@ import { Wordmark } from '../logo';
 import { currentDrone } from '../content';
 import { acceptInvite, invited, setName } from '../online';
 import { CalibrationDialog } from './settings/calibration';
-import { QUALITY } from './settings/graphics';
+import { QUALITY, qualityHint } from './settings/graphics';
 
 export function Setup() {
   const [step, setStep] = useState(0);
@@ -72,11 +72,11 @@ function Controller() {
 let chosen = false;
 function Graphics() {
   const gpu = useMemo(guessGpu, []);
-  useEffect(() => { if (!chosen) setSetting('graphics', { ...GRAPHICS_PRESETS[gpu.quality] }); }, []);
+  useEffect(() => { if (!chosen) setSetting('graphics', { ...presetFor(gpu.quality) }); }, []);
   return <>
     <h2 class="t-title">{t(L('Picture quality', 'Görüntü kalitesi'))}</h2>
     <p>{gpu.software ? t(L('The browser is drawing without your graphics card. Turn on hardware acceleration in its settings, otherwise flying will stutter.', 'Tarayıcı ekran kartını kullanmıyor. Ayarlarından donanım hızlandırmayı aç, yoksa uçuş takılır.')) : gpu.name ? t(L('{g} found. This preset should run smoothly on it.', '{g} bulundu. Bu ayar onda akıcı çalışır.'), { g: gpu.name }) : t(L('This preset should run smoothly on your computer.', 'Bu ayar bilgisayarında akıcı çalışır.'))}</p>
-    <SegmentedControl hideLabel label={t(L('Picture quality', 'Görüntü kalitesi'))} value={settings.value.graphics.quality} onChange={(q) => { chosen = true; setSetting('graphics', { ...GRAPHICS_PRESETS[q] }); }} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: t(q.hint) }))} />
+    <SegmentedControl hideLabel label={t(L('Picture quality', 'Görüntü kalitesi'))} value={settings.value.graphics.quality} onChange={(q) => { chosen = true; setSetting('graphics', presetFor(q)); }} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: qualityHint(q) }))} />
     <p class="t-small t-muted">{t(L('If the frame rate drops, AIRMODE lowers the resolution by itself. You can change everything later in the settings.', 'Kare hızı düşerse AIRMODE çözünürlüğü kendisi azaltır. Hepsini sonra ayarlardan değiştirebilirsin.'))}</p>
   </>;
 }

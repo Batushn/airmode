@@ -46,9 +46,22 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 | **Radio** | Connect it over USB as a joystick (EdgeTX, OpenTX and most toy radios) and follow the calibration. This is how it is meant to be flown. |
 | **Gamepad** | Works after a one-minute setup. |
 | **Keyboard** | For looking around. `W A S D` throttle and yaw, arrows pitch and roll, `Space` arm, `R` reset, `Esc` menu. In Angle the throttle returns to hover when you let go, in Acro it stays where you left it, as on a radio. |
-| **Phone** | Two touch sticks. |
+| **Phone** | Two touch sticks. Held sideways the flight takes the whole screen (Android); on an iPhone, add AIRMODE to the home screen for that. |
 
 Chromium based browsers have the lowest input latency. A dedicated GPU is good to have, the *low* preset is made for integrated ones.
+
+### Frame rate on weaker machines
+
+- **FSR 1.** Below 100 % resolution the scene, its effects and the goggles are drawn smaller and enlarged with AMD's FSR 1 (edge adaptive
+  upscaling, then sharpening). Settings, Graphics, *Enlarging* switches back to a plain stretch.
+- **Automatic resolution** lowers that size within a second when the target frame rate is missed. Eight seconds below 20 fps lower the
+  preset by one step, and the game says so.
+- **Phones and tablets** are recognised and get their own presets: at most 1 to 2.8 million pixels, 60 to 80 % of them drawn, no MSAA,
+  60 fps at most, 30 in the menus. The screen stays on while flying.
+- **When the graphics driver crashes** the page reloads with one step less. When the browser has blocked the graphics card, the start
+  screen explains why and offers a *safe mode* with the lowest settings (`?safe=1`) and a text to copy for a report.
+
+DLSS cannot work in a browser: it needs NVIDIA's driver library, which no web page can reach.
 
 ## Flying with others
 

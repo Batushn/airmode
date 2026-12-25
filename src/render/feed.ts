@@ -216,6 +216,8 @@ export class Feed {
     this.mCopy = screen.material('Copy', COPY, { tSrc: { value: null }, uGain: { value: 1 } });
   }
 
+  private target: THREE.WebGLRenderTarget | null = null;
+
   get active(): boolean { return this.opts.style !== 'clean'; }
   resize(w: number, h: number): void {
     if (w === this.width && h === this.height) return;
@@ -225,7 +227,9 @@ export class Feed {
     this.fresh = false;
   }
 
-  render(src: THREE.WebGLRenderTarget, out: Rect, dt: number, time: number): void {
+  /** Draws into `target`, or into the part `out` of the canvas when that is null. */
+  render(src: THREE.WebGLRenderTarget, target: THREE.WebGLRenderTarget | null, out: Rect, dt: number, time: number): void {
+    this.target = target;
     this.frame++;
     this.seed = this.rand();
     if (this.opts.style === 'analog') this.analog(src, out, dt, time); else this.digital(src, out, dt);
@@ -284,7 +288,7 @@ export class Feed {
     this.screen.draw(this.mDecode, this.dec);
     this.mGoggle.uniforms.tSrc!.value = this.dec!.texture;
     this.mGoggle.uniforms.uSize!.value.copy(e.uSize!.value);
-    this.screen.draw(this.mGoggle, null, out);
+    this.screen.draw(this.mGoggle, this.target, out);
   }
 
   private digital(src: THREE.WebGLRenderTarget, out: Rect, dt: number): void {
@@ -312,7 +316,7 @@ export class Feed {
     u.uRate!.value.set(zone, 0.5 * THREE.MathUtils.smoothstep(weak, 0.55, 1), 0.55 * THREE.MathUtils.smoothstep(weak, 0.62, 0.98), Math.max(1, this.height / lines));
     u.uSeed!.value.set(Math.floor(this.seed * 1000), 0);
     u.uSharp!.value = o.sharpen;
-    if (!lossy) { this.fresh = false; this.screen.draw(m, null, out); return; }
+    if (!lossy) { this.fresh = false; this.screen.draw(m, this.target, out); return; }
     if (!this.hist.length) for (let i = 0; i < 2; i++) this.hist.push(new THREE.WebGLRenderTarget(this.width, this.height, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
     this.hist.reverse();
     u.tOld!.value = this.hist[1]!.texture;
@@ -323,7 +327,7 @@ export class Feed {
   private show(out: Rect): void {
     this.mCopy.uniforms.tSrc!.value = this.hist[0]!.texture;
     this.mCopy.uniforms.uGain!.value = this.flash;
-    this.screen.draw(this.mCopy, null, out);
+    this.screen.draw(this.mCopy, this.target, out);
   }
 
   dispose(): void {

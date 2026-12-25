@@ -1,12 +1,47 @@
 import type { ControlSettings, GraphicsSettings, OsdElement, QualityLevel, Settings } from './types';
+import { device } from './device';
 import { detectLanguage } from './i18n';
 
+/** Presets of desktop machines. Phones and tablets use presetFor(), which takes these as the start. */
 export const GRAPHICS_PRESETS: Record<QualityLevel, GraphicsSettings> = {
-  low: { quality: 'low', resolution_scale: 0.8, auto_resolution: true, target_fps: 60, shadows: 1, ao: 0, antialias: 'fxaa', foliage: 0.3, view_distance: 0.7, motion_blur: 0, bloom: 0.5, probes: true, fps_limit: 0 },
-  medium: { quality: 'medium', resolution_scale: 1, auto_resolution: true, target_fps: 60, shadows: 2, ao: 1, antialias: 'smaa', foliage: 0.7, view_distance: 1, motion_blur: 0.2, bloom: 0.7, probes: true, fps_limit: 0 },
-  high: { quality: 'high', resolution_scale: 1, auto_resolution: true, target_fps: 90, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1, view_distance: 1.2, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
-  ultra: { quality: 'ultra', resolution_scale: 1.2, auto_resolution: true, target_fps: 60, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1.5, view_distance: 1.8, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
+  low: { quality: 'low', resolution_scale: 0.75, upscaler: 'fsr', auto_resolution: true, target_fps: 60, shadows: 1, ao: 0, antialias: 'fxaa', foliage: 0.3, view_distance: 0.7, motion_blur: 0, bloom: 0.5, probes: true, fps_limit: 0 },
+  medium: { quality: 'medium', resolution_scale: 1, upscaler: 'fsr', auto_resolution: true, target_fps: 60, shadows: 2, ao: 1, antialias: 'smaa', foliage: 0.7, view_distance: 1, motion_blur: 0.2, bloom: 0.7, probes: true, fps_limit: 0 },
+  high: { quality: 'high', resolution_scale: 1, upscaler: 'fsr', auto_resolution: true, target_fps: 90, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1, view_distance: 1.2, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
+  ultra: { quality: 'ultra', resolution_scale: 1.2, upscaler: 'fsr', auto_resolution: true, target_fps: 60, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1.5, view_distance: 1.8, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
 };
+
+/**
+ * Phones and tablets: a chip that shares the power budget with the screen and throttles when warm. The picture is drawn at 60 to 80 % and enlarged
+ * with FSR, edge smoothing stays at FXAA or SMAA because MSAA on half float targets costs a lot of memory there, and the frame rate is capped at 60
+ * so that a 120 Hz screen does not empty the battery twice as fast.
+ */
+const MOBILE: Record<QualityLevel, Partial<GraphicsSettings>> = {
+  low: { resolution_scale: 0.6, target_fps: 60, fps_limit: 60, shadows: 1, ao: 0, antialias: 'fxaa', foliage: 0.25, view_distance: 0.6, motion_blur: 0, bloom: 0.4 },
+  medium: { resolution_scale: 0.7, target_fps: 60, fps_limit: 60, shadows: 1, ao: 0, antialias: 'fxaa', foliage: 0.5, view_distance: 0.8, motion_blur: 0, bloom: 0.6 },
+  high: { resolution_scale: 0.8, target_fps: 60, fps_limit: 60, shadows: 2, ao: 1, antialias: 'smaa', foliage: 0.8, view_distance: 1, motion_blur: 0.1 },
+  ultra: { resolution_scale: 1, target_fps: 60, fps_limit: 60, antialias: 'smaa', foliage: 1, view_distance: 1.2 },
+};
+
+/** The preset of a quality level for this kind of machine. */
+export function presetFor(quality: QualityLevel, mobile = device.mobile): GraphicsSettings {
+  return { ...GRAPHICS_PRESETS[quality], ...(mobile ? MOBILE[quality] : null) };
+}
+
+/** For a graphics card that crashed or a browser that only just manages: everything that costs much is off, the picture is enlarged from 60 %. */
+export function safeGraphics(mobile = device.mobile): GraphicsSettings {
+  return { ...presetFor('low', mobile), resolution_scale: mobile ? 0.5 : 0.6, target_fps: 30, shadows: 0, ao: 0, antialias: 'fxaa', foliage: 0.15, view_distance: 0.6, motion_blur: 0, bloom: 0 };
+}
+
+const LOWER: Record<QualityLevel, QualityLevel | null> = { ultra: 'high', high: 'medium', medium: 'low', low: null };
+/** One step less work for the graphics card, null when the safe settings are already reached. The frame rate settings of the pilot stay. */
+export function stepDown(g: GraphicsSettings, mobile = device.mobile): GraphicsSettings | null {
+  const keep = { target_fps: g.target_fps, fps_limit: g.fps_limit, upscaler: g.upscaler };
+  const lower = LOWER[g.quality];
+  if (lower) return { ...presetFor(lower, mobile), ...keep };
+  const safe = safeGraphics(mobile);
+  const next: GraphicsSettings = { ...g, resolution_scale: Math.max(safe.resolution_scale, Math.round((Math.min(g.resolution_scale, 1) - 0.1) * 20) / 20), shadows: 0, ao: 0, foliage: Math.min(g.foliage, safe.foliage), view_distance: Math.min(g.view_distance, safe.view_distance), motion_blur: 0, bloom: 0, antialias: g.antialias === 'off' ? 'off' : 'fxaa' };
+  return (Object.keys(next) as (keyof GraphicsSettings)[]).some((k) => next[k] !== g[k]) ? next : null;
+}
 
 /** Positions on a 53 x 20 character grid, the HD grid of digital systems. */
 export const OSD_DEFAULT: OsdElement[] = [
@@ -54,7 +89,7 @@ export function defaultSettings(quality: QualityLevel = 'high'): Settings {
   return {
     version: 1,
     language: detectLanguage(),
-    graphics: { ...GRAPHICS_PRESETS[quality] },
+    graphics: presetFor(quality),
     feed: { style: 'camera', signal_loss: 0.6, lens: 0.5, props_in_view: true, vignette: 0.35, grain: 0.25, sharpen: 0.3, aspect: 'fill' },
     audio: { master: 0.8, motors: 0.8, wind: 0.7, ambience: 0.6, ui: 0.5, crash: 0.8, mode: 'onboard', voice_laps: true },
     osd: { font: 'betaflight', scale: 1, elements: OSD_DEFAULT.map((e) => ({ ...e })), units: 'metric', sticks: true, sticks_mode: 2 },

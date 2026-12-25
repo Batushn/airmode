@@ -198,8 +198,14 @@ How the budgets are kept:
 - The FPV lens draws two views. Everything with many triangles is culled per view: prefab batches on their own, terrain, grass and woods through `engine.beforeDraw`.
 - Shadow views take the level of detail that fits the size of their texels, not the one the camera sees. What lies flat on the ground (roads, paving) and window frames cast nothing (`Build.shadow(false, ...)`, `caster` of a part names a simpler shape). Patches of the ground that are nowhere as steep as the sun is high are left out as well (`rise` in `terrain/lod.ts`).
 - `Assets.setLimit()` cuts textures at download: the levels of a KTX2 file are stored from small to large, `mips` in the manifest says where each one ends, a `Range` request brings only the beginning (`src/core/ktx2-cut.ts`, also handled by `tools/sw.js`). Low loads about a quarter, medium half, high leaves out levels beyond 490 pixels per metre. A better preset chosen in flight loads the missing levels, the ones of the ground included.
+- The scene, its effects and the goggles are drawn at `engine.drawn`, smaller than the canvas (`engine.size`) when the resolution setting
+  is below 100 % or the pacer saves. `src/render/upscale.ts` enlarges the finished picture with FSR 1 (EASU, then RCAS) or a plain stretch.
+  Passes that size their own targets after the picture (water mirror, rain) use `drawn`.
 - `src/render/pace.ts` moves the resolution. It gives up when a lower one does not help (the processor is the limit), checks that verdict on the way back up, and waits longer after every failed step up, so it cannot swing.
-- The first preset comes from the name of the graphics chip (`src/ui/lib/gpu.ts`), an unknown name gets medium or low.
+- The first preset comes from the name of the graphics chip (`src/ui/lib/gpu.ts`), an unknown name gets medium or low, a software renderer
+  the safe settings. Phones and tablets (`src/core/device.ts`) take `presetFor()` in `src/core/defaults.ts` and a pixel cap in the engine.
+- `src/game/trouble.ts` remembers a lost graphics context and, on phones, a map that never showed its first picture; the next start lowers
+  the preset one step. Eight seconds below 20 fps in flight do the same (`App.relieve`).
 
 ## Working on this machine
 

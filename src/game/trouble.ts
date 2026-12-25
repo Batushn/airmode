@@ -1,0 +1,34 @@
+// When the graphics driver or the tab gave up, the next start asks less of the machine.
+//
+// A lost graphics context is reported by the browser, the page reloads itself and finds the note. A phone that runs out of memory closes the
+// tab without a word, so the start of every map leaves a note that its first picture removes again: one that is still there at the next start,
+// shortly after, means that the map did not make it.
+import { safeGraphics, stepDown } from '../core/defaults';
+import type { GraphicsSettings } from '../core/types';
+
+const LOST = 'airmode.gpu-lost', LOADING = 'airmode.loading';
+/** Older notes belong to another day and say nothing about the settings of now. */
+const FRESH = 10 * 60_000, CRASH = 3 * 60_000;
+
+function get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
+function set(k: string, v: string): void { try { localStorage.setItem(k, v); } catch { /* storage is blocked: nothing can be learned */ } }
+function drop(k: string): void { try { localStorage.removeItem(k); } catch { /* as above */ } }
+
+export function noteLost(now = Date.now()): void { set(LOST, String(now)); }
+export function loadingStarts(map: string, now = Date.now()): void { set(LOADING, JSON.stringify({ map, at: now })); }
+export function loadingDone(): void { drop(LOADING); }
+
+export type Trouble = 'lost' | 'crashed';
+/** What ended the last visit, null for an ordinary end. Reading forgets it. `mobile`: only there a closed tab is taken as a crash. */
+export function lastTrouble(mobile: boolean, now = Date.now()): Trouble | null {
+  const lost = Number(get(LOST) ?? 0);
+  let loading: { at?: number } | null = null;
+  try { loading = JSON.parse(get(LOADING) ?? 'null') as { at?: number } | null; } catch { loading = null; }
+  drop(LOST); drop(LOADING);
+  if (lost && now - lost < FRESH) return 'lost';
+  if (mobile && typeof loading?.at === 'number' && now - loading.at < CRASH) return 'crashed';
+  return null;
+}
+
+/** Settings for the start after a crash: one step lower, at the end the safe ones. */
+export function afterTrouble(g: GraphicsSettings, mobile: boolean): GraphicsSettings { return stepDown(g, mobile) ?? safeGraphics(mobile); }

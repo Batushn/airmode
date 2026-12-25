@@ -12,6 +12,7 @@ const LICENSE = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const SOFTWARE: [name: string, licence: string, url: string, use: L10n][] = [
   ['three.js', 'MIT', 'https://threejs.org', L('Rendering', 'Görüntüleme')],
   ['Basis Universal', 'Apache-2.0', 'https://github.com/BinomialLLC/basis_universal', L('Texture compression', 'Doku sıkıştırma')],
+  ['AMD FidelityFX FSR 1', 'MIT', 'https://github.com/GPUOpen-Effects/FidelityFX-FSR', L('Enlarging the picture', 'Görüntüyü büyütme')],
   ['meshoptimizer', 'MIT', 'https://github.com/zeux/meshoptimizer', L('Model compression', 'Model sıkıştırma')],
   ['Preact and signals', 'MIT', 'https://preactjs.com', L('Interface', 'Arayüz')],
   ['fflate', 'MIT', 'https://github.com/101arrowz/fflate', L('Compression', 'Sıkıştırma')],

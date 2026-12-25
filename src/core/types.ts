@@ -507,8 +507,10 @@ export type InputAction = 'reset' | 'reset_checkpoint' | 'pause' | 'camera' | 'm
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 export interface GraphicsSettings {
   quality: QualityLevel;
-  /** 0.4..1.5, multiplies the device pixel ratio; auto lets the engine pick. */
+  /** 0.4..1.5 of the screen's pixels. Below 1 the picture is drawn smaller and enlarged by `upscaler`, above 1 the scene is drawn larger and reduced. */
   resolution_scale: number;
+  /** How a picture drawn smaller than the screen is enlarged: FSR 1 (edge adaptive, then sharpened) or a plain smooth stretch. */
+  upscaler: 'fsr' | 'smooth';
   auto_resolution: boolean;
   target_fps: 30 | 60 | 90 | 120 | 144 | 240;
   shadows: 0 | 1 | 2 | 3;

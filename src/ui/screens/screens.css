@@ -337,7 +337,7 @@
   .boot { place-content: center; grid-template-rows: auto; background: var(--g0); }
   .boot-logo { width: min(34rem, 70vw); height: auto; }
   .boot-state { position: absolute; left: 50%; top: calc(50% + 4.75rem); width: min(34rem, 70vw); transform: translateX(-50%); display: grid; gap: .75rem; } .boot-state > p { color: var(--g5); }
-  .boot-error { grid-template-rows: auto auto; gap: 2.5rem; justify-items: start; } .boot-error .boot-logo { width: 14rem; } .boot-error section { display: grid; gap: 1rem; justify-items: start; max-width: 40rem; pointer-events: auto; } .boot-error pre { max-width: 100%; overflow: auto; padding: .75rem 1rem; background: var(--g1); font: .8125rem/1.5 ui-monospace, monospace; user-select: text; border-radius: var(--r-control); white-space: pre-wrap; }
+  .boot-error { grid-template-rows: auto auto; gap: 2.5rem; justify-items: start; } .boot-error .boot-logo { width: 14rem; } .boot-error section { display: grid; gap: 1rem; justify-items: start; max-width: 40rem; pointer-events: auto; } .boot-actions { display: flex; flex-wrap: wrap; gap: .75rem; } .boot-error pre { max-width: 100%; overflow: auto; padding: .75rem 1rem; background: var(--g1); font: .8125rem/1.5 ui-monospace, monospace; user-select: text; border-radius: var(--r-control); white-space: pre-wrap; }
 
   /* ── narrower and lower windows ── */
   @media (max-aspect-ratio: 3/2) { .screen-nav { display: none; } }

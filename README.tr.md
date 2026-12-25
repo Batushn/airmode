@@ -44,9 +44,22 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 | **Radyo** | USB ile joystick olarak bağla (EdgeTX, OpenTX ve çoğu giriş seviyesi kumanda), kalibrasyonu izle. Asıl kullanım budur. |
 | **Gamepad** | Bir dakikalık ayardan sonra çalışır. |
 | **Klavye** | Etrafa bakmak için. `W A S D` gaz ve yaw, oklar pitch ve roll, `Boşluk` arm, `R` sıfırla, `Esc` menü. Angle’da tuşu bırakınca gaz hover noktasına döner, Acro’da kumandadaki gibi bıraktığın yerde kalır. |
-| **Telefon** | İki dokunmatik çubuk. |
+| **Telefon** | İki dokunmatik çubuk. Yan tutunca uçuş tüm ekranı kaplar (Android); iPhone'da bunun için AIRMODE'u ana ekrana ekle. |
 
 Giriş gecikmesi en düşük Chromium tabanlı tarayıcılarda olur. Ayrı ekran kartı iyi olur; *düşük* ayar tümleşik kartlar içindir.
+
+### Zayıf makinelerde kare hızı
+
+- **FSR 1.** Çözünürlük %100'ün altındaysa sahne, efektler ve gözlük görüntüsü küçük çizilir ve AMD'nin FSR 1'iyle büyütülür (kenara
+  duyarlı büyütme, ardından keskinleştirme). Ayarlar, Grafik, *Büyütme* düz germeye geri alır.
+- **Otomatik çözünürlük** hedef kare hızı tutmayınca bu boyutu bir saniye içinde düşürür. Sekiz saniye 20 fps'in altında kalınca hazır
+  ayar bir kademe iner, oyun bunu söyler.
+- **Telefon ve tabletler** tanınır ve kendi hazır ayarlarını alır: en fazla 1 ila 2,8 milyon piksel, bunların %60-80'i çizilir, MSAA yok,
+  en fazla 60 fps, menülerde 30. Uçarken ekran kapanmaz.
+- **Ekran kartı sürücüsü çökerse** sayfa bir kademe düşük ayarla yeniden açılır. Tarayıcı ekran kartını engellediyse açılış ekranı nedenini
+  anlatır, en düşük ayarlarla *güvenli mod* (`?safe=1`) ve hata bildirimi için kopyalanacak bir metin sunar.
+
+DLSS tarayıcıda çalışamaz: NVIDIA'nın sürücü kütüphanesi gerekir, hiçbir web sayfası ona erişemez.
 
 ## Başkalarıyla uçmak
 

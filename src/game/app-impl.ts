@@ -16,6 +16,11 @@ import { presentable } from '../ui/garage/lib/fix';
 import { flying, hud, note } from '../ui/hud-state';
 import { download } from '../ui/lib/backup';
 import { FrameClock, FramePace } from './clock';
+import { device } from '../core/device';
+import { stepDown } from '../core/defaults';
+import { canFill } from '../ui/lib/fullscreen';
+import { toast } from '../ui/kit';
+import { loadingDone, loadingStarts, noteLost } from './trouble';
 import { Session, type ExtensionFactory } from './session';
 import { Stage } from './showroom';
 
@@ -60,6 +65,11 @@ export class App implements AppApi {
   private raf = 0;
   private readonly pace = new FramePace();
   private failures = 0;
+  /** Seconds since the settings were lowered because the frame rate stayed too low. */
+  private sinceLowered = 1e9;
+  private wake: { release(): Promise<void> } | null = null;
+  /** The pilot left the full screen on a phone: it is not forced on them again. */
+  private ownScreen = false;
   /** Sees every frame, with the pilot's input while a session runs. Used by the attract mode. */
   watcher: ((dt: number, input: InputFrame | null) => void) | null = null;
   private readonly off: (() => void)[] = [];
@@ -68,12 +78,14 @@ export class App implements AppApi {
     this.engine = p.engine; this.sim = p.sim; this.input = p.input; this.audio = p.audio; this.osd = p.osd; this.osdCanvas = p.osdCanvas; this.view = p.view; this.hooks = p.hooks;
     this.stage = new Stage(p.engine, p.view);
     const on = (t: EventTarget, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions): void => { t.addEventListener(type, fn, o); this.off.push(() => t.removeEventListener(type, fn, o)); };
-    on(document, 'visibilitychange', () => { this.clock.reset(); if (document.hidden) this.interrupt(); });
+    on(document, 'visibilitychange', () => { this.clock.reset(); if (document.hidden) this.interrupt(); this.keepAwake(); });
     on(window, 'pagehide', () => this.interrupt());
     // The drone would fly blind while another window has the keyboard, a radio keeps working.
     on(window, 'blur', () => { if (this.input.activeDevice.peek().source === 'keyboard') this.interrupt(); });
     // Escape that ends the full screen never reaches the page.
-    on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) this.interrupt(); });
+    on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) { this.interrupt(); this.ownScreen = true; } });
+    // Phones: the first touch of a flight takes the whole screen, turned sideways. Only a touch may ask for that.
+    if (device.mobile && canFill) on(window, 'pointerup', () => this.fill(), { passive: true });
     on(window, 'resize', () => this.resize());
     const awake = (): void => this.audio.resume();
     on(window, 'pointerdown', awake, { passive: true });
@@ -90,7 +102,8 @@ export class App implements AppApi {
 
   private loop(now: number): void {
     this.raf = requestAnimationFrame(this.loop);
-    const limit = this.session && !paused.peek() ? settings.peek().graphics.fps_limit : 60;
+    // Menus and the pause need no more than this; a phone saves battery and stays cooler with half of it.
+    const limit = this.session && !paused.peek() ? settings.peek().graphics.fps_limit : device.mobile ? 30 : 60;
     if (!this.pace.due(now, limit)) return;
     const dt = this.clock.tick(now);
     try {
@@ -112,6 +125,7 @@ export class App implements AppApi {
         else if (a === 'help') hud.keys.value = !hud.keys.value;
       }
       this.session?.frame(dt, input);
+      this.relieve(dt);
       this.fitOsd();
       this.frames++;
       this.watcher?.(dt, input);
@@ -143,6 +157,37 @@ export class App implements AppApi {
   private async snapshot(): Promise<void> {
     try { download(`airmode-${this.session?.req.map.id ?? 'picture'}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`, await this.screenshot()); note(L('Picture saved to your downloads', 'Fotoğraf indirilenlere kaydedildi')); } catch (e) { console.error('the picture could not be taken', e); }
   }
+  /**
+   * Eight seconds below 20 frames per second although the resolution adapts: the preset asks too much of this machine. One step
+   * down, at most every half minute, and the pilot is told what changed.
+   */
+  private relieve(dt: number): void {
+    this.sinceLowered += dt;
+    const e = this.engine;
+    if (paused.peek() || this.replayer || e.strained < 8 || this.sinceLowered < 30) return;
+    e.relax();
+    const g = settings.peek().graphics, lower = stepDown(g);
+    if (!lower) return;
+    this.sinceLowered = 0;
+    settings.value = { ...settings.peek(), graphics: lower };
+    const q = { low: L('Low', 'Düşük'), medium: L('Medium', 'Orta'), high: L('High', 'Yüksek'), ultra: L('Ultra', 'Ultra') }[lower.quality];
+    toast(lower.quality !== g.quality
+      ? { en: `The frame rate stayed too low: graphics set to ${q.en}. Settings, Graphics brings it back.`, tr: `Kare hızı çok düşük kaldı: grafik ${q.tr} seviyesine alındı. Ayarlar, Grafik'ten geri alabilirsin.` }
+      : L('The frame rate stayed too low: shadows and effects are off now. Settings, Graphics brings them back.', 'Kare hızı çok düşük kaldı: gölgeler ve efektler kapatıldı. Ayarlar, Grafik\'ten geri açabilirsin.'), { kind: 'warn', time: 8000 });
+  }
+  private fill(): void {
+    if (this.ownScreen || document.fullscreenElement || route.peek().screen !== 'game' || !this.session) return;
+    type Turn = ScreenOrientation & { lock?(o: string): Promise<void> };
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as Turn | undefined)?.lock?.('landscape')).catch(() => undefined);
+  }
+  /** The screen stays on while a flight runs: sticks on glass are not touches the system counts. */
+  private keepAwake(): void {
+    type Lock = Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } };
+    const want = !!this.session && !document.hidden, lock = (navigator as Lock).wakeLock;
+    if (!want) { void this.wake?.release().catch(() => undefined); this.wake = null; return; }
+    if (this.wake || !lock) return;
+    lock.request('screen').then((w) => { if (this.session) this.wake = w; else void w.release(); }, () => undefined);
+  }
   private interrupt(): void {
     if (this.session && !this.session.demo && !this.replayer && flying.peek() && !paused.peek()) paused.value = true;
     if (this.replayer) this.replayer.playing.value = false;
@@ -155,6 +200,7 @@ export class App implements AppApi {
     // A driver that keeps crashing must not reload forever. Without storage nobody can count, then the pilot decides.
     let times = Infinity;
     try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
+    noteLost();
     if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
     const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined, online: undefined } : null;
     try { sessionStorage.setItem(LOST, 'null'); if (flown) sessionStorage.setItem(LOST, JSON.stringify(flown)); } catch { /* the map is too large to keep: the start screen comes back instead */ }
@@ -181,6 +227,7 @@ export class App implements AppApi {
     this.stage.hide();
     this.audio.resume();
     paused.value = false;
+    loadingStarts(req.map.id);
     try {
       const factory = await this.hooks.extension(req);
       const session = await Session.create({ engine: this.engine, sim: this.sim, input: this.input, audio: this.audio, osd: this.osd, osdCanvas: this.osdCanvas, view: this.view }, req, (p, label) => {
@@ -192,15 +239,19 @@ export class App implements AppApi {
       this.audio.setAmbience(req.map.env.ambience);
       bus.emit('session:start', req);
       this.clock.reset();
+      this.keepAwake();
+      // The first pictures of a map upload most of its textures: a phone that is short of memory closes the tab here.
+      setTimeout(() => { if (this.session === session) loadingDone(); }, 5000);
       // Only a flight that lasts shows that the graphics driver is well again. Forgotten any earlier, a map that kills it would reload forever.
       setTimeout(() => { try { sessionStorage.removeItem('airmode.lost'); } catch { /* storage is blocked: nothing to forget */ } }, 60_000);
-    } finally { if (ticket === this.ticket) this.loading = false; }
+    } catch (e) { loadingDone(); throw e; } finally { if (ticket === this.ticket) this.loading = false; }
   }
   resume(): void { paused.value = false; this.audio.resume(); this.clock.reset(); this.session?.ease(); }
   restart(): void { this.session?.restart(); }
   quit(): void {
     this.ticket++;
     this.loading = false;
+    loadingDone();
     this.closeSession();
     paused.value = false;
   }
@@ -212,6 +263,7 @@ export class App implements AppApi {
     this.engine.materials.trim(this.engine.scene);
     this.audio.setPilot(null);
     this.audio.setAmbience(undefined);
+    this.keepAwake();
     bus.emit('session:end');
   }
   applyDrone(d: DroneConfig): void { void this.session?.applyDrone(d).catch((e: unknown) => console.error('drone could not be changed', e)); }

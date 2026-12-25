@@ -94,6 +94,9 @@
   .touch-buttons { position: absolute; top: 16%; right: max(.75rem, env(safe-area-inset-right)); display: flex; gap: .375rem; }
   .am .touch-buttons .k-btn:not(.k-btn-primary, .k-btn-plate) { background: rgb(17 23 26 / .72); }
   .hud-pause { position: absolute; top: 1rem; right: var(--edge); }
+  /* Only shown upright: a phone held that way has no room for two sticks. */
+  .turn-hint { display: none; position: absolute; left: 50%; top: 38%; transform: translateX(-50%); width: min(18rem, 80vw); align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: var(--r-control); background: rgb(17 23 26 / .88); font-weight: 600; text-align: left; pointer-events: none; }
+  @media (orientation: portrait) { .turn-hint { display: flex; } }
 
   /* Under a menu the goggles text would only be noise. */
   body:has(.am :is(.over, .k-dialog)) #osd { opacity: 0; }

@@ -5,10 +5,13 @@
 //   &t=<seconds>                            simulated before the first picture
 //   &freeze=1                               time stands still after that, for screenshots
 //   &cam=fpv|chase|los|free  &quality=low|medium|high|ultra  &probes=0  &lang=en|tr  &hud=0  &screen=<menu>
+//   &safe=1                                 the lowest graphics, kept (offered after a crash of the graphics driver)
+//   &device=mobile|desktop                  overrides the guess of src/core/device.ts
 //   #map=1.<data>                           shared map, see src/editor/codec.ts
 //   #room=<code>                            invitation to a room, see src/ui/online.ts
 import { installApp } from '../core/app';
-import { GRAPHICS_PRESETS } from '../core/defaults';
+import { GRAPHICS_PRESETS, presetFor, safeGraphics } from '../core/defaults';
+import { device } from '../core/device';
 import { L } from '../core/i18n';
 import { go, loadStore, paused, route, settings, userMaps, saveMap, type Screen } from '../core/store';
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
@@ -17,7 +20,7 @@ import { GameAudio } from '../audio/index';
 import { checkCompatibility, droneStats, PRESETS, toSimParams } from '../drone/index';
 import { Input } from '../input/index';
 import { Osd } from '../osd/index';
-import { Engine } from '../render/engine';
+import { Engine, GraphicsError } from '../render/engine';
 import { loadSim } from '../sim/sim';
 import { allMaps, currentDrone, droneById, launch, loadContent, mapInfo, infoOf, type MapInfo } from '../ui/content';
 import { presentable } from '../ui/garage/lib/fix';
@@ -30,6 +33,7 @@ import { Attract } from './attract';
 import type { CameraMode } from './cameras';
 import type { ExtensionFactory } from './session';
 import { followInvite, room } from '../ui/online';
+import { afterTrouble, lastTrouble } from './trouble';
 
 export interface BootOptions {
   /** Maps besides the built-in ones, for dev pages. */
@@ -57,7 +61,7 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     bootProgress(0.1, L('Loading physics and graphics', 'Fizik ve grafikler yükleniyor'));
     let done = 0;
     const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { bootProgress(0.1 + 0.4 * ++done); return v; });
-    const [engine, sim] = await Promise.all([step(Engine.create(canvas, settings.value.graphics)), step(loadSim())]);
+    const [engine, sim] = await Promise.all([step(Engine.create(canvas, settings.value.graphics, { mobile: device.mobile })), step(loadSim())]);
     const audio = new GameAudio(settings.value.audio);
     const osd = new Osd(osdCanvas, settings.value.osd);
     const app = new App({ engine, sim, input, audio, osd, osdCanvas, view: canvas, hooks: { extension, mapOf, editor } });
@@ -68,16 +72,33 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     await content;
     // From here on the first screen is up: loadStore() sets `booted`.
     const known = await loadStore();
-    const quality = query.get('quality') as QualityLevel | null;
-    if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[quality], ...(query.get('probes') === '0' && { probes: false }) } };
-    // A shared link opens a map before the first steps, where the preset is chosen otherwise.
-    else if (!known) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[guessGpu().quality] } };
+    const quality = query.get('quality') as QualityLevel | null, trouble = lastTrouble(device.mobile), safe = query.get('safe') === '1';
+    let told: L10n | null = null;
+    if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...presetFor(quality), ...(query.get('probes') === '0' && { probes: false }) } };
+    else if (safe) {
+      settings.value = { ...settings.value, graphics: safeGraphics() };
+      // Kept in the settings: a reload should not ask the driver for more again.
+      query.delete('safe');
+      history.replaceState(history.state, '', location.pathname + (query.toString() ? `?${query}` : '') + location.hash);
+      told = L('Safe mode: the lowest graphics. When flights run smoothly, raise them under Settings, Graphics.', 'Güvenli mod: grafikler en düşükte. Uçuşlar akıcıysa Ayarlar, Grafik bölümünden yükseltebilirsin.');
+    } else if (!known) {
+      // A shared link opens a map before the first steps, where the preset is chosen otherwise.
+      const gpu = guessGpu();
+      settings.value = { ...settings.value, graphics: gpu.software ? safeGraphics() : presetFor(gpu.quality) };
+    } else if (trouble) {
+      const g = afterTrouble(settings.value.graphics, device.mobile), name = QUALITY_NAME[g.quality];
+      settings.value = { ...settings.value, graphics: g };
+      told = trouble === 'lost'
+        ? { en: `Graphics are one step lower now: ${name.en}.`, tr: `Grafik bir kademe düşürüldü, artık ${name.tr}.` }
+        : { en: `The browser closed the game while a map was loading, most likely for lack of memory. Graphics are one step lower now: ${name.en}.`, tr: `Harita yüklenirken tarayıcı oyunu kapattı, büyük ihtimalle bellek yetmedi. Grafik bir kademe düşürüldü, artık ${name.tr}.` };
+    }
     if (query.get('lang')) settings.value = { ...settings.value, language: query.get('lang') === 'tr' ? 'tr' : 'en' };
     input.applySettings(settings.value.controls);
     engine.applySettings(settings.value.graphics);
     audio.applySettings(settings.value.audio);
     osd.applySettings(settings.value.osd);
-    await follow(app, query);
+    await follow(app, query, told, trouble === 'lost');
+    hintHomeScreen();
     const attract = new Attract(app);
     app.watcher = (dt, input) => attract.update(dt, input);
     expose.__ready = true;
@@ -90,8 +111,18 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
   }
 }
 
+const QUALITY_NAME: Record<QualityLevel, L10n> = { low: L('Low', 'Düşük'), medium: L('Medium', 'Orta'), high: L('High', 'Yüksek'), ultra: L('Ultra', 'Ultra') };
+
+/** iPhones have no full screen for pages: an icon on the home screen opens the game without the bars of Safari. Said once. */
+function hintHomeScreen(): void {
+  if (!device.ios || device.installed || document.fullscreenEnabled) return;
+  try { if (localStorage.getItem('airmode.home-hint')) return; localStorage.setItem('airmode.home-hint', '1'); } catch { return; }
+  toast(L('For the whole screen: Share, then Add to Home Screen, and start AIRMODE from there.', 'Tam ekran için: Paylaş, sonra Ana Ekrana Ekle, ve AIRMODE\'u oradan aç.'), { time: 9000 });
+}
+
 function explain(e: unknown): BootError {
   const detail = e instanceof Error ? e.message : String(e);
+  if (e instanceof GraphicsError) return { kind: e.reason === 'old' ? 'webgl-old' : e.reason === 'features' ? 'webgl-features' : 'webgl', detail };
   if (/webgl/i.test(detail)) return { kind: 'webgl', detail };
   if (e instanceof WebAssembly.CompileError || e instanceof WebAssembly.LinkError || e instanceof WebAssembly.RuntimeError || typeof WebAssembly === 'undefined' || /wasm|webassembly/i.test(detail)) return { kind: 'wasm', detail };
   if (e instanceof TypeError && /fetch|network|load failed/i.test(detail) || /could not load/i.test(detail)) return { kind: 'network', detail };
@@ -131,10 +162,11 @@ async function editor(app: App, map: MapDef | null) {
 
 // ───────────────────────────── Address
 
-async function follow(app: App, query: URLSearchParams): Promise<void> {
+async function follow(app: App, query: URLSearchParams, told: L10n | null, lost: boolean): Promise<void> {
   const interrupted = App.interrupted();
-  if (interrupted?.flight) { await launch(interrupted.flight); toast(L('The graphics driver restarted. Your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı. Uçuşun baştan başlıyor.'), { kind: 'warn' }); return; }
-  if (interrupted) toast(L('The graphics card gave up and AIRMODE started again. A lower quality under Settings, Graphics helps when this comes back.', 'Ekran kartı pes etti, AIRMODE yeniden başladı. Tekrarlarsa Ayarlar, Grafik bölümünden kaliteyi düşür.'), { kind: 'warn', time: 9000 });
+  if (interrupted?.flight) { await launch(interrupted.flight); toast(join(L('The graphics driver restarted, your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı, uçuşun baştan başlıyor.'), told), { kind: 'warn', time: 9000 }); return; }
+  if (interrupted) toast(join(L('The graphics card gave up and AIRMODE started again.', 'Ekran kartı pes etti, AIRMODE yeniden başladı.'), told ?? L('A lower quality under Settings, Graphics helps when this comes back.', 'Tekrarlarsa Ayarlar, Grafik bölümünden kaliteyi düşür.')), { kind: 'warn', time: 9000 });
+  else if (told) toast(lost ? join(L('The graphics card gave up last time.', 'Ekran kartı geçen sefer pes etti.'), told) : told, { kind: lost ? 'warn' : 'info', time: 9000 });
   if (followInvite()) { await app.stage.settled(); return; }
   if (location.hash.includes('map=')) { if (await openShared()) return; }
 
@@ -164,6 +196,8 @@ async function follow(app: App, query: URLSearchParams): Promise<void> {
   await app.engine.materials.settled();
   await frames(app, 4);
 }
+const join = (a: L10n, b: L10n | null): L10n => (b ? { en: `${a.en} ${b.en}`, tr: `${a.tr} ${b.tr}` } : a);
+
 /** Waits until this many new pictures were drawn. */
 export async function frames(app: App, n: number): Promise<void> {
   const end = app.frames + n;

@@ -168,9 +168,9 @@ const map: MapDef = {
   spawns: [
     // Free flight begins on the crossing in the east with the spiral in front, races on the straight in front of the start gate
     { pos: [62.5, 0.06, S + 3.4], yaw: 62 },
-    { pos: [-37, 0.06, S + 0.6], yaw: -90 },
+    { pos: [-34, 0.06, S + 0.6], yaw: -90 },
     { pos: [CX(1) + 1.8, Y(ROOF) + 0.05, 9.6], yaw: -90 },
-    { pos: [CX(1), Y(2) + 0.05, AISLE], yaw: -90 },
+    { pos: [CX(0) + 3, Y(2) + 0.05, AISLE], yaw: -90 },
     { pos: [51, WALK + 0.03, 18], yaw: 0 },
   ],
   courses: [

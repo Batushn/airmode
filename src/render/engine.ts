@@ -87,6 +87,7 @@ export class Engine {
   private time = 0;
   private readonly pacer = new Pace();
   private lastTick = 0;
+  private late = 0;
   private prevWorld = new THREE.Matrix4();
   private havePrev = false;
   private motion = new THREE.Matrix4();
@@ -442,7 +443,9 @@ export class Engine {
     const k = Math.min(1, wall * 3);
     st.frameMs += (wall * 1000 - st.frameMs) * (st.frameMs ? k : 1);
     st.fps = 1000 / Math.max(st.frameMs, 0.01);
-    if (!g.auto_resolution || wall > 0.2 || document.hidden) return;
+    // One long frame is a hitch, several in a row are a machine that needs help most of all.
+    this.late = wall > 0.2 ? this.late + 1 : 0;
+    if (!g.auto_resolution || this.late === 1 || document.hidden) return;
     if (!this.pacer.update(wall, st.frameMs, this.timer.available ? st.gpuMs : 0, g.target_fps)) return;
     this.sizeDirty = true;
     this.timer.reset();

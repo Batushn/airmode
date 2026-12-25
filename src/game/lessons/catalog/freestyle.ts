@@ -70,7 +70,7 @@ export const FREESTYLE: LessonDef[] = [
   },
   {
     id: 'rubiks-cube', category: 'freestyle', minutes: 5, level: 4, gameplay: wind, after: ['juicy-flick', 'rolling-line'],
-    title: L("Rubik's cube", 'Rubik küpü'),
+    title: L('Rubik’s cube', 'Rubik küpü'),
     blurb: L('Half flip, roll, half flip: all of it in one breath.', 'Yarım flip, roll, yarım flip: hepsi tek nefeste.'),
     brief: L('Centre the first axis completely before you start the next one. Mixed inputs give you a corkscrew instead of a cube.', 'Sonrakine başlamadan önceki ekseni tam ortala. Karışan komutlar küp yerine burgu yapar.'),
     start: up(24, 5), steps: [

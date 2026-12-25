@@ -154,7 +154,7 @@ function prefab(id: string, s: Species, o: { height?: [number, number, number]; 
   if (s.snow) params.push(SNOW);
   return {
     id, name: o.name ?? s.name, category: 'tree', tags: ['vegetation', 'variants', ...(o.tags ?? [])], params,
-    needs: () => { void sprites('leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
+    needs: () => { sprites('leaf').catch(() => {}); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
     build: (ctx, q: PrefabParams) => buildTree(ctx, s, { variant: Number(q.variant ?? 1), height: Number(q.height ?? def), season: (q.season as Season | undefined) ?? 'summer', snow: q.snow === true ? 1 : 0 }),
   };
 }
@@ -188,7 +188,7 @@ export const TREE_PREFABS: PrefabDef[] = [
       { key: 'variant', label: { en: 'Variant', tr: 'Varyant' }, type: 'number', default: 1, min: 1, max: SPECIES.hedge!.variants, step: 1 },
       metres('length', 'Length', 'Uzunluk', 3, 0.6, 8, 0.2), metres('height', 'Height', 'Boy', 1.4, 0.5, 3, 0.1), metres('width', 'Width', 'Genişlik', 0.7, 0.4, 2, 0.1),
     ],
-    needs: () => { void sprites('leaf'); return { textures: ['bark_willow'] }; },
+    needs: () => { sprites('leaf').catch(() => {}); return { textures: ['bark_willow'] }; },
     build: buildHedge,
   },
 ];

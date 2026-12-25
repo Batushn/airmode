@@ -22,7 +22,7 @@ export const TRICKS: Record<TrickId, TrickInfo> = {
   power_loop: { name: L('Power loop', 'Power loop'), points: 350, lesson: 'power-loop' },
   matty_flip: { name: L('Matty flip', 'Matty flip'), points: 550, lesson: 'matty-flip' },
   juicy_flick: { name: L('Juicy flick', 'Juicy flick'), points: 300, lesson: 'juicy-flick' },
-  rubiks_cube: { name: L("Rubik's cube", 'Rubik küpü'), points: 600, lesson: 'rubiks-cube' },
+  rubiks_cube: { name: L('Rubik’s cube', 'Rubik küpü'), points: 600, lesson: 'rubiks-cube' },
   stall_turn: { name: L('Stall turn', 'Stall dönüşü'), points: 260, lesson: 'dive-recovery' },
   trippy_spin: { name: L('Trippy spin', 'Trippy spin'), points: 700, lesson: 'trippy-spin' },
   orbit: { name: L('Orbit', 'Orbit'), points: 260, lesson: 'orbit' },

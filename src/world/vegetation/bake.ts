@@ -81,11 +81,16 @@ const URLS = { leaf: [leafUrl, leafNormalUrl], ground: [groundUrl, groundNormalU
 /** Photographed leaves or ground plants. Downloaded once, dropped from the GPU some seconds after the last bake. */
 export function sprites(name: keyof typeof URLS): Promise<SpriteSource> {
   let s = sources.get(name);
-  if (!s) sources.set(name, (s = Promise.all([load(URLS[name][0], true), load(URLS[name][1], false)]).then(([color, normal]) => ({ color, normal }))));
+  if (!s) {
+    s = Promise.all([load(URLS[name][0], true), load(URLS[name][1], false)]).then(([color, normal]) => ({ color, normal }));
+    sources.set(name, s);
+    // A download that failed may be tried again by the next plant.
+    s.catch(() => { if (sources.get(name) === s) sources.delete(name); });
+  }
   clearTimeout(freeTimer);
   freeTimer = setTimeout(async () => {
     await vegetationReady();
-    for (const p of sources.values()) void p.then((t) => { t.color.dispose(); t.normal.dispose(); });
+    for (const p of sources.values()) p.then((t) => { t.color.dispose(); t.normal.dispose(); }, () => {});
     sources.clear();
   }, 20000);
   return s;

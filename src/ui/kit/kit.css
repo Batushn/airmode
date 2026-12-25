@@ -165,7 +165,8 @@
   .am .k-row:focus-visible, .am[data-nav='pad'] .k-row:focus { outline-offset: -3px; box-shadow: none; }
 
   /* ── overlays ── */
-  .k-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: var(--s4); background: var(--scrim); pointer-events: auto; animation: k-fade var(--t) var(--ease); }
+  /* The row is as high as the screen, so a long dialog scrolls inside and keeps its buttons in view. */
+  .k-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: var(--s4); background: var(--scrim); pointer-events: auto; animation: k-fade var(--t) var(--ease); }
   .k-dialog { width: min(100%, 30rem); max-height: 100%; display: flex; flex-direction: column; background: var(--panel-solid); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); animation: k-in var(--t) var(--ease); }
   .k-dialog-m { width: min(100%, 44rem); } .k-dialog-l { width: min(100%, 64rem); }
   .k-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1rem 0 1.5rem; min-height: 3.25rem; }

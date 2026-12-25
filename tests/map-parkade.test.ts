@@ -59,6 +59,18 @@ describe('parkade', () => {
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);
     expect(entry.courses).toEqual(map.courses.map(({ id, name, kind, laps, medals, drone }) => ({ id, name, kind, laps, medals, drone })));
   });
+  it('begins its races in front of the first gate', () => {
+    // The rule of Session.findStart
+    const starts = gates.map(([gate]) => {
+      const score = map.spawns.map((x) => {
+        const pos = new THREE.Vector3(...x.pos), local = pos.clone().applyMatrix4(gate!.inverse), to = new THREE.Vector3().setFromMatrixPosition(gate!.matrix).sub(pos).normalize();
+        const facing = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), (x.yaw * Math.PI) / 180).dot(to);
+        return local.length() * (local.z > 0 || gate!.both ? 1 : 3) * (facing > 0.3 ? 1 : 2.5);
+      });
+      return score.indexOf(Math.min(...score));
+    });
+    expect(starts).toEqual([1, 1, 2]);
+  });
   it.skipIf(!real)('can be flown', async () => {
     const sim = await instantiate(await WebAssembly.compile(readFileSync(file)));
     const placed = { ...map, objects: map.objects.map((o) => (o.snap ? { ...o, snap: false, pos: [o.pos[0], o.pos[1] + ground(), o.pos[2]] as [number, number, number] } : o)) };

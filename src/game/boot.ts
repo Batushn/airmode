@@ -4,7 +4,7 @@
 //   &autopilot=1 or 0..1 (aggressiveness)   the bot flies
 //   &t=<seconds>                            simulated before the first picture
 //   &freeze=1                               time stands still after that, for screenshots
-//   &cam=fpv|chase|los|free  &quality=low|medium|high|ultra  &lang=en|tr  &hud=0  &screen=<menu>
+//   &cam=fpv|chase|los|free  &quality=low|medium|high|ultra  &probes=0  &lang=en|tr  &hud=0  &screen=<menu>
 //   #map=1.<data>                           shared map, see src/editor/codec.ts
 import { installApp } from '../core/app';
 import { GRAPHICS_PRESETS } from '../core/defaults';
@@ -67,7 +67,7 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     // From here on the first screen is up: loadStore() sets `booted`.
     const known = await loadStore();
     const quality = query.get('quality') as QualityLevel | null;
-    if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[quality] } };
+    if (quality && quality in GRAPHICS_PRESETS) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[quality], ...(query.get('probes') === '0' && { probes: false }) } };
     // A shared link opens a map before the first steps, where the preset is chosen otherwise.
     else if (!known) settings.value = { ...settings.value, graphics: { ...GRAPHICS_PRESETS[guessGpu().quality] } };
     if (query.get('lang')) settings.value = { ...settings.value, language: query.get('lang') === 'tr' ? 'tr' : 'en' };

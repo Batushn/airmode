@@ -131,6 +131,7 @@ const airfield: ObjectDef[] = [
   put('clubhouse', 'flying_club', CLUB.at[0], CLUB.at[1], 270, { length: CLUB.length }),
   put('plane', 'light_plane', PLANE.at[0], PLANE.at[1], PLANE.heading),
   put('plane2', 'light_plane', -56, 125, 8, { color: '#1f5fa8', base: '#e9ecec' }),
+  put('apron_flag', 'flag_feather', -30.6, 104.5, 60, { height: 4.6, color: ORANGE, accent: INK, sponsor: 'airmode' }), put('apron_desk', 'gear_table', -32, 109.5, 130, { width: 1.8, seed: 9 }),
   put('trailer', 'glider_trailer', -68, 121, 172),
   put('fuel', 'fuel_stand', FUEL[0], FUEL[1], 180),
   // workshop in the back of the hangar
@@ -223,6 +224,6 @@ const map: MapDef = {
   // The open field needs no baked light, the hangar does
   probe: { min: [-66, -1, 113], max: [-38, 11, 143], cell: 2 },
   drone: 'trainer-5',
-  thumb: { pos: [-24, 2.2, 119.6], yaw: 23, pitch: 4, fov: 56 },
+  thumb: { pos: [-24, 2, 119.6], yaw: 25, pitch: 5, fov: 60 },
 };
 export default map;

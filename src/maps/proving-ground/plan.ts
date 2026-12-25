@@ -9,7 +9,7 @@ export const CONTROL: XZ = [-87, 42];
 export const CLUB = { at: [-98, 88] as XZ, length: 18 };
 export const HANGAR: XZ = [-52, 128];
 export const OLD_HANGAR = { at: [-122, -112] as XZ, heading: 122 };
-export const PLANE = { at: [-41, 108.5] as XZ, heading: 38 };
+export const PLANE = { at: [-40.5, 107.5] as XZ, heading: 108 };
 export const FUEL: XZ = [-27.5, 121];
 /** The road from the village passes behind the pits and leaves towards the hills. */
 export const ROAD: XZ[] = [[-210, 160], [-120, 140], [-34, 137.5], [2, 134], [24, 129], [58, 130], [84, 150], [96, 210]];
@@ -36,7 +36,7 @@ const MOWN: Box[] = [[0, -8, 45, 124], [EIGHT.a[0] / 2 + EIGHT.b[0] / 2, EIGHT.a
 const LONG: Box[] = [[25.5, 68, 4, 13], [-29, 74, 4, 11], [21, -26, 5, 56], [-37, -14, 3.2, 52], [52, 30, 6, 13], [56, -74, 12, 26]];
 /** Slabs of old concrete: under the pads, in front of the hangars, around the tower. */
 const SLABS: Box[] = [
-  [LAUNCH[0], LAUNCH[2], 3.1, 3.1], ...Object.values(PADS).map((p): Box => [p[0], p[2], 2.4, 2.4]), [HOVER[0], HOVER[2], 3.8, 3.8],
+  [LAUNCH[0], LAUNCH[2], 2.5, 2.5], ...Object.values(PADS).map((p): Box => [p[0], p[2], 2.4, 2.4]), [HOVER[0], HOVER[2], 3.8, 3.8],
   [RUNWAY.x, (RUNWAY.south + RUNWAY.north) / 2, 5.3, 67.4], [HANGAR[0], 107.5, 19, 7.5], [FUEL[0], 117, 6, 4], [CONTROL[0], CONTROL[1], 6.4, 6.4], [OLD_HANGAR.at[0] + 17, OLD_HANGAR.at[1] + 11, 15, 13, OLD_HANGAR.heading],
   [GRID[0], GRID[2], 5, 3.6], [-11, 111, 8, 2.6], [9.4, 111, 5.6, 2.6],
 ];

@@ -33,7 +33,7 @@ function parked(): ObjectDef[] {
   for (let f = 0; f <= ROOF; f++) for (let i = 0; i < 7; i++) for (const side of [-1, 1]) for (let q = 0; q < 3; q++) for (const inner of [false, true]) {
     const a = r(), b = r(), c = r(), x = CX(i) + 1.53 + q * 2.466, z = side * (inner ? 2.35 : 14.2);
     if (a > fill[f]!) continue;
-    if (inner ? inWell(x, z, 1.4) || i === 6 || i === 0 || (f === 0 && i < 4) || f === ROOF : f === 0 && (i === 3 || (side > 0 && (i === 4 || i === 5 || i === 2)))) continue;
+    if (inner ? inWell(x, z, 1.4) || i === 6 || i === 0 || (f === 0 && i < 4) || f === ROOF : f === ROOF && side < 0 && Math.abs(x) < 7 ? true : f === 0 && (i === 3 || (side > 0 && (i === 4 || i === 5 || i === 2)))) continue;
     const heading = (side > 0 ? 0 : 180) + (inner ? 180 : 0) + (b < 0.3 ? 180 : 0) + (c - 0.5) * 5, k = out.length;
     out.push(put(`p${k}`, k % 11 === 7 ? 'van' : 'car', x + (c - 0.5) * 0.2, Y(f) + 0.005, z, heading, k % 11 === 7 ? { paint: 'white', seed: 3 } : { body: BODIES[k % 7]!, paint: PAINTS[(k * 5) % 9]!, seed: (k % 5) + 2 }));
   }
@@ -44,6 +44,7 @@ function parked(): ObjectDef[] {
 const roof: ObjectDef[] = [
   put('van', 'van', CX(0) + 3.4, Y(ROOF), -13.4, 262, { paint: 'graphite', seed: 4 }), put('table', 'gear_table', CX(0) + 8.6, Y(ROOF), -13.6, 175, { width: 1.8, seed: 3 }), put('feather', 'flag_feather', CX(0) + 12.4, Y(ROOF), -15, 20),
   put('pad', 'pad_launch', CX(0) + 9.8, Y(ROOF), -10.6, 0, { diameter: 1.1 }), put('genset', 'race_generator', CX(0) + 6.4, Y(ROOF), -15, 90),
+  put('bar', 'parkade_bar', 0, Y(ROOF), -13, 0),
   put('ac0', 'roof_ac', CX(6) + 4, Y(ROOF), -14.6, 0, { count: 3 }), put('ac1', 'roof_duct', CX(5) + 2, Y(ROOF), -15.2, 90, { length: 6 }), put('vent', 'roof_vent', CX(6) + 5.5, Y(ROOF), 14.6, 0),
 ];
 
@@ -85,6 +86,14 @@ const streets: ObjectDef[] = [
   ...([[-19.5, -26.5], [-18.2, -26.6], [6.5, -26.6], [28, -18.7], [29.2, -18.8]] as const).map(([x, z], i) => put(`wheelie${i}`, 'bin', x, 0.09, z, i < 3 ? 180 : 0, { kind: 'wheelie', color: ['#2f5a3a', '#37424a', '#2f5a3a', '#7a4a22', '#37424a'][i]! })),
   put('alley_van', 'van', 25.5, 0.08, -25.8, 88, { paint: 'white', seed: 5 }), put('box1', 'utility_box', -14, 0.1, -18.2, 0),
   put('alley_lamp0', 'street_lamp', -30, 0.1, -18.4, 180, { style: 'classic', on: true, height: 4.4 }), put('alley_lamp1', 'street_lamp', 12, 0.1, -27.2, 0, { style: 'classic', on: true, height: 4.4 }), put('alley_lamp2', 'street_lamp', 40, 0.1, -18.4, 180, { style: 'classic', on: true, height: 4.4 }),
+  // The backyards and the way through: people live here, bulbs hang across
+  ...([[-33.5, 59.4, 272, 1], [-25, 59.5, 90, 4], [16.5, 53.4, 270, 3], [23, 53.5, 91, 0], [30.5, 59.4, 88, 5]] as const).map(([x, z, h, i]) => put(`y${i}`, i === 3 ? 'van' : 'car', x, 0.075, z, h, i === 3 ? { paint: 'white', seed: 3 } : { body: BODIES[i % 6]!, paint: PAINTS[(i * 5 + 2) % 9]!, seed: (i % 5) + 2 })),
+  ...([[-19.4, 0], [-18.2, 4], [-17, 0], [35, 0], [36.2, 4]] as const).map(([x, i]) => put(`yard_bin${x}`, 'bin', x, 0.075, 52.75, 0, { kind: 'wheelie', color: i ? '#7a4a22' : '#2f5a3a' })),
+  ...([[-21.4, 52.9, 4, 2], [12, 59.8, 6, 5], [34, 59.6, 3, 4]] as const).map(([x, z, n, s], i) => put(`yard_trash${i}`, 'trash_pile', x, 0.075, z, i * 95, { bags: n, can: i === 2, seed: s })),
+  put('yard_bikes', 'bike_rack', 7, 0.075, 59.6, 0, { hoops: 6, bikes: 0.7, seed: 4 }), put('yard_box', 'utility_box', -36.8, 0.075, 52.6, 0),
+  put('yard_lamp0', 'street_lamp', -20.4, 0.075, 60.1, 0, { style: 'classic', on: true, height: 4.4 }), put('yard_lamp1', 'street_lamp', 19.4, 0.075, 60.1, 0, { style: 'classic', on: true, height: 4.4 }),
+  ...([[-29, 6.4, 56.3, 8.6], [-4, 6.4, 57.2, 7], [11, 6.4, 56.3, 8.6], [27, 6.4, 56.3, 8.6]] as const).map(([x, y, z, len], i) => put(`yard_bulbs${i}`, 'parkade_bulbs', x, y, z, 90 + (i % 2 ? 9 : -9), { length: len })),
+  ...row(3, (i) => put(`pass_bulbs${i}`, 'parkade_bulbs', 3.3, 5.1, 40.4 + i * 4.6, i % 2 ? 8 : -8, { length: 4.9, sag: 0.4 })),
 ];
 
 // ───────── the town
@@ -174,9 +183,9 @@ const map: MapDef = {
     { pos: [51, WALK + 0.03, 18], yaw: 0 },
   ],
   courses: [
-    { id: 'decks', name: L('Deck by deck', 'Kat kat'), kind: 'race', laps: 2, gates: courseDecks, line: lineDecks, medals: { bronze: 99, silver: 74.5, gold: 61.5, author: 54.9 }, drone: 'race-5' },
-    { id: 'block', name: L('Round the block', 'Blok turu'), kind: 'race', laps: 3, gates: courseBlock, line: lineBlock, medals: { bronze: 85, silver: 64, gold: 52.9, author: 47.2 }, drone: 'race-5' },
-    { id: 'crown', name: L('Crown dive', 'Taç dalışı'), kind: 'freestyle_line', laps: 1, gates: courseCrown, line: lineCrown, medals: { bronze: 31, silver: 23, gold: 19.1, author: 17 }, drone: 'vanta-5-freestyle' },
+    { id: 'decks', name: L('Deck by deck', 'Kat kat'), kind: 'race', laps: 2, gates: courseDecks, line: lineDecks, medals: { bronze: 101, silver: 75.5, gold: 62.7, author: 56 }, drone: 'race-5' },
+    { id: 'block', name: L('Round the block', 'Blok turu'), kind: 'race', laps: 3, gates: courseBlock, line: lineBlock, medals: { bronze: 88, silver: 66, gold: 54.5, author: 48.7 }, drone: 'race-5' },
+    { id: 'crown', name: L('Crown dive', 'Taç dalışı'), kind: 'freestyle_line', laps: 1, gates: courseCrown, line: lineCrown, medals: { bronze: 28.5, silver: 21.5, gold: 17.5, author: 15.6 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Neon street', 'Neon sokak', [-37, 2.2, S - 1.5], 86, 6),

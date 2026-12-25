@@ -38,7 +38,7 @@ const near = (a: number, b: number) => Math.abs(Math.log((a + 0.5) / (b + 0.5)))
 function apart(a: PartSpec, b: PartSpec): number {
   let d = near(a.mass_g, b.mass_g) + 0.35 * near(a.price_usd, b.price_usd);
   if (a.kind === 'motor' && b.kind === 'motor') d += near(a.kv, b.kv);
-  if (a.kind === 'prop' && b.kind === 'prop') d += 2 * near(a.diameter_in, b.diameter_in) + 0.5 * near(a.pitch_in, b.pitch_in) + (a.blades === b.blades ? 0 : 0.2);
+  if (a.kind === 'prop' && b.kind === 'prop') d += 2 * near(a.diameter_in, b.diameter_in) + 0.5 * near(a.pitch_in, b.pitch_in) + 0.2 * Math.abs(a.blades - b.blades);
   if (a.kind === 'battery' && b.kind === 'battery') d += near(a.capacity_mah, b.capacity_mah) + (a.cells === b.cells ? 0 : 0.25) + (a.chem === b.chem ? 0 : 0.3);
   if (a.kind === 'esc' && b.kind === 'esc') d += 0.5 * near(a.i_max_a, b.i_max_a);
   if (a.kind === 'camera' && b.kind === 'camera') d += a.feed === b.feed ? 0 : 0.5;
@@ -79,7 +79,9 @@ export function findFix(c: DroneConfig, issue: Issue, keep?: SingleKind): Fix | 
   const name = (p: PartSpec) => `${p.brand} ${p.name}`;
   // A pack is judged by the drone it has to feed, not by the one that is on it by mistake: about half of the weight without it.
   const items = computeLayout(presentable(c)).items, idealPack = items.reduce((a, i) => (i.kind === 'battery' ? a : a + i.mass), 0) * 0.5;
-  const distance = (cur: PartSpec, p: PartSpec) => (p.kind === 'battery' ? 1.2 * near(p.mass_g, idealPack) + 0.3 * apart(cur, p) : apart(cur, p));
+  // Props are judged by the frame for the same reason: they should fill it, whatever is on the motors now.
+  const { frame } = like, room = (part<PartSpec>(frame) as FrameSpec).prop_max_in;
+  const distance = (cur: PartSpec, p: PartSpec) => (p.kind === 'battery' ? 1.2 * near(p.mass_g, idealPack) + 0.3 * apart(cur, p) : p.kind === 'prop' ? 2.5 * Math.abs(Math.log(room / p.diameter_in)) + 0.3 * apart(cur, p) : apart(cur, p));
   const single = (kinds: SingleKind[]) => {
     for (const k of kinds) { if (k === keep) continue; const cur = now(k); for (const p of SPECS) if (p.kind === k && p.id !== c.parts[k]) offer(fits(c, p.id, k), EFFORT[k] * (0.4 + distance(cur, p)), () => L(`Fit ${name(p)}`, `${name(p)} tak`), [k]); }
   };

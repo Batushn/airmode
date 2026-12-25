@@ -7,7 +7,7 @@ import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
 import type { L10n, Sticks } from '../../core/types';
 import { STICK_MODES } from '../../input/index';
-import { demoSticks, flying, gatePointer, hud, sticks, touching, type PromptKind } from '../hud-state';
+import { demoSticks, flying, gatePointer, hud, sticks, touching, type LessonView, type PromptKind } from '../hud-state';
 import { Button, decimal, Icon, type IconName } from '../kit';
 import { delta, height, int, millions, pct, time } from '../lib/format';
 import { keyName } from '../lib/commands';
@@ -179,14 +179,16 @@ const AXES: Record<keyof Sticks, { name: L10n; keys: [string, string]; upright: 
 };
 const keyOf = (command: string): string | null => { const code = Object.entries(settings.value.controls.keyboard).find(([, c]) => c === command)?.[0]; return code ? t(keyName(code)) : null; };
 /** Which hand does what, below the two sticks: with a radio or a pad the axes, on the keyboard the keys. */
-function StickLegend({ anim }: { anim: StickAnim }) {
+function StickLegend({ anim, l }: { anim: StickAnim; l: LessonView }) {
   const src = hud.source.value, keyboard = src !== 'radio' && src !== 'gamepad' && !touching.value, order = STICK_MODES[settings.value.osd.sticks_mode];
   const row = (a: keyof Sticks) => {
     const x = AXES[a], on = !anim.focus || anim.focus.includes(a), keys = keyboard ? x.keys.map(keyOf) : [];
     return <span key={a} class={on ? 'on' : ''}>{keys[0] && keys[1] ? <><kbd>{keys[0]}</kbd><kbd>{keys[1]}</kbd></> : <i>{x.upright ? '↕' : '↔'}</i>}{t(x.name)}</span>;
   };
+  // A key is not a stick: what the throttle does when it is released has to be known before the start, not in the air
+  const gas = keyboard && (l.waiting || l.angle) && (!anim.focus || anim.focus.includes('throttle')) ? AXES.throttle.keys.map(keyOf).filter((k): k is string => !!k) : null;
   const full = keyboard && anim.keys.some((k) => Math.max(Math.abs(k.roll ?? 0), Math.abs(k.pitch ?? 0), Math.abs(k.yaw ?? 0)) >= .8);
-  return <div class="lesson-legend">{[[order[1], order[0]], [order[3], order[2]]].map((pair, i) => <div key={i}>{pair.map((a) => row(a as keyof Sticks))}</div>)}{full && <p><kbd>Shift</kbd>{t(L('held down gives full stick', 'basılıyken stick sonuna kadar gider'))}</p>}</div>;
+  return <div class="lesson-legend">{[[order[1], order[0]], [order[3], order[2]]].map((pair, i) => <div key={i}>{pair.map((a) => row(a as keyof Sticks))}</div>)}{full && <p><kbd>Shift</kbd>{t(L('held down gives full stick', 'basılıyken stick sonuna kadar gider'))}</p>}{gas && <p>{gas.map((k) => <kbd key={k}>{k}</kbd>)}{t(l.angle ? L('released: the throttle returns to hover', 'bırakılınca gaz hover noktasına döner') : L('in short taps: the throttle stays where you let go', 'kısa kısa: gaz bıraktığın yerde kalır'))}</p>}</div>;
 }
 
 export function LessonPanel() {
@@ -214,7 +216,7 @@ export function LessonPanel() {
         {showing
           ? <StickView key="show" class="lesson-sticks lesson-demo" read={() => demoSticks} focus={l.anim?.focus} mode={settings.value.osd.sticks_mode} label={t(L('Sticks of the demonstration', 'Gösterimin stickleri'))} />
           : <StickView key="own" class="lesson-sticks" read={() => sticks} target={() => sampleAnim(l.anim!, performance.now() / 1000)} focus={l.anim!.focus} trail={false} mode={settings.value.osd.sticks_mode} label={t(L('How to move the sticks', 'Stickler nasıl oynatılır'))} />}
-        {l.anim && <StickLegend anim={l.anim} />}
+        {l.anim && <StickLegend anim={l.anim} l={l} />}
       </>}
       {l.eased && !showing && <p class="lesson-focus"><Icon name="info" size={1.1} />{t(L('The limits of this step are wider now.', 'Bu adımın sınırları şimdi daha geniş.'))}</p>}
       {l.last && <p class="lesson-tip" role="status"><b>{t(L('Last try', 'Son deneme'))}</b>{t(l.last)}</p>}

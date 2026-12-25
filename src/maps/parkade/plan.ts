@@ -49,5 +49,7 @@ export const SIGNS: Neon[] = [
   { text: 'PARK', tint: PINK, tint2: CYAN, upright: true, w: 3, pos: [HX, 16.4, HZ + R_POST + 2], yaw: 90 },
   { text: 'NORD 88', tint: AMBER, w: 6, pos: [-52.8, 5.4, 10], yaw: 90 },
   { text: 'OPEN 24H', tint: RED, w: 5, pos: [-5, 5.6, -27.5], yaw: 0 },
+  // The way through to the backyards
+  { text: 'JAZZ', tint: PINK, tint2: AMBER, upright: true, w: 1, pos: [2.05, 7, 45.5], yaw: 0 },
 ];
 export const signHeight = (s: Neon): number => (s.upright ? s.w * 4 : s.w / 4);

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { checkCompatibility, PRESETS, SPECS, toSimParams } from '../src/drone';
+import { checkCompatibility, part, PRESETS, SPECS, toSimParams, type FrameSpec, type PropSpec } from '../src/drone';
 import type { DroneConfig } from '../src/core/types';
 import { instantiate, type Wasm } from '../src/sim/wasm';
 import { PARAM_DEFS, P, type ParamKey } from '../src/sim/gen';
@@ -147,6 +147,12 @@ test('compatibility problems get a fix that works', () => {
 
 test('every frame starts with parts that fit', () => {
   for (const f of SPECS) if (f.kind === 'frame') { const d = buildOn(f.id); expect(d.parts.frame).toBe(f.id); expect(checkCompatibility(d).map((i) => i.text.en), f.id).toEqual([]); }
+});
+test('props that are too big are replaced by props that fill the frame', () => {
+  for (const f of ['halden-3-stout', 'moth-65', 'zifir-35']) {
+    const b = buildOn(f), d = { ...b, parts: { ...b.parts, prop: 'skarn-5136' } }, fix = findFix(d, checkCompatibility(d).find((i) => /do not fit/.test(i.text.en))!)!;
+    expect(part<PropSpec>(fix.config.parts.prop).diameter_in / part<FrameSpec>(f).prop_max_in, f).toBeGreaterThan(0.95);
+  }
 });
 test('a part that is gone gets a relative from the same kind of drone', () => {
   const d = { ...vanta, parts: { ...vanta.parts, motor: 'retired-2207' } }, issue = checkCompatibility(d).find((i) => /Unknown part/.test(i.text.en))!;

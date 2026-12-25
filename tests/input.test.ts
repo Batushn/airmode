@@ -415,6 +415,25 @@ describe('keyboard', () => {
     rig.key('KeyS', true);
     expect(rig.step(0.6).throttle).toBe(0);
   });
+  it('in Angle the throttle of the keyboard returns to hover, closes on the ground, and Shift still gives all of it', () => {
+    const rig = new Rig();
+    rig.input.hoverThrottle = 0.4;
+    rig.input.assist = 'ground';
+    rig.step(0.3);
+    rig.key('KeyW', true);
+    expect(rig.step(0.9).throttle).toBeCloseTo(0.52, 2); // lifts off, but not like a rocket
+    rig.input.assist = 'air';
+    rig.key('KeyW', false);
+    expect(rig.step(0.6).throttle).toBeCloseTo(0.4, 2);
+    rig.key('KeyS', true);
+    expect(rig.step(0.6).throttle).toBeCloseTo(0.312, 2); // sinks with the motors on
+    rig.input.assist = 'ground';
+    expect(rig.step(0.6).throttle).toBe(0);
+    rig.key('KeyS', false);
+    expect(rig.step(0.6).throttle).toBe(0);
+    rig.key('ShiftLeft', true, { key: 'Shift' }); rig.key('KeyW', true);
+    expect(rig.step(0.8).throttle).toBe(1);
+  });
   it('actions, mode cycling and key repeat', () => {
     const rig = new Rig();
     rig.step(0.3);

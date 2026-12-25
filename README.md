@@ -33,6 +33,8 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 - **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
 - **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
 
+![The 20 maps](docs/img/maps.jpg)
+
 ## Controls
 
 | | |

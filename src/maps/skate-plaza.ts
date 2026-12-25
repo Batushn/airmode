@@ -204,7 +204,7 @@ const map: MapDef = {
     { pos: [26, RAIL.deck + 0.06, TRACK], yaw: 90 },
   ],
   courses: [
-    { id: 'gp', name: L('Plaza Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 121.5, silver: 91, gold: 75.4, author: 67.3 }, drone: 'race-5' },
+    { id: 'gp', name: L('Plaza Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 105, silver: 79, gold: 65.2, author: 58.2 }, drone: 'race-5' },
     { id: 'session', name: L('Evening session', 'Akşam seansı'), kind: 'freestyle_line', laps: 1, gates: session, line: carve, medals: { bronze: 23.5, silver: 17.5, gold: 14.5, author: 12.9 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [

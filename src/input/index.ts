@@ -13,7 +13,7 @@ import type { ControllerProfile, ControlSettings, InputAction, InputFrame, L10n,
 import { clamp, readAxis, stickValue, switchOn, throttleValue, THROTTLE_LOW, type GamepadLike } from './axis';
 import { CalibrationWizard, SwitchWatcher, type Calibration } from './calibration';
 import { defaultProfile, describe, parseId, type DeviceInfo } from './devices';
-import { KeySticks, MouseStick, STICK_COMMANDS } from './keyboard';
+import { KeySticks, MouseStick, STICK_COMMANDS, type ThrottleAssist } from './keyboard';
 import { TouchSticks } from './touch';
 
 export { BUTTON_AXIS, deflection, expo, stickValue, throttleValue, type GamepadLike } from './axis';
@@ -107,6 +107,8 @@ export class Input {
   readonly stats: InputStats = { ageMs: 0, deviceHz: 0, pollMs: 0 };
   /** Rest position of self-centering throttles and target of the keyboard throttle. The game sets it from DroneStats. */
   hoverThrottle = 0.28;
+  /** Angle mode helps the throttle of the keyboard. The game sets it with every step. */
+  assist: ThrottleAssist = 'off';
   /** Overrides the automatic decision whether keys belong to the game (test pages, editor test flights). */
   capture: boolean | null = null;
 
@@ -333,7 +335,7 @@ export class Input {
     this.armHold = Math.max(0, this.armHold - dt);
     this.flip = Math.max(0, this.flip - dt);
 
-    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle);
+    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle, this.assist);
     this.mouse.update(dt);
     let hoverMode = false;
     let armSwitch: boolean | null = null;

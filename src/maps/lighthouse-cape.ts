@@ -129,7 +129,7 @@ const scatter: ScatterDef[] = [
 
 const point = (pos: Vec3, dx: number, dz: number, w: number, h: number, kind: 'checkpoint' | 'gate' | 'dive' = 'checkpoint') => ({ pos, rot: [0, facing(dx, dz), 0] as Vec3, size: [w, h] as [number, number], kind });
 const coast: CourseDef = {
-  id: 'coast', name: L('Coast line', 'Sahil hattı'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 52.5, silver: 39.5, gold: 32.5, author: 29 },
+  id: 'coast', name: L('Coast line', 'Sahil hattı'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 53, silver: 39.5, gold: 32.8, author: 29.2 },
   gates: [
     point([-33, 37, -66], -14, 18, 14, 9), { object: 'eye' }, point([-92, 13, 142], 42, 16, 16, 14), { object: 'arch', both: true }, point([104, 20, 88], 6, -50, 18, 16), point([112, 11, 0], 6, -40, 16, 14),
     point([166, 7, -112], 6, -30, 12, 8), { object: 'finish', kind: 'finish' },
@@ -137,11 +137,11 @@ const coast: CourseDef = {
   line: [[-25, 37.4, -77], [-33, 37, -66], [-54, 30, -46], [-92, 17, -14], [-128, 13.5, 34], [-138, 13, 76], [-126, 13, 118], [-92, 13, 142], [-46, 11, 142], [18, 10.5, 163], [66, 14, 158], [98, 18, 124], [104, 20, 88], [104, 16, 40], [112, 11, 0], [130, 9, -52], [154, 8, -90], [166, 7, -112], [170, 7, -146], [168, 9.5, -178]],
 };
 const keeper: CourseDef = {
-  id: 'keeper', name: L("Keeper's round", 'Fenerci turu'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 116.5, silver: 87.5, gold: 72.4, author: 64.7 },
+  id: 'keeper', name: L("Keeper's round", 'Fenerci turu'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 117.5, silver: 88, gold: 73, author: 65.2 },
   gates: [{ object: 'g_start' }, { object: 'g_west' }, { object: 'g_south', kind: 'flag' }, { object: 'g_east' }, { object: 'g_drop' }, point([104, 13, -44], -30, -4, 14, 14), { object: 'span', both: true }, { object: 'bridge' }, point([-48, 15, -60], -30, 2, 16, 16), point([-74, 27, -10], 4, 36, 16, 14)],
 };
 const dive: CourseDef = {
-  id: 'dive', name: L("Keeper's dive", 'Fener dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 39.5, silver: 29.5, gold: 24.5, author: 21.9 },
+  id: 'dive', name: L("Keeper's dive", 'Fener dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 39.5, silver: 30, gold: 24.6, author: 22 },
   gates: [
     point([lx - 13, YARD + 38, lz - 6], 2, 20, 14, 10), { pos: [lx - 6, YARD + 22, lz + 20], rot: [-90, 0, 0], size: [16, 14], kind: 'dive' }, point([-34, 12, 146], -30, -6, 16, 14), point([-104, 12, 82], -14, -30, 16, 14), { object: 'eye', both: true },
     point([-62, 13, -58], 30, -2, 16, 14), { object: 'bridge', both: true }, { object: 'span', both: true }, { ...point([112, 12, -46], 30, 2, 18, 16), kind: 'finish' as const },

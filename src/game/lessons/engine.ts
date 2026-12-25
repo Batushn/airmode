@@ -130,7 +130,7 @@ export class LessonRunner {
   }
   get step(): StepDef { return this.def.steps[this.index]; }
   get markers(): MarkerDef[] { return this.step ? stepMarkers(this.step, this.host.spots) : []; }
-  get mode(): number { return this.step.mode ?? this.def.mode ?? 0; }
+  get mode(): number { return this.step?.mode ?? this.def.mode ?? 0; }
 
   start(): void {
     this.index = 0; this.time = 0; this.resets = 0; this.assist = 0; this.skipped = 0; this.slowed = false; this.result = null; this.lab.length = 0; this.airT = 0;

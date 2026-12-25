@@ -105,12 +105,12 @@ const inRib = (z: number, y: number): Vec3 => { const q = (RIB.yaw * Math.PI) / 
 const across = 90 - RIB.yaw, tunnel = hole(inRib(RIB.tunnel[0], 3.8), across, [8, 6]), window = (back: boolean): GateDef => hole(inRib(RIB.window[0], RIB.window[1]), across + (back ? 180 : 0), [4.4, 4.4]);
 const over = (turn: number, off: number, up: number): Vec3 => { const [x, z] = onRoad(turn, off); return [x, FLOOR + climb(turn) + up, z]; };
 const lap: CourseDef = {
-  id: 'pit', name: L('Pit lap', 'Ocak turu'), kind: 'race', laps: 3, drone: RACE, medals: { bronze: 110, silver: 82.5, gold: 68.3, author: 61 },
+  id: 'pit', name: L('Pit lap', 'Ocak turu'), kind: 'race', laps: 3, drone: RACE, medals: { bronze: 110, silver: 82.5, gold: 68.4, author: 61.1 },
   gates: [{ object: 'arch' }, { object: 'g2' }, tunnel, hole([HOUSE.x, FLOOR + 3.5, HOUSE.z], 133.4, [8, 5]), { object: 'g5' }, { object: 'g6' }, { object: 'g7' }],
   line: [[-45, 9, 30], [-51, 4.5, -26], [-40, 5, -35], [-18, 5.4, -35], [26, 5.2, -29], [97, 5, 40], [90, 5.5, 57], [70, 8, 66], over(0.19, 6, 13), over(1.2, 13, 6)],
 };
 const haul: CourseDef = {
-  id: 'haul', name: L('Haul road', 'Kamyon yolu'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 63.5, silver: 48, gold: 39.5, author: 35.3 },
+  id: 'haul', name: L('Haul road', 'Kamyon yolu'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 60, silver: 45, gold: 37.3, author: 33.3 },
   gates: [{ object: 'gateway' }, { object: 'h2' }, { object: 'h3' }, { object: 'h4' }, { object: 'h5' }, { object: 'h6' }, hole([HOUSE.x, FLOOR + 10.2, HOUSE.z], 313.4, [5, 4]), window(true), { object: 'finish', kind: 'finish' }],
   line: [over(3.93, 5.5, 3), over(2.67, 10, 3), over(1.39, 13, 5.5), over(1.3, 11, 6), [50, 29, 88], [97, 21, 58], [93, 15.5, 30], [66, 12.8, 6], [29, 13.6, -20], [-24, 10, -26]],
 };
@@ -158,7 +158,7 @@ const map: MapDef = {
     weather: { type: 'dust', amount: 0.12 }, wind: { x: 1.4, z: -1, turbulence: 0.2, gust: 0.35 }, temperature_c: 22, ambience: ['wind', 'industrial'],
   },
   terrain: {
-    size: SIZE, resolution: RES, detail: 1.6, horizon: 'hills', grass: { density: 0.55, height: 0.45, dry: 0.45 }, ops: [{ op: 'flat', height: 52 }],
+    size: SIZE, resolution: RES, horizon: 'hills', grass: { density: 0.55, height: 0.45, dry: 0.45 }, ops: [{ op: 'flat', height: 52 }],
     layers: [
       { texture: 'leafy_grass', grass: 0.9, cover: 'meadow' },
       { texture: 'rock_face_03', scale: 5.4, slope: [40, 50, 90, 90], albedo: '#b4a78f' },

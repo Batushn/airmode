@@ -414,7 +414,7 @@ export class Terrain {
 
   private makeLod(): PatchLod {
     const l = LEVELS[this.quality];
-    const lod = new PatchLod({ n: this.n, cell: this.field.cell, bounds: (x, z, s, out) => this.bounds(x, z, s, out) }, Math.min(205, Math.round(l.reach * (this.def.detail ?? 1) * Math.min(1.6, Math.max(0.7, this.engine.settings.view_distance)))), EXTENT);
+    const lod = new PatchLod({ n: this.n, cell: this.field.cell, bounds: (x, z, s, out) => this.bounds(x, z, s, out) }, Math.round(l.reach * Math.min(1.6, Math.max(0.7, this.engine.settings.view_distance))), EXTENT);
     this.uniforms.terLod.value.x = lod.near;
     this.uniforms.terLod.value.y = lod.morphStart;
     this.uniforms.terLod.value.z = treeReach(this.quality);

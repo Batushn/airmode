@@ -1,5 +1,6 @@
 // Puts the parameter block of a flight together: drone, gameplay settings, map.
 import type { DroneConfig, EnvDef, GameplaySettings, TuneParams, WaterDef } from '../core/types';
+import type { ISim } from '../sim/api';
 import { P, type ParamKey } from '../sim/gen';
 
 const RHO0 = 1.225;
@@ -25,3 +26,12 @@ export function withTune(block: Float32Array, tune: TuneParams | null): Float32A
   return out;
 }
 export type ParamSource = (c: DroneConfig, g?: GameplaySettings) => Float32Array;
+
+/** Throttle stick that holds the height. The motors hover at another number: throttle limit and expo lie between them, and on a soft curve they are far apart. */
+export function hoverStick(sim: Pick<ISim, 'performance' | 'throttleCurve'>, params: Float32Array): number | null {
+  const duty = sim.performance(params).hover_throttle;
+  if (!(duty > 0.02)) return null;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (sim.throttleCurve(params, m) < duty) lo = m; else hi = m; }
+  return hi;
+}

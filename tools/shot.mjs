@@ -70,7 +70,7 @@ const shared = async () => {
 const browser = (await shared()) ?? await chromium.launch({
   executablePath: process.env.AIRMODE_CHROME ?? '/usr/bin/chromium',
   headless: true,
-  args: opt.nogpu ? [] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  args: opt.nogpu ? [] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis', '--disable-gpu-process-crash-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
 });
 let code = 0;
 const guard = setTimeout(() => { console.error('hard timeout'); browser.close().finally(() => process.exit(4)); }, (Number(opt.wait) + 120) * 1000);
@@ -111,7 +111,7 @@ try {
   for (const js of opt.eval) console.log('[eval]', JSON.stringify(await page.evaluate(js)));
   const out = resolve(root, opt.out);
   mkdirSync(dirname(out), { recursive: true });
-  const snap = (path) => page.screenshot({ path, ...(path.endsWith('.jpg') ? { type: 'jpeg', quality: Number(opt.quality) } : {}) });
+  const snap = (path) => page.screenshot({ timeout: 120000, path, ...(path.endsWith('.jpg') ? { type: 'jpeg', quality: Number(opt.quality) } : {}) });
   await snap(out);
   console.log('[shot]', out);
   for (const part of opt.shots.split(';;').filter(Boolean)) {

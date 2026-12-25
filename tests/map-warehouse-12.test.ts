@@ -59,6 +59,15 @@ describe('warehouse-12', () => {
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);
     expect(entry.courses).toEqual(map.courses.map(({ id, name, kind, laps, medals, drone }) => ({ id, name, kind, laps, medals, drone })));
   });
+  it('parks its forklifts clear of everything else', () => {
+    const box = (o: (typeof map.objects)[number]): THREE.Box3 => {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(...o.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...((o.rot ?? [0, 0, 0]).map((d) => (d * Math.PI) / 180) as [number, number, number]), 'YXZ')), new THREE.Vector3(1, 1, 1)), b = new THREE.Box3();
+      for (const p of source.object(o.id)!.result.parts) { p.geometry.computeBoundingBox(); b.union(p.geometry.boundingBox!.clone().applyMatrix4(m)); }
+      return b;
+    };
+    const small = map.objects.filter((o) => /^(w12_lot|w12_gate|w12_rack|w12_dock|pallet_stack|belt_conveyor|cable_drum|moving_boxes|cone|finish_arch|workbench|vending_machine|water_cooler)$/.test(o.prefab)).map((o) => [o.id, box(o)] as const);
+    for (const f of map.objects.filter((o) => o.prefab === 'forklift')) { const b = box(f).expandByScalar(-0.05); expect(small.filter(([, q]) => q.intersectsBox(b)).map(([id]) => id), `${f.id} ${JSON.stringify([b.min.toArray(), b.max.toArray()].map((v) => v.map((x) => +x.toFixed(1))))}`).toEqual([]); }
+  });
   it.skipIf(!process.env.COUNT)('counts its triangles', () => {
     const by = new Map<string, [number, number, number]>();
     for (const o of map.objects) { const e = by.get(o.prefab) ?? [0, 0, 0]; e[0]++; for (const p of source.object(o.id)!.result.parts) { const n = (p.geometry.index?.count ?? p.geometry.getAttribute('position').count) / 3; if (!p.range?.[0]) e[1] += n; if ((p.range?.[1] ?? 1e9) > 60 && !p.range?.[0]) e[2] += n; } by.set(o.prefab, e); }

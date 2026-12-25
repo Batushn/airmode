@@ -14,8 +14,8 @@ const WHITE = '#e6f0ff', LAMP = '#ffcf8a', RAIL = '#aeb6ba';
 
 // Indoors the concrete is only damp, outside the rain has been on it
 const over = { texture: 'damaged_concrete_floor', amount: 0.24, scale: 3.4 };
-const deck = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 0.14, overlay: { ...over, amount: 0.14 } }, [0.98 * s, 1.2 * s, 1.7 * s]);
-const open = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 1, overlay: { ...over, amount: 0.14 } }, [0.9 * s, 1.03 * s, 1.18 * s]);
+const deck = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 0.14, overlay: { ...over, amount: 0.14 } }, [0.96 * s, 1.24 * s, 2 * s]);
+const open = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 1, overlay: { ...over, amount: 0.14 } }, [0.94 * s, 1.18 * s, 1.72 * s]);
 /** Lamps of the decks: tubes in a tray, one strong baked light each. */
 function strip(k: Kit, x: number, y: number, z: number, len: number, power: number, yaw = 0): void {
   k.at(x, y, z, () => {
@@ -25,8 +25,18 @@ function strip(k: Kit, x: number, y: number, z: number, len: number, power: numb
   }, yaw);
 }
 /** Ceilings and beams were painted white once. */
-const white = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.05, overlay: { ...over, amount: 0.12 } }, [1.22 * s, 1.36 * s, 2.2 * s]);
-const cast = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.25, overlay: over }, [0.88 * s, 0.95 * s, 1.32 * s]);
+const white = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.05, overlay: { ...over, amount: 0.12 } }, [1.2 * s, 1.36 * s, 2.45 * s]);
+const cast = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.25, overlay: over }, [0.88 * s, 0.98 * s, 1.6 * s]);
+
+/** Bulbs on a slack cable, with a baked light at every place of `lit` along it. */
+function bulbs(k: Kit, a: P3, b: P3, sag: number, n: number, lit: number[]): void {
+  const at = (t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  k.hit(null, () => {
+    k.matte('#111315').tube(Array.from({ length: 15 }, (_, i) => at(i / 14)), 0.012, 4);
+    k.use(k.s.lamp('#ffc67a', 12)); for (let i = 1; i < n; i++) { const q = at(i / n); k.cyl([q[0], q[1] - 0.13, q[2]], [q[0], q[1] - 0.04, q[2]], 0.035, 0.02, 7, { capA: true }); }
+  });
+  for (const t of lit) { const q = at(t); k.light({ type: 'point', pos: [q[0], q[1] - 0.3, q[2]], color: '#ffc67a', intensity: 1.8, range: 11 }); }
+}
 
 // ───────── the storeys
 
@@ -134,17 +144,10 @@ function storey(k: Kit, f: number): void {
   });
   if (roof || f === 0) for (let i = 0; i < 9; i++) { const x = f ? k.r(X0 + 3, X1 - 3) : k.r(WELLS[0]!.x0, WELLS[0]!.x1), z = f ? k.r(-14, 14) : k.r(-3, 3); if (roof && inWell(x, z, 2.2)) continue; puddle(k, x, y, z, k.r(2, 4.6), k.r(1.6, 3.4)); }
   if (roof) for (const x of [CX(1), CX(3), CX(5)]) for (const s of [-1, 1]) k.at(x, y, s * (Z1 - 0.1), () => {
-    k.hit('metal', () => k.steel('#4a5256', 0.15).cyl([0, 0.9, 0], [0, 6.2, 0], 0.075, 0.055, 9)); flood(k, 0, 6.2, -0.2 * s, s > 0 ? 0 : 180, 52, true, 0.5, LAMP, { power: 5.5, range: 24, angle: 96, realtime: true });
+    k.hit('metal', () => k.steel('#4a5256', 0.15).cyl([0, 0.9, 0], [0, 6.2, 0], 0.075, 0.055, 9)); flood(k, 0, 6.2, -0.2 * s, s > 0 ? 0 : 180, 52, true, 0.5, LAMP, { power: 9, range: 26, angle: 96, realtime: true });
   });
   // Strings of bulbs between the masts, the club meets up here
-  if (roof) k.hit(null, () => {
-    for (const x of [CX(1), CX(3), CX(5)]) {
-      const at = (t: number): P3 => [x, y + 6.1 - 1.3 * 4 * t * (1 - t), Z0 + 0.1 + (Z1 - Z0 - 0.2) * t], n = 26;
-      k.matte('#111315').tube(Array.from({ length: 15 }, (_, i) => at(i / 14)), 0.012, 4);
-      k.use(k.s.lamp('#ffc67a', 12)); for (let i = 1; i < n; i++) { const q = at(i / n); k.cyl([q[0], q[1] - 0.13, q[2]], [q[0], q[1] - 0.04, q[2]], 0.035, 0.02, 7, { capA: true }); }
-      for (const t of [0.3, 0.7]) { const q = at(t); k.light({ type: 'point', pos: [q[0], q[1] - 0.3, q[2]], color: '#ffc67a', intensity: 1.8, range: 11 }); }
-    }
-  });
+  if (roof) for (const x of [CX(1), CX(3), CX(5)]) bulbs(k, [x, y + 6.1, Z0 + 0.1], [x, y + 6.1, Z1 - 0.1], 1.3, 26, [0.3, 0.7]);
 }
 const level = prefab({
   id: 'parkade_storey', en: 'Car park storey', tr: 'Otopark katı', cat: 'structure', tags: ['building', 'concrete'],
@@ -395,6 +398,40 @@ const shine = prefab({
   },
 });
 
+// ───────── places to meet
+
+const string = prefab({
+  id: 'parkade_bulbs', en: 'String of bulbs', tr: 'Ampul dizisi', cat: 'light', tags: ['city'],
+  params: [num('length', 'Length (m)', 'Uzunluk (m)', 8, 2, 40, 0.1), num('sag', 'Sag (m)', 'Sarkma (m)', 0.7, 0, 4, 0.1)],
+  build(k, p) { const L = p.n('length'); bulbs(k, [-L / 2, 0, 0], [L / 2, 0, 0], p.n('sag'), Math.round(L * 1.2), [0.5]); },
+});
+
+/** A container with both long sides cut open: a bar for the people, a gap of 5.6 x 1.5 m for the pilots. */
+const bar = prefab({
+  id: 'parkade_bar', en: 'Container bar', tr: 'Konteyner bar', cat: 'structure', tags: ['gap', 'neon'],
+  build(k) {
+    const L = 6.06, W = 2.44, H = 2.9, SILL = 1.02, HEAD = 2.52, TEAL = '#17606b';
+    k.solid = 'metal';
+    k.steel(TEAL, 0.3).box(0, 0.09, 0, L, 0.18, W, { bevel: 0.02 }); k.box(0, H - 0.05, 0, L, 0.1, W, { bevel: 0.02 });
+    for (const s of [-1, 1]) {
+      k.steel(TEAL, 0.35).box(s * (L / 2 - 0.05), H / 2, 0, 0.04, H - 0.2, W - 0.2);
+      k.hit(null, () => { for (let i = 0; i < 9; i++) k.box(s * (L / 2 - 0.02), H / 2, -1 + i * 0.25, 0.05, H - 0.3, 0.12, { bevel: 0.012 }); });
+      for (const t of [-1, 1]) k.steel('#124c55', 0.35).box(s * (L / 2 - 0.08), H / 2, t * (W / 2 - 0.08), 0.16, H, 0.16, { bevel: 0.015 });
+      k.steel(TEAL, 0.3).box(0, (0.18 + SILL) / 2, s * (W / 2 - 0.04), L - 0.32, SILL - 0.18, 0.05); k.box(0, (HEAD + H - 0.1) / 2, s * (W / 2 - 0.04), L - 0.32, H - 0.1 - HEAD, 0.05);
+      k.hit('wood', () => k.matte('#7a4c28', 0.25).box(0, SILL + 0.025, s * (W / 2 + 0.06), L - 0.34, 0.05, 0.5, { bevel: 0.012 }));
+      // The cut out sides are the awnings
+      k.at(0, H - 0.06, s * W / 2, () => { k.box(0, 0, 0.62, L - 0.34, 0.05, 1.24, { bevel: 0.012 }); k.hit(null, () => k.use(k.s.lamp(s > 0 ? PINK : CYAN, 9)).box(0, 0, 1.27, L - 0.4, 0.05, 0.04)); }, s > 0 ? 0 : 180, -9);
+      // Shelves with bottles in front of the ends
+      k.detail(45, () => { for (const y of [1.35, 1.8, 2.25]) { k.matte('#7a4c28', 0.2).box(s * (L / 2 - 0.2), y, 0, 0.22, 0.03, 1.9); for (let i = 0; i < 11; i++) if (k.chance(0.8)) { const h = k.r(0.2, 0.31), z = -0.85 + i * 0.17, x = s * (L / 2 - 0.2); k.matte(['#2c5a2f', '#7d3b12', '#c9a55a', '#3a6d86', '#8c1f2b'][k.i(0, 4)]!).cyl([x, y + 0.015, z], [x, y + h * 0.7, z], 0.038, 0.036, 7).cyl([x, y + h * 0.7, z], [x, y + h, z], 0.03, 0.014, 6, { caps: true }); } } });
+      for (let i = 0; i < 4; i++) { const x = -1.95 + i * 1.3 + k.r(-0.15, 0.15), z = s * (W / 2 + 0.85 + k.r(-0.1, 0.1)); k.metal('#8f979b', 0.1).cyl([x, 0, z], [x, 0.7, z], 0.025, 0.025, 7); k.cyl([x, 0, z], [x, 0.03, z], 0.2, 0.17, 12, { caps: true }); k.matte('#a8342c', 0.15).cyl([x, 0.7, z], [x, 0.76, z], 0.17, 0.17, 12, { caps: true }); }
+    }
+    k.hit(null, () => { for (const x of [-1.8, 0, 1.8]) k.use(k.s.lamp('#ffb45e', 9)).box(x, H - 0.125, 0, 1.2, 0.04, 0.07); });
+    k.light({ type: 'point', pos: [0, H - 0.5, 0], color: '#ffb45e', intensity: 9, range: 14, realtime: true });
+    k.light({ type: 'point', pos: [0, H - 0.35, W / 2 + 1.6], color: PINK, intensity: 3, range: 9 });
+    k.opening(0, (SILL + HEAD) / 2 + 0.02, 0, L - 0.5, HEAD - SILL - 0.05);
+  },
+});
+
 // ───────── back alley
 
 const alley = prefab({
@@ -411,5 +448,5 @@ const alley = prefab({
   },
 });
 
-export const PARKADE = [level, turn, crown, core, bridge, neon, shine, alley];
+export const PARKADE = [level, turn, crown, core, bridge, neon, shine, string, bar, alley];
 registerPrefabs(PARKADE);

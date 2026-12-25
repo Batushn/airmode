@@ -96,7 +96,7 @@ export class Training implements SessionExtension {
     const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en}. ${h.tip.en}`, tr: `${h.message.tr}. ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
     return {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: inUnits(h.text), focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
-      waiting: h.confirm, tip: tip && inUnits(tip), last: h.last && inUnits(h.last), attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
+      waiting: h.confirm, angle: runner.mode === 1, tip: tip && inUnits(tip), last: h.last && inUnits(h.last), attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
       next: h.confirm ? this.next : undefined, skip: h.phase === 'fly' || h.phase === 'fail' || h.phase === 'ready' ? this.skip : undefined, demo: this.hasDemo ? this.demo : undefined,
     };
   }

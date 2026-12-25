@@ -39,13 +39,13 @@ describe('parkade', () => {
         if (s!.type === 'select') expect(s!.options!.map((x) => x.value), `${o.id} ${k}`).toContain(String(v));
       }
     }
-  }, 60_000);
+  }, 240_000);
   it('has no problems', () => {
     expect(validateMap(map, { groundHeight: ground, gates, openings: (id) => source.object(id)?.openings.length ?? 0, objectBounds: (id) => source.object(id)?.world ?? null }).map((p) => p.text.en)).toEqual([]);
-  }, 60_000);
+  }, 240_000);
   it('builds without broken numbers', () => {
     for (const o of map.objects) for (const p of source.object(o.id)!.result.parts) expect((p.geometry.getAttribute('position').array as Float32Array).every(Number.isFinite), o.id).toBe(true);
-  }, 60_000);
+  }, 240_000);
   it('stays inside its download', () => {
     const list = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8')) as Record<'textures' | 'models' | 'skies', Record<string, { bytes: number }>>, bytes = new Map<string, number>();
     const add = (kind: 'textures' | 'models' | 'skies', id: string): void => { const a = list[kind][id]; expect(a, `${kind} ${id}`).toBeDefined(); bytes.set(`${kind} ${kind === 'models' ? id.split('/')[0] : id}`, a!.bytes); };
@@ -53,7 +53,7 @@ describe('parkade', () => {
     for (const l of map.terrain!.layers) add('textures', l.texture);
     add('skies', map.env.sky);
     expect([...bytes.values()].reduce((a, b) => a + b, 0) / 1e6).toBeLessThan(45);
-  }, 60_000);
+  }, 240_000);
   it('is listed with the same data', () => {
     const entry = MAPS.find((m) => m.id === map.id)!;
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);

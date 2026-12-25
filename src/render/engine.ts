@@ -11,7 +11,7 @@ import { LightPool, type Lamp } from './lights';
 import { gradeLut } from './lut';
 import { Materials } from './materials';
 import { noiseTexture } from './noise';
-import { Pace } from './pace';
+import { MIN_SCALE, Pace } from './pace';
 import type { PatchShared } from './patch';
 import { Post, Screen, type DepthMode, type PostInput, type PostQuality } from './post';
 import { SunShadows } from './shadows';
@@ -295,6 +295,8 @@ export class Engine {
     const g = this.settings, tier = TIERS[g.quality], c = this.renderer.domElement;
     const dpr = Math.min(globalThis.devicePixelRatio || 1, tier.dpr);
     const k = dpr * Math.min(1, g.resolution_scale);
+    // Below half a pixel per pixel of the page gates turn into blocks
+    this.pacer.floor = THREE.MathUtils.clamp(Math.ceil(10 / k) / 20, MIN_SCALE, 0.75);
     const max = this.renderer.capabilities.maxTextureSize;
     const w = Math.min(max, this.forced?.w ?? Math.max(1, Math.round((c.clientWidth || c.width) * k)));
     const h = Math.min(max, this.forced?.h ?? Math.max(1, Math.round((c.clientHeight || c.height) * k)));

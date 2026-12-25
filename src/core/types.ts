@@ -247,8 +247,6 @@ export interface TerrainDef {
   /** Distant ring of scenery beyond the playable square. */
   horizon?: 'none' | 'plains' | 'hills' | 'mountains' | 'sea' | 'city' | 'forest';
   grass?: { density: number; height: number; color?: string; dry?: number };
-  /** Default 1. How much further than usual the ground is drawn with fine cells: for steep ground that would show as teeth from afar. */
-  detail?: number;
 }
 
 /** clarity: metres one can see into the water. wave: 0 mirror, 0.3 breeze, 1 rough. flow: m/s along x and z. frozen: ice that carries a drone, waves and flow are ignored. */

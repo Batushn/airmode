@@ -114,14 +114,14 @@ const ring = (id: string, x: number): ObjectDef => fix(id, 'gate_led_circle', [x
 const HILL: XZ = [330, 106];
 const gates: ObjectDef[] = [
   arch('g_quay', [240, QUAY.y, 118.5], 270, ORANGE, INK, 6, 4, { finish: true, sponsor: 'airmode' }), ...wet('w_a', 105, OLD.z, 250, ORANGE), ...wet('w_b', 17, OLD.z, 300, ORANGE), ...wet('w_c', -118, 2, 348, ORANGE), ...wet('w_d', -71, OLD.z, 250, ORANGE),
-  led('g_deck', [70, DECK, -2.2], 90, CYAN, 0.3, 5.4, 3.8), led('g_start', [-272, DECK, -1.5], 90, CYAN, 0.3, 5.4, 3.8), arch('g_anchor', [336, 37.96, 0], 90, ORANGE), arch('g_hill', [HILL[0], r2(ground(...HILL) - 0.1), HILL[1]], 246, ORANGE, '#f4f2ec', 6, 5), arch('g_view', [-291, VIEW.y, 126.5], 306, '#12459c', '#f4f2ec', 9, 6.5),
+  led('g_deck', [70, DECK, -2.2], 90, CYAN, 0.3, 5.4, 3.8), led('g_start', [-272, DECK, -1.5], 90, CYAN, 0.3, 5.4, 3.8), arch('g_anchor', [336, 37.96, 0], 90, ORANGE, '#f4f2ec', 7.5, 5), arch('g_hill', [HILL[0], r2(ground(...HILL) - 0.1), HILL[1]], 246, ORANGE, '#f4f2ec', 6, 5), arch('g_view', [-291, VIEW.y, 126.5], 306, '#12459c', '#f4f2ec', 9, 6.5),
   ring('r1', -110), ring('r2', 0), ring('r3', 110),
 ];
 
 const shoreLine = (side: -1 | 1, z0: number, z1: number, off: number): [number, number][] => row(24, (i) => { const z = z0 + ((z1 - z0) * i) / 23; return [r2(side * (shoreX(side, z) + off)), z]; });
 const roadside = [...ROADS.west.pts, ...ROADS.spur.pts, ...ROADS.east.pts, ...ROADS.down.pts].map((p) => ({ x: p[0], z: p[2], r: 7 }));
 /** `slabs`: share of the 60 m scan of a whole shelf. It is heavy, a few of them are enough. */
-const coast = (side: -1 | 1, z0: number, z1: number, count: number, seed: number, slabs = 0.2): ScatterDef => ({ items: [...(slabs ? [{ prefab: 'rocks_coast_a', weight: slabs }] : []), { prefab: 'rocks_coast_b', weight: 1 }, { prefab: 'rock_cluster', weight: 3, params: { size: 2.4, count: 6, variant: 2, cap: 'none' } }, { prefab: 'rock_cluster', weight: 3, params: { size: 1.5, count: 9, variant: 5, cap: 'none' } }, { prefab: 'rock_cluster', weight: 2, params: { size: 3.4, count: 4, variant: 3, cap: 'none' } }], count, seed, area: { shape: 'path', points: shoreLine(side, z0, z1, 2), width: 15 }, height: [-2.2, 3.4], scale: [0.7, 1.5], min_distance: 2.4, sink: 0.3, align: 0.3 });
+const coast = (side: -1 | 1, z0: number, z1: number, count: number, seed: number, slabs = 0.12): ScatterDef => ({ items: [...(slabs ? [{ prefab: 'rocks_coast_a', weight: slabs }] : []), { prefab: 'rocks_coast_b', weight: 1 }, { prefab: 'rock_cluster', weight: 3, params: { size: 2.4, count: 6, variant: 2, cap: 'none' } }, { prefab: 'rock_cluster', weight: 3, params: { size: 1.5, count: 9, variant: 5, cap: 'none' } }, { prefab: 'rock_cluster', weight: 2, params: { size: 3.4, count: 4, variant: 3, cap: 'none' } }], count, seed, area: { shape: 'path', points: shoreLine(side, z0, z1, 2), width: 15 }, height: [-2.2, 3.4], scale: [0.7, 1.5], min_distance: 2.4, sink: 0.3, align: 0.3 });
 const scatter: ScatterDef[] = [
   coast(-1, -470, -40, 130, 3), coast(-1, 34, 470, 130, 4), coast(1, -470, -40, 120, 5), coast(1, 34, 80, 16, 6, 0), coast(1, 222, 470, 70, 7, 0.1),
   { items: [{ prefab: 'rocks_coast_a', weight: 0.4 }, { prefab: 'rock_cluster', weight: 4, params: { size: 2.4, count: 6, variant: 2, cap: 'none' } }, { prefab: 'rock_cluster', weight: 3, params: { size: 1.5, count: 9, variant: 5, cap: 'none' } }], count: 46, seed: 9, area: { shape: 'path', points: row(17, (i): [number, number] => [r2(ISLET.x + Math.sin((i * Math.PI) / 8) * (ISLET.r + 3)), r2(ISLET.z + Math.cos((i * Math.PI) / 8) * (ISLET.r + 3))]), width: 8 }, height: [-3.5, 1.9], scale: [0.7, 1.4], min_distance: 1.8, sink: 0.3 },
@@ -134,17 +134,17 @@ const scatter: ScatterDef[] = [
 const on = (x: number, z: number, h: number): Vec3 => [x, r2(Math.max(0, ground(x, z)) + h), z];
 const EAST_FACE = { rot: [0, 180, 0] as Vec3 };
 const gp: CourseDef = {
-  id: 'gp', name: L('Strait Grand Prix', 'Boğaz Grand Prix'), kind: 'race', laps: 2, drone: 'race-5', medals: { bronze: 133, silver: 100, gold: 82.8, author: 73.9 },
+  id: 'gp', name: L('Strait Grand Prix', 'Boğaz Grand Prix'), kind: 'race', laps: 2, drone: 'race-5', medals: { bronze: 133.5, silver: 100, gold: 82.8, author: 73.9 },
   gates: [{ object: 'g_quay', kind: 'finish' }, { object: 'w_a' }, { object: 'w_b' }, { object: 'ferry', opening: 0 }, { object: 'w_c' }, { object: 'g_deck' }, { object: 'bridge', opening: 2, ...EAST_FACE }, { object: 'g_anchor' }, { object: 'g_hill' }],
   line: [[240, 4.8, 118.5], [180, 5, 128], [130, 3.4, 140], [105, 2.9, 150], [70, 3, 163], [40, 3, 162], [17, 2.9, 150], [-14, 3.6, 120], [-44, 4.45, 94], [-58, 4.45, 70], [-74, 4.45, 42], [-102, 3.6, 18], [-118, 2.9, 2], [-124, 8, -22], [-108, 20, -50], [-74, 34, -58], [-38, 43.5, -42], [-8, 46, -20], [26, 43, -6], [70, 40.4, -2.2], [130, 41, -2], [200, 43, 0], [270, 41.5, 0], [336, 40.7, 0], [366, 42, 16], [374, 42, 46], [360, 38, 82], [330, r2(ground(...HILL) + 3.5), 106], [296, 14, 117], [268, 6, 118.5]],
 };
 const surf: CourseDef = {
-  id: 'cable', name: L('Cable surf', 'Kablo sörfü'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 71.5, silver: 53.5, gold: 44.4, author: 39.6 },
+  id: 'cable', name: L('Cable surf', 'Kablo sörfü'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 70.5, silver: 53, gold: 43.7, author: 39 },
   gates: [{ object: 'g_start' }, { pos: [-TOWER_X, TOWER_TOP + 5.8, CABLE_Z], rot: [0, -90, 0], size: [14, 9], kind: 'checkpoint' }, { object: 'r1' }, { object: 'r2' }, { object: 'r3' }, { pos: [TOWER_X, TOWER_TOP + 5.8, CABLE_Z + 1], rot: [0, -90, 0], size: [14, 9], kind: 'checkpoint' }, { object: 'cradle' }, { object: 'ferry', opening: 1, ...EAST_FACE, kind: 'finish' }],
-  line: [[-286, 39.6, -1.5], [-272, 40.3, -1.5], [-259, 43, -1.2], [-246, 53, 0.5], [-233, 68, 3.4], [-220, 82, 6.4], [-209, 90, CABLE_Z], [-200, 91.6, CABLE_Z], ...[-160, -110, -55, 0, 55, 110, 160].map((x): Vec3 => [x, r2(cableY(x) + 2.9), CABLE_Z]), [200, 91.4, CABLE_Z], [218, 92, 13], [230, 84, 28], [222, 66, 44], [198, 47, 46], [160, 34, 32], [120, 28.8, 12], [90, 28.4, 2], [60, 28.35, 0], [24, 24, -4], [-30, 15, -17], [-74, 9, -23], [-97, 6.2, -10], [-90, 4.7, 14], [-74, 4.45, 42], [-58, 4.45, 70]],
+  line: [[-286, 39.6, -1.5], [-272, 40.3, -1.5], [-259, 43, -1.2], [-246, 53, 0.5], [-233, 68, 3.4], [-220, 82, 6.4], [-209, 90, CABLE_Z], [-200, 91.6, CABLE_Z], ...[-160, -110, -55, 0, 55, 110, 160].map((x): Vec3 => [x, r2(cableY(x) + 2.9), CABLE_Z]), [200, 91.4, CABLE_Z], [218, 92, 13], [230, 84, 28], [222, 66, 44], [198, 47, 46], [160, 34, 32], [120, 28.8, 12], [90, 28.4, 2], [60, 28.35, 0], [24, 24, -4], [-30, 13.5, -17], [-74, 7, -23], [-97, 4.8, -10], [-90, 4.3, 14], [-74, 4.45, 42], [-58, 4.45, 70]],
 };
 const crossing: CourseDef = {
-  id: 'crossing', name: L('Old crossing', 'Eski geçit'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 45, silver: 34, gold: 27.9, author: 24.9 },
+  id: 'crossing', name: L('Old crossing', 'Eski geçit'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 44, silver: 33, gold: 27.2, author: 24.3 },
   gates: [{ object: 'g_quay' }, { object: 'w_a' }, { object: 'w_b' }, { object: 'w_d' }, { object: 'old_west', opening: 2, }, { object: 'g_view', kind: 'finish' }],
   line: [[240, 4.8, 118.5], [180, 5, 128], [130, 3.4, 140], [105, 2.9, 150], [62, 3, 165], [40, 3, 163], [17, 2.9, 150], [-8, 3, 137], [-46, 3, 136], [-71, 2.9, 150], [-92, 7, 164], [-112, 14, 162], [-137, 17.8, 151], [-159, 17.8, 150], [-203, 17.8, 150], [-216, 19.4, 150], [-231, 28.5, 149.5], [-246, 41, 147], [-259, 51.5, 142.5], [-271, 56.8, 137], [-282, 57.6, 131.5], [-291, 57.4, 126.5], [-301, 57.4, 120]],
 };

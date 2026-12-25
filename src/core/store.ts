@@ -50,8 +50,10 @@ export async function loadStore(): Promise<boolean> {
   ]).catch(() => [undefined, [], [], [], undefined] as const);
   if (s) {
     const v = merge(defaultSettings(s.graphics?.quality), s), own = s.controls?.keyboard;
-    // A key that was given away must not come back from the default map.
-    settings.value = own ? { ...v, controls: { ...v.controls, keyboard: own } } : v;
+    // A key that was given away must not come back from the default map; only commands the saved map does not know get their key.
+    const known = new Set(Object.values(own ?? {}));
+    const fresh = Object.entries(defaultSettings().controls.keyboard).filter(([k, cmd]) => !known.has(cmd) && !(own && k in own));
+    settings.value = own ? { ...v, controls: { ...v.controls, keyboard: { ...Object.fromEntries(fresh), ...own } } } : v;
   }
   // A drone without its parts list can neither be shown nor flown.
   userDrones.value = drones.filter((d) => typeof d?.id === 'string' && Array.isArray(d.parts?.extras));

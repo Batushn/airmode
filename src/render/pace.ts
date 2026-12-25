@@ -11,6 +11,8 @@ const SLOW_BEAT = 12.8, SIXTY = 16.7;
 
 export class Pace {
   scale = 1;
+  /** Smallest scale allowed. A preset that already draws fewer pixels than the page has must not go down as far. */
+  floor = MIN_SCALE;
   private clock = 0;
   private since = 0;
   private slow = 0;
@@ -87,7 +89,7 @@ export class Pace {
   }
 
   private set(scale: number): boolean {
-    const next = Math.min(1, Math.max(MIN_SCALE, Math.round(scale * 20) / 20));
+    const next = Math.min(1, Math.max(this.floor, Math.round(scale * 20) / 20));
     this.slow = this.fast = 0;
     if (next === this.scale) return false;
     this.scale = next;

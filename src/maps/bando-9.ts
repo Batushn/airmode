@@ -223,9 +223,9 @@ const map: MapDef = {
     { pos: at(-17, Y[3] + 0.03, -9.6), yaw: 128 },
   ],
   courses: [
-    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 97.7, silver: 73.3, gold: 60.8, author: 54.3 }, drone: 'race-5' },
-    { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, gates: inside, line: climb, medals: { bronze: 28.4, silver: 21.3, gold: 17.7, author: 15.8 }, drone: 'race-5' },
-    { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, gates: line9, line: down, medals: { bronze: 27.4, silver: 20.5, gold: 17, author: 15.2 }, drone: 'race-5' },
+    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 101, silver: 76, gold: 62.7, author: 56 }, drone: 'race-5' },
+    { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, gates: inside, line: climb, medals: { bronze: 27, silver: 20.5, gold: 16.7, author: 14.9 }, drone: 'race-5' },
+    { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, gates: line9, line: down, medals: { bronze: 28, silver: 21, gold: 17.4, author: 15.6 }, drone: 'race-5' },
   ],
   spots: [
     spot('Chimney', 'Baca', [-40, 9, 9], 77, 16), spot('Fallen corner', 'Çökmüş köşe', [-22, 5, 0], 0, 4), spot('Lift shaft', 'Asansör boşluğu', [shaft[0], 27, 4], 0, -38), spot('The missing R', 'Düşen R', [letterAt, 18, -2], 0, -14),

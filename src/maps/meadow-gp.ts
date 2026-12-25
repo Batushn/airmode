@@ -235,9 +235,9 @@ const map: MapDef = {
     { pos: [30, 0.05, -70], yaw: -36, snap: true },
   ],
   courses: [
-    { id: 'gp', name: L('Meadow Grand Prix', 'Çayır Grand Prix'), kind: 'race', laps: 3, gates: gp, medals: { bronze: 93.5, silver: 70, gold: 58, author: 52 }, drone: 'race-5' },
-    { id: 'cup', name: L('Pylon Cup', 'Direk Kupası'), kind: 'race', laps: 2, gates: cup, medals: { bronze: 65, silver: 48.5, gold: 40.3, author: 36 }, drone: 'race-5' },
-    { id: 'farm', name: L('Farm run', 'Köy turu'), kind: 'sprint', laps: 1, gates: run, medals: { bronze: 37.8, silver: 28.3, gold: 23.5, author: 21 }, drone: 'vanta-5-freestyle' },
+    { id: 'gp', name: L('Meadow Grand Prix', 'Çayır Grand Prix'), kind: 'race', laps: 3, gates: gp, medals: { bronze: 95, silver: 71.5, gold: 59, author: 52.7 }, drone: 'race-5' },
+    { id: 'cup', name: L('Pylon Cup', 'Direk Kupası'), kind: 'race', laps: 2, gates: cup, medals: { bronze: 67.5, silver: 51, gold: 42, author: 37.5 }, drone: 'race-5' },
+    { id: 'farm', name: L('Farm run', 'Köy turu'), kind: 'sprint', laps: 1, gates: run, medals: { bronze: 38.5, silver: 29, gold: 24, author: 21.4 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Start straight', 'Start düzlüğü', [-7, 3.2, 60], 8, -4),

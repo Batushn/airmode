@@ -38,7 +38,7 @@ const LONG: Box[] = [[25.5, 68, 4, 13], [-29, 74, 4, 11], [21, -26, 5, 56], [-37
 const SLABS: Box[] = [
   [LAUNCH[0], LAUNCH[2], 2.5, 2.5], ...Object.values(PADS).map((p): Box => [p[0], p[2], 2.4, 2.4]), [HOVER[0], HOVER[2], 3.8, 3.8],
   [RUNWAY.x, (RUNWAY.south + RUNWAY.north) / 2, 5.3, 67.4], [HANGAR[0], 107.5, 19, 7.5], [FUEL[0], 117, 6, 4], [CONTROL[0], CONTROL[1], 6.4, 6.4], [OLD_HANGAR.at[0] + 17, OLD_HANGAR.at[1] + 11, 15, 13, OLD_HANGAR.heading],
-  [GRID[0], GRID[2], 5, 3.6], [-11, 111, 8, 2.6], [9.4, 111, 5.6, 2.6],
+  [GRID[0], GRID[2] + 2.4, 4.6, 2.8], [-11, 111, 8, 2.6], [9.4, 111, 5.6, 2.6],
 ];
 const WORN: readonly (readonly [x: number, z: number, r: number])[] = [
   [SLOT.at[0], SLOT.at[2] + 3, 2.4], [LADDER.at[0], LADDER.at[2], 2.6], [BAR.at[0], BAR.at[2], 3], [WALL.x - 3, -68, 3], [CIRCLE.at[0], CIRCLE.at[2], 2.2], [TOWER.at[0], TOWER.at[2], 5], [BOXES[0]!.at[0], BOXES[0]!.at[2], 2.6], [47, 60, 4], [50, 99, 3],

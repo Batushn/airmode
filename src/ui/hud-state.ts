@@ -44,6 +44,8 @@ export interface LessonView {
   anim?: StickAnim;
   /** The step waits for the pilot to read the card; `next` is called by the button. */
   waiting?: boolean;
+  /** The step is flown in Angle, where the keyboard throttle comes back to hover. */
+  angle?: boolean;
   /** The reason for a failed try, or advice in flight. */
   tip?: L10n | null;
   /** Advice about the try before this one, stays while the next one begins. */

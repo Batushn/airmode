@@ -31,6 +31,8 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 - **Harita tasarımcısı**: arazi, nesneler, parkurlar, ışık ve hava. Haritanı bağlantı ya da dosya olarak paylaş.
 - **Yarış, freestyle, hayaletler, tekrarlar**, OSD düzenleyici, Türkçe ve İngilizce arayüz.
 
+![20 harita](docs/img/maps.jpg)
+
 ## Kumanda
 
 | | |

@@ -86,7 +86,11 @@ export function PartList({ drone, kind }: { drone: DroneConfig; kind: Kind }) {
   const rows = useMemo<Row[]>(() => {
     const list = SPECS.filter((p) => p.kind === kind), now = new Set((() => { try { return checkCompatibility(drone).filter((i) => i.level === 'error').map(issueKey); } catch { return []; } })());
     return list.map((p) => {
-      try { const c = extra && drone.parts.extras.includes(p.id) ? drone : swap(drone, kind, p.id), bad = checkCompatibility(c).filter((i) => i.level === 'error' && !(now.has(issueKey(i)) && !concerns(kind, issueKey(i)))); return { id: p.id, p, fits: bad.length === 0, why: bad[0]?.text, thrust: null }; }
+      try {
+        const found = checkCompatibility(extra && drone.parts.extras.includes(p.id) ? drone : swap(drone, kind, p.id)), bad = found.find((i) => i.level === 'error' && !(now.has(issueKey(i)) && !concerns(kind, issueKey(i))));
+        // It can be flown, but nobody should learn that only after fitting it.
+        return { id: p.id, p, fits: !bad, why: (bad ?? found.find((i) => i.level === 'warn' && concerns(kind, issueKey(i))))?.text, thrust: null };
+      }
       catch { return { id: p.id, p, fits: false, thrust: null }; }
     });
   }, [drone.parts, drone.battery_mount, drone.battery_offset_mm, kind]);
@@ -126,7 +130,7 @@ export function PartList({ drone, kind }: { drone: DroneConfig; kind: Kind }) {
                 {key && <span class="g-cell">{!Number.isFinite(v) ? (fits ? <span class="g-dots" /> : '') : base && !on ? <Delta now={v} was={base.key} def={{ format: key.format, better: key.better, eps: 0.002 }} same={same} /> : key.format(v)}</span>}
                 <span class="g-cell">{base && !on ? <Delta now={costOf(p)} was={base.price} def={{ format: money, better: -1, eps: 0 }} same={same} /> : money(costOf(p))}</span>
               </div>
-              {!fits && why && <p class="g-why"><Icon name="warning" size={0.95} />{t(why)}</p>}
+              {why && (!fits || !on) && <p class={`g-why ${fits ? 'warn' : ''}`}><Icon name="warning" size={0.95} />{t(why)}</p>}
               {on && !extra && <div class="g-more"><p>{t(p.blurb)}</p><Specs rows={p.specs.map(([k, val]) => [t(k), sheet(val)])} /></div>}
             </>
           );
@@ -139,7 +143,7 @@ export function PartList({ drone, kind }: { drone: DroneConfig; kind: Kind }) {
 const same = <span class="g-same">=</span>;
 /** Problems that a part of this kind could be blamed for. Others were there before and say nothing about the candidate. */
 const BLAME: Partial<Record<Kind, RegExp>> = {
-  frame: /props|disc|bolt|holes|plates|top plate|frame/i, motor: /motor|bolt|thrust|A per motor/i, prop: /props|disc|per motor|thrust/i, battery: /S |#S|battery|thrust|pack/i, esc: /ESC/, fc: /flight controller|FC/, camera: /camera/i, vtx: /camera and video|VTX/i, extra: /action camera|top plate/i,
+  frame: /props|disc|bolt|holes|plates|top plate|frame/i, motor: /motor|bolt|thrust|A per motor/i, prop: /props|disc|per motor|thrust/i, battery: /S |#S|battery|thrust|pack/i, esc: /ESC|all-in-one/, fc: /flight controller|FC|all-in-one/, camera: /camera/i, vtx: /camera and video|VTX/i, extra: /action camera|top plate/i,
 };
 const concerns = (kind: Kind, key: string) => BLAME[kind]?.test(key) ?? false;
 const near = (a: PartSpec, b: PartSpec) => Math.abs(Math.log((a.mass_g + 0.5) / (b.mass_g + 0.5)));

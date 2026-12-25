@@ -25,7 +25,7 @@ import { Ghost, type GhostKind } from './ghost';
 import { RaceGuide } from './guide';
 import { HudBridge } from './hud-bridge';
 import { clamp, ease, levelLook, smoothstep } from './maths';
-import { applyEnvironment, withTune } from './params';
+import { applyEnvironment, hoverStick, withTune } from './params';
 import { Race } from './race';
 import { Playback, Recorder, bestKey, loadRecording, makePose, saveRecording } from './recording';
 import { ReplayPlayer, RotorTable } from './replay';
@@ -61,6 +61,7 @@ interface Hold { pos: Vector3; quat: Quaternion; vel: Vector3; throttle: number;
 const UPSIDE_DOWN = 0.15;
 const BOT_SLICE = 0.01;
 const NEEDS_SWITCH_OFF = 5;
+const ANGLE = 1;
 const BOT_RESET = 1.5;
 const FLIPPED_RESET = 5;
 const REWIND = 5;
@@ -267,8 +268,7 @@ export class Session {
     sim.setParams(this.params);
     this.craft = new CraftModel(sim, this.params);
     this.subject.radius = Math.max(this.params[P['col.half_x']], this.params[P['col.half_z']]);
-    const perf = sim.performance(this.params);
-    if (perf.hover_throttle > 0.02) input.hoverThrottle = clamp(perf.hover_throttle, 0.08, 0.7);
+    input.hoverThrottle = clamp(hoverStick(sim, this.params) ?? input.hoverThrottle, 0.08, 0.8);
     this.rig.fpv.setMount(this.model);
     this.signal.radio = radioOf(this.drone, part);
     audio.setParams(this.params);
@@ -761,6 +761,7 @@ export class Session {
     if (auto) this.flyBot(Math.min(dt, slice));
     sticks1[0] = f.roll; sticks1[1] = f.pitch; sticks1[2] = f.yaw; sticks1[3] = f.throttle;
     const mode = this.forcedMode ?? f.mode;
+    this.deps.input.assist = mode !== ANGLE || sim.input[I.frozen] > 0.5 ? 'off' : sim.state[S.landed] > 0.5 || sim.state[S.in_contact] > 0.5 || sim.state[S.agl] < 0.12 ? 'ground' : 'air';
     let left = dt;
     for (let guard = 0; left > 1e-7 && guard < 64; guard++) {
       let h = Math.min(left, slice + 1e-6);

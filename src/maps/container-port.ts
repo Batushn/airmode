@@ -257,8 +257,8 @@ const map: MapDef = {
     { pos: [40, 0.05, HALL.z], yaw: -90 },
   ],
   courses: [
-    { id: 'terminal', name: L('Terminal circuit', 'Terminal turu'), kind: 'race', laps: 2, gates: circuit, line: circuitLine, medals: { bronze: 67.7, silver: 50.8, gold: 42.1, author: 37.6 }, drone: 'race-5' },
-    { id: 'crane-dive', name: L('Crane dive', 'Vinç dalışı'), kind: 'freestyle_line', laps: 1, gates: dive, line: diveLine, medals: { bronze: 49.9, silver: 37.4, gold: 31, author: 27.7 }, drone: 'vanta-5-freestyle' },
+    { id: 'terminal', name: L('Terminal circuit', 'Terminal turu'), kind: 'race', laps: 2, gates: circuit, line: circuitLine, medals: { bronze: 70.5, silver: 53, gold: 43.8, author: 39.1 }, drone: 'race-5' },
+    { id: 'crane-dive', name: L('Crane dive', 'Vinç dalışı'), kind: 'freestyle_line', laps: 1, gates: dive, line: diveLine, medals: { bronze: 55.5, silver: 41.5, gold: 34.4, author: 30.7 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Red crane', 'Kırmızı vinç', [-26, 44, -20], 35, -12),

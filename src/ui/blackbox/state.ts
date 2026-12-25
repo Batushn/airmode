@@ -82,15 +82,22 @@ export async function capture(seconds = 60): Promise<Entry | null> {
   if (!last) return old;
   const copy = (p: Piece, name: string): Promise<Entry> => take(p.records, p.markers, name, p.drone);
   const older = prev && prev.flown >= MIN_FLIGHT_S ? await copy(prev, t(T('Flight before the change', 'Değişiklikten önceki uçuş'))) : null;
-  const now = await copy(last, t(T('Last flight', 'Son uçuş')));
+  const newest = t(T('Last flight', 'Son uçuş')), now = await copy(last, newest);
+  // What was the last flight on an earlier visit is not the last one any more.
+  for (const e of entries.peek()) if (e !== now && !e.saved && e.log.name === newest) rename(e, t(T('Earlier flight', 'Daha önceki uçuş')));
   if (older) return last.flown < MIN_FLIGHT_S ? older : now;
   return old && last.flown < KEEP_S && duration(old.log) > duration(now.log) ? old : now;
+}
+function rename(e: Entry, name: string): Entry {
+  const next = { ...e, log: { ...e.log, name } };
+  entries.value = entries.peek().map((x) => (x === e ? next : x));
+  return next;
 }
 async function take(records: Float32Array, marks: Marker[], name: string, drone: DroneConfig | null, created?: string): Promise<Entry> {
   // The same flight seen again by another visit is not a new log.
   const end = [0, L.gyro_raw_roll, L.vbat].map((c) => records[records.length - LOG_STRIDE + c]).join('/');
   const same = entries.peek().find((e) => e.log.meta.headers.sim_end === end);
-  if (same) return same;
+  if (same) return same.saved || same.log.name === name ? same : rename(same, name);
   const log = fromSim(records, name, marks);
   log.meta.headers.sim_end = end;
   return addLog(log, await job('put', { log }), drone ?? currentDrone.peek() ?? null, false, created);

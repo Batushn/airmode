@@ -68,7 +68,7 @@ function Budget() {
   const heavy = s.triangles > B.triangles_max || s.calls > B.calls_max;
   return (
     <Section id="m-budget" title={t(L('Weight of the map', 'Haritanın ağırlığı'))}>
-      <Meter label={t(L('Triangles in view', 'Görünen üçgenler'))} value={s.triangles} max={B.triangles_max * 1.25} warn={B.triangles} bad={B.triangles_max} marks={[{ at: B.triangles }]} format={(v) => `${(v / 1e6).toFixed(2)} M`} />
+      <Meter label={t(L('Triangles in view', 'Görünen üçgenler'))} value={s.triangles} max={B.triangles_max * 1.25} warn={B.triangles} bad={B.triangles_max} marks={[{ at: B.triangles }]} format={(v) => `${fmt(v / 1e6, 2)} M`} />
       <Meter label={t(L('Draw calls', 'Çizim çağrıları'))} value={s.calls} max={B.calls_max * 1.25} warn={B.calls} bad={B.calls_max} marks={[{ at: B.calls }]} format={(v) => fmt(v)} />
       <Meter label={t(L('Live lamps', 'Canlı lambalar'))} value={lights} max={B.lights_max * 1.25} warn={B.lights} bad={B.lights_max} marks={[{ at: B.lights }]} format={(v) => fmt(v)} />
       <Meter label={t(L('Size of the file', 'Dosya boyutu'))} value={file} max={B.file_max * 1.1} warn={B.file} bad={B.file_max} marks={[{ at: B.file }]} format={bytes} />

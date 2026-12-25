@@ -30,13 +30,13 @@ export function facts(p: PartSpec): string[] {
     case 'frame': return [inch(p.prop_max_in), t(LAYOUT[p.layout] ?? L(p.layout, p.layout)), `${Math.round(p.wheelbase_mm)} mm`];
     case 'motor': return [p.stator, `${p.kv} KV`, cells(p.cells)];
     case 'prop': return [`${inch(p.diameter_in)} x ${nf(p.pitch_in, 1)}`, t(L('{n} blades', '{n} kanat'), { n: p.blades })];
-    case 'battery': return [`${p.cells}S`, `${int(p.capacity_mah)} mAh`, p.chem === 'liion' ? CHEM.liion : `${p.c_rating}C${p.chem === 'lihv' ? ' HV' : ''}`];
+    case 'battery': return [`${p.cells}S`, `${p.capacity_mah} mAh`, p.chem === 'liion' ? CHEM.liion : `${p.c_rating}C${p.chem === 'lihv' ? ' HV' : ''}`];
     case 'esc': return [`${p.i_max_a} A`, cells(p.cells), `${sheet(String(p.stack_mm))} mm`, `${p.pwm_khz} kHz`];
     case 'fc': return [p.gyro, `${sheet(String(p.looptime_khz))} kHz`, `${sheet(String(p.stack_mm))} mm`];
     case 'camera': return [t(SYSTEM[p.feed]), `${sheet(String(p.size_mm))} mm`, p.aspect];
-    case 'vtx': return [t(SYSTEM[p.system]), `${int(p.power_mw)} mW`];
+    case 'vtx': return [t(SYSTEM[p.system]), `${p.power_mw} mW`];
     case 'antenna': return [];
-    case 'receiver': return [p.protocol, `${int(p.rate_hz)} Hz`];
+    case 'receiver': return [p.protocol, `${p.rate_hz} Hz`];
     default: return [];
   }
 }
@@ -130,6 +130,7 @@ export function PartList({ drone, kind }: { drone: DroneConfig; kind: Kind }) {
                 {key && <span class="g-cell">{!Number.isFinite(v) ? (fits ? <span class="g-dots" /> : '') : base && !on ? <Delta now={v} was={base.key} def={{ format: key.format, better: key.better, eps: 0.002 }} same={same} /> : key.format(v)}</span>}
                 <span class="g-cell">{base && !on ? <Delta now={costOf(p)} was={base.price} def={{ format: money, better: -1, eps: 0 }} same={same} /> : money(costOf(p))}</span>
               </div>
+              {extra && <p class="g-says">{t(p.blurb)}</p>}
               {why && (!fits || !on) && <p class={`g-why ${fits ? 'warn' : ''}`}><Icon name="warning" size={0.95} />{t(why)}</p>}
               {on && !extra && <div class="g-more"><p>{t(p.blurb)}</p><Specs rows={p.specs.map(([k, val]) => [t(k), sheet(val)])} /></div>}
             </>

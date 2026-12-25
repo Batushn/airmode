@@ -33,6 +33,8 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 
 ![20 harita](docs/img/maps.jpg)
 
+![Drone dizmek ve ayarlamak](docs/img/workshop.jpg)
+
 ## Kumanda
 
 | | |

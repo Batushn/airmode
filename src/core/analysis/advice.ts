@@ -146,7 +146,22 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     }
   }
 
-  if (r.propwash !== null && r.propwash < 45) {
+  // Gains no frame size needs keep the motors busy with themselves: more D or less feedforward would only follow them.
+  const pMax = Math.max(value('fc.p_roll'), value('fc.p_pitch')), stiff = !!r.motors && r.motors.high > 0.05 && pMax > 80 && !out.some((x) => /^(loose|overshoot)-/.test(x.id));
+  if (stiff) {
+    const share = Math.round(r.motors!.high * 100);
+    washCured = true;
+    add({
+      id: 'stiff', level: r.motors!.high > 0.15 ? 'bad' : 'warn',
+      title: { en: 'P and D down 25%', tr: 'P ve D %25 aşağı' },
+      text: { en: `Motors sit at 100% for ${share}% of the time, and P ${num(pMax)} is why: every small error asks for full power. Most quads fly best with P between 40 and 70.`, tr: `Motorlar sürenin %${share} kadarında tam gazda, sebebi P ${num(pMax)}: her küçük hata tam güç istiyor. Çoğu drone 40 ile 70 arası P ile en iyi uçar.` },
+      changes: list(...(['roll', 'pitch'] as const).filter((x) => value(`fc.p_${x}`) > 80).flatMap((x) => [scaled(`fc.p_${x}`, 0.75), scaled(`fc.d_${x}`, 0.75), scaled(`fc.d_max_${x}`, 0.75)])),
+    });
+  }
+
+  // Shaking and motors at their limit are symptoms of a loop that swings by itself. With the cause on the list they would only blame the pilot.
+  const swings = out.some((x) => x.id.startsWith('loose-'));
+  if (r.propwash !== null && r.propwash < 45 && !(swings && value('fc.dyn_idle_min_rpm') > 0)) {
     const rms = num(Math.hypot(r.axes[0].propwash.rms, r.axes[1].propwash.rms) / Math.SQRT2, 0);
     const quiet = Math.max(r.axes[0].dNoise, r.axes[1].dNoise) < 2;
     const idleOff = value('fc.dyn_idle_min_rpm') === 0;
@@ -218,11 +233,11 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   }
 
   const m = r.motors;
-  if (m && m.high > 0.05) {
+  if (m && m.high > 0.05 && !stiff && !swings) {
     add({
       id: 'saturation', level: m.high > 0.15 ? 'bad' : 'warn',
       title: { en: `Motors at their limit ${Math.round(m.high * 100)}% of the time`, tr: `Motorlar sürenin %${Math.round(m.high * 100)} kadarında sınırda` },
-      text: { en: 'A motor at 100% cannot correct any more, so the quad drifts off line in fast corners. Lower feedforward a little, leave some throttle in hand, or build lighter.', tr: 'Yüzde yüzdeki motor artık düzeltme yapamaz, bu yüzden drone hızlı virajlarda çizgiden çıkar. Feedforward’ı biraz düşür, gazda pay bırak ya da daha hafif kur.' },
+      text: { en: 'A motor at 100% cannot correct any more, so the quad drifts off line in fast corners. Lower feedforward a little, leave some throttle in hand, or build lighter.', tr: 'Sonuna dayanan motor artık düzeltme yapamaz, bu yüzden drone hızlı virajlarda çizgiden çıkar. Feedforward’ı biraz düşür, gazda pay bırak ya da daha hafif kur.' },
       changes: list(scaled('fc.f_roll', 0.9), scaled('fc.f_pitch', 0.9)),
     });
   }

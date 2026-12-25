@@ -136,4 +136,6 @@
     .bb-freq .bb-canvas { height: 30rem; } .bb-axis .bb-canvas { height: 14rem; }
     .bb-card { grid-template-columns: minmax(0, 1fr); } .am .bb-card > * { grid-column: 1; grid-row: auto; }
   }
+  /* A phone on its side is wide enough for views and logs in one line, and has no height to give away. */
+  @media (max-height: 480px) and (min-width: 761px) { .bb-bar { flex-wrap: nowrap; } }
 }

@@ -11,8 +11,10 @@ export class Rolling {
   /** Time constant about 1.2 s */
   vs = 0; speed = 0; bank = 0; nose = 0; slip = 0; yawIn = 0; rollIn = 0; thr = 0; thrPump = 0; yawRate = 0; drift = 0; tilt = 0; centred = 0; turning = 0;
   readonly sticks = new StickMeter();
-  private thrSlow = 0;
-  reset(): void { this.vs = this.speed = this.bank = this.nose = this.slip = this.yawIn = this.rollIn = this.thr = this.thrPump = this.yawRate = this.drift = this.tilt = this.centred = this.turning = 0; this.sticks.reset(); }
+  /** Changes of direction of the throttle in the last seconds. Taking off is one or two, pumping never ends. */
+  thrTurns = 0;
+  private thrSlow = 0; private thrPeak = 0; private thrDir = 0;
+  reset(): void { this.vs = this.speed = this.bank = this.nose = this.slip = this.yawIn = this.rollIn = this.thr = this.thrPump = this.yawRate = this.drift = this.tilt = this.centred = this.turning = this.thrTurns = this.thrDir = 0; this.sticks.reset(); }
   update(f: Flight, dt: number): void {
     const a = Math.min(1, dt / 1.2);
     this.vs += (f.vy - this.vs) * a; this.speed += (f.hspeed - this.speed) * a; this.bank += (f.bank - this.bank) * a; this.nose += (f.nose - this.nose) * a;
@@ -20,6 +22,10 @@ export class Rolling {
     this.yawRate += (f.wy - this.yawRate) * a; this.tilt += (f.tilt - this.tilt) * a;
     this.thrSlow += (f.throttle - this.thrSlow) * Math.min(1, dt / 0.5);
     this.thrPump += (Math.abs(f.throttle - this.thrSlow) - this.thrPump) * a;
+    this.thrTurns -= this.thrTurns * Math.min(1, dt / 3);
+    if ((f.throttle - this.thrPeak) * this.thrDir >= 0) this.thrPeak = f.throttle;
+    else if (Math.abs(f.throttle - this.thrPeak) > 0.05) { this.thrTurns++; this.thrDir = -this.thrDir; this.thrPeak = f.throttle; }
+    if (this.thrDir === 0) this.thrDir = Math.sign(f.throttle - this.thrSlow);
     this.centred += ((Math.abs(f.roll) < 0.04 && Math.abs(f.pitch) < 0.04 ? 1 : 0) - this.centred) * a;
     this.turning += ((Math.abs(f.bank) > 22 && Math.abs(f.bank) < 110 && f.hspeed > 4 ? 1 : 0) - this.turning) * a;
     this.sticks.update(f, dt);
@@ -43,7 +49,7 @@ export const TIPS: TipDef[] = [
   // Throttle
   { id: 'turn_thr_high', goals: MOVING, hold: 0.7, weight: 9, text: L('You hold too much throttle in the turn: you climb. Ease off as the bank gets smaller.', 'Virajda gazı fazla veriyorsun, tırmanıyorsun. Yatış azalırken gazı da azalt.'), when: (c) => c.r.turning > 0.6 && c.r.vs > 1 && v(c, 'high', 'climb', 'off_path') },
   { id: 'turn_thr_low', goals: MOVING, hold: 0.7, weight: 9, text: L('You sink in the turn. Add a little throttle the moment you bank.', 'Virajda çöküyorsun. Yatırdığın anda biraz gaz ekle.'), when: (c) => c.r.turning > 0.6 && c.r.vs < -1 && v(c, 'low', 'sink', 'off_path') },
-  { id: 'thr_pump', hold: 1.2, weight: 6, text: L('You are pumping the throttle. Move it by millimetres, then wait and see what happens.', 'Gazı pompalıyorsun. Milim milim oynat, sonra bekleyip sonucuna bak.'), when: (c) => c.r.thrPump > 0.055 && c.r.tilt < 40 && (c.type === 'hold' || c.type === 'visit' || c.type === 'orbit') },
+  { id: 'thr_pump', hold: 1.2, weight: 6, text: L('You are pumping the throttle. Move it by millimetres, then wait and see what happens.', 'Gazı pompalıyorsun. Milim milim oynat, sonra bekleyip sonucuna bak.'), when: (c) => c.r.thrPump > 0.055 && c.r.thrTurns > 2.5 && c.r.tilt < 40 && (c.type === 'hold' || c.type === 'visit' || c.type === 'orbit') },
   { id: 'climb_away', hold: 0.8, weight: 7, goals: ['hold', 'visit'], text: L('You keep climbing. Take the throttle back a hair and catch it before the drone stops.', 'Tırmanmaya devam ediyorsun. Gazı bir tık geri al, drone durmadan önce yakala.'), when: (c) => c.r.vs > 0.8 && v(c, 'high', 'zone', 'climb') },
   { id: 'sink_away', hold: 0.8, weight: 7, goals: ['hold', 'visit'], text: L('You are sinking. A touch more throttle, not a punch.', 'Çöküyorsun. Bir tık gaz ekle, birden yüklenme.'), when: (c) => c.r.vs < -0.7 && v(c, 'low', 'zone', 'sink') },
   { id: 'find_hover', hold: 2.5, weight: 5, goals: ['hold', 'visit'], text: L('Remember where your thumb is when the height stays the same. That is your hover point.', 'İrtifa sabitken parmağının yerini aklında tut. Hover noktan orası.'), when: (c) => v(c, 'low', 'high') && Math.abs(c.r.vs) < 0.8 },

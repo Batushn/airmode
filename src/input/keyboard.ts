@@ -40,7 +40,7 @@ const HOVER_DOWN = 0.78;
 const HOVER_HOLD = 1.2;
 const HOVER_MORE = 0.5;
 /** A released key takes the climb out as a thumb would: this share of the hover throttle per m/s, and never more than HOVER_CATCH_MAX. */
-const HOVER_CATCH = 0.06;
+const HOVER_CATCH = 0.12;
 const HOVER_CATCH_MAX = 0.16;
 /** Help for the keyboard throttle: none, or that of Angle mode on the ground and in the air. */
 export type ThrottleAssist = 'off' | 'ground' | 'air';

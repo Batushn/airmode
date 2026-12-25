@@ -20,7 +20,10 @@ export async function exportAll(): Promise<void> {
 export async function importAll(text: string): Promise<{ drones: number; maps: number; times: number }> {
   const b = JSON.parse(text) as Partial<Backup>;
   if (b.app !== 'airmode' || !Array.isArray(b.drones) || !Array.isArray(b.maps)) throw new Error('unknown file');
-  for (const d of b.drones) if (typeof d?.id === 'string' && Array.isArray(d.parts?.extras)) await saveDrone(d);
+  // Read like a shared drone, piece by piece: a gap in the file would stop the garage on every visit
+  const { sanitize } = await import('../garage/lib/share');
+  let drones = 0;
+  for (const d of b.drones) if (typeof d?.id === 'string' && d.parts) { try { await saveDrone({ ...sanitize(d).drone, id: d.id }); drones++; } catch { /* nothing in it that is a drone */ } }
   // A damaged map would stop the lists that show it, on every visit
   const { readMap } = await import('../../world/validate');
   let maps = 0;
@@ -38,7 +41,7 @@ export async function importAll(text: string): Promise<{ drones: number; maps: n
   progress.value = merged;
   await db.set('kv', 'progress', merged);
   if (b.settings?.version === 1) { const d = defaultSettings(); settings.value = { ...d, ...b.settings, graphics: settings.value.graphics, seen_intro: true }; }
-  return { drones: b.drones.length, maps, times: b.times?.length ?? 0 };
+  return { drones, maps, times: b.times?.length ?? 0 };
 }
 export function resetSettings(): void {
   const d = defaultSettings(guessGpu().quality);

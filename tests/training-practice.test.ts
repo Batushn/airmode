@@ -1,5 +1,8 @@
 // The plan for the day and the stick exercise, and what the panel says around a failed try.
 import { describe, expect, it } from 'vitest';
+import { Flight } from '../src/game/lessons/flight';
+import { Rolling, TIPS } from '../src/game/lessons/tips';
+import { S, STATE_COUNT } from '../src/sim/gen';
 import type { Sticks } from '../src/core/types';
 import { LESSONS, lessonById, LessonRunner } from '../src/game/lessons/index';
 import { MiniQuad } from '../src/game/lessons/model';
@@ -128,4 +131,21 @@ describe('speeds are said like the OSD shows them', () => {
     expect(inUnits(x)).toEqual({ en: 'Again at 22 to 47 mph, never below 12 mph.', tr: 'Bir daha, 22 ila 47 mph.' });
     setSetting('osd', { units: osd.units });
   });
+});
+
+describe('throttle pumping', () => {
+  const tip = TIPS.find((x) => x.id === 'thr_pump')!;
+  /** Seconds during which the tip would show. */
+  const shown = (thr: (t: number) => number): number => {
+    const r = new Rolling(), f = new Flight(), st = new Float32Array(STATE_COUNT);
+    st[S.qw] = 1; st[S.armed] = 1;
+    let n = 0;
+    for (let t = 0; t < 10; t += 0.01) { f.update(st, { roll: 0, pitch: 0, yaw: 0, throttle: thr(t) }, 0.01); r.update(f, 0.01); if (tip.when({ f, r, type: 'hold' } as never)) n += 0.01; }
+    return n;
+  };
+  it('is not what a take-off looks like, neither with a key nor with a thumb', () => {
+    expect(shown((t) => (t < 0.8 ? t * 0.75 : t < 1.2 ? 0.6 - (t - 0.8) * 0.5 : t < 2.5 ? 0.4 + (t - 1.2) * 0.06 : 0.48))).toBe(0);
+    expect(shown((t) => Math.min(0.5, t * 0.3))).toBe(0);
+  });
+  it('is seen when the throttle goes up and down all the time', () => { expect(shown((t) => 0.4 + 0.18 * Math.sin(t * 7))).toBeGreaterThan(4); });
 });

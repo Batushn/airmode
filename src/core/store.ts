@@ -79,8 +79,9 @@ export async function loadStore(): Promise<boolean> {
 /** A full or closed storage costs the memory of this visit, never the flight. */
 const keep = (p: Promise<unknown>): Promise<unknown> => p.catch((e: unknown) => { console.warn('the browser did not store this', e); });
 export async function saveDrone(d: DroneConfig): Promise<void> {
-  const next = userDrones.value.filter((x) => x.id !== d.id);
-  userDrones.value = [...next, d];
+  // A drone keeps its place in the lists while it is being worked on.
+  const old = userDrones.value;
+  userDrones.value = old.some((x) => x.id === d.id) ? old.map((x) => (x.id === d.id ? d : x)) : [...old, d];
   await db.set('drones', d.id, d);
 }
 export async function deleteDrone(id: string): Promise<void> { userDrones.value = userDrones.value.filter((x) => x.id !== id); await db.delete('drones', id); }

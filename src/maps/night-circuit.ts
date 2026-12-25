@@ -175,8 +175,8 @@ const map: MapDef = {
     { pos: [0, 0.05, 76], yaw: 0, snap: true },
   ],
   courses: [
-    { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, gates: gp, line: gpLine, medals: { bronze: 102, silver: 76.5, gold: 63.4, author: 56.6 }, drone: 'race-5' },
-    { id: 'show', name: L('Show run', 'Gösteri turu'), kind: 'sprint', laps: 1, gates: run, line: runLine, medals: { bronze: 42, silver: 31.5, gold: 26.1, author: 23.3 }, drone: 'vanta-5-freestyle' },
+    { id: 'gp', name: L('Night Grand Prix', 'Gece Grand Prix'), kind: 'race', laps: 3, gates: gp, line: gpLine, medals: { bronze: 98, silver: 73.5, gold: 61, author: 54.5 }, drone: 'race-5' },
+    { id: 'show', name: L('Show run', 'Gösteri turu'), kind: 'sprint', laps: 1, gates: run, line: runLine, medals: { bronze: 41, silver: 31, gold: 25.5, author: 22.8 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Start grid', 'Start çizgisi', [-9, 2.6, 55], 14, 0),

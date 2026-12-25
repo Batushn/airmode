@@ -120,17 +120,17 @@ const paddock: ObjectDef[] = [
 
 const TOP = 116.6; // the roof of the nacelle of the hero
 const harvestGp: CourseDef = {
-  id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 153.5, silver: 115, gold: 95.4, author: 85.2 },
+  id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 144, silver: 108, gold: 89.4, author: 79.8 },
   gates: [{ object: 'arch', kind: 'finish' }, { object: 'g2' }, { object: 'g3' }, { object: 'f4', kind: 'flag' }, { object: 'g6' }, { object: 'f7', kind: 'flag' }, { object: 'g5' }, { object: 'barn', opening: 2 }, { object: 'shed', opening: 0 }, { object: 'shed', opening: 1, rot: [0, 180, 0] }, { object: 'dive', kind: 'dive' }, { object: 'dive', opening: 4 }, { object: 'g9' }, { object: 'f10', kind: 'flag' }],
 };
 const ridgeRun: CourseDef = {
-  id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 108, silver: 81, gold: 67, author: 59.8 },
+  id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 107, silver: 80.5, gold: 66.5, author: 59.3 },
   gates: [{ object: 'go' }, { object: 'g4' }, { object: 'mill_arch' }, { object: 'r0' }, { object: 'r1' }, { object: 'r2' }, { object: 'r3' }, { object: 'r4' }, { object: 'tube1', opening: 0 }, { object: 'tube2', opening: 1 }, { object: 'r5' }, { object: 'end', kind: 'finish' }],
 };
 const drop: CourseDef = {
   id: 'drop', name: L('Nacelle drop', 'Nasel dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle',
   // a wide berth around the turning sails
-  line: [[-180, 33.5, -4], [-206, 32.5, -14], [-229, 33.5, 8], [-236, 35, 50], [-229, 34, 90]], medals: { bronze: 53, silver: 40, gold: 32.9, author: 29.4 },
+  line: [[-180, 33.5, -4], [-206, 32.5, -14], [-229, 33.5, 8], [-236, 35, 50], [-229, 34, 90]], medals: { bronze: 53.5, silver: 40.5, gold: 33.3, author: 29.7 },
   gates: [{ pos: [207, TOP + 2.4, -14.8], rot: [0, 71, 0], size: [6, 5] }, { object: 'drop' }, { object: 'shed', opening: 1 }, { object: 'barn', opening: 0 }, { object: 'g5', rot: [0, 180, 0] }, { object: 'mill_arch' }, { object: 'mill_back' }, { object: 'g3', rot: [0, 180, 0] }, { object: 'g2', rot: [0, 180, 0] }, { object: 'arch', rot: [0, 180, 0], kind: 'finish' }] as GateDef[],
 };
 

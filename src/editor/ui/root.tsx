@@ -6,7 +6,7 @@ import type { L10n } from '../../core/types';
 import { Button, Icon, IconButton, inputDevice, KeyHint, Progress, Tabs, type IconName } from '../../ui/kit';
 import type { Designer } from '../index';
 import type { SaveState, Tab } from '../editor';
-import { DesignerContext, ToolButton, useDesigner, useEditor } from './context';
+import { DesignerContext, ToolButton, fmt, useDesigner, useEditor } from './context';
 import { CoursePanel } from './course';
 import { Dialogs } from './dialogs';
 import { EnvironmentPanel } from './environment';
@@ -131,7 +131,7 @@ function BottomBar({ panel }: { /** Opens and closes the panel of the step in sm
           <ToolButton icon={{ ed: 'focus' }} label={L('Show the selection, or everything', 'Seçimi ya da her şeyi göster')} keys="F" onClick={() => ed.focusSelection()} />
           <Stepper value={pr.speed} list={[0.25, 0.5, 1, 2, 4]} unit="×" label={L('Camera speed', 'Kamera hızı')} onChange={(s) => ed.setSpeed(s)} />
         </div>
-        <span class="ed-stats t-num" title={t(L('Frames per second and triangles in view', 'Saniyedeki kare sayısı ve görünen üçgenler'))}>{Math.round(st.fps)} fps · {(st.triangles / 1e6).toFixed(1)} M</span>
+        <span class="ed-stats t-num" title={t(L('Frames per second and triangles in view', 'Saniyedeki kare sayısı ve görünen üçgenler'))}>{Math.round(st.fps)} fps · {fmt(st.triangles / 1e6, 1)} M</span>
       </footer>
     </>
   );

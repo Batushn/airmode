@@ -369,8 +369,18 @@ describe('advice', () => {
     const a = of({ axes: [{ ...axis, step: stepOf({ overshoot: 57, latencyMs: 4 }) }, axis, good.axes[2]] }, (k) => tune[k] ?? defaults(k));
     expect(a[0].id).toBe('loose-roll');
     expect(a[0].changes).toEqual([{ key: 'fc.p_roll', from: 105, to: 74 }, { key: 'fc.d_roll', from: 8, to: 52 }]);
+    // what follows from it is not blamed on the pilot or on feedforward as well
+    expect(of({ propwash: 4, motors: { ...good.motors!, high: 0.2 }, axes: [{ ...axis, step: stepOf({ overshoot: 57, latencyMs: 4 }) }, axis, good.axes[2]] }, (k) => ({ ...tune, 'fc.dyn_idle_min_rpm': 30 })[k] ?? defaults(k)).map((x) => x.id)).toEqual(['loose-roll']);
     // a small push of feedforward is neither a missing brake nor stored I
     expect(of({ axes: [{ ...axis, step: stepOf({ overshoot: 13, latencyMs: 4 }) }, axis, good.axes[2]] })[0].id).toBe('good');
+  });
+  it('lowers P and D when they are what drives the motors to their limit', () => {
+    const tune: Partial<Record<ParamKey, number>> = { 'fc.p_roll': 110, 'fc.d_roll': 80, 'fc.d_max_roll': 90 }, motors = { ...good.motors!, high: 0.12 };
+    const a = of({ motors, propwash: 40 }, (k) => tune[k] ?? defaults(k));
+    expect(a[0]).toMatchObject({ id: 'stiff', changes: [{ key: 'fc.p_roll', from: 110, to: 83 }, { key: 'fc.d_roll', from: 80, to: 60 }, { key: 'fc.d_max_roll', from: 90, to: 68 }] });
+    expect(a[1]).toMatchObject({ id: 'propwash', changes: [{ key: 'fc.dyn_idle_min_rpm' }] });
+    // with ordinary gains it is the pilot and the weight
+    expect(of({ motors })[0]).toMatchObject({ id: 'saturation' });
   });
   it('writes lines for the Betaflight CLI', () => {
     const c = [{ key: 'fc.d_roll' as const, from: 30, to: 33 }, { key: 'fc.d_max_roll' as const, from: 40, to: 44 }, { key: 'motor.kv' as const, from: 1, to: 2 }];

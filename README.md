@@ -35,6 +35,8 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 
 ![The 20 maps](docs/img/maps.jpg)
 
+![Building and tuning a drone](docs/img/workshop.jpg)
+
 ## Controls
 
 | | |

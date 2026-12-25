@@ -82,7 +82,7 @@ function ShapePart({ terrain: d }: { terrain: TerrainDef }) {
       </Section>
       <Section id="t-size" title={t(L('Size and view', 'Boyut ve ufuk'))}>
         <Select label={t(L('Side of the square', 'Karenin kenarı'))} value={SIZES.includes(d.size) ? d.size : 0} options={[...(SIZES.includes(d.size) ? [] : [{ value: 0, label: `${fmt(d.size)} m` }]), ...SIZES.map((s) => ({ value: s, label: `${s} m` }))]} onChange={(s) => { if (s) setSize(s); }} />
-        <Select label={t(L('Detail', 'Ayrıntı'))} hint={t(L(`One point every ${(d.size / (d.resolution - 1)).toFixed(2)} m`, `Her ${(d.size / (d.resolution - 1)).toFixed(2)} metrede bir nokta`))} value={d.resolution} options={RESOLUTIONS.map((r) => ({ value: r, label: `${r} × ${r}` }))} onChange={(r) => resize(d.size, r)} />
+        <Select label={t(L('Detail', 'Ayrıntı'))} hint={t(L(`One point every ${fmt(d.size / (d.resolution - 1), 2)} m`, `Her ${fmt(d.size / (d.resolution - 1), 2)} metrede bir nokta`))} value={d.resolution} options={RESOLUTIONS.map((r) => ({ value: r, label: `${r} × ${r}` }))} onChange={(r) => resize(d.size, r)} />
         <Select label={t(L('Around the map', 'Haritanın çevresi'))} value={d.horizon ?? 'none'} options={(Object.keys(HORIZONS) as (keyof typeof HORIZONS)[]).map((h) => ({ value: h, label: t(HORIZONS[h]) }))} onChange={(horizon) => edit(L('Horizon', 'Ufuk'), (x) => ({ ...x, horizon }))} />
       </Section>
       <Section id="t-ops" title={t(L('Steps of the generator', 'Üreticinin adımları'))} open={false}><Ops ops={d.ops} /></Section>

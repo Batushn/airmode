@@ -17,5 +17,5 @@ export const LIGHT: Record<string, string> = {
   'rooftops': '82c7db519218a43d',
   'skate-plaza': '8755f53dcc63a6fb',
   'warehouse-12': 'b59aa37bebd57051',
-  'wind-farm': 'da16fa48cd36a724',
+  'wind-farm': '0f58ae468d2317f3',
 };

@@ -263,12 +263,11 @@ export class Session {
 
   /** Everything that depends on the parts of the drone. */
   private setupDrone(): void {
-    const { sim, audio, input } = this.deps;
+    const { sim, audio } = this.deps;
     this.compileParams();
     sim.setParams(this.params);
     this.craft = new CraftModel(sim, this.params);
     this.subject.radius = Math.max(this.params[P['col.half_x']], this.params[P['col.half_z']]);
-    input.hoverThrottle = clamp(hoverStick(sim, this.params) ?? input.hoverThrottle, 0.08, 0.8);
     this.rig.fpv.setMount(this.model);
     this.signal.radio = radioOf(this.drone, part);
     audio.setParams(this.params);
@@ -280,6 +279,8 @@ export class Session {
     applyEnvironment(base, this.req.map.env, this.req.map.water, g.wind);
     if (this.inPool) base[P['env.water_y']] = this.req.map.water!.y;
     this.params = withTune(base, this.tune);
+    const { sim, input } = this.deps;
+    input.hoverThrottle = clamp(hoverStick(sim, this.params) ?? input.hoverThrottle, 0.08, 0.8);
   }
   private applyLens(): void {
     const feed = settings.value.feed;

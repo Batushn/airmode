@@ -85,7 +85,7 @@ export function parseCli(text: string): CliResult {
     }
     let m = /^(profile|rateprofile)\s+(\d+)$/i.exec(line);
     if (m) { section = m[1].toLowerCase() as 'profile' | 'rateprofile'; if (section === 'profile') prof = +m[2]; else rprof = +m[2]; continue; }
-    if (/^(batch\s|defaults\b|save\b|exit\b|board_name|manufacturer_id|mcu_id|signature|profile_|get\s)/i.test(line)) { if (/^defaults\b/i.test(line)) complete = true; continue; }
+    if (/^(batch\s|defaults\b|save\b|exit\b|diff\b|dump\b|board_name|manufacturer_id|mcu_id|signature|profile_|get\s)/i.test(line)) { if (/^defaults\b/i.test(line)) complete = true; continue; }
     // A dump lists every feature with a minus first and then the ones in use, so the last line counts.
     m = /^feature\s+(-?)(AIRMODE|DYNAMIC_FILTER|ANTI_GRAVITY)$/i.exec(line);
     if (m) {

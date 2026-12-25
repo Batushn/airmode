@@ -323,7 +323,7 @@ const map: MapDef = {
     { pos: [-7.4, Y(TOP) + 0.05, -10], yaw: -90, snap: false },
   ],
   courses: [
-    { id: 'site', name: L('Site lap', 'Şantiye turu'), kind: 'race', laps: 3, gates: course1, line: line1, medals: { bronze: 123, silver: 92, gold: 76.3, author: 68.2 }, drone: 'race-5' },
+    { id: 'site', name: L('Site lap', 'Şantiye turu'), kind: 'race', laps: 3, gates: course1, line: line1, medals: { bronze: 115.5, silver: 86.5, gold: 71.7, author: 64 }, drone: 'race-5' },
     { id: 'topping', name: L('Topping out', 'Son kat'), kind: 'sprint', laps: 1, gates: course2, line: line2, medals: { bronze: 40, silver: 30, gold: 24.8, author: 22.2 }, drone: 'race-5' },
   ],
   spots: [

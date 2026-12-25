@@ -425,7 +425,7 @@ describe('keyboard', () => {
     rig.input.assist = 'air';
     rig.key('KeyW', false);
     expect(rig.step(0.6).throttle).toBeCloseTo(0.4, 2);
-    rig.input.climb = 2;
+    rig.input.climb = 1;
     expect(rig.step(0.6).throttle).toBeCloseTo(0.352, 2); // takes the climb out
     rig.key('KeyS', true);
     expect(rig.step(0.6).throttle).toBeCloseTo(0.312, 2); // sinks with the motors on

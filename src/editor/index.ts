@@ -134,6 +134,7 @@ export class Designer {
       this.thumbs = new Thumbs(engine);
       const save = (this.autosave = new Autosave((s) => { ed.save.value = s; }));
       if (changed) save.touch(map);
+      this.pictureDue = changed; // a map from a file has no picture yet, and nothing is owed from the map before
       let last = map;
       this.offs.push(
         installKeys(ed, { test: (from) => { void this.test(from); }, save: () => { void this.keepVersion(); } }, () => this.view.peek() === 'edit'),

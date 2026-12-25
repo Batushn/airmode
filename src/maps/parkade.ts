@@ -183,9 +183,9 @@ const map: MapDef = {
     { pos: [51, WALK + 0.03, 18], yaw: 0 },
   ],
   courses: [
-    { id: 'decks', name: L('Deck by deck', 'Kat kat'), kind: 'race', laps: 2, gates: courseDecks, line: lineDecks, medals: { bronze: 101, silver: 75.5, gold: 62.7, author: 56 }, drone: 'race-5' },
-    { id: 'block', name: L('Round the block', 'Blok turu'), kind: 'race', laps: 3, gates: courseBlock, line: lineBlock, medals: { bronze: 88, silver: 66, gold: 54.5, author: 48.7 }, drone: 'race-5' },
-    { id: 'crown', name: L('Crown dive', 'Taç dalışı'), kind: 'freestyle_line', laps: 1, gates: courseCrown, line: lineCrown, medals: { bronze: 28.5, silver: 21.5, gold: 17.5, author: 15.6 }, drone: 'vanta-5-freestyle' },
+    { id: 'decks', name: L('Deck by deck', 'Kat kat'), kind: 'race', laps: 2, gates: courseDecks, line: lineDecks, medals: { bronze: 92.5, silver: 69.5, gold: 57.6, author: 51.4 }, drone: 'race-5' },
+    { id: 'block', name: L('Round the block', 'Blok turu'), kind: 'race', laps: 3, gates: courseBlock, line: lineBlock, medals: { bronze: 83.5, silver: 63, gold: 52, author: 46.4 }, drone: 'race-5' },
+    { id: 'crown', name: L('Crown dive', 'Taç dalışı'), kind: 'freestyle_line', laps: 1, gates: courseCrown, line: lineCrown, medals: { bronze: 29.5, silver: 22, gold: 18.2, author: 16.3 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Neon street', 'Neon sokak', [-37, 2.2, S - 1.5], 86, 6),

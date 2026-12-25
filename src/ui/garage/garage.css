@@ -90,6 +90,7 @@
   .g-same { color: var(--g4); } .g-dots { display: inline-block; width: 1rem; height: .125rem; background: var(--g4); vertical-align: middle; }
   .g-rows .g-why { padding: .125rem 0 .25rem; } .k-row-on .g-why { color: var(--red-deep); }
   .g-more { display: grid; gap: .5rem; padding: .375rem 0 .5rem; } .g-more p { font-size: var(--fs-s); line-height: 1.35; } .g-more .k-specs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem .75rem; } .g-more .k-specs dd { font-size: var(--fs-s); }
+  .g-says { padding-bottom: .125rem; font-size: var(--fs-s); line-height: 1.35; color: var(--g6); } .k-row-on .g-says { color: inherit; }
   .g-none { padding: .75rem; color: var(--text-muted); font-size: var(--fs-s); }
 
   /* ── setup panels ── */

@@ -19,6 +19,7 @@ import { Credits } from './screens/credits';
 import { Home } from './screens/home';
 import { Maps } from './screens/maps';
 import { Races } from './screens/race';
+import { Online } from './screens/online';
 import { Replays } from './screens/replays';
 import { Settings } from './screens/settings/index';
 import { Setup } from './screens/setup';
@@ -55,6 +56,7 @@ function View({ screen }: { screen: typeof route.value.screen }) {
   switch (screen) {
     case 'maps': return <Maps />;
     case 'race': return <Races />;
+    case 'online': return <Online />;
     case 'train': return <Training />;
     case 'garage': return <Garage />;
     case 'tune': return <Tune />;

@@ -10,6 +10,7 @@ export const SECTIONS: { id: ScreenId; label: L10n }[] = [
   { id: 'maps', label: L('Maps', 'Haritalar') },
   { id: 'train', label: L('Training', 'Eğitim') },
   { id: 'race', label: L('Races', 'Yarışlar') },
+  { id: 'online', label: L('Online', 'Çevrimiçi') },
   { id: 'garage', label: L('Garage', 'Garaj') },
   { id: 'replays', label: L('Replays', 'Tekrarlar') },
   { id: 'settings', label: L('Settings', 'Ayarlar') },

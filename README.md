@@ -30,6 +30,8 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
   advice.
 - **Training**: 59 lessons from the first hover to matty flips, with a demonstration that shows the sticks, and feedback that says what went wrong. A short plan for every day and a stick exercise for the radio on your desk.
 - **26 maps**: race tracks, bandos, a port, a canyon, mountains, a whoop house at real scale, and six real places in Türkiye: İzmir Clock Tower, Ephesus, Galata Tower, Cappadocia, Pamukkale and Sümela.
+- **Online**: open a room, send the link or let everybody see it in the list, and race or fly freely with up to 8 pilots, on your own maps too. No
+  account and no game server: the browsers connect to each other.
 - **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
 - **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
 
@@ -47,6 +49,18 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 | **Phone** | Two touch sticks. |
 
 Chromium based browsers have the lowest input latency. A dedicated GPU is good to have, the *low* preset is made for integrated ones.
+
+## Flying with others
+
+*Online* in the menu shows the open rooms and opens your own. The host picks the map and starts, everybody flies in the own browser, so the sticks
+feel the same as alone. Worth knowing:
+
+- The room lives in the browser of the host. It closes when the host leaves, and the host's connection should be the best one.
+- The browsers talk to each other directly. The host and the pilots in a room can see each other's IP address, as in any peer to peer game. Only
+  open or join rooms with that in mind.
+- Finding each other goes through public Nostr relays. Addresses are sent encrypted. A listed room shows its name, map and code to everybody.
+- There is no relay for the traffic itself, so some mobile and company networks cannot connect to each other. Another host usually helps.
+- Drones do not collide, and times are taken as each browser reports them.
 
 ## Build it yourself
 

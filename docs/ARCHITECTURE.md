@@ -1,7 +1,7 @@
 # AIRMODE architecture
 
 AIRMODE is an open source (GPL-3.0-or-later) acro FPV simulator that runs in a browser tab: Rust/WebAssembly physics and flight
-controller, three.js WebGL2 renderer, Preact UI, no server. The reference points are Uncrashed and Liftoff. It is a finished game, not a tech demo:
+controller, three.js WebGL2 renderer, Preact UI, no server of its own. The reference points are Uncrashed and Liftoff. It is a finished game, not a tech demo:
 training first, deep drone building and Betaflight-grade tuning, 26 maps, a map designer.
 
 ## Conventions
@@ -33,6 +33,7 @@ training first, deep drone building and Betaflight-grade tuning, 26 maps, a map 
 | `src/drone/` | parts database, presets, 3D model, DroneConfig -> sim params |
 | `src/input/`, `src/audio/`, `src/osd/` | sticks, sound, on-screen display |
 | `src/game/` | session loop, cameras, race, training, freestyle, ghosts, replay |
+| `src/net/` | rooms: finding each other, connections, room state, motion of the others |
 | `src/editor/` | map designer |
 | `src/ui/` | screens and design system |
 | `src/maps/` | the built-in maps |
@@ -154,6 +155,18 @@ function checkCompatibility(c: DroneConfig): DroneStats['issues'];
 - Map pictures are `public/assets/maps/<id>.webp` (1600x900) and `<id>-s.webp` (480x270). Without one the interface shows a plain ground.
 - Lazy modules by convention: `src/ui/garage` exports `Garage`, `Tune` and optionally `TunePanel` (tuning in the pause menu); `src/ui/blackbox` exports `Blackbox`, `BlackboxView`, `BlackboxActions`; `src/ui/replays` exports `ReplayAnalysis`.
 - `dev/ui.html` shows every screen and overlay by address: `?screen=maps`, `?overlay=race`, `?setup`, `?boot`, `?kit`, plus `&lang=tr&bg=track&pad=touch`.
+
+## Flying together
+
+A static site has no server, so one browser is the host and the others connect to it (star, not mesh: seven connections at most for one, one for the rest).
+
+- **Finding each other** (`exchange.ts`, `meet.ts`, `secret.ts`): short signed notes over six public Nostr relays, ephemeral kind 24517, asked for with `limit: 0` because some relays keep them for minutes. Listed rooms announce themselves on one common topic every 20 s and when somebody asks. The topic of a room and the key that locks every note there come from its code (PBKDF2), so a relay learns neither the code nor who knocks. WebRTC descriptions, which contain IP addresses, are sealed again for the one browser they are for (ECDH, AES-GCM). `@noble/secp256k1` (MIT) signs the notes.
+- **Connection** (`link.ts`): one ordered channel for JSON messages, one unordered channel without repeats for flight data. STUN only, no TURN.
+- **Room** (`room.ts`, `protocol.ts`): the host holds `RoomState` and sends all of it after every change. Phases: lobby, loading, race, results, or free. Whatever arrives was written by a stranger: `protocol.ts` copies known fields and clamps them, the host limits messages, packets, drones and map requests of each guest. Messages about a flight carry its round. Raise `PROTOCOL` when old and new pages cannot play together.
+- **Flight** (`src/game/online.ts`, `src/game/pilot.ts`): every pilot simulates only the own drone and sends 33 bytes 30 times a second. `track.ts` shows the others 50 to 150 ms in the past, between known packets. The race clock is the clock of the host (`SharedClock`), it does not stop for a pause.
+- **Interface** (`src/ui/online.ts`): `room` is a signal, `hud.together` says whether the running flight belongs to it. An own map of the host travels packed as in a share link and flies as `room-<hash>` at the guests, without records.
+
+`tests/net.test.ts` runs whole rooms over a wire in memory. For the real thing open two private windows.
 
 ## Rendering contract
 

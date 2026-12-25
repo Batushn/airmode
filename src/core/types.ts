@@ -604,6 +604,10 @@ export interface SessionRequest {
   /** The bot flies: true or its aggressiveness 0..1. Used by the attract mode, demos and tests. */
   autopilot?: boolean | number;
   lesson?: string; // lesson id for training
+  /** Together with others: the place in the row of drones at the start. */
+  online?: { lane: number; /** Number of the flight in the room */ round: number };
+  /** Laps in place of those of the course. Such a race sets no records. */
+  laps?: number;
   /** A world that is already built from `map`, e.g. by the map designer. The session flies in it and leaves it alive. */
   world?: BuiltWorld;
 }

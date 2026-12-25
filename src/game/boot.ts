@@ -6,6 +6,7 @@
 //   &freeze=1                               time stands still after that, for screenshots
 //   &cam=fpv|chase|los|free  &quality=low|medium|high|ultra  &probes=0  &lang=en|tr  &hud=0  &screen=<menu>
 //   #map=1.<data>                           shared map, see src/editor/codec.ts
+//   #room=<code>                            invitation to a room, see src/ui/online.ts
 import { installApp } from '../core/app';
 import { GRAPHICS_PRESETS } from '../core/defaults';
 import { L } from '../core/i18n';
@@ -28,6 +29,7 @@ import { App } from './app-impl';
 import { Attract } from './attract';
 import type { CameraMode } from './cameras';
 import type { ExtensionFactory } from './session';
+import { followInvite, room } from '../ui/online';
 
 export interface BootOptions {
   /** Maps besides the built-in ones, for dev pages. */
@@ -115,6 +117,7 @@ async function mapOf(id: string): Promise<MapDef> {
   return m.load();
 }
 async function extension(req: SessionRequest): Promise<ExtensionFactory | undefined> {
+  if (req.online) { const r = room.peek(); if (r) return (await import('./online')).online(r); }
   if (req.mode === 'training' && req.lesson) return (await import('./training')).training(req.lesson);
   if (req.mode === 'freestyle') return (await import('./freestyle')).freestyle();
   return undefined;
@@ -132,6 +135,7 @@ async function follow(app: App, query: URLSearchParams): Promise<void> {
   const interrupted = App.interrupted();
   if (interrupted?.flight) { await launch(interrupted.flight); toast(L('The graphics driver restarted. Your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı. Uçuşun baştan başlıyor.'), { kind: 'warn' }); return; }
   if (interrupted) toast(L('The graphics card gave up and AIRMODE started again. A lower quality under Settings, Graphics helps when this comes back.', 'Ekran kartı pes etti, AIRMODE yeniden başladı. Tekrarlarsa Ayarlar, Grafik bölümünden kaliteyi düşür.'), { kind: 'warn', time: 9000 });
+  if (followInvite()) { await app.stage.settled(); return; }
   if (location.hash.includes('map=')) { if (await openShared()) return; }
 
   const id = query.get('map');

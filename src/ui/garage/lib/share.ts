@@ -11,6 +11,9 @@ const PREFIX = 'AM1-';
 /** Text both sides know, so a code only carries what is special about a build. Frozen: changing it breaks every code that is out there. */
 const DICTIONARY = strToU8('"fc.dyn_idle_min_rpm":"fc.motor_idle":"fc.tpa_rate":"fc.tpa_breakpoint":"fc.iterm_relax_cutoff":"fc.ff_smooth_factor":"fc.ff_boost":"fc.ff_averaging":"fc.ff_jitter_factor":"fc.ff_transition":"fc.throttle_boost":"fc.vbat_sag_comp":"fc.thrust_linear":"fc.anti_gravity_gain":"fc.d_max_gain":"fc.d_max_advance":"fc.rpm_harmonics":"fc.rpm_q":"fc.dyn_notch_count":"fc.dyn_notch_q":"fc.dyn_notch_min":"fc.dyn_notch_max":"fc.gyro_lpf1_type":"fc.gyro_lpf1_static_hz":"fc.gyro_lpf1_dyn_min":"fc.gyro_lpf1_dyn_max":"fc.gyro_lpf2_hz":"fc.dterm_lpf1_static_hz":"fc.dterm_lpf1_dyn_min":"fc.dterm_lpf1_dyn_max":"fc.dterm_lpf2_hz":"rx.smoothing_auto":"rx.rate_hz":"rx.latency_ms":"rates.thr_mid":"rates.thr_expo":"rates.thr_hover":"rates.thr_limit_type":"rates.thr_limit_pct":"rates.limit_roll":"rates.limit_pitch":"rates.limit_yaw":"fc.p_roll":45,"fc.i_roll":80,"fc.d_roll":30,"fc.d_max_roll":40,"fc.f_roll":120,"fc.p_pitch":47,"fc.i_pitch":84,"fc.d_pitch":34,"fc.d_max_pitch":46,"fc.f_pitch":125,"fc.p_yaw":45,"fc.i_yaw":80,"fc.f_yaw":120,"rates.type":3,"rates.rc_roll":7,"rates.rc_pitch":7,"rates.rc_yaw":7,"rates.super_roll":67,"rates.super_pitch":67,"rates.super_yaw":60,"rates.expo_roll":0,"rates.expo_pitch":0,"rates.expo_yaw":0,"o":{"veh.mass":"motor.kv":"prop.ct_scale":"s":{"master":100,"pi":100,"i":100,"d":100,"d_max":100,"ff":100,"pitch_pi":100,"pitch_d":100,"gyro_filter":100,"dterm_filter":100},"a":{"frame_color":"#17181b","arm_color":"#2a2b2e","prop_color":"#cfe3ea","motor_color":"#17181b","tpu_color":"#1c1d20","strap_color":"#17181b","led_color":"#29c4ff","led_mode":"solid","canopy":"none","carbon_finish":"matte"},"g":[1,25,155,"top",0,0],"p":["vanta-5","vanta-2207-1950","skarn-5136","kor-6s-1300","kuvars-4in1-55","kuvars-f7-pro","telgraf-air","telgraf-air-pro","tepe-stub","elr-nano-250","gps-m10","tpu-skids"],"t":{"n":"');
 
+/** The longest text a code may unpack to. A real build has about 2 KB. */
+const MAX_TEXT = 65_536;
+
 const ORDER = ['frame', 'motor', 'prop', 'battery', 'esc', 'fc', 'camera', 'vtx', 'antenna', 'receiver'] as const;
 interface Compact { n: string; p: string[]; g: [number, number, number, string, number, number]; t: TuneParams; o?: TuneParams; s?: TuneSliders; a: DroneAppearance }
 
@@ -78,7 +81,7 @@ export function readShared(text: string): { drone: DroneConfig; missing: string[
   const s = text.trim(), m = /AM1-([A-Za-z0-9_-]+)/.exec(s);
   try {
     if (m && !s.startsWith('{')) {
-      const c = JSON.parse(strFromU8(inflateSync(unb64(m[1]), { dictionary: DICTIONARY }))) as Partial<Compact>, p = Array.isArray(c.p) ? c.p : [], g = Array.isArray(c.g) ? c.g : [];
+      const c = JSON.parse(strFromU8(inflateSync(unb64(m[1]), { dictionary: DICTIONARY, out: new Uint8Array(MAX_TEXT) }))) as Partial<Compact>, p = Array.isArray(c.p) ? c.p : [], g = Array.isArray(c.g) ? c.g : [];
       return sanitize({ name: c.n, parts: { ...Object.fromEntries(ORDER.map((k, i) => [k, p[i]])), extras: p.slice(ORDER.length) }, props_out: g[0] !== 0, camera_tilt_deg: g[1], camera_fov_deg: g[2], battery_mount: g[3], battery_offset_mm: [g[4], g[5]], tune: c.t, overrides: c.o, sliders: c.s, appearance: c.a });
     }
     const j = obj(JSON.parse(s));

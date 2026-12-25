@@ -29,6 +29,7 @@ import { applyEnvironment, hoverStick, withTune } from './params';
 import { Race } from './race';
 import { Playback, Recorder, bestKey, loadRecording, makePose, saveRecording } from './recording';
 import { ReplayPlayer, RotorTable } from './replay';
+import { MAX_PILOTS } from '../net/protocol';
 import { SignalModel, radioOf } from './signal';
 import { StartStand, leanOn, standLean } from './stand';
 
@@ -44,8 +45,10 @@ export interface SessionExtension {
   readonly ownsReset: boolean;
   /** Settings that hold for this flight only, e.g. calm air in the first lessons. */
   readonly gameplay?: Partial<GameplaySettings>;
-  /** Drives recording, time and prompts. */
-  update(dt: number, input: InputFrame): void;
+  /** Others fly the same race: seconds since GO by the clock of all, null while the start is open. It does not stop for a pause and nobody starts it over alone. */
+  clock?(): number | null | undefined;
+  /** Drives recording, time and prompts. @param dt time of the flight, `real` that of the clock on the wall: slow motion does not hold up others */
+  update(dt: number, input: InputFrame, real: number): void;
   /** 3D markers, ghosts. Called with the camera of this frame. */
   draw?(dt: number, camera: Vector3): void;
   /** `again` after a crash: the drone comes back, a running task goes on. Without it everything starts over. */
@@ -228,12 +231,15 @@ export class Session {
     const { map } = req;
     if (req.mode === 'race' || req.course) {
       const i = Math.max(0, map.courses.findIndex((x) => x.id === req.course));
-      this.course = map.courses[i] ?? null;
+      const c = map.courses[i];
+      this.course = c ? { ...c, laps: req.laps ?? c.laps } : null;
+      this.records = !map.id.startsWith('room-') && (!c || req.laps === undefined || req.laps === c.laps);
       this.gates = world.gates[i] ?? [];
     }
     // Balloons, rotors and flags have no place yet, their bodies all lie at the middle of the map. The racing line would go around that heap and through the real thing.
     world.update(0, this.worldTime, engine.camera);
     this.findStart();
+    if (req.online) this.lineUp(req.online.lane);
     if (this.course && this.gates.length && (req.mode === 'race' || req.mode === 'editor_test')) this.setupRace();
     this.placeStand();
     this.placePilot();
@@ -289,11 +295,13 @@ export class Session {
     this.rig.fpv.latency = feed.latency ? (part<{ latency_ms: number } & ReturnType<typeof part>>(this.drone.parts.camera)?.latency_ms ?? 0) / 1000 : 0;
   }
 
+  /** False for a race with another number of laps than the course has, and on a map that belongs to the host of a room. */
+  private records = true;
   private setupRace(): void {
     const { course, gates } = this;
     if (!course) return;
-    const best = bestFor(this.req.map.id, course.id);
-    this.race = new Race(course, gates, bus.emit as never, { best, tolerance: settings.value.gameplay.gate_assist ? 0.45 : undefined });
+    const best = this.records ? bestFor(this.req.map.id, course.id) : undefined;
+    this.race = new Race(course, gates, bus.emit as never, { best, records: this.records, tolerance: settings.value.gameplay.gate_assist ? 0.45 : undefined });
     this.plan = planCourse(course, gates, this.craft, { level: 0.6, start: { pos: this.start.pos, dir: a.set(0, 0, -1).applyQuaternion(this.start.quat).clone() }, clear: (x, y) => this.clear(x, y) });
     this.track = this.plan.line;
     this.guide.setLine(this.track);
@@ -335,6 +343,23 @@ export class Session {
     }
     this.start.quat.copy(s.quat);
     this.start.pos.copy(this.rest(s.pos));
+  }
+  /** Drones that start together stand beside each other, further rows behind. Every browser finds the same places. */
+  private lineUp(lane: number): void {
+    const { pos, quat } = this.start, small = this.req.map.scale === 'whoop', gap = small ? 0.35 : 1.1, free: Vector3[] = [pos.clone()];
+    const up = new Vector3(0, 0.3, 0), from = pos.clone().add(up), ahead = new Vector3(0, 0, small ? -0.8 : -2.5).applyQuaternion(quat), half = small ? 0.11 : 0.17, corner = new Vector3();
+    // Not over an edge: the ground is as high below every arm
+    const even = (p: Vector3): boolean => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([x, z]) => Math.abs(this.rest(corner.set(x! * half, 0, z! * half).applyQuaternion(quat).add(p)).y - p.y) < (small ? 0.03 : 0.12));
+    // Where the start stands on something small, the others start from the floor around it
+    for (const drop of small ? [0.05, 0.9] : [0.35, 1.5]) for (const row of [0, 1, 2, 3]) for (const side of [0, -1, 1, -2, 2]) {
+      if (free.length >= MAX_PILOTS) break;
+      const p = new Vector3(side * gap, 0, row * gap * 1.4).applyQuaternion(quat).add(pos);
+      p.copy(this.rest(p));
+      const over = p.clone().add(up);
+      if (free.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < gap * 0.9) || Math.abs(p.y - pos.y) > drop || !even(p) || !this.clear(from, over) || !this.clear(over, over.clone().add(ahead))) continue;
+      free.push(p);
+    }
+    this.start.pos.copy(free[lane % free.length]!);
   }
   private placeStand(): void {
     const { block, start } = this;
@@ -510,8 +535,21 @@ export class Session {
 
   // ───────────────────────────── Placing the drone
 
+  /** The next race against the same people on the same course. */
+  nextRound(): void {
+    if (this.replay) { this.replay = this.reviewed = null; this.rig.tv = null; hud.visible.value = true; hud.replaying.value = false; this.listenFree(); }
+    if (this.guest) this.setGuest(null);
+    this.setPhoto(false);
+    this.reset(false, true);
+  }
   /** Back to the start block. Everything that has to happen is synchronous, the next picture shows the new position. */
-  reset(again = false): void {
+  reset(again = false, round = false): void {
+    const phase = this.race?.state.phase;
+    if (!round && this.extension?.clock?.() !== undefined && (phase === 'running' || phase === 'finished')) {
+      // The race of the others goes on, a new start is only another place
+      if (phase === 'running') this.place(this.block.pos, this.block.quat);
+      return;
+    }
     if (!again) {
       this.finishAge = -1;
       this.pendingResult = null;
@@ -570,7 +608,7 @@ export class Session {
     if (this.extension?.ownsReset) { this.extension.reset(true); return; }
     if (this.race && this.race.passed > 0 && this.race.state.phase === 'running' && this.crash) this.respawn(); else this.restart();
   }
-  restart(): void { this.reset(); }
+  restart(): void { if (this.race?.passed && this.extension?.clock?.() !== undefined) this.respawn(); else this.reset(); }
 
   /** T: at the last gate with the clock running, or a few seconds back in free flight. */
   respawn(): void {
@@ -693,7 +731,7 @@ export class Session {
         this.simulate(simDt, input);
         simMs = performance.now() - t1;
         this.events();
-        this.extension?.update(simDt, input);
+        this.extension?.update(simDt, input, dt);
         this.watch(simDt, sim.state, input);
         this.readSubject(sim.state);
       } else if (this.phase !== 'rewind') this.readSubject(sim.state);
@@ -762,6 +800,12 @@ export class Session {
     if (auto) this.flyBot(Math.min(dt, slice));
     sticks1[0] = f.roll; sticks1[1] = f.pitch; sticks1[2] = f.yaw; sticks1[3] = f.throttle;
     const mode = this.forcedMode ?? f.mode;
+    if (race && this.extension?.clock) {
+      race.follow(this.extension.clock());
+      // The race did not wait for a pause or a late start: the recording has the same gap, otherwise its ghost would be ahead of the run
+      const gap = race.state.phase === 'running' ? race.state.time - this.recorder.now : 0;
+      if (gap > 0.3 && this.extension.clock() !== undefined) this.recorder.skip(gap);
+    }
     const frozen = sim.input[I.frozen] > 0.5;
     this.deps.input.assist = this.hold || (frozen && !race && sim.state[S.agl] > 0.3) ? 'held' : frozen || mode !== ANGLE ? 'off' : sim.state[S.landed] > 0.5 || sim.state[S.in_contact] > 0.5 || sim.state[S.agl] < 0.12 ? 'ground' : sim.state[S.agl] < 2.5 ? 'low' : 'air';
     this.deps.input.climb = sim.state[S.vy];
@@ -967,7 +1011,7 @@ export class Session {
     const show = !!race && race.state.phase !== 'finished' && !this.replay && !this.photo;
     guide.root.visible = show;
     const t = race ? race.state.time : -1;
-    const running = race?.state.phase === 'running' && !this.replay;
+    const running = race?.state.phase === 'running' && !this.replay && this.extension?.clock?.() === undefined;
     const cam = this.deps.engine.camera.position;
     this.ghosts.best?.update(t, cam, running && g.ghost === 'best');
     this.ghosts.author?.update(t, cam, running && g.ghost === 'author');
@@ -1096,13 +1140,13 @@ export class Session {
     if (!race || !course || this.replay) return;
     const { map } = this.req;
     const recording = this.recorder.finish({ drone: this.drone, map: map.id, course: course.id, time });
-    const previous = bestFor(map.id, course.id)?.time;
+    const previous = this.records ? bestFor(map.id, course.id)?.time : undefined;
     this.finish({
-      kind: 'race', map, drone: this.drone.name, course, time, laps, medal: race.state.medal, previous, best,
+      kind: 'race', map, drone: this.drone.name, course, time, laps, medal: race.state.medal, previous, best, online: this.extension?.clock?.() !== undefined,
       save: async () => { await saveRecording(recording); },
       watch: () => this.review(recording),
     });
-    if (this.demo) return; // the bot sets no records
+    if (this.demo || !this.records) return; // the bot sets no records
     const key = bestKey(map.id, course.id);
     if (previous === undefined || time < previous) { void saveRecording(recording, key); void this.setGhost('best', recording); }
     void submitTime({ map: map.id, course: course.id, drone: this.drone.id, time, laps, date: new Date().toISOString(), recording: key, splits: race.state.splits.slice() });
@@ -1128,6 +1172,7 @@ export class Session {
   startReplay(rec: Recording): ReplayPlayer {
     const { sim } = this.deps;
     this.replay = new ReplayPlayer(rec, new RotorTable(sim, this.params));
+    hud.replaying.value = true;
     this.rig.tv = new TvDirector(this.replay.playback, (o, d, m) => sim.raycast(o, d, m), (x, z) => this.world.groundHeight(x, z), this.subject.radius, this.world.crowns?.());
     this.rig.setMode('tv', this.subject);
     this.guide.root.visible = false;
@@ -1147,6 +1192,7 @@ export class Session {
     const result = this.reviewed;
     if (!this.replay || !result) return false;
     this.replay = this.reviewed = null;
+    hud.replaying.value = false;
     this.rig.tv = null;
     // The simulator stood still meanwhile: the drone hovers where it was behind the finish.
     this.readSubject(this.deps.sim.state);
@@ -1160,6 +1206,7 @@ export class Session {
   stopReplay(): void {
     if (!this.replay) return;
     this.replay = null;
+    hud.replaying.value = false;
     this.rig.tv = null;
     this.rig.setMode(this.wantedCamera, this.subject);
     this.reset();

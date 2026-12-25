@@ -156,7 +156,7 @@ export class App implements AppApi {
     let times = Infinity;
     try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
     if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
-    const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined } : null;
+    const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined, online: undefined } : null;
     try { sessionStorage.setItem(LOST, 'null'); if (flown) sessionStorage.setItem(LOST, JSON.stringify(flown)); } catch { /* the map is too large to keep: the start screen comes back instead */ }
     setTimeout(() => location.reload(), 400);
   }

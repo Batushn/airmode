@@ -104,6 +104,8 @@ export interface ResultView {
   next?: { label: L10n; run: () => void };
   /** What the coach saw: one to three pieces of advice, most useful first, some with the lesson that trains it. May arrive a moment after the result. */
   advice?: { text: L10n; lesson?: string }[];
+  /** Flown against others: the table of the room belongs beside it. */
+  online?: boolean;
   /** Offers "Save replay". Resolves when it is stored. */
   save?: () => Promise<void>;
   /** Watch what was just flown. */
@@ -114,6 +116,9 @@ export interface ResultView {
 export const sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 /** Arrow at the edge of the picture while the next gate is out of sight, written every frame. `on` is how clearly it is drawn (0..1), `angle` in radians clockwise from the top. */
 export const gatePointer = { on: 0, angle: 0, distance: 0, missed: false };
+/** Names over the drones of the others, written every frame: place in the picture 0..1 from the top left, metres to the camera. */
+export interface PilotTag { slot: number; name: string; color: string; x: number; y: number; on: number; distance: number }
+export const pilotTags: PilotTag[] = [];
 /** The same for a demonstration of the lesson. */
 export const demoSticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 
@@ -156,6 +161,10 @@ export const hud = {
   keys: signal(false),
   result: signal<ResultView | null>(null),
   photo: signal(false),
+  /** A replay runs in place of the flight. */
+  replaying: signal(false),
+  /** The flight belongs to the room, see game/online.ts. A pilot in a room can also fly alone meanwhile. */
+  together: signal(false),
 };
 
 /** True while the sticks belong to the drone: menus over the game take the navigation back. */

@@ -28,6 +28,8 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 - **Ayar**: bir tuner'ın beklediği her değer, uçarken canlı; basamak yanıtı tezgâhı, CLI içe ve dışa aktarma, spektrumlu ve öneri veren blackbox görüntüleyici.
 - **Eğitim**: ilk hover'dan matty flip'e uzanan müfredat, çubukları gösteren hayalet, neyi yanlış yaptığını söyleyen geri bildirim.
 - **26 harita**: yarış pistleri, bandolar, liman, kanyon, dağlar, gerçek ölçekli whoop evi ve Türkiye'den altı gerçek yer: İzmir Saat Kulesi, Efes, Galata Kulesi, Kapadokya, Pamukkale ve Sümela.
+- **Çevrimiçi**: bir oda aç, linki gönder ya da herkese açık listede göster; 8 pilota kadar yarışın veya serbest uçun, kendi haritanda da olur.
+  Hesap ve oyun sunucusu yok, tarayıcılar birbirine doğrudan bağlanır.
 - **Harita tasarımcısı**: arazi, nesneler, parkurlar, ışık ve hava. Haritanı bağlantı ya da dosya olarak paylaş.
 - **Yarış, freestyle, hayaletler, tekrarlar**, OSD düzenleyici, Türkçe ve İngilizce arayüz.
 
@@ -45,6 +47,18 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 | **Telefon** | İki dokunmatik çubuk. |
 
 Giriş gecikmesi en düşük Chromium tabanlı tarayıcılarda olur. Ayrı ekran kartı iyi olur; *düşük* ayar tümleşik kartlar içindir.
+
+## Başkalarıyla uçmak
+
+Menüdeki *Çevrimiçi* açık odaları gösterir, kendi odanı da oradan açarsın. Haritayı oda sahibi seçip başlatır, herkes kendi tarayıcısında uçar; yani
+stickler tek başına uçarken nasılsa öyledir. Bilmekte fayda var:
+
+- Oda, oda sahibinin tarayıcısında yaşar. O çıkınca kapanır; interneti en iyi olan kurarsa iyi olur.
+- Tarayıcılar doğrudan konuşur. Oda sahibi ve odadaki pilotlar, her eşler arası oyunda olduğu gibi birbirinin IP adresini görebilir. Odayı bunu
+  bilerek aç ya da katıl.
+- Birbirini bulma işi herkese açık Nostr aracıları üzerinden olur. Adresler şifreli gider. Listedeki bir odanın adı, haritası ve kodu herkese görünür.
+- Trafiğin kendisi için aracı yok, bu yüzden bazı mobil ve iş yeri ağları birbirine bağlanamaz. Odayı başkasının kurması çoğu zaman çözer.
+- Drone'lar birbirine çarpmaz, süreler her tarayıcının bildirdiği gibi kabul edilir.
 
 ## Kendin derle
 

@@ -8,6 +8,7 @@ import { dailyFor, dailyStreak } from '../../game/daily';
 import { nextOf } from '../../game/lessons/order';
 import { allDrones, allMaps, builtinMaps, currentDrone, droneStats, lastSession, launch, lessons, mapInfo } from '../content';
 import { touchScreen } from '../hud-state';
+import { hostName, room } from '../online';
 import { Button, clickSound, decimal, Icon, IconButton, Specs } from '../kit';
 import { int, speed, weight } from '../lib/format';
 import { StickView } from '../lib/sticks';
@@ -33,6 +34,7 @@ function useItems(): Item[] {
       return `${t(today.name)}, ${n ? t(L('{n} of 3 tasks done', '3 görevden {n} tamam'), { n }) : t(L('three tasks, the same for everybody', 'üç görev, herkes için aynı'))}${row > 1 ? t(L('. {n} days in a row', '. {n} gündür üst üste'), { n: row }) : ''}`;
     }, run: () => { void launch({ map: today, drone, mode: 'freestyle' }); } }] : []),
     { id: 'race', label: L('Races', 'Yarışlar'), note: () => (bestTimes.value.length ? t(L('{n} of {m} courses have your time', '{m} parkurun {n} tanesinde süren var'), { n: new Set(bestTimes.value.map((b) => `${b.map}/${b.course}`)).size, m: courses }) : t(L('{m} courses, no times yet', '{m} parkur, henüz süren yok'), { m: courses })), run: () => go('race') },
+    { id: 'online', label: L('Online', 'Çevrimiçi'), note: () => (room.value ? t(L('You are in the room of {n}', 'Bir odadasın, oda sahibi {n}'), { n: hostName.value }) : t(L('Race your friends, or whoever is there', 'Arkadaşlarınla ya da kim varsa onunla yarış'))), run: () => go('online') },
     { id: 'maps', label: L('Maps', 'Haritalar'), note: () => t(L('{n} places, from a living room to a mountain', 'Oturma odasından dağa {n} yer'), { n: allMaps.value.length }), run: () => go('maps') },
     { id: 'garage', label: L('Garage', 'Garaj'), note: () => t(L('Build, tune and paint your drones', 'Drone’larını topla, ayarla, boya')), run: () => go('garage') },
     { id: 'designer', label: L('Map designer', 'Harita tasarımı'), note: () => t(L('Make a track and race it', 'Kendi pistini kur, yarış')), run: () => go('designer') },

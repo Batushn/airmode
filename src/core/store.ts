@@ -6,7 +6,7 @@ import { defaultSettings } from './defaults';
 import { lang } from './i18n';
 import type { BestTime, DroneConfig, GameMode, MapDef, Settings } from './types';
 
-export type Screen = 'home' | 'maps' | 'race' | 'train' | 'garage' | 'tune' | 'designer' | 'replays' | 'blackbox' | 'settings' | 'credits' | 'game';
+export type Screen = 'home' | 'maps' | 'race' | 'online' | 'train' | 'garage' | 'tune' | 'designer' | 'replays' | 'blackbox' | 'settings' | 'credits' | 'game';
 export interface Route { screen: Screen; /** e.g. settings tab, map id, lesson id */ arg?: string; mode?: GameMode }
 
 export const settings = signal<Settings>(defaultSettings());

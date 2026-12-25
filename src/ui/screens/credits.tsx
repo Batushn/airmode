@@ -15,6 +15,7 @@ const SOFTWARE: [name: string, licence: string, url: string, use: L10n][] = [
   ['meshoptimizer', 'MIT', 'https://github.com/zeux/meshoptimizer', L('Model compression', 'Model sıkıştırma')],
   ['Preact and signals', 'MIT', 'https://preactjs.com', L('Interface', 'Arayüz')],
   ['fflate', 'MIT', 'https://github.com/101arrowz/fflate', L('Compression', 'Sıkıştırma')],
+  ['noble-secp256k1', 'MIT', 'https://github.com/paulmillr/noble-secp256k1', L('Signatures for finding other pilots', 'Diğer pilotları bulurken imzalar')],
   ['Archivo', 'OFL 1.1', 'https://github.com/Omnibus-Type/Archivo', L('Typeface, Omnibus-Type', 'Yazı tipi, Omnibus-Type')],
   ['Betaflight', 'GPL-3.0', 'https://betaflight.com', L('Origin of the flight controller algorithms', 'Uçuş kontrolcüsü algoritmalarının kaynağı')],
 ];

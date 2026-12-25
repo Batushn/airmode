@@ -38,6 +38,9 @@ export class Recorder {
   /** The craft was moved: the next frame starts a new piece, nothing is interpolated across. */
   cut(): void { this.started = false; }
 
+  /** Time went on without a flight. */
+  skip(dt: number): void { this.t += dt; this.started = false; }
+
   /** @param state simulator state after a step of `dt`, @param input input block of that step (roll, pitch, yaw, throttle first) */
   add(dt: number, state: Float32Array, input: ArrayLike<number>): void {
     const c = this.cur;

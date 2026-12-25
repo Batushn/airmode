@@ -14,10 +14,12 @@ import { CoursePlan, MedalMark, MedalScale } from '../lib/course';
 import { BlackboxActions, BlackboxView, moduleExport } from '../lib/modules';
 import { delta, int, medalFor, MEDAL, time } from '../lib/format';
 import { SettingsPanel } from '../screens/settings/index';
+import { room, toRoom } from '../online';
 import { startLesson } from '../screens/train';
+import { quitRoom } from './together';
 import { KeyList } from './action-hint';
 
-export function leave(): void { paused.value = false; app.quit(); resetHud(); back(); }
+export function leave(): void { if (hud.together.peek() && room.peek()) { toRoom(); return; } paused.value = false; app.quit(); resetHud(); back(); }
 /** Out of a replay: to the result it was opened from, or to the menu. */
 function closeReplay(): void { if (!app.closeReplay()) leave(); }
 export function again(): void { paused.value = false; hud.result.value = null; app.restart(); }
@@ -40,17 +42,19 @@ export function PauseMenu() {
   const resume = () => { paused.value = false; app.resume(); };
   useLayoutEffect(() => pushLayer(root.current!, () => { if (state.current === 'menu') resume(); else setView('menu'); }), []);
   const map = pendingMap.value, course = hud.course.value, r = hud.race.value, l = hud.source.value === 'touch' ? null : hud.lesson.value;
+  const shared = hud.together.value ? room.value : null;
   const items: MenuItem[] = [
     { id: 'resume', label: L('Keep flying', 'Uçmaya devam'), run: resume, sound: 'confirm' },
     // A finger reaches the buttons on the lesson card, a pad and a radio find them here
     ...(l?.demo ? [{ id: 'demo', label: L('Show me this step', 'Bu adımı göster'), run: () => { resume(); l.demo!(); } }] : []),
     ...(l?.skip ? [{ id: 'skip', label: L('Skip this step', 'Bu adımı atla'), run: () => { resume(); l.skip!(); } }] : []),
-    { id: 'restart', label: r ? L('Restart race', 'Yarışı baştan başlat') : hud.lesson.value ? L('Restart lesson', 'Dersi baştan başlat') : L('Back to the start', 'Başa dön'), run: () => { again(); app.resume(); } },
+    ...(shared ? [] : [{ id: 'restart', label: r ? L('Restart race', 'Yarışı baştan başlat') : hud.lesson.value ? L('Restart lesson', 'Dersi baştan başlat') : L('Back to the start', 'Başa dön'), run: () => { again(); app.resume(); } }]),
     ...(tune ? [{ id: 'tune', label: L('Tune the drone', 'Drone’u ayarla'), run: () => setView('tune') }] : []),
     { id: 'blackbox', label: L('Blackbox', 'Blackbox'), run: () => setView('blackbox') },
     { id: 'settings', label: L('Settings', 'Ayarlar'), run: () => setView('settings') },
     { id: 'photo', label: L('Photo mode', 'Fotoğraf modu'), run: () => { paused.value = false; hud.photo.value = true; app.photo(true); } },
-    { id: 'quit', label: route.value.mode === 'editor_test' ? L('Back to the designer', 'Tasarıma dön') : L('Leave', 'Çık'), run: leave, sound: 'back' },
+    ...(shared ? [{ id: 'room', label: L('Back to the room', 'Odaya dön'), run: toRoom, sound: 'back' as const }] : []),
+    { id: 'quit', label: shared ? (shared.host ? L('Close the room', 'Odayı kapat') : L('Leave the room', 'Odadan çık')) : route.value.mode === 'editor_test' ? L('Back to the designer', 'Tasarıma dön') : L('Leave', 'Çık'), run: shared ? () => void quitRoom() : leave, sound: 'back' },
   ];
   return (
     <section ref={root} class={`over pause ${view === 'menu' ? '' : 'pause-wide'}`} data-hit role="dialog" aria-modal="true" aria-label={t(L('Paused', 'Duraklatıldı'))}>

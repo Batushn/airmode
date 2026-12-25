@@ -4,6 +4,7 @@ import { route } from '../core/store';
 import type { InputFrame } from '../core/types';
 import { builtinMaps, currentDrone, droneById, launch } from '../ui/content';
 import { note } from '../ui/hud-state';
+import { entering, room } from '../ui/online';
 import { leave } from '../ui/hud/menus';
 import type { App } from './app-impl';
 import type { CameraMode } from './cameras';
@@ -37,12 +38,14 @@ export class Attract {
   /** Every frame. `input` only while a session runs. */
   update(dt: number, input: InputFrame | null): void {
     if (!this.running) {
-      const waiting = route.peek().screen === 'home' && !document.hidden && !input;
+      const waiting = route.peek().screen === 'home' && !document.hidden && !input && !room.peek() && !entering.peek();
       this.idle = waiting ? this.idle + dt : 0;
       if (this.idle > IDLE) void this.start();
       return;
     }
     if (!input || !this.app.session) return;
+    // A real flight has taken its place
+    if (!this.app.session.demo) { this.running = false; return; }
     if (Math.abs(input.roll) > 0.3 || Math.abs(input.pitch) > 0.3 || Math.abs(input.yaw) > 0.3 || input.actions.length) { this.stop(); return; }
     this.shown += dt;
     const view = Math.floor(this.shown / CUT);

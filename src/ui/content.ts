@@ -38,8 +38,9 @@ export const lastSession = signal<LastSession | null>(readLast());
 
 let launching = false;
 /** Opens the loading screen, starts the session and returns to the menu when that fails. */
-export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo | MapDef }): Promise<void> {
-  if (launching) return;
+/** False when it did not come to a flight, the reason is on the screen then. */
+export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo | MapDef }): Promise<boolean> {
+  if (launching) return false;
   launching = true;
   try {
     resetHud();
@@ -52,9 +53,10 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     const full: SessionRequest = { ...req, map };
     hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };
     await app.start(full);
-    if (req.autopilot || req.mode === 'editor_test') return; // a demonstration is nothing to continue, a test flight belongs to the designer
+    if (req.autopilot || req.mode === 'editor_test' || req.online) return true; // a demonstration is nothing to continue, a test flight belongs to the designer, one with others to their room
     lastSession.value = { map: map.id, course: req.course, mode: req.mode };
     try { localStorage.setItem(LAST, JSON.stringify(lastSession.value)); } catch { /* private window: forgotten after this visit */ }
+    return true;
   } catch (e) {
     console.error('session failed to start', e);
     back();
@@ -62,6 +64,7 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     toast(!navigator.onLine ? t(L('There is no connection and this map was never opened here. Maps you have flown before also work offline.', 'Bağlantı yok ve bu harita burada hiç açılmadı. Daha önce uçtuğun haritalar internetsiz de çalışır.'))
       : files ? t(L('Some files of this map did not arrive. Check the connection and try again, or load the page again.', 'Bu haritanın bazı dosyaları inmedi. Bağlantıyı kontrol edip tekrar dene ya da sayfayı yenile.'))
       : t(L('The map could not be loaded: {why}', 'Harita yüklenemedi: {why}'), { why }), { kind: 'error', time: 9000 });
+    return false;
   } finally { hud.loading.value = null; launching = false; }
 }
 /** The map on the loading screen before its definition has arrived. */

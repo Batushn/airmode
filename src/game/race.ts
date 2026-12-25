@@ -25,6 +25,8 @@ export interface RaceOptions {
   tolerance?: number;
   /** Seconds from "3" to GO. */
   countdown?: number;
+  /** False when it cannot be compared with other runs: no medal, no best. */
+  records?: boolean;
 }
 
 export interface RaceInput { armed: boolean; /** Launch control holds the craft, so it is free to move and may jump the start. */ launch?: boolean }
@@ -91,6 +93,17 @@ export class Race {
   /** Call after a teleport: the jump is not a flight path, and what was missed before it lies ahead again. */
   moved(): void { this.clearHints(); this.state.missed = this.state.wrong_way = false; }
 
+  /** Against others everybody follows one clock. @param at seconds since GO, negative before it, null while nobody knows when it is. Undefined gives the clock back to this race. */
+  follow(at: number | null | undefined): void {
+    this.shared = at;
+    if (at === null || at === undefined) return;
+    const s = this.state;
+    if (s.phase === 'countdown') this.countLeft = Math.max(1e-6, -at);
+    // The simulated time falls behind on a slow computer or in a pause, the race does not wait
+    else if (s.phase === 'running') { const d = at - s.time; s.time = Math.max(s.splits.at(-1) ?? 0, Math.abs(d) > 0.3 ? at : s.time + d * 0.08); }
+  }
+  private shared: number | null | undefined;
+
   /** Time until the craft may leave. Splitting a frame at GO keeps the clock exact. */
   get untilGo(): number { return this.state.phase === 'countdown' ? this.countLeft : Infinity; }
 
@@ -99,9 +112,15 @@ export class Race {
     const s = this.state;
     if (s.phase === 'finished' || !this.gates.length) return;
     if (s.phase === 'staging') {
-      if (!input.armed) return;
+      if (this.shared === undefined) {
+        if (!input.armed) return;
+        this.countLeft = this.countLength;
+      } else {
+        if (this.shared === null || this.shared < -START_COUNT) return;
+        this.countLeft = Math.max(1e-6, -this.shared);
+        this.countLength = START_COUNT;
+      }
       s.phase = 'countdown';
-      this.countLeft = this.countLength;
     }
     if (s.phase === 'countdown') {
       this.countLeft -= dt;
@@ -177,8 +196,9 @@ export class Race {
     const s = this.state;
     s.phase = 'finished';
     s.time = time;
-    s.medal = medalFor(time, this.course.medals);
-    const best = !this.best || time < this.best.time;
+    const counts = this.opts.records !== false;
+    s.medal = counts ? medalFor(time, this.course.medals) : undefined;
+    const best = counts && (!this.best || time < this.best.time);
     s.delta = this.best ? time - this.best.time : undefined;
     this.emit('race:finish', { time, laps: s.lapTimes.slice(), medal: s.medal, best });
     if (best) this.best = { time, laps: s.lapTimes.slice(), splits: s.splits.slice() };

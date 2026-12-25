@@ -43,7 +43,7 @@ export function pushLayer(root: HTMLElement, back?: () => void): () => void {
 }
 export function focusFirst(root: HTMLElement = scope()): void {
   const list = targets(root);
-  const el = root.querySelector<HTMLElement>('[data-autofocus]') ?? list.find((e) => e.matches('[aria-selected=true]')) ?? list.find((e) => !e.matches('.k-dialog > header *')) ?? list[0];
+  const el = root.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ?? list.find((e) => e.matches('[aria-selected=true]')) ?? list.find((e) => !e.matches('.k-dialog > header *')) ?? list[0];
   el?.focus({ preventScroll: true });
 }
 

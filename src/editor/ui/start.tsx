@@ -7,7 +7,6 @@ import { builtinMaps } from '../../ui/content';
 import { Button, clickSound, confirm, hoverSound, IconButton, toast } from '../../ui/kit';
 import { MapPicture } from '../../ui/lib/course';
 import { size } from '../../ui/lib/format';
-import { MapFormatError, parseMapText } from '../codec';
 import { download, fileName, forgetMap, loadThumb } from '../storage';
 import { formatMap } from '../codec';
 import { duplicateMap, TEMPLATES } from '../templates';
@@ -16,11 +15,10 @@ import { useDesigner } from './context';
 
 export function StartPage() {
   const d = useDesigner(), own = [...userMaps.value].reverse(), built = builtinMaps.value;
-  const file = (): void => { void pickFile().then((text) => { if (text !== null) openText(text); }); };
-  const openText = (text: string): void => { try { void d.receive(parseMapText(text)); } catch (e) { toast(e instanceof MapFormatError ? e.text : L('This is not an AIRMODE map.', 'Bu bir AIRMODE haritası değil.'), { kind: 'error' }); } };
-  const paste = (): void => { void navigator.clipboard.readText().then(openText, () => toast(L('The browser does not allow reading the clipboard. Open the link itself instead.', 'Tarayıcı panoyu okumaya izin vermiyor. Bunun yerine bağlantıyı doğrudan aç.'), { kind: 'warn' })); };
+  const file = (): void => { void pickFile().then((text) => { if (text !== null) d.openText(text); }); };
+  const paste = (): void => { void navigator.clipboard.readText().then((x) => d.openText(x), () => toast(L('The browser does not allow reading the clipboard. Open the link itself instead.', 'Tarayıcı panoyu okumaya izin vermiyor. Bunun yerine bağlantıyı doğrudan aç.'), { kind: 'warn' })); };
   // A file may be dropped anywhere on the page
-  const drop = (e: DragEvent): void => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) void f.text().then(openText); };
+  const drop = (e: DragEvent): void => { e.preventDefault(); const f = e.dataTransfer?.files[0]; if (f) void f.text().then((x) => d.openText(x)); };
   return (
     <main class="ed-start" data-hit onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       <header>

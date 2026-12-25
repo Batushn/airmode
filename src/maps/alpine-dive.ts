@@ -85,7 +85,7 @@ const hut: ObjectDef[] = [
   put('bridge_sign', 'trail_sign', [131, 5], -60, { seed: 5 }),
 ];
 /** Fences above the hut: x, z, yaw with +Z down the slope, slope, length. */
-const FENCES: [number, number, number, number, number][] = [[196, -119, -42, 49, 16], [250, -80, 11, 43, 20], [275, -142, 13, 50, 16], [110, -141, -24, 35, 16], [171, -119, 72, 40, 20], [180, -148, 2, 50, 16], [236, -105, 27, 51, 12]];
+const FENCES: [number, number, number, number, number][] = [[196, -119, -42, 49, 16], [250, -80, 11, 43, 20], [275, -142, 13, 50, 16], [110, -141, -24, 35, 16], [171, -119, 72, 40, 20], [180, -148, 2, 50, 16], [236, -105, 27, 50, 12]];
 const mountain: ObjectDef[] = [
   put('cross', 'summit_cross', SUMMIT, 150, { height: 5.5 }, -0.1),
   put('summit_flag', 'wind_sock', [-206, -476], 0, { height: 3, size: 1.1 }),
@@ -112,7 +112,7 @@ const course: ObjectDef[] = [
   put('gp8', 'gate_hoop', [-6, 227], facing(60, 0), { diameter: 2.6, height: 3.2, color: ORANGE }),
   fix('gp9', 'gate_champ', [70, ICE, 254], facing(50, 34), { color: YELLOW, accent: INK, sponsor: 'kestrix', number: 9 }),
   fix('gp10', 'pylon_air', [97, ICE, 306], facing(-6, 40), { height: 7, color: RED, accent: WHITE, sponsor: 'signal9', side: 'right' }),
-  put('gp11', 'gate_7x6', [85, 364], facing(-24, 36), { color: BLUE, accent: WHITE, sponsor: 'nordprop', number: 11 }),
+  put('gp11', 'gate_champ', [85, 364], facing(-24, 36), { color: BLUE, accent: WHITE, sponsor: 'nordprop', number: 11 }),
   put('hut_gate', 'gate_inflatable', [121, -34], facing(-14, 32), { width: 7, height: 4.6, color: ORANGE, accent: INK, sponsor: 'kestrix' }),
   put('couloir_gate', 'gate_inflatable', [-98, -178], facing(9, 30), { width: 7, height: 4.6, color: BLUE, accent: WHITE, sponsor: 'nordprop' }),
   ...[-1, 1].map((s) => put(`lip${s}`, 'flag_feather', [50 - s * 8, 121 - s * 3], facing(-14, 38), { height: 4, color: YELLOW, accent: INK, sponsor: 'kestrix', side: s > 0 ? 'left' : 'right' })),
@@ -159,7 +159,7 @@ const scatter: ScatterDef[] = [
 // ───────── lines
 
 const dive: CourseDef = {
-  id: 'dive', name: L('The Dive', 'Büyük Dalış'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 76, silver: 57, gold: 47, author: 42 },
+  id: 'dive', name: L('The Dive', 'Büyük Dalış'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 69, silver: 52, gold: 43, author: 38.5 },
   gates: [
     { pos: atTop(19.6, DOCK + 2.3, -8.3), rot: [0, LINE_YAW - 45, 0], size: [6, 4.4] },
     { pos: [306, 565, -228], rot: [0, 72, 0], size: [14, 11], kind: 'checkpoint' },
@@ -172,14 +172,14 @@ const dive: CourseDef = {
   line: [[370, 602, -202], [334, 581.8, -216], [297, 566, -231], [258, 557.4, -241], [224, 526.8, -240], [198, 512.4, -226], [178, 505.8, -191], [153, 492.6, -159], [131, 480.3, -124], [124, 476.5, -83], [123, 458.3, -48], [110, 441.1, -15], [97, 405.8, 7], [87, 372.4, 36], [77, 343.3, 69], [65, 312.2, 98], [46, 280.4, 129], [28, 250.5, 157], [13, 226.9, 191], [-1, 211.4, 230], [-10, 203.1, 272]],
 };
 const summit: CourseDef = {
-  id: 'summit', name: L('Summit to ice', 'Zirveden buza'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 90, silver: 67.5, gold: 56, author: 50 },
+  id: 'summit', name: L('Summit to ice', 'Zirveden buza'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 92, silver: 69, gold: 57, author: 51 },
   gates: [{ pos: [-203.5, 856.5, -455], rot: [0, 200, 0], size: [9, 7] }, { object: 'arch' }, { object: 'couloir_gate' }, { object: 'finish', kind: 'finish' }],
   line: [[-202, 843.3, -447], [-196, 813.8, -427], [-191, 785.9, -412], [-185, 754.1, -395], [-179, 724.7, -377], [-173, 693.2, -360], [-166, 664.1, -343], [-159, 637.5, -325], [-150, 609.4, -305], [-142, 584.5, -287], [-132, 559.6, -265], [-117, 531, -229], [-106, 518.4, -200], [-95, 510.8, -169], [-84, 509.5, -138], [-76, 491.2, -112], [-69, 464.5, -90], [-72, 439.5, -65], [-82, 419.7, -39], [-92, 394.4, -15], [-96, 369.7, 5], [-95, 343.5, 29], [-91, 321.6, 54], [-87, 299, 77], [-81, 278.6, 103], [-70, 262, 130], [-60, 243, 156], [-48, 225.5, 183], [-38, 214.6, 212], [-28, 209, 244], [-19, 202.6, 276]],
 };
 const gp: CourseDef = {
-  id: 'ice-gp', name: L('Tarn Grand Prix', 'Buz Gölü Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 120, silver: 90, gold: 74.5, author: 66.5 },
+  id: 'ice-gp', name: L('Tarn Grand Prix', 'Buz Gölü Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 124, silver: 93, gold: 77, author: 69 },
   gates: [
-    { object: 'gp_arch' }, { object: 'gp2' }, { object: 'support3', opening: 0 }, { object: 'gp4' }, { object: 'gallery', opening: 0 }, { object: 'gp6' }, { object: 'gp7' },
+    { object: 'gp_arch' }, { object: 'gp2' }, { object: 'support3', opening: 0 }, { object: 'gp4' }, { object: 'gallery', opening: 0 }, { object: 'gallery', opening: 1, kind: 'checkpoint' }, { object: 'gp6' }, { object: 'gp7' },
     { object: 'gp8' }, { object: 'gp9' }, { object: 'gp10', kind: 'flag' }, { object: 'gp11' },
   ],
 };
@@ -217,6 +217,6 @@ const map: MapDef = {
   ],
   bounds: { radius: 770, ceiling: 950 },
   probe: { min: [378, 595, -214], max: [414, 610, -178], cell: 3 },
-  thumb: { pos: [428, 619, -150], yaw: 63, pitch: -10.6, fov: 58 },
+  thumb: { pos: [428, 619, -150], yaw: 55.5, pitch: -10.1, fov: 58 },
 };
 export default map;

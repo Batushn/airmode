@@ -18,7 +18,7 @@ export interface Step {
   rise: number;
   /** Peak above the asked rate, %. */
   over: number;
-  /** From the stick movement until the rate stays within 5 %, ms. */
+  /** From the stick movement until the rate stays within 5 %, of slow craft within 5 deg/s, ms. */
   settle: number;
 }
 export interface Flip { /** 360 degrees from the start of the stick movement, s. */ time: number; /** Rate against the direction of the flip after centring, % of the flip rate. */ bounce: number; /** Until the rate stays below 3 % of the flip rate, ms after centring. */ settle: number }
@@ -95,7 +95,8 @@ export function step(p: Pilot, axis: Axis, amount: number, ramp = 0.04): Step {
   p.run(axis === 2 ? 0.5 : 0.35, null, (t) => { p.i[stick(axis)] = amount * smooth(t / ramp); if (t > 0) { g.push(p.s[gyro(axis)] / target); sp.push(p.s[setpoint(axis)] / target); } });
   p.i[stick(axis)] = 0; p.run(0.15);
   const at = (v: number[], level: number): number => { const k = v.findIndex((x) => x >= level); return k < 0 ? v.length : k; };
-  let last = 0; g.forEach((x, k) => { if (Math.abs(x - 1) > 0.05) last = k + 1; });
+  const near = Math.max(0.05, 5 / Math.abs(target));
+  let last = 0; g.forEach((x, k) => { if (Math.abs(x - 1) > near) last = k + 1; });
   return { target: Math.abs(target), delay: at(g, 0.5) - at(sp, 0.5), rise: at(g, 0.9) - at(g, 0.1), over: (Math.max(...g) - 1) * 100, settle: last };
 }
 

@@ -3,6 +3,9 @@ use crate::bake::STRIDE;
 use crate::shield::solve;
 use am_core::*;
 
+/// Relative disagreement between neighbours that can still be noise: dark rooms with light from one small window get there.
+const MOST_NOISE: f32 = 0.35;
+
 /// Second pass over the complete grid: gives probes inside geometry (L0 = -1) values that make the surfaces around them come out right,
 /// evens out the noise that is left and clamps outliers. Without any valid probe the result is zero.
 ///
@@ -51,16 +54,17 @@ pub fn fix_invalid(dims: [u32; 3], data: &mut [f32]) {
 
     // Binomial 3x3x3 filter that takes neighbours only in opposite pairs, so a gradient passes unchanged. A pair counts as far as its
     // average agrees with the probe in every direction up to what noise explains, and not at all when one of the two is much brighter
-    // than the other: that is a wall or the edge of a lamp's reach.
+    // than the other: that is a wall or the edge of a lamp's reach. How noisy it is here shows in the best quarter of the pairs: along a
+    // wall that many of them stay on one side.
     let light: Vec<f32> = (0..n).map(|i| bright(&probe(data, i))).collect();
     let mut smooth = data[..n * STRIDE].to_vec();
     for i in (0..n).filter(|&i| valid[i] && light[i] > 0.0) {
         let mut near = [None; 27];
         around(i, 3, &mut |j, d| near[(13.0 + d.x + 3.0 * d.y + 9.0 * d.z) as usize % 27] = valid[j].then_some(j));
         let own = probe(data, i);
-        let mut sum = own.map(|v| 8.0 * v);
-        let mut weight = 8.0f32;
-        for k in 14..27usize {
+        // disagreement, weight, sum
+        let mut pairs = [(f32::INFINITY, 0.0f32, [0.0f32; STRIDE]); 13];
+        for (k, pair) in (14..27usize).zip(&mut pairs) {
             let (Some(a), Some(b)) = (near[k], near[26 - k]) else { continue };
             let (la, lb) = (light[a], light[b]);
             if la.max(lb) > 2.0 * la.min(lb) {
@@ -68,13 +72,21 @@ pub fn fix_invalid(dims: [u32; 3], data: &mut [f32]) {
             }
             let steps = [k % 3, k / 3 % 3, k / 9].iter().filter(|c| **c != 1).count();
             let (pa, pb) = (probe(data, a), probe(data, b));
-            let gap: [f32; STRIDE] = core::array::from_fn(|c| 0.5 * (pa[c] + pb[c]) - own[c]);
+            let sum: [f32; STRIDE] = core::array::from_fn(|c| pa[c] + pb[c]);
+            let gap: [f32; STRIDE] = core::array::from_fn(|c| 0.5 * sum[c] - own[c]);
             let part = |c: usize| (0.2126 * gap[c] + 0.7152 * gap[c + 4] + 0.0722 * gap[c + 8]).abs();
-            let off = ((part(0) + part(1).max(part(2)).max(part(3))) / light[i]) as f64;
-            let w = [0.0, 4.0, 2.0, 1.0][steps.min(3)] * (1.0 - smoothstep(0.05, 0.3, off) as f32);
+            *pair = ((part(0) + part(1).max(part(2)).max(part(3))) / light[i], [0.0, 4.0, 2.0, 1.0][steps.min(3)], sum);
+        }
+        pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        // too few pairs at the edges of the grid to tell noise from a wall
+        let noise = if pairs[3].0.is_finite() { pairs[3].0.min(MOST_NOISE) as f64 } else { 0.0 };
+        let mut sum = own.map(|v| 8.0 * v);
+        let mut weight = 8.0f32;
+        for (off, w, pair) in pairs.iter().filter(|p| p.0.is_finite()) {
+            let w = w * (1.0 - smoothstep(noise, (3.0 * noise).max(0.1), *off as f64) as f32);
             weight += 2.0 * w;
-            for ((s, a), b) in sum.iter_mut().zip(pa).zip(pb) {
-                *s += w * (a + b);
+            for (s, p) in sum.iter_mut().zip(pair) {
+                *s += w * p;
             }
         }
         for (o, s) in smooth[i * STRIDE..].iter_mut().zip(sum) {

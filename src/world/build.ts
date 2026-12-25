@@ -9,7 +9,7 @@ import { simTools } from '../sim/tools';
 import { CollisionBuilder, floorsOf, localColliders, type Floor, type LocalCollider } from './collision';
 import { composeMatrix, resolveCourse, type GateSource } from './gates';
 import { InstanceSystem, type Proto } from './instancing';
-import { bakeProbes } from './probes';
+import { bakeProbes, packLight } from './probes';
 import { createPrefabContext } from './prefabs/context';
 import { getPrefab, loadPrefabModules, protoKey, resolveParams } from './prefabs/registry';
 import { keepOutOf, scatter, type Ground, type ScatterItemInfo } from './scatter';
@@ -117,12 +117,15 @@ class World implements LiveWorld {
   /** Scatter instances: handle -> kind, with their definition's collide flag. */
   private readonly scattered = new Map<number, { kind: Kind; collide: boolean }>();
   private readonly movers = new Map<number, Mover[]>();
+  /** Place of an object in def.objects: moving thousands of pieces must not search the list for each of them. */
+  private readonly slots: Map<string, number>;
   private nextDynamic = 1;
   private readonly inverse = new THREE.Matrix4();
   private disposed = false;
 
   constructor(readonly def: MapDef, private readonly engine: Engine, private readonly sim: ISim | null) {
     this.root.name = `map ${def.id}`;
+    this.slots = new Map(def.objects.map((o, i) => [o.id, i]));
     this.context = createPrefabContext(engine);
     this.instances = new InstanceSystem(Math.min(96, Math.max(8, def.bounds.radius / 6)));
     this.root.add(this.instances.root);
@@ -299,8 +302,8 @@ class World implements LiveWorld {
   addObject(o: ObjectDef): Promise<void> { return this.updateObject(o); }
   async updateObject(o: ObjectDef): Promise<void> {
     const old = this.entries.get(o.id);
-    const i = this.def.objects.findIndex((x) => x.id === o.id);
-    if (i >= 0) this.def.objects[i] = o; else this.def.objects.push(o);
+    const i = this.slots.get(o.id);
+    if (i !== undefined) this.def.objects[i] = o; else { this.slots.set(o.id, this.def.objects.length); this.def.objects.push(o); }
     const d = getPrefab(o.prefab);
     if (old && d && protoKey(o.prefab, resolveParams(d, o.params)) === old.kind.key) {
       old.def = o;
@@ -312,7 +315,7 @@ class World implements LiveWorld {
     await this.preload([o]);
     await this.soon(() => {
       // The object may have been changed again or deleted while its assets were loading
-      if (this.def.objects.find((x) => x.id === o.id) !== o) return;
+      if (this.def.objects[this.slots.get(o.id) ?? -1] !== o) return;
       this.drop(o.id);
       this.insert(o);
     });
@@ -332,8 +335,10 @@ class World implements LiveWorld {
   }
   removeObject(id: string): void {
     this.drop(id);
-    const i = this.def.objects.findIndex((x) => x.id === id);
-    if (i >= 0) this.def.objects.splice(i, 1);
+    const i = this.slots.get(id), last = this.def.objects.pop();
+    if (last && i === undefined) this.def.objects.push(last);
+    else if (last && last.id !== id) { this.def.objects[i!] = last; this.slots.set(last.id, i!); }
+    this.slots.delete(id);
     this.edited();
   }
   private drop(id: string): void {
@@ -400,6 +405,8 @@ class World implements LiveWorld {
       pos: new THREE.Vector3(s.pos[0], s.snap && this.terrain ? this.terrain.height(s.pos[0], s.pos[2]) + s.pos[1] : s.pos[1], s.pos[2]),
       quat: new THREE.Quaternion().setFromAxisAngle(UP, (s.yaw * Math.PI) / 180),
     }));
+    const starts = JSON.stringify(this.def.spawns);
+    if (starts !== this.trodden) { this.trodden = starts; this.gapsDue = 0.35; }
     this.collectLights();
   }
 
@@ -493,14 +500,18 @@ class World implements LiveWorld {
   syncPhysics(): void { this.sim?.setWorld(this.collision()); }
 
   async rebake(onProgress?: (p: number) => void): Promise<void> {
-    const geometry = this.collision();
-    const box = new THREE.Box3();
-    for (const id of this.entries.keys()) box.union(this.objectBounds(id)!);
-    const probe = this.def.probe ?? (box.isEmpty() ? undefined : { min: box.min.toArray() as Vec3, max: box.max.toArray() as Vec3 });
+    const probe = this.probeBounds();
     if (!probe) { this.engine.setProbes(null); return; }
-    const data = await bakeProbes(this, geometry, this.engine, probe, onProgress);
+    const data = await bakeProbes(this, this.collision(), this.engine, probe, onProgress);
     if (!this.disposed) this.engine.setProbes(data);
   }
+  private probeBounds(): { min: Vec3; max: Vec3 } | undefined {
+    const box = new THREE.Box3();
+    for (const id of this.entries.keys()) box.union(this.objectBounds(id)!);
+    return this.def.probe ?? (box.isEmpty() ? undefined : { min: box.min.toArray() as Vec3, max: box.max.toArray() as Vec3 });
+  }
+  /** The bounce light as a file for tools/bake-light.mjs. */
+  async packLight(): Promise<Awaited<ReturnType<typeof packLight>>> { return packLight(this, this.collision(), this.engine, this.probeBounds()); }
   problems(): MapProblem[] {
     return validateMap(this.def, { groundHeight: (x, z) => this.groundHeight(x, z), objectBounds: (id) => this.objectBounds(id), gates: this.gates, openings: (id) => this.objectInfo(id)?.openings.length ?? 0 });
   }
@@ -526,7 +537,9 @@ class World implements LiveWorld {
   }
   /** Seconds until the grass under moved objects is cut, 0 = nothing to do. */
   private gapsDue = 0;
-  /** Nothing grows through floors, mats and foundations. */
+  /** Start blocks the grass was last cut for. */
+  private trodden = '';
+  /** Nothing grows through floors, mats and foundations, and a take-off spot in a meadow is trodden down. */
   private placeGaps(): void {
     this.gapsDue = 0;
     if (!this.grass) return;
@@ -541,6 +554,10 @@ class World implements LiveWorld {
         out.push({ x: P.x, z: P.z, hx: f.hx * Math.hypot(a[0]!, a[2]!), hz: f.hz * Math.hypot(a[8]!, a[10]!), yaw: Math.atan2(-a[2]!, a[0]!) + f.yaw });
       }
     }
+    this.def.spawns.forEach((s, i) => {
+      const p = this.spawns[i]!.pos;
+      if (Math.abs(p.y - this.groundHeight(p.x, p.z)) < 0.4) out.push({ x: p.x, z: p.z, hx: 0.9, hz: 0.9, yaw: (s.yaw * Math.PI) / 180 });
+    });
     this.grass.setGaps(out);
   }
   private dt = 0;

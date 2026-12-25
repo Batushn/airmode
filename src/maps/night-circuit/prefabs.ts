@@ -51,9 +51,11 @@ const ribbon = (ctx: PrefabContext, k: number): THREE.MeshStandardMaterial => sc
   }
   pixels(c, RIBBON_W, RIBBON_H, 0.047);
 }, { repeat: true }), { k, speed: 0.045 });
+/** Boards in a row show one running strip when each says how far along it begins. */
+const START = num('start', 'Picture begins at (m)', 'Görüntü başlangıcı (m)', 0, 0, RIBBON_W, 1);
 /** Strip of LED ribbon facing +Z, `w` metres wide. */
-function ribbonStrip(k: Kit, w: number, h: number, pos: Vec3, power = 1.1): void {
-  const u = (pos[1] * 0.37) % 1;
+function ribbonStrip(k: Kit, w: number, h: number, pos: Vec3, start: number, power = 1.1): void {
+  const u = start / RIBBON_W;
   k.noShadow(() => k.quad(ribbon(k.ctx, power), w, h, pos, null, [u, 0, u + w / RIBBON_W, 1]));
 }
 
@@ -187,7 +189,7 @@ function mainStand(k: Kit, p: PrefabParams): void {
     }
     k.noShadow(() => k.box(glow(ctx, '#ffe2b8', 5), [3.2, 0.05, 0.16], [0, UPPER.y - 0.88, zb - 2.1], 0));
     // upper tier: fascia with LED ribbon, glass, steps, back wall
-    k.box(dark, [MODULE, 1.5, 0.22], [0, UPPER.y - 0.45, UPPER.z + 0.12], 0.01); ribbonStrip(k, MODULE, 0.95, [0, UPPER.y - 0.42, UPPER.z + 0.236]);
+    k.box(dark, [MODULE, 1.5, 0.22], [0, UPPER.y - 0.45, UPPER.z + 0.12], 0.01); ribbonStrip(k, MODULE, 0.95, [0, UPPER.y - 0.42, UPPER.z + 0.236], N(p, 'start'));
     k.box(white, [MODULE, 0.05, 0.06], [0, UPPER.y + 0.95, UPPER.z + 0.05], 0.01);
     tier(k, UPPER, tint, none);
     k.box(sheet, [MODULE, 4.6, 0.14], [0, yu + 0.75, zu - 0.3], 0); k.box(white, [MODULE, 0.16, 0.3], [0, yu + 3.1, zu - 0.3], 0.02);
@@ -340,11 +342,11 @@ const screen: PrefabDef = {
 
 const board: PrefabDef = {
   id: 'nc_board', name: { en: 'LED board', tr: 'LED reklam panosu' }, category: 'race', tags: ['led', 'night', 'barrier'],
-  params: [num('length', 'Length (m)', 'Uzunluk (m)', 6, 1, 24, 0.5), num('height', 'Height (m)', 'Yükseklik (m)', 0.9, 0.5, 2, 0.05), bool('light', 'Lights the ground', 'Zemini aydınlatır', false)],
+  params: [num('length', 'Length (m)', 'Uzunluk (m)', 6, 1, 24, 0.5), num('height', 'Height (m)', 'Yükseklik (m)', 0.9, 0.5, 2, 0.05), bool('light', 'Lights the ground', 'Zemini aydınlatır', false), START],
   build(ctx, p) {
     const k = new Kit(ctx), L = N(p, 'length'), H = N(p, 'height'), n = Math.max(1, Math.round(L / 1.5)), cab = coat(ctx, '#15181b', { rough: 0.55, metal: 0.2 });
     k.lods(() => {
-      k.box(cab, [L, H, 0.09], [0, H / 2 + 0.06, 0], 0.01); ribbonStrip(k, L - 0.03, H - 0.06, [0, H / 2 + 0.06, 0.049], 1.15);
+      k.box(cab, [L, H, 0.09], [0, H / 2 + 0.06, 0], 0.01); ribbonStrip(k, L - 0.03, H - 0.06, [0, H / 2 + 0.06, 0.049], N(p, 'start'), 1.15);
       if (k.detail < 2) for (let i = 0; i <= n; i++) { const x = -L / 2 + 0.05 + (i * (L - 0.1)) / n; k.box(cab, [0.05, 0.05, 0.62], [x, 0.03, -0.3], 0); k.rod(cab, [x, H * 0.85, -0.05], [x, 0.05, -0.56], 0.016, 6); }
       k.box(coat(ctx, '#2a2d31', { rough: 0.9 }), [L, 0.08, 0.13], [0, H + 0.08, 0], 0.02);
     }, 26, 80);
@@ -450,13 +452,14 @@ const mast: PrefabDef = {
   params: [num('height', 'Height (m)', 'Yükseklik (m)', 30, 12, 50, 1), num('tilt', 'Aim down (deg)', 'Aşağı eğim (derece)', 34, 5, 80, 1), num('power', 'Strength', 'Güç', 150, 1, 600, 1)],
   build(ctx, p) {
     const k = new Kit(ctx), H = N(p, 'height'), tilt = N(p, 'tilt'), white = coat(ctx, '#c9ced2', { rough: 0.5, metal: 0.5 }), dark = coat(ctx, '#22262a', { rough: 0.5, metal: 0.4 });
-    k.lods(() => {
+    // The light comes from up here, so nothing of it may throw a shadow on the pitch
+    k.noShadow(() => k.lods(() => {
       k.box(conc(ctx), [2.2, 0.9, 2.2], [0, 0.45, 0], 0.03); k.lathe(white, [[0.42, 0.9], [0.2, H]], 14); k.box(dark, [0.4, 1.1, 0.12], [0, 2, 0.4], 0.02);
       k.at([0, H, -0.35], [-tilt, 0, 0], () => {
         for (const y of [-1.5, 0, 1.5]) k.box(white, [6.4, 0.12, 0.12], [0, y, 0.2], 0.01); for (const x of [-2.8, 0, 2.8]) k.box(white, [0.12, 4.4, 0.12], [x, 0, 0.3], 0.01);
         for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const x = (i - 2.5) * 1.06, y = (j - 1.5) * 1.06; k.box(dark, [0.92, 0.92, 0.3], [x, y, 0], 0.02); k.noShadow(() => k.at([x, y, -0.155], 180, () => k.quad(glow(ctx, '#eef4ff', 26), 0.78, 0.78))); }
       });
-    }, 60, 140);
+    }, 60, 140));
     k.solidBox('concrete', [2.2, 0.9, 2.2], [0, 0.45, 0]); k.solidRod('metal', [0, 0.9, 0], [0, H, 0], 0.32); k.solidBox('metal', [6.5, 4.4, 0.6], [0, H, -0.35], [-tilt, 0, 0]);
     k.light({ type: 'spot', pos: [0, H, -1.2], dir: [0, -Math.sin(tilt / DEG), -Math.cos(tilt / DEG)], color: '#eaf1ff', intensity: N(p, 'power'), range: 150, angle: 80, bake: true });
     return k.finish();
@@ -465,7 +468,7 @@ const mast: PrefabDef = {
 
 const stand: PrefabDef = {
   id: 'nc_stand', name: { en: 'Stand with crowd', tr: 'Seyircili tribün' }, category: 'structure', tags: ['stadium', 'stand', 'crowd', 'night'],
-  params: [select('kind', 'Kind', 'Tür', 'main', [['main', 'Two tiers with roof', 'Çatılı iki kat'], ['terrace', 'Open terrace', 'Açık tribün']]), bool('tunnel', 'Tunnel', 'Tünel', false), select('end', 'Closing wall', 'Kapanış duvarı', 'none', [['none', 'None', 'Yok'], ['left', 'Left', 'Sol'], ['right', 'Right', 'Sağ'], ['both', 'Both', 'İki yan']]), bool('lights', 'Lights', 'Işıklar', true), color('color', 'Seats', 'Koltuk rengi', '#1c3f78'), num('seed', 'Crowd', 'Seyirci', 1, 1, 99, 1)],
+  params: [select('kind', 'Kind', 'Tür', 'main', [['main', 'Two tiers with roof', 'Çatılı iki kat'], ['terrace', 'Open terrace', 'Açık tribün']]), bool('tunnel', 'Tunnel', 'Tünel', false), select('end', 'Closing wall', 'Kapanış duvarı', 'none', [['none', 'None', 'Yok'], ['left', 'Left', 'Sol'], ['right', 'Right', 'Sağ'], ['both', 'Both', 'İki yan']]), bool('lights', 'Lights', 'Işıklar', true), color('color', 'Seats', 'Koltuk rengi', '#1c3f78'), num('seed', 'Crowd', 'Seyirci', 1, 1, 99, 1), START],
   needs: () => ({ textures: ['concrete_wall_008', 'concrete_floor_worn_001', 'box_profile_metal_sheet'] }),
   build(ctx, p) { const k = new Kit(ctx); if (S(p, 'kind') === 'main') mainStand(k, p); else terrace(k, p); return k.finish(); },
 };

@@ -143,7 +143,8 @@ export class Session {
   private readonly health = new Float32Array(4);
   private readonly spin = new Float32Array(4);
   private readonly feed = { style: 'clean' as 'clean' | 'digital' | 'analog', signal: 1, vignette: 0, grain: 0, sharpen: 0, drops: 0 };
-  private readonly lens: { fovDeg: number; fisheye: number; aspect?: number } = { fovDeg: 150, fisheye: 0.5 };
+  /** The lens the engine has. Starts as none: the workbench behind the menus leaves its own. */
+  private readonly lens: { fovDeg: number; fisheye: number; aspect?: number } = { fovDeg: 0, fisheye: 0 };
   private readonly botFrame: InputFrame = { ...EMPTY, actions: [] };
   private osdOn = true;
   private launched = false;
@@ -261,10 +262,10 @@ export class Session {
     void this.loadGhosts(best);
   }
   /** Straight way free of obstacles? */
-  private clear(from: Vector3, to: Vector3): boolean {
+  readonly clear = (from: Vector3, to: Vector3): boolean => {
     const d = from.distanceTo(to);
     return d < 1e-4 || !this.deps.sim.raycast([from.x, from.y, from.z], [(to.x - from.x) / d, (to.y - from.y) / d, (to.z - from.z) / d], d);
-  }
+  };
 
   /** The spawn of the map; for a course the one that suits its first gate, or a place in front of that gate. */
   private findStart(): void {
@@ -423,6 +424,8 @@ export class Session {
   /** Values on top of the tune, used by the tuning lessons. */
   setTune(t: TuneParams | null): void { this.tune = t; this.compileParams(); this.deps.sim.setParams(this.params); }
   setSlowmo(k: number): void { this.lessonSlow = k; }
+  /** Speed the pilot has chosen for practice, 1 = real time. */
+  get pace(): number { return this.slow; }
   /** Shows another flight, null goes back to the own drone, which waits meanwhile wherever it is held. */
   setGuest(g: Guest | null): void {
     if (g && !this.topRpm) this.topRpm = this.deps.sim.bench(this.params, 1, true).rpm;
@@ -675,8 +678,9 @@ export class Session {
     model.setRotors(this.rpm, this.health, simDt);
     model.setLeds(this.worldTime, state[S.fc_throttle], state[S.armed] > 0.5);
     this.world.update(simDt, this.worldTime, engine.camera);
-    this.extension?.draw?.(simDt, engine.camera.position);
+    // First the race: without one it hides the guide, and a lesson with gates shows it again
     this.raceVisuals(simDt);
+    this.extension?.draw?.(simDt, engine.camera.position);
 
     this.picture(dt, onboard);
     const t2 = performance.now();
@@ -763,6 +767,8 @@ export class Session {
   private setCrash(kind: CrashView['kind'], impulse = 0): void {
     if (this.crash || this.finishAge >= 0) return;
     if (this.extension?.ownsReset) { bus.emit('drone:crash', { pos: v3(this.at), impulse }); return; }
+    // At the bottom of a pond the hit is felt before the water has done its work.
+    if (kind === 'crash' && this.deps.sim.state[S.in_water] > 0.5) kind = 'water';
     this.crash = kind;
     this.crashAge = 0;
     bus.emit('drone:crash', { pos: v3(this.at), impulse });

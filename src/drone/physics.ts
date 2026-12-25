@@ -42,7 +42,8 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
   if (l.duct) {
     const h = l.duct.y1 - l.duct.y0, D = 2 * l.duct.rOut, y = (l.duct.y0 + l.duct.y1) / 2, open = l.duct.style === 'carbon' ? 0.45 : 1;
     // Seen from above the rolled lip and the skin of the ring count, the flow through the disc belongs to the propeller model. This limits the top speed:
-    // a ducted craft flies fast with its discs almost across the wind. 65 mm whoops end at 60 to 80 km/h, a strong 3.5 inch cinewhoop at 140 to 150.
+    // a ducted craft flies fast with its discs almost across the wind. Reviewers name 50 to 70 km/h for 65 mm whoops, about 85 for 75 mm, 140 to 150 for a
+    // strong 3.5 inch cinewhoop.
     const rim = l.duct.rOut - l.duct.rIn + LIP[l.duct.style], skin = 8 * Math.PI * D * h * 0.015 * open;
     const spokes = whoop ? 4 * 3 * 2.2 * l.duct.rIn : 0; // the arms of other frames are above
     parts.push([2 * D * h * 1.45 * open, 2 * D * h * 1.45 * open, 4 * Math.PI * D * rim * 1.2 + skin + spokes, y, 0, whoop ? 0.75 : 0.9]);
@@ -60,7 +61,7 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
 
 const CHEM = { lipo: 0, lihv: 1, liion: 2 } as const;
 /** How far the lip of a duct stands out over its wall, mm. */
-const LIP = { moulded: 1, tpu: 2.4, pc: 1.6, carbon: 0 } as const;
+const LIP = { moulded: 1.5, tpu: 2.4, pc: 1.6, carbon: 0 } as const;
 const DUCT = { moulded: 0.5, tpu: 0.85, pc: 0.7, carbon: 0.2 } as const;
 
 export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array {
@@ -106,7 +107,8 @@ export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array 
   set('imu.noise_dps', fc.gyro_noise_dps);
   set('imu.vibration', (motor.stator.startsWith('07') || motor.stator.startsWith('08') ? 1.25 : 1) * (prop.stiffness < 0.8 ? 1.1 : 1) * (prop.blades > 3 ? 0.9 : 1));
   set('imu.frame_res_hz', frame.resonance_hz);
-  set('imu.frame_damp', frame.design.build === 'whoop' ? 0.12 : l.duct ? 0.1 : 0.06);
+  // Bolted carbon rings a while, plastic and foam swallow it. Estimates, nobody publishes them.
+  set('imu.frame_damp', frame.design.build === 'whoop' ? 0.12 : l.duct ? 0.1 : 0.045);
 
   const rad = l.duct ? l.duct.rOut : l.hoopRadius || l.propRadius;
   const ext = l.motors.reduce(([hx, hz], [x, z]) => [Math.max(hx, Math.abs(x - cg[0])), Math.max(hz, Math.abs(z - cg[2]))], [0, 0]);

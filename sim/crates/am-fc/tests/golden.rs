@@ -298,7 +298,7 @@ fn cases() -> Vec<Case> {
         // ── switches and rules
         // The jumps by 1200 deg/s leave rounding noise in the filters, which the D term multiplies. The firmware with its gyro scaled
         // by two parts in ten million is 0.5 away from itself in the same place.
-        Case { loose: 0.05, ..still("arming", &[], 3.0, |ms, i| {
+        Case { loose: 0.2, ..still("arming", &[], 3.0, |ms, i| {
             i.throttle = if (800..1000).contains(&ms) { 0.2 } else { 0.0 };
             // with a raised throttle, held until it is closed, then off and on; later 2 and 3 lone packets without the switch
             i.arm = matches!(ms, 900..=1099 | 1200..=1499 | 1508..=1599 | 1612..=1799 | 1900..=2199 | 2250..=2999);

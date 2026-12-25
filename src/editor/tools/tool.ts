@@ -1,7 +1,7 @@
 import type { L10n } from '../../core/types';
 import type { Overlay } from '../overlay';
 
-export type ToolId = 'select' | 'place' | 'gate' | 'point' | 'sculpt' | 'paint' | 'scatter';
+export type ToolId = 'select' | 'place' | 'gate' | 'point' | 'sculpt' | 'paint' | 'scatter' | 'path';
 /** CSS pixels inside the viewport. */
 export interface Pointer { x: number; y: number; dx: number; dy: number; shift: boolean; alt: boolean; ctrl: boolean; touch: boolean }
 export interface Hint { keys: string[]; text: L10n }

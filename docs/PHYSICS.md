@@ -610,6 +610,86 @@ The parts catalogue (`src/drone/parts/props.ts`) therefore keeps two widths: `ch
 the fitted mean chord that goes into `prop.chord`. Both scales are 1, except that propellers below 1.6 inch get a `cq_scale` of 1.12 for the thrust per ampere of
 the whoop tables in section 9. A new propeller takes its chord from the table there, from the row closest in size, blade count and tip shape.
 
+The effective chords do not follow the calliper by one factor. A 5 inch tri blade is 14 to 15.4 mm wide (Gemfan 51433: 15.4 mm, 3.8 g) and fits with 8.5 to 9.5 mm,
+a 40 mm whoop prop 7.5 mm and 5.3 to 5.5 mm, a 7 inch 18 to 20 mm and 18 to 19.5 mm. Where the packet pitch does not fit either, `aero.pitch_in` replaces it: the
+40 mm four blade is sold as 3.6 inch and works like 2.8.
+
+**Inertia.** `prop.j` is k m D2 with k = 0.058 from 4.2 inch on (a sawn up 8 inch prop, [arXiv 2610.08177](https://arxiv.org/abs/2610.08177)), 0.053 below and 0.048 under 2 inch,
+where the hub is a larger share. Prop masses are those of retail listings. The rotor inertia of a motor is 0.38 m r2 with the mass of the whole motor and 43 % of its outer diameter as r,
+fitted to the dissected 2208 of the same paper. The small signal time constant at hover, `J / (kt2 / R + 2 Q / w)`, then is 31 ms for `whoop-65`, 35 for `whoop-75`, 28 for `toothpick-3`, 21 for
+`vanta-5-freestyle` and 15 for `race-5`. [Published](https://arxiv.org/abs/2605.05483): 32.7 ms for a 75 mm whoop, 17 ms on the bench and 25 to 26 in flight for a 3 inch.
+
+**Loop rates.** `fc.looptime_khz` and `fc.pid_denom` come from the board: 8 kHz gyro with a 4 kHz PID loop on F7 and G4, 8 / 8 on H7, 6.4 / 6.4 with the synchronised gyro of the
+newest boards, 3.2 / 3.2 with the slow gyro of cheap F4 boards. All other defaults of `fc.*` and `rates.*` are those of Betaflight 2026.12. The PID denominator is 2
+instead of 1 because the default craft carries an F7, and `veh.props_out` is 1 because presets with open props spin them outwards.
+
+### The tunes of the fourteen presets
+
+Flown on the real wasm by `tests/tune.helpers.ts`; `node tools/tune-check.mjs` prints the current numbers (add preset names, `--quick`, `--md`, `--json file` or
+`--wasm file`), `tests/tune.test.ts` keeps them in the range of the class. Run it after every change of physics, parts or tunes.
+
+How a preset is tuned: P and D go up until the roll and pitch loop starts to oscillate and back to about half of that (the factor is 1.75 to 3 in hover, more at full throttle).
+Feedforward is then set so that the gyro stays just behind the stick, and yaw has less of it than the firmware default, because the torque of
+accelerating rotors reacts at once and yaw overshot by 15 to 26 % with 80 to 140. The RPM filter removes the motors, so one narrow dynamic notch (Q 500) is
+left for the frame. Every wide one costs phase around 45 Hz, where the loop oscillates first; taking two of three away raised the factor of `toothpick-3` from 1.25 to 1.5.
+
+Power in still air. Hover time and the minutes of hard flying (punches, flips, speed runs, drops) are until 80 % of the pack are used:
+
+| Preset | Weight | T/W full / 3.6 V | Hover | Hover time | Top speed | Punch from hover | Hard flying | Hottest winding |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| vanta-5-freestyle | 626 g | 10.7 / 9.0 | 26 %, 6.0 A | 10.4 min | 184 km/h | 7.9 g, 3.46 V per cell | 21 A, 2.9 min | 102 C |
+| bando-4s | 600 g | 7.6 / 6.3 | 33 %, 8.1 A | 8.9 min | 144 km/h | 5.5 g, 3.53 V per cell | 27 A, 2.7 min | 86 C |
+| race-5 | 487 g | 15.5 / 13.0 | 21 %, 4.8 A | 11.0 min | 234 km/h | 12.5 g, 3.32 V per cell | 35 A, 1.5 min | 112 C |
+| spec-race | 518 g | 11.8 / 9.8 | 25 %, 5.1 A | 9.9 min | 201 km/h | 7.8 g, 3.33 V per cell | 24 A, 2.1 min | 91 C |
+| cinewhoop-3 | 427 g | 6.6 / 5.6 | 30 %, 4.6 A | 8.9 min | 136 km/h | 4.8 g, 3.68 V per cell | 18 A, 2.3 min | 130 C |
+| whoop-65 | 27 g | 4.6 / 3.9 | 35 %, 3.3 A | 4.4 min | 77 km/h | 2.7 g, 3.99 V per cell | 5 A, 2.6 min | 56 C |
+| whoop-75 | 44 g | 5.7 / 4.9 | 25 %, 2.2 A | 6.6 min | 93 km/h | 3.9 g, 3.86 V per cell | 4 A, 3.3 min | 69 C |
+| toothpick-3 | 131 g | 9.7 / 8.3 | 24 %, 1.9 A | 11.5 min | 141 km/h | 7.2 g, 3.61 V per cell | 6 A, 3.8 min | 70 C |
+| cine-35 | 339 g | 7.5 / 6.4 | 29 %, 4.7 A | 8.8 min | 152 km/h | 5.2 g, 3.59 V per cell | 20 A, 2.1 min | 84 C |
+| poyraz-6 | 808 g | 11.7 / 9.9 | 23 %, 7.1 A | 12.2 min | 190 km/h | 8.8 g, 3.31 V per cell | 30 A, 2.8 min | 108 C |
+| longrange-7 | 1198 g | 6.0 / 4.3 | 31 %, 9.2 A | 31.3 min | 139 km/h | 4.0 g, 2.82 V per cell | 37 A, 7.8 min | 92 C |
+| punch-8s | 1202 g | 14.6 / 12.6 | 19 %, 6.0 A | 17.6 min | 182 km/h | 10.7 g, 3.26 V per cell | 53 A, 2.0 min | 132 C |
+| lifter-10 | 2044 g | 8.7 / 7.5 | 27 %, 12.7 A | 18.8 min | 150 km/h | 5.9 g, 3.69 V per cell | 71 A, 3.4 min | 114 C |
+| trainer-5 | 582 g | 6.2 / 5.1 | 36 %, 7.6 A | 9.5 min | 112 km/h | 2.7 g, 3.65 V per cell | 17 A, 4.3 min | 64 C |
+
+Response to a stick movement of 40 ms, roll / pitch / yaw. Overshoot and settling (within 5 % or 5 deg/s) at half stick, delay is the gyro behind the setpoint, propwash the error from 10
+to 60 Hz when the craft catches itself after 2.3 s of falling into its own wake, RMS / peak:
+
+| Preset | Full rates | Delay | Overshoot | Settled after | Full stick roll | Bounce back | Propwash |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vanta-5-freestyle | 800 / 800 / 650 deg/s | 8 / 10 / 6 ms | 1 / 1 / 5 % | 57 / 60 / 77 ms | 0.50 s | 2 % | 12.0 / 53 deg/s |
+| bando-4s | 860 / 860 / 680 deg/s | 10 / 12 / 7 ms | 3 / 1 / 3 % | 59 / 62 / 55 ms | 0.48 s | 1 % | 15.2 / 62 deg/s |
+| race-5 | 620 / 620 / 540 deg/s | 1 / 2 / 2 ms | 2 / 2 / 1 % | 63 / 65 / 63 ms | 0.63 s | 2 % | 7.9 / 30 deg/s |
+| spec-race | 600 / 600 / 520 deg/s | 8 / 8 / 5 ms | 1 / 2 / 2 % | 68 / 70 / 70 ms | 0.65 s | 2 % | 8.6 / 32 deg/s |
+| cinewhoop-3 | 400 / 400 / 350 deg/s | 11 / 13 / 7 ms | 4 / 5 / 4 % | 71 / 72 / 54 ms | 0.98 s | 8 % | 11.8 / 50 deg/s |
+| whoop-65 | 850 / 850 / 650 deg/s | 8 / 9 / 5 ms | 1 / 1 / 6 % | 57 / 58 / 60 ms | 0.48 s | 2 % | 8.0 / 26 deg/s |
+| whoop-75 | 820 / 820 / 650 deg/s | 8 / 8 / 5 ms | 4 / 4 / 10 % | 55 / 56 / 66 ms | 0.49 s | 4 % | 16.3 / 47 deg/s |
+| toothpick-3 | 840 / 840 / 660 deg/s | 8 / 9 / 6 ms | 1 / 1 / 8 % | 58 / 70 / 63 ms | 0.49 s | 6 % | 21.3 / 93 deg/s |
+| cine-35 | 600 / 600 / 480 deg/s | 9 / 13 / 7 ms | 1 / 2 / 5 % | 59 / 66 / 63 ms | 0.65 s | 6 % | 16.2 / 72 deg/s |
+| poyraz-6 | 720 / 720 / 560 deg/s | 9 / 11 / 8 ms | 1 / 2 / 3 % | 59 / 63 / 55 ms | 0.57 s | 2 % | 12.0 / 49 deg/s |
+| longrange-7 | 500 / 500 / 380 deg/s | 16 / 18 / 13 ms | 2 / 2 / 4 % | 91 / 92 / 85 ms | 0.79 s | 5 % | 15.3 / 58 deg/s |
+| punch-8s | 650 / 650 / 460 deg/s | 11 / 12 / 9 ms | 1 / 1 / 4 % | 76 / 77 / 54 ms | 0.65 s | 2 % | 10.8 / 37 deg/s |
+| lifter-10 | 300 / 300 / 220 deg/s | 22 / 23 / 14 ms | 3 / 4 / 6 % | 92 / 94 / 83 ms | 1.26 s | 5 % | 12.6 / 38 deg/s |
+| trainer-5 | 300 / 300 / 240 deg/s | 16 / 18 / 11 ms | 4 / 5 / 3 % | 72 / 75 / 59 ms | 1.25 s | 7 % | 13.5 / 32 deg/s |
+
+What comparable craft do:
+
+| Class | Published | Source |
+| --- | --- | --- |
+| 65 mm whoop | T/W 5.8 claimed, 2.5 to 4 minutes, 50 to 70 km/h | [BETAFPV](https://betafpv.com/products/air65-brushless-whoop-quadcopter), [review](https://oscarliang.com/betafpv-air65/), [retailer](https://www.unmannedtechshop.co.uk/blogs/knowledge-base/fpv-drone-top-speed-how-fast-real-world-by-build-class) |
+| 75 mm whoop, 41 g | about 85 km/h (estimate of the reviewer), 4 to 6 minutes | [review](https://oscarliang.com/betafpv-meteor75-pro-ii-analog/) |
+| 3 inch open, 4S 850 | about 150 km/h, 4 to 7 minutes | [review](https://oscarliang.com/deepspace-seeker3/) |
+| 3.5 inch open, 6S, 473 g | above 170 km/h, hover at about 20 % stick, 5 minutes hard | [review](https://oscarliang.com/deepspace-seeker35/) |
+| Cinewhoop 3.5 inch, 583 g | 140 to 150 km/h, 5 to 10 minutes | [review](https://oscarliang.com/geprc-cinebot35/) |
+| 5 inch freestyle | 190 km/h and 7.5 minutes of hover in the listings of a 695 g ready built one; about 165 measured on another; typical 150, fast ones above 200; 3 to 6 minutes of freestyle | [listing](https://www.getfpv.com/ready-to-fly-quadcopters/5-rtf-quadcopters/iflight-nazgul-evoque-f5d-v2-drone-hd-w-dji-o4-pro-6s.html), [review](https://oscarliang.com/geprc-vapor-d5-o4/), [speeds](https://www.unmannedtechshop.co.uk/blogs/knowledge-base/fpv-drone-top-speed-how-fast-real-world-by-build-class), [times](https://www.unmannedtechshop.co.uk/blogs/knowledge-base/fpv-drone-flight-time-how-to-get-more-minutes-in-the-air) |
+| 7 inch long range, 1621 g | 140 km/h, about 30 minutes of hover | [iFlight](https://shop.iflight.com/Chimera7-Pro-V2-6S-HD-Pro1881) |
+| Stick rates | 500 to 800 deg/s racing and cinematic, 600 to 1000 freestyle, whoops up to 950 | [Oscar Liang](https://oscarliang.com/rates/) |
+
+Hover times come out longer than the listings of ready built craft: the model counts 6 W for all electronics of a 5 inch, a digital
+video system alone can need more.
+Not covered by data: speed of an 8 or 10 inch craft of this weight, motor temperatures, and propwash of a whole craft with a known tune. The top speed of `whoop-65` is still
+above the logs, and `toothpick-3` shakes visibly in propwash whatever the tune: 131 g on 3 inch discs follow every eddy.
+
 Events carry these values in `aux`: contact = approach speed in m/s, scrape = sliding speed in m/s (its impulse field is the normal force in N),
 prop strike, prop break and motor burn = motor index, crash = velocity change in m/s, water = speed at entry.
 

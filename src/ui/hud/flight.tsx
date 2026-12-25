@@ -180,6 +180,7 @@ export function LessonPanel() {
           : <StickView key="own" class="lesson-sticks" read={() => sticks} target={() => sampleAnim(l.anim!, performance.now() / 1000)} focus={l.anim!.focus} trail={false} mode={settings.value.osd.sticks_mode} label={t(L('How to move the sticks', 'Stickler nasıl oynatılır'))} />}
         {l.anim && <StickLegend anim={l.anim} />}
       </>}
+      {l.eased && !showing && <p class="lesson-focus"><Icon name="info" size={1.1} />{t(L('The limits of this step are wider now.', 'Bu adımın sınırları şimdi daha geniş.'))}</p>}
       {l.tip && <p class="lesson-tip" role="status">{l.again && <b>{t(L('Last try', 'Son deneme'))}</b>}{t(l.tip)}</p>}
       {showing && <footer>
         <Button size="s" variant="primary" onClick={l.stop}>{t(L('My turn', 'Sıra bende'))}{enter}</Button>
@@ -188,6 +189,7 @@ export function LessonPanel() {
       {!showing && (l.next || l.skip || l.demo || l.timeLeft !== undefined) && <footer>
         {l.waiting && l.next && <Button size="s" variant="primary" onClick={l.next}>{t(L('Got it', 'Anladım'))}{enter}</Button>}
         {l.demo && <Button size="s" icon="ghost" variant={!l.waiting && (l.attempt ?? 1) > 2 ? 'primary' : undefined} onClick={l.demo}>{t(L('Show me', 'Göster'))}</Button>}
+        {l.slowmo && !l.waiting && <Button size="s" variant="ghost" icon="timer" onClick={l.slowmo}>{t(l.slow ? L('Full speed', 'Tam hız') : L('Half speed', 'Yarı hız'))}{!small && !pad && keyOf('slowmo') && <kbd>{keyOf('slowmo')}</kbd>}</Button>}
         {l.skip && <Button size="s" variant="ghost" onClick={l.skip}>{t(L('Skip', 'Atla'))}</Button>}
         {l.timeLeft !== undefined && <span class="t-num lesson-time">{time(l.timeLeft, 1)}</span>}
         {l.waiting && pad && <small>{t(L('or close the throttle and open it again', 'ya da gazı kapatıp yeniden aç'))}</small>}

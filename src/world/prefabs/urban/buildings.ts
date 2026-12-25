@@ -60,7 +60,7 @@ export function shopFront(b: Build, W: Windows, x: number, w: number, h: number,
   W.add(gw, glassH - 0.42, [x + gx, 0.42 + (glassH - 0.42) / 2, -0.1], 0, { panes: [Math.max(1, Math.round(gw / 1.6)), 1], frame: ['#2a2d30', '#40322a', '#1f3b34', '#6d6a63'][k % 4], kind: 'shop', lit, room: { size: room, at: [w / 2 + 0.3 + gx, 0.42 + (glassH - 0.42) / 2] }, wobble: 0.15 });
   if (dw) { W.add(dw - 0.1, glassH - 0.1, [x + dx, glassH / 2, -0.16], 0, { panes: [1, 1], frame: '#2a2d30', kind: 'shop', lit, room: { size: room, at: [w / 2 + 0.3 + dx, glassH / 2] }, wobble: 0.15 }); if (!lod) b.tube(b.pal('#c9ccd0', 0.2, 1), [[x + dx - (o.door === 'left' ? -1 : 1) * 0.36, 0.8, -0.11], [x + dx - (o.door === 'left' ? -1 : 1) * 0.36, 1.5, -0.11]], 0.014, { seg: 6 }); }
   if (!lod) { b.frame(fr, gw, glassH - 0.42, 0.06, 0.06, [x + gx, 0.42 + (glassH - 0.42) / 2, -0.1]); const n = Math.max(1, Math.round(gw / 1.6)); for (let i = 1; i < n; i++) b.box(fr, [0.06, glassH - 0.5, 0.06], [x + gx - gw / 2 + (gw * i) / n, 0.42 + (glassH - 0.42) / 2, -0.08], { skip: 'z' }); }
-  b.box(fr, [w + 0.12, 0.62, 0.16], [x, h - 0.36, 0.02], { bevel: lod ? 0 : 0.015 });
+  b.box(fr, [w + 0.12, 0.62, 0.16], [x, h - 0.36, 0.02], { bevel: lod ? 0 : 0.015 }); b.box(fr, [w, 0.14, 0.1], [x, h - 0.71, -0.12]); if (dw) for (const s of [-1, 1]) b.box(fr, [0.07, glassH, 0.1], [x + dx + s * (dw / 2 - 0.035), glassH / 2, -0.12]);
   b.plane(b.art(`fascia${k % 10}`, 640, 84, fascia(br, k), lit ? 'glow' : 'print'), w - 0.08, 0.46, [x, h - 0.36, 0.106]);
   if (o.awning) {
     const y0 = h - 0.74, d = 1.25, n = 10, c1 = b.pal(br.bg, 0.85), c2 = b.pal(br.fg, 0.85), aw = w - 0.1;
@@ -77,6 +77,7 @@ const APT: Record<string, { wall: string; ground: string; tint?: string; frame: 
   panel: { wall: 'concrete_slab_wall', ground: 'concrete_wall_008', frame: '#dcdcd8', trim: '#a5a39d' }, old: { wall: 'worn_cracked_plaster', ground: 'rock_wall_08', tint: '#dcc3a0', frame: '#6b4f3a', trim: '#cfc5b0', shutters: '#4c6152' },
 };
 function apartment(b: Build, p: PrefabParams): void {
+  if (b.dry) acUnit(b, [0, 0, 0]);
   b.noScans = !flag(p, 'scans', true);
   const n = num(p, 'floors', 6), bx = num(p, 'bays', 6), bz = num(p, 'side_bays', 3), st = APT[str(p, 'style', 'brick')] ?? APT.brick, shops = flag(p, 'shops', true), lit = num(p, 'lit', 0), balc = flag(p, 'balconies', true), seed = num(p, 'seed', 1);
   const fh = 3.0, g = shops ? 3.9 : 3.3, bay = 3.3, W = bx * bay + 0.8, D = bz * bay + 0.8, H = g + (n - 1) * fh, tint = str(p, 'color', '#ffffff');

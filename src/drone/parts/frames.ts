@@ -77,7 +77,7 @@ export const FRAMES: FrameSpec[] = [
     design: { build: 'plate', arm: 'slim', bottom: 1.5, mid: 1.5, top: 2, gap: 21, side: 'plates', cam_mm: 19, standoffs: 4 },
     blurb: L('Four inch long flyer for pilots who hate charging batteries.', 'Batarya şarj etmekten nefret edenler için uzun uçan dört inç.') }),
   // ── Five inch
-  frame({ id: 'vanta-5', brand: 'Vanta Works', name: 'Vanta 5', layout: 'truex', mass: 130, price: 79, half: [79.5, 79.5], prop: 5.2, arm: [5, 13.5], stack: [20, 30.5], mount: 16, body: [40, 33, 156], res: 215, tough: 1.15,
+  frame({ id: 'vanta-5', brand: 'Vanta Works', name: 'Vanta 5', layout: 'truex', mass: 130, price: 79, half: [79.5, 79.5], prop: 5.2, arm: [5, 13.5], stack: [20, 30.5], mount: 16, body: [40, 33, 156], res: 225, tough: 1.15,
     design: { build: 'plate', arm: 'taper', cut: 'none', bottom: 2, mid: 2, top: 2.5, gap: 27, side: 'plates', cam_mm: 20, standoffs: 8 },
     blurb: L('The all-rounder. Stiff arms, a true X stance and nothing on it that you would miss.', 'Her işin adamı. Sert kollar, gerçek X duruşu ve üzerinde fazlalık tek parça yok.') }),
   frame({ id: 'vanta-5-dc', brand: 'Vanta Works', name: 'Vanta 5 DC', layout: 'deadcat', mass: 137, price: 82, half: [95, 60, 80, 80], prop: 5.2, arm: [5, 13], stack: [20, 30.5], mount: 16, body: [40, 33, 168], res: 195, tough: 1.05,

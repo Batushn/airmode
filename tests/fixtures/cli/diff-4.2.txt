@@ -1,0 +1,79 @@
+# diff all
+
+# version
+# Betaflight / STM32F405 (S405) 4.2.9 Apr 27 2021 / 19:29:05 (f1a3f4d) MSP API: 1.43
+
+# start the command batch
+batch start
+
+# reset configuration to default settings
+defaults nosave
+
+board_name MATEKF405
+manufacturer_id MTKS
+mcu_id 0032002f3037470d38353937
+signature 
+
+# name: old school
+
+# feature
+feature -TELEMETRY
+feature -ANTI_GRAVITY
+feature RX_SERIAL
+feature OSD
+
+# serial
+serial 1 64 115200 57600 0 115200
+
+# aux
+aux 0 0 0 1650 2100 0 0
+
+# master
+set gyro_lowpass2_hz = 0
+set dyn_notch_width_percent = 0
+set dyn_notch_q = 250
+set dyn_notch_min_hz = 90
+set dyn_notch_max_hz = 350
+set dyn_lpf_gyro_min_hz = 0
+set gyro_lowpass_hz = 150
+set gyro_lowpass_type = BIQUAD
+set acc_calibration = 5,-41,12,1
+set rc_smoothing_auto_smoothness = 12
+set dshot_idle_value = 450
+set dshot_bidir = OFF
+set motor_pwm_protocol = DSHOT300
+set gyro_rpm_notch_q = 700
+set osd_vbat_pos = 2401
+set vtx_power = 1
+
+# profile
+profile 0
+
+# profile 0
+set dyn_lpf_dterm_min_hz = 0
+set dterm_lowpass_type = BIQUAD
+set dterm_lowpass_hz = 100
+set dterm_lowpass2_hz = 0
+set iterm_relax_type = GYRO
+set d_pitch = 40
+set d_min_pitch = 0
+set d_min_boost_gain = 30
+set ff_interpolate_sp = AVERAGED_3
+set ff_boost = 0
+set ff_smooth_factor = 60
+set level_limit = 45
+set idle_min_rpm = 35
+
+# rateprofile
+rateprofile 0
+
+# rateprofile 0
+set roll_rc_rate = 118
+set roll_expo = 12
+set roll_srate = 74
+set tpa_breakpoint = 1500
+set throttle_limit_type = SCALE
+set throttle_limit_percent = 80
+
+# save configuration
+save

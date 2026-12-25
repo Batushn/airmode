@@ -18,12 +18,13 @@ import type { BotJob, BotReply } from '../game/bot-worker';
 import { currentDrone, droneById, launch } from '../ui/content';
 import { toast } from '../ui/kit';
 import { loadPrefabModules } from '../world/prefabs/registry';
+import { MapFormatError, parseMapText } from './codec';
 import { patchCourse } from './course';
 import { Editor, overview, type EditorMemory, type Notice } from './editor';
 import { newMapId } from './ops';
 import { installKeys } from './shortcuts';
 import { Stage } from './stage';
-import { Autosave, isUserMap, loadPrefs, loadVersions, openVersion, pushVersion, saveThumb, type MapVersion } from './storage';
+import { Autosave, download, isUserMap, loadPrefs, loadVersions, openVersion, pushVersion, saveThumb, type MapVersion } from './storage';
 import { duplicateMap, templateById, type TemplateId } from './templates';
 import { Thumbs } from './thumbs';
 import { EditorRoot } from './ui/root';
@@ -49,7 +50,14 @@ export interface DesignerHost {
 export type DesignerView = 'closed' | 'start' | 'loading' | 'edit' | 'flying';
 export type BotCheck = { state: 'idle' } | { state: 'busy' } | { state: 'failed'; why: L10n } | { state: 'done'; course: string; time: number; laps: number[]; topSpeed: number; hit: string | null };
 
-const notify = (n: Notice): void => { toast(n.text, { kind: n.kind ?? 'info', time: n.kind === 'warn' || n.kind === 'error' ? 5000 : 2200 }); };
+/** Takes back the last small message: undoing ten steps must not pile up ten of them over the scene. */
+let quiet: (() => void) | undefined;
+const notify = (n: Notice): void => {
+  const loud = n.kind === 'warn' || n.kind === 'error';
+  quiet?.();
+  const off = toast(n.text, { kind: n.kind ?? 'info', time: loud ? 5000 : 2200 });
+  quiet = loud ? undefined : off;
+};
 
 export class Designer {
   readonly view = signal<DesignerView>('closed');
@@ -94,6 +102,11 @@ export class Designer {
     await this.load(own, true);
   }
 
+  /** Text of a file, a link or the clipboard. Says so when there is no map in it. */
+  openText(text: string): void {
+    try { void this.receive(parseMapText(text)); } catch (e) { notify({ text: e instanceof MapFormatError ? e.text : L('This is not an AIRMODE map.', 'Bu bir AIRMODE haritası değil.'), kind: 'error' }); }
+  }
+
   private mount(): void {
     if (this.port.isConnected) return;
     this.host.root.append(this.port, this.panels);
@@ -113,7 +126,7 @@ export class Designer {
       stage = await Stage.create(map, engine, sim, (p, label) => { if (ticket === this.ticket) this.progress.value = { p, label }; });
       const prefs = await loadPrefs();
       if (ticket !== this.ticket) { stage.dispose(); return; }
-      const ed = new Editor({ engine, sim, view: this.port, notify }, stage, map);
+      const ed = new Editor({ engine, sim, view: this.port, notify, openFile: (f) => { void f.text().then((x) => this.openText(x)); } }, stage, map);
       ed.setPrefs(prefs);
       ed.remember({ camera: overview(map) });
       engine.setFeed({ style: 'clean', signal: 1, vignette: 0, grain: 0, sharpen: 0 });
@@ -211,14 +224,27 @@ export class Designer {
     const ed = this.editor.peek();
     if (!ed || (!this.pictureDue && !force)) return;
     this.pictureDue = false;
-    const { engine } = this.host, view = ed.memory().camera, own = ed.map.thumb;
+    try { await saveThumb(ed.map.id, await this.fromPictureView((e) => e.screenshot(640, 360))); } catch (e) { console.warn('no picture of the map', e); }
+  }
+  /** The two pictures a map of the game needs in public/assets/maps. */
+  async exportPictures(name: string): Promise<void> {
+    if (!this.editor.peek()) return;
     try {
-      ed.stage.setGhost(null);
-      if (own) ed.cam.load({ pos: own.pos, yaw: (own.yaw * Math.PI) / 180, pitch: (own.pitch * Math.PI) / 180, dist: view.dist, top: false, topHeight: view.topHeight });
-      ed.update(0);
-      await saveThumb(ed.map.id, await engine.screenshot(640, 360));
-    } catch (e) { console.warn('no picture of the map', e); }
-    ed.cam.load(view);
+      const [big, small] = await this.fromPictureView((e) => Promise.all([e.screenshot(1600, 900), e.screenshot(480, 270)]));
+      download(`${name}.webp`, await toWebp(big));
+      download(`${name}-s.webp`, await toWebp(small));
+    } catch (e) {
+      console.error('no pictures of the map', e);
+      notify({ text: L('The pictures could not be taken.', 'Fotoğraflar çekilemedi.'), kind: 'error' });
+    }
+  }
+  /** Draws from the camera of the map picture. The user's own view is back before the next frame. */
+  private fromPictureView<T>(shoot: (e: Engine) => T): T {
+    const ed = this.editor.peek()!, view = ed.memory().camera, own = ed.map.thumb;
+    ed.stage.setGhost(null);
+    if (own) ed.cam.load({ pos: own.pos, yaw: (own.yaw * Math.PI) / 180, pitch: (own.pitch * Math.PI) / 180, dist: view.dist, top: false, topHeight: view.topHeight });
+    ed.update(0);
+    try { return shoot(this.host.engine); } finally { ed.cam.load(view); }
   }
 
   // ───────────────────────── test flight
@@ -297,6 +323,15 @@ export class Designer {
     const line = ed.line.peek()?.points;
     ed.edit(L('Set medal times', 'Madalya süreleri'), (m) => patchCourse(m, b.course, (c) => ({ ...c, medals: suggestMedals(b.time), ...(line ? { line } : {}) })));
   }
+}
+
+/** The engine gives PNG, the game ships WebP. */
+async function toWebp(png: Blob): Promise<Blob> {
+  const pic = await createImageBitmap(png), c = document.createElement('canvas');
+  c.width = pic.width; c.height = pic.height;
+  c.getContext('2d')!.drawImage(pic, 0, 0);
+  pic.close();
+  return new Promise((ok, no) => { c.toBlob((b) => { if (b) ok(b); else no(new Error('the canvas gave no picture')); }, 'image/webp', 0.84); });
 }
 
 const author = (): string => settings.peek().pilot_name.trim() || t(L('Pilot', 'Pilot'));

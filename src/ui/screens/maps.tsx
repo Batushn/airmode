@@ -105,7 +105,7 @@ function Detail({ map, course, setCourse }: { map: MapInfo; course: string; setC
         <Select hideLabel label={t(L('Drone', 'Drone'))} value={drone?.id ?? ''} onChange={(v) => setSetting('drone_id', v)} options={drones.map((d) => ({ value: d.id, label: d.name }))} />
         {map.user && <>
           <IconButton icon="edit" variant="solid" label={t(L('Edit in the designer', 'Tasarımda düzenle'))} onClick={() => go('designer', map.id)} />
-          <IconButton icon="trash" variant="solid" label={t(L('Delete map', 'Haritayı sil'))} onClick={async () => { if (await confirm({ title: L('Delete this map?', 'Bu harita silinsin mi?'), text: t(L('{n} will be gone for good.', '{n} kalıcı olarak silinir.'), { n: t(map.name) }), yes: L('Delete map', 'Haritayı sil'), danger: true })) await deleteMap(map.id); }} />
+          <IconButton icon="trash" variant="solid" label={t(L('Delete map', 'Haritayı sil'))} onClick={async () => { if (await confirm({ title: L('Delete this map?', 'Bu harita silinsin mi?'), text: t(L('{n} will be gone for good.', '{n} kalıcı olarak silinir.'), { n: t(map.name) }), yes: L('Delete map', 'Haritayı sil'), danger: true })) await Promise.all([deleteMap(map.id), import('../../editor/storage').then((s) => s.forgetMap(map.id))]); }} />
         </>}
       </div>
       {suggestion && <button type="button" class="maps-suggest" onClick={() => { clickSound(); setSetting('drone_id', suggestion.id); }}>{t(L('Made for {d}. Switch to it', '{d} için yapıldı. Ona geç'), { d: suggestion.name })}</button>}

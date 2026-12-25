@@ -205,6 +205,17 @@ export function decodePaint(s: string | undefined): Uint8Array {
   try { out.set(inflateCapped(fromBase64(s), out.length)); } catch { /* as above */ }
   return out;
 }
+/** Paint of a terrain whose size changes: it stays where it is on the ground. */
+export function resamplePaint(paint: Uint8Array, from: number, to: number): Uint8Array {
+  const out = new Uint8Array(paint.length), c = to / (PAINT_N - 1), k = (PAINT_N - 1) / from;
+  for (let j = 0; j < PAINT_N; j++) for (let i = 0; i < PAINT_N; i++) {
+    const fx = (i * c - to / 2 + from / 2) * k, fz = (j * c - to / 2 + from / 2) * k;
+    if (fx < 0 || fz < 0 || fx > PAINT_N - 1 || fz > PAINT_N - 1) continue;
+    const x = Math.min(PAINT_N - 2, Math.floor(fx)), z = Math.min(PAINT_N - 2, Math.floor(fz)), u = fx - x, v = fz - z, a = (z * PAINT_N + x) * 4, b = a + PAINT_N * 4;
+    for (let q = 0; q < 4; q++) out[(j * PAINT_N + i) * 4 + q] = Math.round((paint[a + q] * (1 - u) + paint[a + 4 + q] * u) * (1 - v) + (paint[b + q] * (1 - u) + paint[b + 4 + q] * u) * v);
+  }
+  return out;
+}
 /** Bilinear resampling when the resolution or the size changes: sculpting stays where it is on the ground. */
 export function resampleSculpt(delta: Float32Array, from: { n: number; size: number }, to: { n: number; size: number }): Float32Array {
   const g: HeightGrid = { ...from, heights: delta };

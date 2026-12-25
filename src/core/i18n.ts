@@ -10,8 +10,10 @@ export function t(text: L10n, vars?: Record<string, string | number>): string {
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
+/** Apostrophes inside words are set as in print, whatever the source uses. */
+const neat = (s: string): string => (s.includes("'") ? s.replace(/([\p{L}\d])'(?=\p{L})/gu, '$1’') : s);
 /** Shorthand for bilingual literals. */
-export const L = (en: string, tr: string): L10n => ({ en, tr });
+export const L = (en: string, tr: string): L10n => ({ en: neat(en), tr: neat(tr) });
 
 export function detectLanguage(): Lang {
   return (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en';

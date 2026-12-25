@@ -3,23 +3,25 @@ import { useRef, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
 import type { CourseDef, GateDef, L10n } from '../../core/types';
 import { Button, clickSound, confirm, Icon, IconButton, NumberField, Progress, SegmentedControl, Select, Specs, TextField, Toggle } from '../../ui/kit';
+import { speed } from '../../ui/lib/format';
 import { getPrefab } from '../../world/prefabs/registry';
 import { flipGate, isCircuit, moveGate, newCourse, patchCourse, reverseCourse } from '../course';
 import { withGates } from '../ops';
 import { gateChoices } from '../tools/gate';
 import { refGate, refObject } from '../xform';
-import { Section, ToolButton, fmt, seconds, useDesigner, useEditor } from './context';
+import { SECOND, Section, ToolButton, fmt, seconds, useDesigner, useEditor } from './context';
 import { PieceImage } from './library';
 import { ProblemList } from './problems';
 
 export function CoursePanel() {
   const ed = useEditor(), map = ed.history.map.value, course = ed.course.value, tool = ed.tool.value;
+  void ed.hints.value; // changes with what the tool is doing, like putting a gate in between
   const placing = tool === 'gate';
   return (
     <div class="ed-scroll">
       <div class="ed-lead">
         <Button variant={placing ? 'plate' : 'primary'} block icon={placing ? 'check' : 'plus'} onClick={() => ed.setTool(placing ? 'select' : 'gate')}>{t(placing ? L('Done placing', 'Yerleştirme bitti') : L('Place gates', 'Kapı yerleştir'))}</Button>
-        <p>{t(placing ? L('Click where the next gate should stand. Click gate 1 again to close the lap.', 'Sıradaki kapının yerine tıkla. Turu kapatmak için 1. kapıya tıkla.') : L('Click by click: every gate turns with the course, the start block comes by itself.', 'Tık tık diz: kapılar parkura göre döner, başlangıç noktası kendiliğinden gelir.'))}</p>
+        <p>{t(placing ? ed.gate.inserting ? L('Click where the new gate should stand. It goes between the two gates that the dashed line joins.', 'Yeni kapının yerine tıkla. Kesikli çizginin bağladığı iki kapının arasına girer.') : L('Click where the next gate should stand. Click gate 1 again to close the lap.', 'Sıradaki kapının yerine tıkla. Turu kapatmak için 1. kapıya tıkla.') : L('Click by click: every gate turns with the course, the start block comes by itself.', 'Tık tık diz: kapılar parkura göre döner, başlangıç noktası kendiliğinden gelir.'))}</p>
       </div>
       <GatePicker />
       {course && <Gates course={course} />}
@@ -58,7 +60,7 @@ function Gates({ course }: { course: CourseDef }) {
   const end = (): void => { if (drag) { const to = drag.to > drag.from ? drag.to - 1 : drag.to; if (to !== drag.from) ed.edit(L('Change the order', 'Sırayı değiştir'), (m) => patchCourse(m, course.id, (c) => moveGate(c, drag.from, to))); } setDrag(null); };
   if (!course.gates.length) return <p class="ed-none">{t(L('No gates yet. Pick one above and click into the scene.', 'Henüz kapı yok. Yukarıdan birini seç ve sahneye tıkla.'))}</p>;
   return (
-    <Section id="c-gates" title={t(L('Order of the gates', 'Kapı sırası'))} end={course.gates.length > 1 ? <IconButton size="s" icon="reset" label={t(L('Fly the course the other way round', 'Parkuru ters yöne çevir'))} onClick={() => ed.edit(L('Reverse the course', 'Parkuru ters çevir'), (m) => reverseCourse(m, course.id))} /> : undefined}>
+    <Section id="c-gates" title={t(L('Order of the gates', 'Kapı sırası'))} end={course.gates.length > 1 ? <span class="ed-inline"><ToolButton icon={{ ed: 'route' }} label={L('Turn all gates to the course', 'Tüm kapıları parkura göre döndür')} onClick={() => ed.aimGates()} /><ToolButton icon="reset" label={L('Fly the course the other way round', 'Parkuru ters yöne çevir')} onClick={() => ed.edit(L('Reverse the course', 'Parkuru ters çevir'), (m) => reverseCourse(m, course.id))} /></span> : undefined}>
       <ol class="ed-order" ref={list}>
         {course.gates.map((g, i) => {
           const ref = g.object ? refObject(g.object) : refGate(course.id, i);
@@ -80,7 +82,7 @@ function Gates({ course }: { course: CourseDef }) {
 function Clock({ course }: { course: CourseDef }) {
   const d = useDesigner(), ed = useEditor(), line = ed.line.value, bot = d.bot.value;
   if (course.gates.length < 2) return null;
-  const rows: [string, string][] = line ? [[isCircuit(course) ? t(L('Lap, about', 'Tur, yaklaşık')) : t(L('Run, about', 'Geçiş, yaklaşık')), seconds(line.lap)], [t(L('Length', 'Uzunluk')), `${fmt(line.length)} m`], [t(L('Fastest part', 'En hızlı yer')), `${fmt(line.topSpeed * 3.6)} km/h`]] : [];
+  const rows: [string, string][] = line ? [[isCircuit(course) ? t(L('Lap, about', 'Tur, yaklaşık')) : t(L('Run, about', 'Geçiş, yaklaşık')), seconds(line.lap)], [t(L('Length', 'Uzunluk')), `${fmt(line.length)} m`], [t(L('Fastest part', 'En hızlı yer')), speed(line.topSpeed * 3.6)]] : [];
   const m = course.medals;
   const medal = (k: keyof CourseDef['medals'], v: number): void => { ed.edit(L('Medal time', 'Madalya süresi'), (x) => patchCourse(x, course.id, (c) => ({ ...c, medals: { ...c.medals, [k]: v } })), { key: `medal-${k}` }); };
   const NAMES: [keyof CourseDef['medals'], L10n][] = [['author', L('Author', 'Yapımcı')], ['gold', L('Gold', 'Altın')], ['silver', L('Silver', 'Gümüş')], ['bronze', L('Bronze', 'Bronz')]];
@@ -91,11 +93,11 @@ function Clock({ course }: { course: CourseDef }) {
       {bot.state === 'busy' && <Progress label={t(L('The autopilot is flying', 'Otopilot uçuyor'))} />}
       {bot.state === 'failed' && <p class="ed-note ed-bad"><Icon name="warning" size={1} />{t(bot.why)}</p>}
       {bot.state === 'done' && <>
-        <p class="ed-note ed-good"><Icon name="check" size={1} />{t(L(`Finished in ${seconds(bot.time)}, best lap ${seconds(Math.min(...(bot.laps.length ? bot.laps : [bot.time])))}, up to ${fmt(bot.topSpeed * 3.6)} km/h.`, `${seconds(bot.time)} ile bitirdi, en iyi tur ${seconds(Math.min(...(bot.laps.length ? bot.laps : [bot.time])))}, en çok ${fmt(bot.topSpeed * 3.6)} km/sa.`))}</p>
+        <p class="ed-note ed-good"><Icon name="check" size={1} />{t(L(`Finished in ${seconds(bot.time)}, best lap ${seconds(Math.min(...(bot.laps.length ? bot.laps : [bot.time])))}, up to ${speed(bot.topSpeed * 3.6)}.`, `${seconds(bot.time)} ile bitirdi, en iyi tur ${seconds(Math.min(...(bot.laps.length ? bot.laps : [bot.time])))}, en çok ${speed(bot.topSpeed * 3.6)}.`))}</p>
         {bot.hit && <p class="ed-note ed-bad"><Icon name="warning" size={1} />{t(L('Something stands in the racing line.', 'Yarış çizgisinin üstünde bir şey duruyor.'))}<Button size="s" variant="ghost" onClick={() => { ed.setSelection([refObject(bot.hit!)]); ed.focusSelection(); }}>{t(L('Show it', 'Göster'))}</Button></p>}
         <Button size="s" block icon="medal" variant="plate" onClick={() => d.adoptMedals()}>{t(L('Set the medals from this run', 'Madalyaları bu uçuşa göre ayarla'))}</Button>
       </>}
-      <div class="ed-medals">{NAMES.map(([k, n]) => <label key={k}><span class={`ed-medal ed-medal-${k}`}>{t(n)}</span><NumberField size="s" label={t(n)} value={m[k]} min={0} max={3600} step={0.1} unit="s" onChange={(v) => medal(k, v)} /></label>)}</div>
+      <div class="ed-medals">{NAMES.map(([k, n]) => <label key={k}><span class={`ed-medal ed-medal-${k}`}>{t(n)}</span><NumberField size="s" label={t(n)} value={m[k]} min={0} max={3600} step={0.1} unit={t(SECOND)} onChange={(v) => medal(k, v)} /></label>)}</div>
     </Section>
   );
 }

@@ -136,6 +136,7 @@ export class Sky {
     if (hasSun) this.irradiance.setRGB(...info.sun!.color).multiplyScalar(info.sun!.intensity * (env.sun_intensity ?? 1));
     const flood = env.floodlight;
     if (flood) {
+      if (flood.azimuth !== undefined) { const az = THREE.MathUtils.degToRad(flood.azimuth); sunDir.set(Math.sin(az), 0, -Math.cos(az)); }
       const flat = Math.hypot(sunDir.x, sunDir.z), up = THREE.MathUtils.degToRad(flood.elevation), k2 = flat > 1e-4 ? Math.cos(up) / flat : 0;
       sunDir.set(sunDir.x * k2, Math.sin(up), sunDir.z * k2).normalize();
       this.irradiance.set(flood.color ?? '#ffffff').multiplyScalar((flood.lux * Math.PI) / (info.lux ?? LUX[k]));

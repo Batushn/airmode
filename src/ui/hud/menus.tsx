@@ -48,7 +48,7 @@ export function PauseMenu() {
     { id: 'blackbox', label: L('Blackbox', 'Blackbox'), run: () => setView('blackbox') },
     { id: 'settings', label: L('Settings', 'Ayarlar'), run: () => setView('settings') },
     { id: 'photo', label: L('Photo mode', 'Fotoğraf modu'), run: () => { paused.value = false; hud.photo.value = true; app.photo(true); } },
-    { id: 'quit', label: L('Leave', 'Çık'), run: leave, sound: 'back' },
+    { id: 'quit', label: route.value.mode === 'editor_test' ? L('Back to the designer', 'Tasarıma dön') : L('Leave', 'Çık'), run: leave, sound: 'back' },
   ];
   return (
     <section ref={root} class={`over pause ${view === 'menu' ? '' : 'pause-wide'}`} data-hit role="dialog" aria-modal="true" aria-label={t(L('Paused', 'Duraklatıldı'))}>

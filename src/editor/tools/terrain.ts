@@ -124,12 +124,13 @@ export class SculptTool extends BrushTool {
       const a: Vec3 = [this.ramp.x, this.ramp.y, this.ramp.z], b: Vec3 = [this.at.x, this.at.y, this.at.z];
       o.poly([a, b], { color: ACCENT, width: 3 });
       const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
-      o.text(this.ed.pointer.x + 18, this.ed.pointer.y + 24, `${l.toFixed(0)} m  ${((Math.atan2(b[1] - a[1], l) * 180) / Math.PI).toFixed(0)}°`, '#fff');
+      o.text(this.ed.pointer.x + 18, this.ed.pointer.y + 24, `${l.toFixed(0)} m  ${Math.round(Math.abs(Math.atan2(b[1] - a[1], l) * 180) / Math.PI)}°`, '#fff');
     }
   }
   hints(): Hint[] {
+    if (this.mode.peek() === 'ramp') return [{ keys: ['Drag'], text: L('from start to end', 'baştan sona sürükle') }, { keys: ['Wheel'], text: L('width', 'genişlik') }, { keys: ['Esc'], text: L('done', 'bitir') }];
     return [
-      { keys: ['Drag'], text: this.mode.peek() === 'ramp' ? L('from start to end', 'baştan sona sürükle') : L('sculpt', 'şekillendir') }, { keys: ['Wheel'], text: L('size', 'boyut') }, { keys: ['Shift Wheel'], text: L('strength', 'güç') },
+      { keys: ['Drag'], text: L('sculpt', 'şekillendir') }, { keys: ['Wheel'], text: L('size', 'boyut') }, { keys: ['Shift Wheel'], text: L('strength', 'güç') },
       { keys: ['Shift'], text: L('smooth', 'yumuşat') }, { keys: ['Alt'], text: L('lower instead of raise', 'yükseltme yerine alçalt') }, { keys: ['Esc'], text: L('done', 'bitir') },
     ];
   }

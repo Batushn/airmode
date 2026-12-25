@@ -33,7 +33,6 @@ export const STAIR = { i: 9, j: 0 };
 /** Is there a floor above bay (i, j)? Level 1 and 2 are floors, 3 is the roof. */
 export const hasSlab = (i: number, j: number): boolean => i >= 0 && i < NX && j >= 0 && j < NZ && !inWell(i, j) && !inCollapse(i, j);
 export const WELL = { x0: -6, x1: 6, z0: -6, z1: 6 };
-export const COLLAPSE = { x0: -30, x1: -18, z0: 0, z1: 12 };
 /** Holes knocked through single slabs: level, centre, radius. */
 export const PUNCHED: { f: 1 | 2 | 3; x: number; z: number; r: number }[] = [
   { f: 1, x: 15.2, z: 3.2, r: 2.05 }, { f: 2, x: -13, z: -3, r: 1.9 }, { f: 3, x: 13.4, z: 3, r: 2.2 },

@@ -16,13 +16,14 @@ const manifest = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8'))
 await import('../src/world/prefabs/urban/index');
 await import('../src/world/prefabs/indoor/index');
 
-function fakeContext(): PrefabContext {
+/** The stand-in for a scan is a cylinder: the kits take a box for a model that is not loaded and draw their own piece. */
+function fakeContext(asked?: { textures: Set<string>; models: Set<string> }): PrefabContext {
   const cache = new Map<string, THREE.MeshStandardMaterial>();
   const get = (k: string) => { let m = cache.get(k); if (!m) { m = new THREE.MeshStandardMaterial(); m.name = k; cache.set(k, m); } return m; };
   return {
-    material: (id, o) => get(id + JSON.stringify(o ?? {})),
+    material: (id, o) => { asked?.textures.add(id); if (o?.overlay) asked?.textures.add(o.overlay.texture); return get(id + JSON.stringify(o ?? {})); },
     plain: (o) => get(JSON.stringify(o)),
-    model: () => ({ lods: [{ distance: 0, parts: [{ geometry: new THREE.BoxGeometry(0.6, 0.9, 0.6), material: get('model'), matrix: new THREE.Matrix4() }] }], bounds: new THREE.Box3(new THREE.Vector3(-0.3, -0.45, -0.3), new THREE.Vector3(0.3, 0.45, 0.3)) }),
+    model: (id) => (asked?.models.add(id), { lods: [{ distance: 0, parts: [{ geometry: new THREE.CylinderGeometry(0.3, 0.3, 0.9, 8), material: get('model'), matrix: new THREE.Matrix4() }] }], bounds: new THREE.Box3(new THREE.Vector3(-0.3, -0.45, -0.3), new THREE.Vector3(0.3, 0.45, 0.3)) }),
     rng: (seed) => { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; },
   };
 }
@@ -62,6 +63,12 @@ describe('urban and indoor prefabs', () => {
     for (const [k, f] of files) expect(f, `${def.id} asks for ${k}, which the asset manifest does not have`).toBeDefined();
     const mb = [...files.values()].reduce((n, f) => n + f!.bytes, 0) / 1e6;
     rows.push(`${def.category.padEnd(9)} ${def.id.padEnd(18)} near ${String(Math.round(s.near)).padStart(6)}  far ${String(Math.round(s.far)).padStart(6)}  materials ${String(s.mats).padStart(2)}  colliders ${String(r.colliders.length).padStart(3)}  lights ${String(r.lights?.length ?? 0).padStart(2)}  openings ${String(r.openings?.length ?? 0).padStart(2)}  ${s.size.toArray().map((v) => v.toFixed(1)).join(' x ').padEnd(20)} ${ms.toFixed(0)} ms  ${mb.toFixed(1)} MB`);
+    // what gets loaded comes from a dry run, whose random numbers fall differently: it has to cover every seed
+    for (const seed of 'seed' in base ? [1, 2, 3, 5, 8, 13, 21, 34] : [1]) {
+      const asked = { textures: new Set<string>(), models: new Set<string>() }, p = resolveParams(def, { ...base, ...('seed' in base ? { seed } : {}) }), n = def.needs?.(p);
+      def.build(fakeContext(asked), p);
+      for (const k of ['textures', 'models'] as const) expect([...asked[k]].filter((i) => !(n?.[k] ?? []).includes(i)), `${def.id} seed ${seed} uses ${k} it does not announce`).toEqual([]);
+    }
     const again = def.build(ctx, base);
     expect(again.parts.map((p) => tris(p.geometry)), `${def.id} repeats`).toEqual(r.parts.map((p) => tris(p.geometry)));
     for (const spec of def.params ?? []) {

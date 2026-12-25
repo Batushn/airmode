@@ -11,34 +11,34 @@ export interface RateField { label: L10n; hint: L10n; /** Shown value = raw * sc
 export const RATE_FIELDS: readonly Record<keyof RawRate, RateField>[] = [
   {
     rc: { label: L('RC rate', 'RC rate'), hint: L('Scales the whole curve.', 'Eğrinin tamamını ölçekler.'), scale: 0.01, min: 1, max: 255, digits: 2, unit: '' },
-    super: { label: L('Super rate', 'Super rate'), hint: L('Adds speed towards the end of the stick.', 'Stikin ucuna doğru hız ekler.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
+    super: { label: L('Super rate', 'Super rate'), hint: L('Adds speed towards the end of the stick.', 'Stickin ucuna doğru hız ekler.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
     expo: { label: L('Expo', 'Expo'), hint: L('Softens the centre.', 'Ortayı yumuşatır.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
   },
   {
     rc: { label: L('Rate', 'Rate'), hint: L('Base speed.', 'Temel hız.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
-    super: { label: L('Acro plus', 'Acro plus'), hint: L('Extra speed at the end of the stick, in percent.', 'Stik ucunda eklenen hız, yüzde.'), scale: 1, min: 0, max: 255, digits: 0, unit: '%' },
+    super: { label: L('Acro plus', 'Acro plus'), hint: L('Extra speed at the end of the stick, in percent.', 'Stick ucunda eklenen hız, yüzde.'), scale: 1, min: 0, max: 255, digits: 0, unit: '%' },
     expo: { label: L('Expo', 'Expo'), hint: L('Softens the centre.', 'Ortayı yumuşatır.'), scale: 1, min: 0, max: 100, digits: 0, unit: '%' },
   },
   {
     rc: { label: L('RC rate', 'RC rate'), hint: L('Scales the whole curve.', 'Eğrinin tamamını ölçekler.'), scale: 0.01, min: 1, max: 255, digits: 2, unit: '' },
-    super: { label: L('Rate', 'Rate'), hint: L('Adds speed towards the end of the stick.', 'Stikin ucuna doğru hız ekler.'), scale: 0.01, min: 0, max: 99, digits: 2, unit: '' },
+    super: { label: L('Rate', 'Rate'), hint: L('Adds speed towards the end of the stick.', 'Stickin ucuna doğru hız ekler.'), scale: 0.01, min: 0, max: 99, digits: 2, unit: '' },
     expo: { label: L('RC curve', 'RC curve'), hint: L('Softens the centre.', 'Ortayı yumuşatır.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
   },
   {
-    rc: { label: L('Centre sensitivity', 'Orta hassasiyet'), hint: L('Turn speed per stick right around the centre.', 'Tam ortada stik başına dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
-    super: { label: L('Max rate', 'En yüksek hız'), hint: L('Turn speed at full stick.', 'Tam stikte dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
+    rc: { label: L('Centre sensitivity', 'Orta hassasiyet'), hint: L('Turn speed per stick right around the centre.', 'Tam ortada stick başına dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
+    super: { label: L('Max rate', 'En yüksek hız'), hint: L('Turn speed at full stick.', 'Tam stickte dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
     expo: { label: L('Expo', 'Expo'), hint: L('Keeps the centre soft for longer, then climbs harder.', 'Ortayı daha uzun yumuşak tutar, sonra daha dik çıkar.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
   },
   {
     rc: { label: L('RC rate', 'RC rate'), hint: L('Turn speed around the centre.', 'Ortadaki dönüş hızı.'), scale: 0.01, min: 1, max: 255, digits: 2, unit: '' },
-    super: { label: L('Max rate', 'En yüksek hız'), hint: L('Turn speed at full stick.', 'Tam stikte dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
+    super: { label: L('Max rate', 'En yüksek hız'), hint: L('Turn speed at full stick.', 'Tam stickte dönüş hızı.'), scale: 10, min: 1, max: 200, digits: 0, unit: '°/s' },
     expo: { label: L('Expo', 'Expo'), hint: L('Softens the centre.', 'Ortayı yumuşatır.'), scale: 0.01, min: 0, max: 100, digits: 2, unit: '' },
   },
 ];
 export const RATE_NOTE: L10n[] = [
   L('The classic. RC rate, super rate and expo all pull on each other.', 'Klasik olan. RC rate, super rate ve expo birbirini etkiler.'),
   L('Base speed plus percent.', 'Temel hız artı yüzde.'),
-  L('Three numbers without units, close to Betaflight rates.', 'Birimsiz üç sayı, Betaflight rate\'lerine yakın.'),
+  L('Three numbers without units, close to Betaflight rates.', 'Birimsiz üç sayı, Betaflight rate’lerine yakın.'),
   L('Centre and end in real degrees per second. The easiest one to read.', 'Orta ve uç, gerçek derece/saniye olarak. Okuması en kolay olan.'),
   L('Max rate in degrees per second, centre as a factor.', 'En yüksek hız derece/saniye, orta ise çarpan olarak.'),
 ];

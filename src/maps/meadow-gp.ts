@@ -28,7 +28,8 @@ const course: ObjectDef[] = [
   put('g9', 'gate_ladder', [42, -14], 231, { levels: 3, ...team(5), number: 9 }),
   put('f10', 'flag_feather', [57.5, 1.5], 165, { height: 4.6, color: YELLOW, accent: INK, sponsor: 'kestrix', side: 'left' }),
   put('f11', 'flag_feather', [57.5, 20], 205, { height: 4.6, color: ORANGE, accent: WHITE, sponsor: 'airmode', side: 'right' }),
-  put('g12', 'gate_7x6', [36, 43], 258, { ...team(1), number: 12, design: 'blocks' }),
+  // wide and raised, because everybody comes out of the hardest turn of the lap here, late and sinking
+  put('g12', 'gate_champ', [37, 43.5], 260, { ...team(1), number: 12, width: 3.2, height: 2.2, raise: 0.5 }),
 ];
 const straight: ObjectDef[] = [
   ...[-1, 1].flatMap((s) => row(3, (i) => put(`feather${s}${i}`, 'flag_feather', [s * (i ? 8.2 : 9.8), [s < 0 ? 44 : 34, 18, 9][i]!], s < 0 ? 90 : 270, { height: 5, color: [YELLOW, ORANGE, BLUE][i]!, accent: i ? WHITE : INK, sponsor: ['kestrix', 'airmode', 'nordprop'][i]!, side: s < 0 ? 'right' : 'left' }))),
@@ -40,7 +41,8 @@ const straight: ObjectDef[] = [
   put('timing', 'pilot_tent', [-21, 11], 270, { width: 4, depth: 3, ...team(0), walls: 'sides' }),
   put('timing_power', 'race_generator', [-24.5, 14.5], 40),
   put('sock', 'wind_sock', [14.5, 36], 0, { height: 6.5, size: 2 }),
-  ...row(4, (i) => put(`ad_w${i}`, 'banner', [-12.5 - (i % 2) * 0.15, 2 - i * 4.2], 90, { width: 3.6, height: 0.95, color: TEAMS[(i * 3 + 1) % 6]![0], sponsor: TEAMS[(i * 3 + 1) % 6]![2] })),
+  // they end where the pylon race crosses the slope low
+  ...row(3, (i) => put(`ad_w${i}`, 'banner', [-12.5 - (i % 2) * 0.15, 8 - i * 4.2], 90, { width: 3.6, height: 0.95, color: TEAMS[(i * 3 + 1) % 6]![0], sponsor: TEAMS[(i * 3 + 1) % 6]![2] })),
   ...row(5, (i) => put(`cone${i}`, 'cone', [[7, 31], [-7, 31], [30, 35], [44, 51], [71, -66]][i] as unknown as XZ, i * 50, { height: 0.5 })),
 ];
 
@@ -235,7 +237,7 @@ const map: MapDef = {
   courses: [
     { id: 'gp', name: L('Meadow Grand Prix', 'Çayır Grand Prix'), kind: 'race', laps: 3, gates: gp, medals: { bronze: 93.5, silver: 70, gold: 58, author: 52 }, drone: 'race-5' },
     { id: 'cup', name: L('Pylon Cup', 'Direk Kupası'), kind: 'race', laps: 2, gates: cup, medals: { bronze: 65, silver: 48.5, gold: 40.3, author: 36 }, drone: 'race-5' },
-    { id: 'farm', name: L('Farm run', 'Köy turu'), kind: 'sprint', laps: 1, gates: run, medals: { bronze: 37, silver: 27.5, gold: 23, author: 20.5 }, drone: 'vanta-5-freestyle' },
+    { id: 'farm', name: L('Farm run', 'Köy turu'), kind: 'sprint', laps: 1, gates: run, medals: { bronze: 37.8, silver: 28.3, gold: 23.5, author: 21 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Start straight', 'Start düzlüğü', [-7, 3.2, 60], 8, -4),

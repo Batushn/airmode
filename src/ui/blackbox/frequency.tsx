@@ -247,7 +247,7 @@ function NoisePanel({ r, rb, ax }: { r: Report; rb: Report | null; ax: 0 | 1 | 2
     [L('After the filters', 'Filtrelerden sonra'), `${number(x.noiseFiltered, 1)} ${dps}`, o ? number(o.noiseFiltered, 1) : null],
     [L('Filters remove', 'Filtrelerin aldığı'), x.raw ? `${number(x.attenuation, 0)} dB` : null, o?.raw ? number(o.attenuation, 0) : null],
     [L('Filter delay', 'Filtre gecikmesi'), x.filterDelayMs !== null ? `${number(x.filterDelayMs, 2)} ms` : null, o && o.filterDelayMs !== null ? number(o.filterDelayMs, 2) : null, L('Less delay means less propwash and fewer oscillations', 'Az gecikme, az propwash ve az salınım demek')],
-    [L('D term noise', 'D terimi gürültüsü'), ax === 2 || !x.dterm ? null : percent(x.dNoise, 1), o?.dterm ? percent(o.dNoise, 1) : null, L('Share of the motor range the D term rattles through. Over 3 % the motors get warm.', 'D teriminin motor aralığında titreştirdiği pay. %3 üstünde motorlar ısınır.')],
+    [L('D term noise', 'D terimi gürültüsü'), ax === 2 || !x.dterm ? null : percent(x.dNoise, 1), o?.dterm ? percent(o.dNoise, 1) : null, L('Share of the motor range the D term rattles through. Over 3% the motors get warm.', 'D teriminin motor aralığında titreştirdiği pay. %3 üstünde motorlar ısınır.')],
     [L('From the motors', 'Motorlardan gelen'), x.orders ? percent(x.orders.motorShare * 100) : null, o?.orders ? percent(o.orders.motorShare * 100) : null, L('Share of the raw noise that follows the motor speed', 'Ham gürültünün motor devrini takip eden payı')],
   ];
   return (

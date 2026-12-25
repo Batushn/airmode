@@ -11,7 +11,7 @@ function show(ed: Editor, p: MapProblem): void {
   const c = p.course && ed.map.courses.find((x) => x.id === p.course), g = c && p.gate !== undefined ? c.gates[p.gate] : undefined;
   const ref = p.object ? refObject(p.object) : g?.object ? refObject(g.object) : g && c ? refGate(c.id, p.gate!) : p.spawn !== undefined ? refSpawn(p.spawn) : null;
   if (c) ed.courseId.value = c.id;
-  if (!ref || !getXform(ed.map, ref, ed.ground)) return;
+  if (!ref || !getXform(ed.map, ref, ed.ground)) { if (p.course) ed.setTab('course'); return; }
   ed.setTool('select');
   ed.setSelection([ref], 'set', false);
   ed.focusSelection();

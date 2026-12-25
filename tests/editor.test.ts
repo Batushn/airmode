@@ -13,7 +13,7 @@ import * as B from '../src/editor/brush';
 import { fold, searchPrefabs } from '../src/editor/search';
 import { MOODS, SHAPES, mixes } from '../src/editor/presets';
 import { duplicateMap, TEMPLATES } from '../src/editor/templates';
-import { Autosave, loadVersions, openVersion, pushVersion, VERSIONS } from '../src/editor/storage';
+import { Autosave, loadVersions, openVersion, pushVersion, slugOf, VERSIONS } from '../src/editor/storage';
 import { userMaps } from '../src/core/store';
 import { allPrefabs, getPrefab, loadPrefabModules } from '../src/world/prefabs/registry';
 import { validateMap } from '../src/world/validate';
@@ -118,6 +118,21 @@ describe('placement math', () => {
     const arc = X.radialArray(one, 3, [0, 0, 0], 180, false);
     near(arc[1][0].pos, [-5, 0, 0]); near(arc[1][0].rot, [0, 0, 0]);
   });
+  it('makes a row along a curve that keeps distance and angle to it', () => {
+    // A barrier 3 m beside a straight line, turned 90 degrees to it
+    const line: Vec3[] = [[0, 2, 0], [0, 2, -40]], x: X.Xform = { pos: [3, 0, -10], rot: [0, 90, 0], scale: [1, 1, 1] };
+    const row = X.pathArray([x], 4, x.pos, line, false, true);
+    expect(row).toHaveLength(3);
+    row.forEach(([c], i) => { near(c.pos, [3, 0, -20 - i * 10]); near(c.rot, [0, 90, 0]); });
+    // Round a square lap: always outside, evenly spaced, back at the start after `count` steps
+    const lap: Vec3[] = [[0, 1, 0], [20, 1, 0], [20, 1, 20], [0, 1, 20]], y: X.Xform = { pos: [10, 0, -2], rot: [0, -90, 0], scale: [1, 1, 1] };
+    const round = X.pathArray([y], 4, y.pos, lap, true, true).map(([c]) => c);
+    near(round[0].pos, [22, 0, 10]); near(round[1].pos, [10, 0, 22]); near(round[2].pos, [-2, 0, 10]);
+    near(round.map((c) => X.wrapDeg(c.rot[1] - round[0].rot[1])), [0, -90, 180]);
+    // On a drawn curve the row climbs with it
+    expect(X.pathArray([x], 3, [0, 0, 0], [[0, 0, 0], [0, 6, -10]], false, false)[1][0].pos[1]).toBeCloseTo(6);
+    expect(X.smoothCurve([[0, 0, 0], [10, 0, 0], [10, 0, 10]], 1).length).toBeGreaterThan(15);
+  });
   it('aligns and distributes by bounds', () => {
     const xs = [0, 1, 10].map((x): X.Xform => ({ pos: [x, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }));
     const halves = [1, 0.5, 1];
@@ -197,6 +212,17 @@ describe('course', () => {
     expect(C.estimateCourse(course(6), g, 'whoop')!.lap).toBeGreaterThan(2);
     expect(C.estimateCourse(course(1), g.slice(0, 1), 'whoop')).toBeNull();
   });
+  it('turns all gates to the course, also those that are flown from behind, and leaves the rest alone', () => {
+    const at: Vec3[] = [[0, 0, 0], [0, 0, -20], [20, 0, -20], [20, 0, 0]];
+    const m = map(at.map((p, i) => obj(`o${i + 1}`, p, { rot: [0, 33, 0] })), { courses: [{ id: 'c', name: L('C', 'C'), kind: 'race', laps: 3, gates: [{ object: 'o1' }, { object: 'o2', rot: [0, 180, 0] }, { object: 'o3' }, { pos: [20, 1, 0], rot: [0, 5, 0], size: [2, 2] }], medals: { bronze: 4, silver: 3, gold: 2, author: 1 } }] });
+    const out = C.aimCourse(m, 'c', flat, (g) => (g.object === 'o3' ? null : g.rot?.[1] ?? 0));
+    const yaw = (id: string): number => out.objects.find((o) => o.id === id)!.rot?.[1] ?? 0;
+    expect(yaw('o1')).toBeCloseTo(45, 1);
+    expect(X.wrapDeg(yaw('o2') + 180)).toBeCloseTo(-45, 1);
+    expect(yaw('o3')).toBe(33);
+    expect(out.courses[0].gates[3].rot![1]).toBeCloseTo(135, 1);
+    expect(C.aimCourse(out, 'c', flat, (g) => (g.object === 'o3' ? null : g.rot?.[1] ?? 0))).toBe(out);
+  });
   it('reverses a circuit but keeps gate 1, and never turns a building around', async () => {
     await loadPrefabModules();
     const m = map([obj('o1', [0, 0, 0], { prefab: 'gate_5ft' }), obj('o2', [0, 0, -20]), obj('o3', [20, 0, -20])], { courses: [{ ...C.newCourse(map()), id: 'c', gates: [{ object: 'o1' }, { object: 'o2' }, { object: 'o3' }] }] });
@@ -212,6 +238,13 @@ describe('course', () => {
 
 describe('files and links', () => {
   const full = map([obj('o1', [1, 0, 2], { snap: true, rot: [0, 90, 0], params: { color: '#ff0000', height: 2 } })], { terrain: { size: 400, resolution: 257, ops: [{ op: 'flat', height: 0 }], layers: [{ texture: 'leafy_grass' }] } });
+  it('gives every map a file name that the community folder accepts', () => {
+    const slug = (en: string): string => slugOf({ id: 'user-1', name: L(en, en) });
+    expect(slug('Çöl_Işığı  GP #2')).toBe('col-isigi-gp-2');
+    expect(slug('İSTANBUL')).toBe('istanbul');
+    expect(slug('空の道')).toBe('map');
+    expect(slug('--'.padEnd(200, 'a-'))).toMatch(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
+  });
   it('survives link, file and hash', () => {
     expect(parseShareHash(shareUrl(full, 'https://x.org/airmode/?a=1#old'))).toEqual(full);
     expect(parseMapText(formatMap(full))).toEqual(full);
@@ -286,6 +319,15 @@ describe('terrain brushes', () => {
     expect(Math.abs(sum(g.heights) - before)).toBeLessThan(moved * 0.25);
     expect(g.heights.every(Number.isFinite)).toBe(true);
     expect(Math.max(...g.heights)).toBeLessThan(14);
+  });
+  it('keeps paint in its place when the terrain grows', () => {
+    const d = new Uint8Array(B.PAINT_N * B.PAINT_N * 4), px = (size: number, x: number): number => (Math.round((x / size + 0.5) * (B.PAINT_N - 1)) + (B.PAINT_N >> 1) * B.PAINT_N) * 4;
+    for (let i = 0; i < 40; i++) B.paintDab(d, 200, 0, { x: 50, z: 0, radius: 10, strength: 1, hardness: 1 }, 0.05);
+    const big = B.resamplePaint(d, 200, 400);
+    expect(d[px(200, 50)]).toBeGreaterThan(240);
+    expect(big[px(400, 50)]).toBeGreaterThan(240);
+    expect(big[px(400, 100)]).toBe(0);
+    expect(big[px(400, -190)]).toBe(0);
   });
   it('paints one layer over another and stores everything', () => {
     const d = new Uint8Array(B.PAINT_N ** 2 * 4);

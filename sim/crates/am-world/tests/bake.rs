@@ -347,6 +347,40 @@ fn fix_invalid_handles_degenerate_grids() {
 }
 
 #[test]
+fn smoothing_takes_noise_and_leaves_walls() {
+    const N: usize = 14;
+    for (noise, wall) in [(0.12, 1.0), (0.12, 4.0), (0.01, 1.4)] {
+        let mut rng = Rng::new(31, 1);
+        // two rooms side by side, the second one `wall` times as bright
+        let truth = |i: usize| if i % N < N / 2 { 1.0 } else { wall };
+        let mut o = vec![0.0f32; N * N * N * 12];
+        for (i, p) in o.chunks_mut(12).enumerate() {
+            let e = 1.0 + noise * rng.normal();
+            for c in p.chunks_mut(4) {
+                c.copy_from_slice(&[truth(i) * e, truth(i) * noise * rng.normal(), 0.3 * truth(i), 0.0].map(|v| v as f32));
+            }
+        }
+        fix_invalid([N as u32; 3], &mut o);
+        // inside a room, and next to the wall
+        let (mut left, mut count, mut bleed) = (0.0, 0.0, 0.0);
+        for (i, p) in o.chunks(12).enumerate() {
+            let at = [i % N, i / N % N, i / N / N];
+            let off = p[0] as f64 / truth(i) - 1.0;
+            if at.iter().all(|v| (1..N - 1).contains(v)) && !(5..9).contains(&at[0]) {
+                left += off * off;
+                count += 1.0;
+            }
+            if at[0] == N / 2 - 1 {
+                bleed += off / (N * N) as f64;
+            }
+        }
+        let left = f64::sqrt(left / count);
+        println!("noise {noise}, wall 1:{wall}: {left:.4} left, {bleed:.4} over the wall");
+        assert!(left < 0.45 * noise && bleed.abs() < 0.03);
+    }
+}
+
+#[test]
 fn baking_is_deterministic_and_independent_of_chunks() {
     let mut rng = Rng::new(9, 1);
     let s = random_soup(&mut rng, 200, 4.0);

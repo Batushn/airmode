@@ -47,7 +47,8 @@ class Mesh {
   card(x: number, y: number, z: number, w: number, h: number, col: readonly number[]): void {
     const b = this.p.length / 3;
     for (const [u, v] of [[-1, 0], [1, 0], [0.8, 1], [-0.8, 1]] as const) this.vertex(x + (u * w) / 2, y + v * h, z, u * 0.5, 0.35, 0.8, col, v ? 1 : 0.55);
-    this.i.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    // both sides: the terraces are also seen from behind and above
+    this.i.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2);
   }
   build(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();

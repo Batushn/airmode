@@ -1,5 +1,6 @@
 // Bounce light that comes with a map (MapDef.probe.baked) instead of being baked while it loads: for large maps, where the baker would take many
-// seconds. Made offline, see src/maps/red-canyon/bake/light.ts. The stamp says which state of the map it belongs to; after any change of what stands
+// seconds. Made offline: tools/bake-light.mjs does it for every map (public/assets/maps/<id>.light), a map can also bring its own, see
+// src/maps/red-canyon/bake/light.ts. The stamp says which state of the map it belongs to; after any change of what stands
 // in it (the map designer moves an object, another sky) the light is baked live again.
 import { deflateSync, inflateSync } from 'fflate';
 import type { MapDef, Vec3 } from '../core/types';
@@ -7,7 +8,7 @@ import type { ProbeVolumeData } from '../sim/api';
 
 const STEPS = 200, STOPS = 16;
 /** L0 as a logarithm in 16 bits, the three others relative to it in 8 bits. The baker keeps |L1| <= 2 L0. */
-export function packProbes(min: Vec3, max: Vec3, dims: Vec3, values: ArrayLike<number>, stamp: string): string {
+export function packProbeBytes(min: Vec3, max: Vec3, dims: Vec3, values: ArrayLike<number>, stamp: string): Uint8Array {
   const n = dims[0] * dims[1] * dims[2], head = new TextEncoder().encode(JSON.stringify({ v: 1, stamp, min, max, dims })), out = new Uint8Array(4 + head.length + n * 15);
   new DataView(out.buffer).setUint32(0, head.length, true); out.set(head, 4);
   let o = 4 + head.length;
@@ -21,14 +22,19 @@ export function packProbes(min: Vec3, max: Vec3, dims: Vec3, values: ArrayLike<n
     o += 2 * n;
     for (let k = 1; k < 4; k++, o += n) for (let i = 0; i < n; i++) out[o + i] = Math.round(Math.max(-1, Math.min(1, values[i * 12 + c * 4 + k]! / (2 * Math.max(values[i * 12 + c * 4]!, 1e-6)))) * 127) & 255;
   }
-  const z = deflateSync(out, { level: 9 }); let s = '';
+  return deflateSync(out, { level: 9 });
+}
+export function toText(z: Uint8Array): string {
+  let s = '';
   for (let i = 0; i < z.length; i += 8190) s += btoa(String.fromCharCode(...z.subarray(i, i + 8190)));
   return s;
 }
+export const packProbes = (min: Vec3, max: Vec3, dims: Vec3, values: ArrayLike<number>, stamp: string): string => toText(packProbeBytes(min, max, dims, values, stamp));
 
-export function unpackProbes(text: string, toHalf: (v: number) => number): { stamp: string; data: ProbeVolumeData } | null {
+export function unpackProbes(from: string | Uint8Array, toHalf: (v: number) => number): { stamp: string; data: ProbeVolumeData } | null {
   try {
-    const t = atob(text), z = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) z[i] = t.charCodeAt(i);
+    let z: Uint8Array;
+    if (typeof from === 'string') { const t = atob(from); z = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) z[i] = t.charCodeAt(i); } else z = from;
     const b = inflateSync(z), hl = new DataView(b.buffer, b.byteOffset).getUint32(0, true);
     const { v: version, stamp, min, max, dims } = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + hl))) as { v: number; stamp: string; min: Vec3; max: Vec3; dims: Vec3 };
     const n = dims[0] * dims[1] * dims[2]; let o = 4 + hl;

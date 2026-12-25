@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { L, lang, t } from '../../../core/i18n';
 import type { DroneConfig } from '../../../core/types';
 import type { ParamKey } from '../../../sim/gen';
-import { Icon, SegmentedControl, Select, Slider, Toggle } from '../../kit';
+import { Icon, SegmentedControl, Select, Slider, Toggle, withUnit } from '../../kit';
 import { CLI_NAME } from '../lib/cli';
 import { RATE_FIELDS } from '../lib/rates';
 import { groupsOf, PARAMS, TABS, type ParamInfo, type TabId } from '../lib/params';
@@ -37,7 +37,7 @@ export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: Pa
   const m = /^rates\.(rc|super|expo)_/.exec(p.key), rate = m && RATE_FIELDS[Math.round(valueIn(drone, 'rates.type'))]?.[m[1] as 'rc' | 'super' | 'expo'];
   // The idle speed is stored in hundreds of rpm, like in Betaflight, nobody has to know that.
   const rpm = p.unit === 'x100 rpm', by = rate ? rate.scale : rpm ? 100 : 1, unit = rate ? rate.unit : rpm ? 'rpm' : p.unit === 'us' ? 'µs' : p.unit, d = rate ? rate.digits : digits(p.step);
-  const show = (x: number) => (p.options ? t(p.options[Math.round(x)] ?? p.options[0]) : p.toggle ? t(x ? L('on', 'açık') : L('off', 'kapalı')) : p.off && x === 0 ? t(p.off) : `${num(x * by, d)}${unit && unit !== 'enum' && unit !== 'bool' ? `${unit === 'deg' ? '°' : unit === 'deg/s' ? '°/s' : ` ${unit}`}` : ''}`);
+  const show = (x: number) => (p.options ? t(p.options[Math.round(x)] ?? p.options[0]) : p.toggle ? t(x ? L('on', 'açık') : L('off', 'kapalı')) : p.off && x === 0 ? t(p.off) : withUnit(num(x * by, d), unit === 'enum' || unit === 'bool' ? '' : unit.replace('deg', '°')));
   const set = (x: number) => setTune({ [p.key]: Math.abs(x - def) < 1e-9 ? null : x }, { key: p.key });
   const label = where && p.axis ? `${rate ? t(rate.label) : t(p.group).split(',')[0]} ${t(p.label).toLocaleLowerCase(lang.value)}` : t(p.label), reset = Math.abs(v - def) > 1e-9;
   const max = Math.max(REACH[p.key] ?? p.max, v, def), cli = CLI_NAME.get(p.key);
@@ -81,7 +81,7 @@ export function ChangedList({ drone }: { drone: DroneConfig }) {
   const group = (title: string, list: ParamInfo[]) => list.length > 0 && <section class="g-group-tune"><h3>{title}</h3>{list.map((p) => <ParamRow key={p.key} drone={drone} p={p} where={nameOfTab(p)} terse />)}</section>;
   return (
     <div class="g-rows-tune">
-      {!now.length && <p class="g-intro">{t(L('Nothing changed since you opened this drone.', 'Bu drone\'u açtığından beri bir şey değişmedi.'))}</p>}
+      {!now.length && <p class="g-intro">{t(L('Nothing changed since you opened this drone.', 'Bu drone’u açtığından beri bir şey değişmedi.'))}</p>}
       {group(t(L('Changed since you opened it', 'Açtığından beri değişenler')), now)}
       {group(t(L('Not at the Betaflight default', 'Betaflight varsayılanında olmayanlar')), rest)}
     </div>

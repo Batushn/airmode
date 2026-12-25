@@ -127,7 +127,7 @@ export const PRESETS: DroneConfig[] = [
     id: 'lifter-10', name: 'Jarl Lifter', tilt: 10, fov: 140,
     blurb: L('Ten inch cinema lifter with a full size camera on the nose. Plan your turns early.', 'Burnunda tam boy kamera taşıyan on inç sinema drone\'u. Dönüşünü erkenden planla.'),
     parts: { frame: 'kaldirac-10', motor: 'halden-3115-900', prop: 'skarn-1050', battery: 'volkan-6s-5000', esc: 'halden-lift-100', fc: 'halden-nav-h7', camera: 'telgraf-cine', vtx: 'telgraf-air-max', antenna: 'tepe-stub-long', receiver: 'elr-dual', extras: ['cam-actio-full', 'gps-m10', 'finder'] },
-    tune: { ...pids([60, 42, 76, 95, 45], [67, 46, 90, 112, 48], [72, 58, 38]), ...rates(45, 300, 15, [45, 220, 10]), ...filters(140, 280, 280, 50, 100, 100, 1, 45, 350), 'fc.dyn_idle_min_rpm': 18, 'fc.tpa_rate': 50, 'fc.iterm_relax_cutoff': 7, 'fc.ff_smooth_factor': 85, 'fc.anti_gravity_gain': 60 },
+    tune: { ...pids([60, 42, 76, 95, 45], [67, 46, 90, 112, 48], [80, 40, 22]), ...rates(45, 300, 15, [45, 220, 10]), ...filters(140, 280, 280, 50, 100, 100, 1, 45, 350), 'fc.dyn_idle_min_rpm': 18, 'fc.tpa_rate': 50, 'fc.iterm_relax_cutoff': 7, 'fc.ff_smooth_factor': 85, 'fc.anti_gravity_gain': 60 },
     look: { frame_color: '#a78434', prop_color: '#2a2d32', tpu_color: '#1c1d20', strap_color: '#a78434', led_color: '#ffd27a', led_mode: 'blink' },
   }),
   preset({

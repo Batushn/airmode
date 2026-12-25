@@ -1,12 +1,13 @@
 // Small buildings: town houses, corner shop, harbour houses, farm, barn, cabins, greenhouse, old tower, lighthouse.
 import * as THREE from 'three';
-import type { PrefabDef, PrefabParams } from '../../../core/types';
+import type { PrefabContext, PrefabDef, PrefabParams } from '../../../core/types';
 import { downpipe, facadeWear, flatRoof, shopFront } from './buildings';
-import { arcPts, flag, num, pick, rounded, str, type Build, type P2, type P3, type Surf } from './lib/build';
+import { arcPts, flag, num, rounded, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pColor, pLit, pNum, pSeed, pSel } from './lib/def';
 import { antenna, circle, dish, railing, wall, windowUnit, type Hole, type WinStyle } from './lib/facade';
 import { Windows } from './lib/glass';
 import { nature } from './lib/nature';
+import { bloom, herb, lettuce, tomato, trailer } from './lib/plants';
 
 type Lod = 0 | 1;
 /** Solid stretches of a wall row between openings. */
@@ -114,21 +115,6 @@ function townhouse(b: Build, p: PrefabParams): void {
   });
   if (seed % 3 === 0) b.lod(0, 80, () => dish(b, [W * 0.2, H + 2.2, D * 0.18], 160)); b.wear = undefined;
 }
-/** Geraniums that fill an area of w x d metres, roots at y = 0. */
-export function bloom(b: Build, w: number, d: number, count: number, color?: string): void {
-  const r = b.rng, g = [nature(b, '#4a6d33', 'leaf'), nature(b, '#64863f', 'leaf'), nature(b, '#3a572a', 'leaf')], fl = nature(b, color ?? pick(r, ['#c0242f', '#d9527f', '#dba033', '#e4dfec']), 'leaf'), D = 180 / Math.PI;
-  for (let i = 0; i < count; i++) b.at([(r() - 0.5) * w, 0, (r() - 0.5) * d], () => {
-    const h = 0.09 + r() * 0.12, a0 = r() * 360;
-    for (let k = 0; k < 5; k++) { // round leaves on short stalks, cupped along the middle
-      const q = 0.03 + r() * 0.016, y = h * (0.35 + 0.16 * k) - 0.02, o = 0.03 + (5 - k) * 0.011;
-      b.at([0, y, 0], () => { const s = g[(i + k) % 3], c: P3 = [0, 0, o - q * 0.3], t: P3 = [0, -0.006, o + q * 1.7]; b.quad(s, t, [q * 0.72, 0.009, o + q * 1.35], [q * 0.95, 0.012, o + q * 0.3], c); b.quad(s, c, [-q * 0.95, 0.012, o + q * 0.3], [-q * 0.72, 0.009, o + q * 1.35], t, { tone: 0.88 }); }, [-16 - r() * 24, a0 + k * 137.5, 0]);
-    }
-    if (i % 5 < 3) { // a ball of florets on a stem
-      const y = h + 0.05 + r() * 0.05, R = 0.02 + r() * 0.01, n = 26; b.tube(g[1], [[0, 0, 0], [0.006, y, 0]], 0.002, { seg: 3 });
-      for (let k = 0; k < n; k++) { const v = 1 - (2 * (k + 0.5)) / n, f = 0.0065 + r() * 0.003, lift = R * (0.86 + r() * 0.3), tone = 0.62 + r() * 0.38; b.at([0.006, y, 0], () => b.quad(fl, [0, -f * 1.25, lift - f * 0.5], [f * 1.1, 0, lift], [0, f * 1.25, lift + f * 0.3], [-f * 1.1, 0, lift], { tone }), [-Math.asin(v) * D, k * 137.5, 0]); }
-    }
-  }, [r() * 10 - 5, r() * 360, r() * 10 - 5]);
-}
 export function flowerBox(b: Build, q: Hole): void {
   b.box(b.pal('#7a4a32', 0.8), [q.w, 0.16, 0.2], [q.x, q.y - 0.02, 0.14], { bevel: 0.012 }); b.at([q.x, q.y + 0.05, 0.15], () => bloom(b, q.w * 0.92, 0.17, Math.max(6, Math.round(q.w * 14))));
 }
@@ -178,9 +164,13 @@ function farmhouse(b: Build, p: PrefabParams): void {
 }
 
 function hayBale(b: Build, pos: P3, rot: P3, round = false): void {
-  const h = nature(b, '#e2c98c', 'straw'), h2 = nature(b, '#c9ad6c', 'straw'), r = b.rng;
+  const h = nature(b, '#e6c386', 'straw'), h2 = nature(b, '#d0a864', 'straw'), r = b.rng;
   b.at(pos, () => {
-    if (round) { b.lathe(h, [[0, -0.6], [0.6, -0.6], [0.66, -0.52], [0.67, 0], [0.66, 0.52], [0.6, 0.6], [0, 0.6]], [0, 0, 0], { rot: [90, 0, 0], seg: 24, sharp: 60 }); for (const e of [-1, 1]) for (let i = 0; i < 5; i++) b.tube(h2, circle([0, 0, 0], 0.12 + i * 0.11, 20).map(([x, y]): P3 => [x, y, e * 0.603]), 0.012, { seg: 4, closed: true }); }
+    if (round) {
+      b.lathe(h, [[0.61, -0.6], [0.655, -0.54], [0.67, -0.2], [0.668, 0.2], [0.655, 0.54], [0.61, 0.6]], [0, 0, 0], { rot: [90, 0, 0], seg: 28, sharp: 60 });
+      // the ends show the windings: ridges that turn inwards, darker between them
+      for (const e of [-1, 1]) { const k = r() * 6; b.grid(h, 28, 16, (u, v) => { const a = u * Math.PI * 2 * e, q = 0.61 * (1 - v), w = Math.sin(v * 16 * Math.PI * 0.5 + u * Math.PI * 2); return [Math.cos(a) * q, Math.sin(a) * q, e * (0.6 + Math.min(1, v * 6) * (0.012 * w + 0.008 * Math.sin(a * 5 + k + v * 9)) - 0.03 * v * v)]; }, { closedU: true, tone: (u, v) => 0.84 + 0.16 * Math.sin(v * 16 * Math.PI * 0.5 + u * Math.PI * 2) }); }
+    }
     else { b.cushion(h, [1.0, 0.42, 0.5], [0, 0, 0], { n: 4, round: 0.2, puff: 0.06 }); for (const x of [-0.24, 0.24]) b.box(b.pal('#6f4a2a', 0.8), [0.012, 0.43, 0.51], [x, 0, 0]); }
     for (let i = 0; i < 26; i++) { const s = round ? 0.62 : 0.5, x = (r() - 0.5) * 2 * s, z = (r() - 0.5) * (round ? 1.2 : 0.5), y = round ? Math.sqrt(Math.max(0, 0.45 - x * x)) : 0.2; b.box(i % 2 ? h : h2, [0.16, 0.004, 0.006], [x, y, z], { rot: [(r() - 0.5) * 40, r() * 180, (r() - 0.5) * 50] }); }
   }, rot);
@@ -231,12 +221,12 @@ const snowSurf = (b: Build): Surf => nature(b, '#e6ecf4', 'snow');
 function snowSlope(b: Build, o: { hx: number; y: number; z: number; run: number; sy: number; base: number; t: number; s?: 1 | -1; top?: boolean }): void {
   const { hx, run, sy } = o, s = o.s ?? 1, N = Math.hypot(1, sy), k = b.rng() * 9, R = 5, nu = Math.round(hx * 3.2), nv = 12, snow = snowSurf(b);
   const lip = (i: number, n: number): [number, number] => (i < R ? [0, 1 - i / R] : [Math.min(1, (i - R) / n), 0]);
-  b.grid(snow, nu + 2 * R, nv + R, (U, V) => {
+  b.shadow(false, () => b.grid(snow, nu + 2 * R, nv + R, (U, V) => { // the roof below throws the shadow, the skin would only shade itself
     const i = Math.round(U * (nu + 2 * R)), [v, pv] = lip(Math.round(V * (nv + R)), nv), right = i > nu + R, [u0, pu] = right ? [1, (i - nu - R) / R] : lip(i, nu);
     const x = (u0 - 0.5) * 2 * hx, z = run * (1 - v), e = Math.min(1, v / 0.12, Math.min(u0, 1 - u0) / 0.05), th = (o.base + o.t * (0.62 + 0.38 * Math.sqrt(e * (2 - e))) * (0.87 + 0.15 * Math.sin(x * 1.1 + k) * Math.sin(z * 1.7 + k) + 0.06 * Math.sin(x * 3.1 + z * 2.3))) * N;
     const a = Math.max(pu, pv) * Math.PI, bulge = th * 0.36, side = Math.sin(pu * Math.PI) * bulge * (0.8 + 0.2 * Math.sin(z * 4 + k)), front = Math.sin(pv * Math.PI) * bulge * (0.85 + 0.25 * Math.sin(x * 2.3 + k));
     return [(x + (u0 < 0.5 ? -side : side)) * s, o.y - sy * z + th - (th * (1 - Math.cos(a))) / 2, s * (o.z + z + front)];
-  });
+  }));
 }
 function snowRoof(b: Build, L: number, D: number, H: number, R: number, oh: number, gh: number, t: number, base: number): void { for (const s of [1, -1] as const) snowSlope(b, { hx: L / 2 + gh + 0.03, y: R, z: 0, run: D / 2 + oh + 0.04, sy: (R - H) / (D / 2), base, t, s }); }
 /** Snow blown against a wall: a heap that runs out flat into the ground, with an uneven border. */
@@ -275,25 +265,20 @@ function cabin(b: Build, p: PrefabParams, snowy: boolean): void {
   }
 }
 function greenhouse(b: Build, p: PrefabParams): void {
-  const L = num(p, 'length', 12), D = 6, H = 2.4, R = 4.0, n = Math.round(L / 0.75), run = D / 2, fr = b.pal('#d9dcd9', 0.45, 0.3), gl = b.plain({ color: '#9fb0a9', roughness: 0.05, transparent: true, opacity: 0.07, doubleSide: true }), base = b.tex('red_brick'), r = b.rng, dw = 1.5, broken = num(p, 'broken', 0.06), dirt = b.tex('brown_mud_leaves_01');
+  const L = num(p, 'length', 12), D = 6, H = 2.4, R = 4.0, n = Math.round(L / 0.75), run = D / 2, fr = b.pal('#d9dcd9', 0.45, 0.3), gl = b.plain({ color: '#9fb0a9', roughness: 0.05, transparent: true, opacity: 0.07, doubleSide: true }), base = b.tex('red_brick'), r = b.rng, dw = 1.5, broken = num(p, 'broken', 0.06), dirt = nature(b, '#4a3626', 'soil');
   const pane = (a: P3, c: P3, d: P3, e: P3): void => { if (r() > broken) b.shadow(false, () => b.quad(gl, a, c, d, e)); };
   for (let i = 0; i <= n; i++) { const x = -L / 2 + (L * i) / n, t = i % 4 === 0 ? 0.06 : 0.03; for (const s of [-1, 1]) { b.box(fr, [t, H - 0.5, t], [x, 0.5 + (H - 0.5) / 2, s * run]); b.box(fr, [t, t, Math.hypot(run, R - H)], [x, (H + R) / 2, (s * run) / 2], { rot: [(s * Math.atan2(R - H, run) * 180) / Math.PI, 0, 0] }); if (i < n) { const x1 = -L / 2 + (L * (i + 1)) / n; pane([x, 0.5, s * run], [x1, 0.5, s * run], [x1, H, s * run], [x, H, s * run]); const m: P3 = [x, (H + R) / 2, (s * run) / 2]; pane([x, H, s * run], [x1, H, s * run], [x1, m[1], m[2]], [x, m[1], m[2]]); pane([x, m[1], m[2]], [x1, m[1], m[2]], [x1, R, 0], [x, R, 0]); } } }
   for (const s of [-1, 1]) { b.box(base, [L + 0.1, 0.5, 0.24], [0, 0.25, s * run], { c: 'brick' }); b.box(fr, [L, 0.07, 0.07], [0, H, s * run]); b.box(fr, [L, 0.04, 0.04], [0, 0.52, s * run]); b.box(fr, [L, 0.04, 0.04], [0, 1.4, s * run]); b.box(fr, [L, 0.04, 0.04], [0, (H + R) / 2, (s * run) / 2]); b.cbox('glass', [L, H - 0.5, 0.03], [0, 0.5 + (H - 0.5) / 2, s * run]); b.cbox('glass', [L, 0.03, Math.hypot(run, R - H)], [0, (H + R) / 2, (s * run) / 2], [(s * Math.atan2(R - H, run) * 180) / Math.PI, 0, 0]);
     b.at([s * L / 2, 0, 0], () => { for (const k of [-1, 1]) { const w = (D - dw) / 2, c = k * (dw / 2 + w / 2); b.box(base, [w, 0.5, 0.24], [c, 0.25, 0], { c: 'brick' }); for (let i = 0; i < 3; i++) { const xa = k * (dw / 2 + (w * i) / 3), xb = k * (dw / 2 + (w * (i + 1)) / 3), ty = (x: number): number => R - (Math.abs(x) / run) * (R - H); pane([Math.min(xa, xb), 0.5, 0], [Math.max(xa, xb), 0.5, 0], [Math.max(xa, xb), ty(Math.max(xa, xb)), 0], [Math.min(xa, xb), ty(Math.min(xa, xb)), 0]); b.box(fr, [0.04, ty(xa) - 0.5, 0.04], [xa, 0.5 + (ty(xa) - 0.5) / 2, 0]); } b.cbox('glass', [w, H - 0.2, 0.03], [c, 0.5 + H / 2 - 0.1, 0]); b.box(fr, [w, 0.04, 0.04], [c, 1.4, 0]); } b.frame(fr, dw, 2.2, 0.06, 0.06, [0, 1.1, -0.03], { outer: true, back: true, bottom: 0 }); pane([-dw / 2, 2.2, 0], [dw / 2, 2.2, 0], [dw / 2, R - 0.4, 0], [-dw / 2, R - 0.4, 0]); b.at([s * dw / 2, 1.1, 0.03], () => { b.frame(fr, 0.74, 2.15, 0.05, 0.03, [-s * 0.37 * 1, 0, 0], { outer: true, back: true }); b.shadow(false, () => b.plane(gl, 0.64, 2.05, [-s * 0.37, 0, 0.015])); }, [0, s * 80, 0]); }, [0, s > 0 ? 90 : -90, 0]); b.opening([s * L / 2, 1.1, 0], [dw - 0.1, 2.1], [0, s * 90, 0]); }
   b.box(fr, [L + 0.1, 0.09, 0.09], [0, R, 0]); b.box(b.tex('brick_pavement_02'), [L, 0.05, 1.3], [0, 0.02, 0]);
   for (const s of [-1, 1]) { b.box(b.tuv('weathered_planks'), [L - 0.6, 0.3, 0.05], [0, 0.35, s * 0.75], { grain: 0 }); b.box(dirt, [L - 0.6, 0.06, run - 0.95], [0, 0.45, s * (0.75 + (run - 0.95) / 2)]); b.cbox('dirt', [L - 0.6, 0.5, run - 0.8], [0, 0.25, s * (0.75 + (run - 0.95) / 2)]);
-    b.lod(0, 45, () => { for (let i = 0; i < L * 3; i++) plant(b, [(-0.5 + (i + 0.5) / (L * 3)) * (L - 1), 0.47, s * (1.05 + r() * (run - 1.6))], i % 5 === 0 ? 1.4 : 0.35 + r() * 0.4, i % 5 === 0); }); }
-  b.lod(0, 45, () => { for (let i = 0; i < 5; i++) { const x = -L / 2 + 1.5 + (i * (L - 3)) / 4; b.tube(b.pal('#5b5f60', 0.5, 0.6), [[x, R - 0.05, 0], [x, R - 0.8, 0]], 0.006, { seg: 4 }); b.at([x, R - 1.0, 0], () => { b.lathe(b.pal('#8a5a3c', 0.85), [[0.0, -0.1], [0.12, -0.08], [0.17, 0.1]], [0, 0, 0], { seg: 12 }); plant(b, [0, 0.05, 0], 0.35, false); }); } });
+    // salad along the path, herbs behind it, tomatoes against the glass
+    const row = (step: number, z: number, fn: (at: P3, i: number) => void): void => { const m = Math.floor((L - 1.1) / step); for (let i = 0; i < m; i++) fn([(i - (m - 1) / 2) * step, 0.475, s * z], i + (s > 0 ? 0 : 40)); };
+    for (const [near, far, fine] of [[0, 16, true], [16, 50, false]] as const) b.lod(near, far, () => { row(0.62, 2.42, (at, i) => tomato(b, at, 1.25 + 0.25 * Math.sin(i * 2.7), i, fine)); row(0.42, 1.68, (at, i) => herb(b, at, 0.24 + 0.1 * Math.sin(i * 1.9) ** 2, i)); });
+    b.lod(0, 50, () => row(0.33, 1.08, (at, i) => { if (i % 9 !== 5) lettuce(b, at, Math.floor(i / 4)); }));
+  }
+  b.lod(0, 45, () => { for (let i = 0; i < 5; i++) { const x = -L / 2 + 1.5 + (i * (L - 3)) / 4; b.tube(b.pal('#5b5f60', 0.5, 0.6), [[x, R - 0.05, 0], [x, R - 0.8, 0]], 0.006, { seg: 4 }); b.at([x, R - 1.0, 0], () => { b.lathe(b.pal('#8a5a3c', 0.85), [[0.0, -0.1], [0.12, -0.08], [0.17, 0.1], [0.155, 0.1], [0.15, 0.08], [0, 0.085]], [0, 0, 0], { seg: 14 }); b.at([0, 0.09, 0], () => { bloom(b, 0.16, 0.16, 5); trailer(b, 0.14, 0.45, 7); }); }); } });
 }
-/** Leafy garden plant from crossed, bent blades. */
-export function plant(b: Build, pos: P3, h: number, stake: boolean): void {
-  const r = b.rng, g = [nature(b, '#4f7032', 'leaf'), nature(b, '#69893d', 'leaf'), nature(b, '#3c5a2f', 'leaf')], fruit = b.pal(r() < 0.6 ? '#b8231c' : '#d9a21f', 0.3), n = Math.round(10 + h * 16);
-  b.at(pos, () => {
-    if (stake) b.cyl(b.pal('#a58a5c', 0.9), 0.01, h + 0.2, [0, (h + 0.2) / 2, 0], { seg: 5 }); b.cyl(g[2], 0.008, h * 0.9, [0, h * 0.45, 0], { seg: 5 });
-    for (let i = 0; i < n; i++) { const y = h * (0.12 + 0.85 * (i / n)), a = i * 2.4 + r(), l = (stake ? 0.2 : 0.16 + h * 0.2) * (1.1 - 0.6 * (i / n)), w = l * 0.42; b.at([0, y, 0], () => { const s = g[i % 3], m: P3 = [0, l * 0.18, l * 0.5], t: P3 = [0, -l * 0.05, l]; for (const q of [-1, 1]) { const e: P3 = [(q * w) / 2, m[1] - 0.01, m[2]]; if (q > 0) b.quad(s, [0, 0, 0], m, t, e); else b.quad(s, [0, 0, 0], e, t, m, { tone: 0.86 }); } if (stake && i % 4 === 0) b.sphere(fruit, 0.03, [0.03, -0.05, 0.05], { seg: 7 }); }, [0, (a * 180) / Math.PI, 0]); }
-  });
-}
-
 /** Wall slab with an arched opening, extruded through its thickness, centred on z = 0. */
 export function archWall(b: Build, s: Surf, w: number, h: number, t: number, holes: { x: number; y: number; w: number; h: number }[], o: { y0?: number; collide?: boolean; edge?: Surf } = {}): void {
   const y0 = o.y0 ?? 0, outer: P2[] = [[-w / 2, y0], [w / 2, y0], [w / 2, y0 + h], [-w / 2, y0 + h]], hs = holes.map((q) => { const r = q.w / 2, sy = q.y + q.h - r; return [[q.x - r, q.y], ...arcPts(q.x, sy, r, 180, 0, 10), [q.x + r, q.y]] as P2[]; });
@@ -331,17 +316,22 @@ function lighthouse(b: Build, p: PrefabParams): void {
   for (let i = 0; i < 4; i++) { const y = 3.5 + i * (H - 6) / 4, a = 75 + i * 95; b.at([0, y, 0], () => { const z = rad(y) - 0.06; b.frame(b.pal('#e8e4d8', 0.6), 0.95, 1.35, 0.14, 0.14, [0, 0.6, z], { outer: true }); W.add(0.7, 1.1, [0, 0.6, z + 0.06], 0, { panes: [2, 2], frame: '#3a4548', lit: on, wobble: 0.3 }); }, [0, a, 0]); }
   W.flush(); b.at([0, 0.95, 0], () => { const z = rad(1.5) - 0.05; b.box(b.pal('#e8e4d8', 0.6), [1.5, 2.5, 0.3], [0, 1.2, z], { bevel: 0.03 }); b.at([0, 0, z + 0.16], () => doorLeaf(b, { x: 0, y: 0, w: 1.0, h: 2.15 }, b.pal('#27454f', 0.45), b.pal('#e8e4d8', 0.6), 0, 0)); for (let i = 0; i < 5; i++) b.box(st, [2, 0.19, 0.32], [0, -0.1 - i * 0.19, z + 0.75 + i * 0.3], { c: 'rock' }); }, [0, 0, 0]);
   // gallery and lantern room
-  const gr = r1 + 1.0; b.lathe(st, [[r1 - 0.1, H - 0.9], [r1 + 0.25, H - 0.5], [gr, H - 0.1], [gr, H + 0.12], [0, H + 0.12]], [0, 0, 0], { seg: 40 }); b.ccyl('concrete', gr, 0.3, [0, H, 0]); railing(b, iron, [...circle([0, H + 0.12, 0], gr - 0.1, 20, 'y'), [gr - 0.1, H + 0.12, 0]], 1.05, { style: 'bars', gap: 0.16 });
+  const gr = r1 + 1.0; b.lathe(st, [[r1 - 0.1, H - 0.9], [r1 + 0.25, H - 0.5], [gr, H - 0.1], [gr, H + 0.12], [0, H + 0.12]], [0, 0, 0], { seg: 40 }); b.ccyl('concrete', gr, 0.3, [0, H, 0]); const round = (n: number): P3[] => [...circle([0, H + 0.12, 0], gr - 0.1, n, 'y'), [gr - 0.1, H + 0.12, 0]]; b.lod(0, 90, () => railing(b, iron, round(20), 1.05, { style: 'bars', gap: 0.16 })); b.ghost(() => b.lod(90, 1e9, () => railing(b, iron, round(10), 1.05, { style: 'rails' })));
   const ly = H + 0.12, lr = 1.45; b.cyl(b.pal('#e6e2d6', 0.6), lr, 0.9, [0, ly + 0.45, 0], { seg: 24 }); const gl = b.plain({ color: '#9fb0a9', roughness: 0.05, transparent: true, opacity: 0.07, doubleSide: true }); b.shadow(false, () => b.cyl(gl, lr - 0.02, 1.9, [0, ly + 1.85, 0], { seg: 12, caps: 0, flat: true })); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.box(iron, [0.05, 1.9, 0.05], [Math.sin(a) * lr, ly + 1.85, Math.cos(a) * lr]); } for (const y of [0.9, 1.85, 2.8]) b.tube(iron, circle([0, ly + y, 0], lr, 24, 'y'), 0.03, { closed: true, seg: 6 }); b.ccyl('glass', lr, 2.9, [0, ly + 1.4, 0]);
   b.lathe(b.pal(c, 0.45, 0.2), [[lr + 0.2, ly + 2.8], [lr + 0.2, ly + 2.9], [lr * 0.8, ly + 3.45], [lr * 0.35, ly + 3.85], [0.12, ly + 3.98], [0.12, ly + 4.2], [0, ly + 4.25]], [0, 0, 0], { seg: 24, sharp: 25 }); b.ccyl('metal', lr, 1.2, [0, ly + 3.4, 0]); b.cyl(iron, 0.02, 1.6, [0, ly + 5, 0], { seg: 6 });
   // rotating lens; the beam itself is only drawn when the lamp is on
   b.node((t, m) => m.makeRotationY(t * 0.9).setPosition(0, ly + 1.75, 0), () => { const brass = b.pal('#a98b46', 0.3, 0.9), lens = b.pal('#cfe0da', 0.05, 0, on ? { color: '#fff0c8', k: 10 } : undefined); b.cyl(brass, 0.4, 0.1, [0, -0.65, 0], { seg: 20 }); b.cyl(brass, 0.35, 0.08, [0, 0.62, 0], { seg: 20 }); for (const s of [0, 180]) b.at([0, 0, 0], () => { for (let i = 0; i < 6; i++) b.tube(b.pal('#cfe0da', 0.05), circle([0, 0, 0.36 - i * 0.01], 0.12 + i * 0.08, 20), 0.03, { closed: true, seg: 6 }); b.sphere(lens, [0.2, 0.2, 0.08], [0, 0, 0.36], { seg: 14 }); }, [0, s, 0]); for (const s of [90, 270]) b.at([0, 0, 0], () => b.box(brass, [0.5, 1.2, 0.03], [0, 0, 0.36]), [0, s, 0]);
-    if (on) { const beam = beamMaterial(b); b.shadow(false, () => { for (const s of [1, -1]) b.part({ geometry: beamGeometry(s), material: beam, castShadow: false, receiveShadow: false }); }); } });
+    if (on && !b.dry) { const beam = beamMaterial(b.ctx); b.shadow(false, () => { for (const s of [1, -1]) b.part({ geometry: beamGeometry(s), material: beam, castShadow: false, receiveShadow: false }); }); } });
   if (on) b.light({ type: 'point', pos: [0, ly + 1.75, 0], color: '#fff0c8', intensity: 3, range: 30, bake: true });
 }
-let beamMat: THREE.MeshBasicMaterial | undefined;
+const beams = new WeakMap<PrefabContext, THREE.MeshBasicMaterial>();
 /** Light in the air: vertex colours fade the cone out, additive so that it vanishes in daylight. */
-function beamMaterial(b: Build): THREE.Material { if (!beamMat) { beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); beamMat.name = 'light-beam'; beamMat = b.ctx.patch ? b.ctx.patch(beamMat, { triplanar: false }) : beamMat; } return beamMat; }
+function beamMaterial(ctx: PrefabContext): THREE.Material {
+  let m = beams.get(ctx); if (m) return m;
+  m = new THREE.MeshBasicMaterial({ color: 0xfff0c8, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); m.name = 'light-beam';
+  if (ctx.patch) m = ctx.patch(m, { triplanar: false });
+  beams.set(ctx, m); return m;
+}
 function beamGeometry(s: number): THREE.BufferGeometry {
   // cones inside each other: every shell adds a little, so the beam is bright in the middle and has no visible border
   const P: number[] = [], C: number[] = [], I: number[] = [], n = 10, len = 70, rings = [0, 0.05, 0.15, 0.35, 0.65, 1], shells = 8;

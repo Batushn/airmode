@@ -180,7 +180,7 @@ async function openShared(): Promise<boolean> {
     const drone: DroneConfig | undefined = droneById(map.drone) ?? currentDrone.value;
     if (!drone) return false;
     await launch({ map: infoOf(map, true), drone, mode: map.courses.length ? 'race' : 'free', course: map.courses[0]?.id });
-    const text: L10n = { en: `${map.name.en} by ${map.author} is now in your maps.`, tr: `${map.name.tr}, yapan ${map.author}, haritalarına eklendi.` };
+    const text: L10n = { en: `“${map.name.en}” by ${map.author} is now in your maps.`, tr: `“${map.name.tr}” (${map.author}) haritalarına eklendi.` };
     toast(text, { kind: 'ok', time: 6000 });
     return route.value.screen === 'game';
   } catch (e) {

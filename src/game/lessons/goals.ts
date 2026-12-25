@@ -6,7 +6,7 @@ import { clamp, compass, headingDir, wrap180, type Flight } from './flight';
 import type { Offset } from './diagnose';
 import { measureSnap, meanResult, samplesFromLog, type AxisSamples, type LabResult } from './lab';
 import { makeTrack, type GroundFn, type Track } from './track';
-import type { Bands, GateSpec, Goal, MetricId, Range, Zone } from './types';
+import type { Bands, GateSpec, Goal, MetricId, Range, StartPose, Zone } from './types';
 
 export type ViolationId = 'low' | 'high' | 'slow' | 'fast' | 'tilt' | 'heading' | 'yaw_rate' | 'zone' | 'slip' | 'throttle' | 'climb' | 'sink' | 'upright' | 'facing' | 'near' | 'far' | 'off_path' | 'wrong_way' | 'direction';
 export const VIOLATIONS: Record<ViolationId, L10n> = {
@@ -273,7 +273,8 @@ export class GatesGoal extends Base {
   private t = 0; private lapStart = 0; private px = 0; private py = 0; private pz = 0; private primed = false;
   private minSpeed = Infinity;
   private way = 1;
-  constructor(gates: GateSpec[], private readonly lapsWanted: number) {
+  /** @param tour a whole track: a missed gate can be flown again, and after a crash it goes on from the last gate */
+  constructor(gates: GateSpec[], private readonly lapsWanted: number, readonly tour = false) {
     super();
     this.frames = gates.map(gateFrame);
     this.count = gates.length * lapsWanted + (lapsWanted > 1 ? 1 : 0);
@@ -281,6 +282,15 @@ export class GatesGoal extends Base {
     this.gauges = [gauge('speed', G.speed, U_MS, [0, Infinity])];
   }
   get current(): GateFrame { return this.frames[this.index % this.frames.length]; }
+  /** Times a gate of the tour was flown past. */
+  missed = 0;
+  /** Where the flight goes on after a crash: behind the last gate, looking at the next one. */
+  checkpoint(): StartPose | null {
+    if (!this.tour || !this.index) return null;
+    const last = this.frames[(this.index - 1) % this.frames.length], a = last.spec.at, b = this.current.spec.at, flat = Math.hypot(last.dir[0], last.dir[2]);
+    this.primed = false; this.note = null;
+    return { at: [a[0], a[1], a[2]], heading: flat > 0.5 ? compass(last.dir[0], last.dir[2]) : compass(b[0] - a[0], b[2] - a[2]), air: true, speed: Math.min(4, Math.min(...last.spec.size) * 1.6) };
+  }
   /** In the frame of the gate that is next, or of the one just passed? */
   near(): Offset | null {
     for (const i of [this.index, this.index - 1]) {
@@ -309,7 +319,7 @@ export class GatesGoal extends Base {
           this.offsets.push({ u: r.u, v: r.v, speed: f.speed });
           if (g.spec.shape !== 'flag') e.metrics.mean('centring', clamp(1 - Math.max(Math.abs(r.u), Math.abs(r.v)) * 0.75, 0, 1) * 100);
           this.times.push(this.t);
-          this.index++; e.tick();
+          this.index++; e.tick(); this.note = null;
           const n = this.frames.length;
           if (this.index % n === 1 || n === 1) {
             if (this.index > 1) { this.laps.push(this.t - this.lapStart); }
@@ -323,7 +333,8 @@ export class GatesGoal extends Base {
             e.metrics.min('best_split', split);
           } else this.target = this.current.spec.at;
         }
-      } else if (r.hit) { this.violation = 'wrong_way'; this.fail = 'wrong_way'; }
+      } else if (this.tour) { if (!r.hit && r.dir === 1 && r.near) { this.missed++; this.note = L('Gate missed. Turn around and fly through it.', 'Kapıyı kaçırdın. Geri dön ve içinden geç.'); } }
+      else if (r.hit) { this.violation = 'wrong_way'; this.fail = 'wrong_way'; }
       else if (r.dir === 1 && r.near) { this.fail = 'missed_gate'; const w = g.spec.size[0] / 2, h = g.spec.size[1] / 2; this.beside = { right: r.u * w, up: r.v * h, w, h }; }
     }
     this.way = f.vx * g.dir[0] + f.vy * g.dir[1] + f.vz * g.dir[2] < 0 ? -1 : 1;
@@ -612,8 +623,8 @@ export function makeGoal(g: Goal, e: GoalEnv): GoalState {
     case 'arm': return new ArmGoal(g.armed);
     case 'hold': return new HoldGoal(g);
     case 'visit': return new VisitGoal(g);
-    case 'gates': return new GatesGoal(g.gates, g.laps ?? 1);
-    case 'course': return new GatesGoal(e.courses[g.course] ?? [], g.laps ?? 1);
+    case 'gates': return new GatesGoal(g.gates, g.laps ?? 1, g.gates.length * (g.laps ?? 1) > 6);
+    case 'course': return new GatesGoal(e.courses[g.course] ?? [], g.laps ?? 1, true);
     case 'spots': return new VisitGoal({ type: 'visit', zones: g.spots.filter((i) => e.spots[i]).map((i) => ({ shape: 'sphere', at: e.spots[i], r: g.r })) });
     case 'path': return new PathGoal(g, e.ground);
     case 'orbit': return new OrbitGoal(g);

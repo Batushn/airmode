@@ -6,6 +6,7 @@ import { lessons, pendingMap } from '../content';
 import { hud } from '../hud-state';
 import { Icon, Progress } from '../kit';
 import { CoursePlan, MapPicture } from '../lib/course';
+import { pct } from '../lib/format';
 
 /** Things a pilot can use in the next minutes. */
 const TIPS: L10n[] = [
@@ -39,7 +40,7 @@ export function Loading() {
         {(course || lesson) && <p class="loading-sub">{lesson ? name && t(name) : course && t(course.name)}</p>}
         {settings.value.interface.tips && <p class="loading-tip"><Icon name="info" />{t(tip)}</p>}
       </div>
-      <div class="loading-bar"><Progress value={s.progress} label={t(s.label)} /><p><span>{t(s.label)}</span><span class="t-num">{Math.round(s.progress * 100)} %</span></p>
+      <div class="loading-bar"><Progress value={s.progress} label={t(s.label)} /><p><span>{t(s.label)}</span><span class="t-num">{pct(s.progress)}</span></p>
         {late && <p class="t-small">{t(L('The first visit takes longer: textures are downloaded once and kept.', 'İlk açılış uzun sürer: dokular bir kez indirilip saklanır.'))}</p>}</div>
     </section>
   );

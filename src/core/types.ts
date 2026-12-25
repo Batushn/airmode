@@ -170,8 +170,9 @@ export interface EnvDef {
   sun_intensity?: number; // multiplier
   ambient_intensity?: number; // multiplier
   /** Floodlights of a stadium in place of the sun or moon: one shadowed key light from `elevation` degrees above the horizon, in the compass direction the sun of
-   *  the sky has, `lux` strong on a surface facing it (white paper in the light of the sky alone has the `lux` of the sky), inside `radius` metres around the origin. */
-  floodlight?: { elevation: number; lux: number; radius: number; color?: string };
+   *  the sky has, `lux` strong on a surface facing it (white paper in the light of the sky alone has the `lux` of the sky), inside `radius` metres around the origin.
+   *  `azimuth` (0 = -Z, 90 = +X) sets the direction itself, for skies without a sun: the pale disc behind snow clouds. */
+  floodlight?: { elevation: number; azimuth?: number; lux: number; radius: number; color?: string };
   fog?: { density: number; height_falloff?: number; base_y?: number; color?: string; max_opacity?: number };
   grade?: { contrast?: number; saturation?: number; temperature?: number; tint?: number; lift?: number; gain?: number };
   bloom?: number;
@@ -371,6 +372,8 @@ export interface PrefabPart {
   /** Local transform inside the prefab. */
   matrix?: THREE.Matrix4;
   castShadow?: boolean;
+  /** Throws the shadow in place of `geometry`. Slightly slimmer than coarse levels of detail, it keeps big organic shapes from shading themselves. */
+  caster?: THREE.BufferGeometry;
   receiveShadow?: boolean;
   /** Draw only while the camera is between these distances (level of detail). */
   range?: [near: number, far: number];

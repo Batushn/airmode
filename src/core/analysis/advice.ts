@@ -14,6 +14,8 @@ const NAME: Record<(typeof AXES)[number], { en: string; tr: string; tr_at: strin
 };
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 const num = (v: number, digits = 0): string => v.toFixed(digits);
+/** The same with the Turkish decimal comma. */
+const sayi = (v: number, digits = 0): string => num(v, digits).replace('.', ',');
 
 /** Value of a parameter with the tune of a drone, falling back to the defaults. */
 export const tuneReader = (d: Pick<DroneConfig, 'tune' | 'overrides'> | null, base?: (k: ParamKey) => number) => (k: ParamKey): number =>
@@ -61,9 +63,9 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       const pct = os < 25 ? 15 : os < 40 ? 20 : 30;
       add({
         id: `ahead-${axis}`, level: os < 25 ? 'info' : os < 40 ? 'warn' : 'bad', axis: a,
-        title: { en: `${cap(n.en)} feedforward down ${pct} %`, tr: `${n.tr} feedforward %${pct} aşağı` },
+        title: { en: `${cap(n.en)} feedforward down ${pct}%`, tr: `${n.tr} feedforward %${pct} aşağı` },
         text: {
-          en: `After a quick stick move the quad shoots ${os} % past the target, and it answers within ${Math.max(0, Math.round(s.latencyMs))} ms. That is quicker than P and D can be, so the extra push comes from feedforward. Racers may like it, for smooth lines it is too much.`,
+          en: `After a quick stick move the quad shoots ${os}% past the target, and it answers within ${Math.max(0, Math.round(s.latencyMs))} ms. That is quicker than P and D can be, so the extra push comes from feedforward. Racers may like it, for smooth lines it is too much.`,
           tr: `Hızlı bir stick hareketinden sonra drone hedefi %${os} aşıyor ve ${Math.max(0, Math.round(s.latencyMs))} ms içinde cevap veriyor. P ve D bu kadar hızlı olamaz, fazla itiş feedforward’dan geliyor. Yarışta işe yarayabilir, akıcı çizgiler için fazla.`,
         },
         changes: list(scaled(F, 1 - pct / 100)),
@@ -75,9 +77,9 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
         washCured = true;
         add({
           id: `overshoot-${axis}`, level: os > 25 ? 'bad' : 'warn', axis: a,
-          title: { en: `${cap(n.en)} D up ${pct} %`, tr: `${n.tr} D %${pct} yukarı` },
+          title: { en: `${cap(n.en)} D up ${pct}%`, tr: `${n.tr} D %${pct} yukarı` },
           text: {
-            en: `Overshoot of ${os} % on ${n.en}: after a flick the quad goes past the target and swings back. More D brakes it. Check motor temperature after the next pack.`,
+            en: `Overshoot of ${os}% on ${n.en}: after a flick the quad goes past the target and swings back. More D brakes it. Check motor temperature after the next pack.`,
             tr: `${cap(n.tr_at)} %${os} aşım var: sert bir stick hareketinden sonra drone hedefi geçip geri sallanıyor. Daha fazla D onu frenler. Bir sonraki pilden sonra motor sıcaklığına bak.`,
           },
           changes: list(scaled(D, 1 + pct / 100), scaled(DMAX, 1 + pct / 100)),
@@ -85,19 +87,19 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       } else {
         add({
           id: `overshoot-${axis}`, level: os > 25 ? 'bad' : 'warn', axis: a,
-          title: { en: `${cap(n.en)} P down ${pct} %`, tr: `${n.tr} P %${pct} aşağı` },
+          title: { en: `${cap(n.en)} P down ${pct}%`, tr: `${n.tr} P %${pct} aşağı` },
           text: a < 2
-            ? { en: `Overshoot of ${os} % on ${n.en}, and the D term is already noisy (${num(x.dNoise, 1)} % of motor output). Less P is the safer way to calm it.`, tr: `${cap(n.tr_at)} %${os} aşım var ve D terimi zaten gürültülü (motor çıkışının %${num(x.dNoise, 1)} kadarı). Sakinleştirmenin güvenli yolu daha az P.` }
-            : { en: `Overshoot of ${os} % on yaw. Yaw has no D to brake it, so lower P until the bounce at the end of a spin is gone.`, tr: `Yaw’da %${os} aşım var. Yaw’da frenleyecek D yok, dönüş sonundaki sekme bitene kadar P’yi düşür.` },
+            ? { en: `Overshoot of ${os}% on ${n.en}, and the D term is already noisy (${num(x.dNoise, 1)}% of motor output). Less P is the safer way to calm it.`, tr: `${cap(n.tr_at)} %${os} aşım var ve D terimi zaten gürültülü (motor çıkışının %${sayi(x.dNoise, 1)} kadarı). Sakinleştirmenin güvenli yolu daha az P.` }
+            : { en: `Overshoot of ${os}% on yaw. Yaw has no D to brake it, so lower P until the bounce at the end of a spin is gone.`, tr: `Yaw’da %${os} aşım var. Yaw’da frenleyecek D yok, dönüş sonundaki sekme bitene kadar P’yi düşür.` },
           changes: list(scaled(P, 1 - pct / 100)),
         });
       }
     } else if (sure && s.overshoot > 12) {
       add({
         id: `slow-overshoot-${axis}`, level: 'warn', axis: a,
-        title: { en: `${cap(n.en)} I down 15 %`, tr: `${n.tr} I %15 aşağı` },
+        title: { en: `${cap(n.en)} I down 15%`, tr: `${n.tr} I %15 aşağı` },
         text: {
-          en: `The overshoot on ${n.en} (${Math.round(s.overshoot)} %) comes late, ${Math.round(s.peakMs)} ms after the stick. That is stored I term, not missing D.`,
+          en: `The overshoot on ${n.en} (${Math.round(s.overshoot)}%) comes late, ${Math.round(s.peakMs)} ms after the stick. That is stored I term, not missing D.`,
           tr: `${cap(n.tr_at)} aşım (%${Math.round(s.overshoot)}) geç geliyor, stickten ${Math.round(s.peakMs)} ms sonra. Bu eksik D değil, birikmiş I terimi.`,
         },
         changes: list(scaled(I, 0.85)),
@@ -107,7 +109,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       const weakF = value(F) < 80;
       add({
         id: `sluggish-${axis}`, level: 'warn', axis: a,
-        title: weakF || a === 2 ? { en: `${cap(n.en)} feedforward up 15 %`, tr: `${n.tr} feedforward %15 yukarı` } : { en: `${cap(n.en)} P and D up 10 %`, tr: `${n.tr} P ve D %10 yukarı` },
+        title: weakF || a === 2 ? { en: `${cap(n.en)} feedforward up 15%`, tr: `${n.tr} feedforward %15 yukarı` } : { en: `${cap(n.en)} P and D up 10%`, tr: `${n.tr} P ve D %10 yukarı` },
         text: {
           en: `${cap(n.en)} answers ${ms} ms after the stick without any overshoot. There is room for a sharper tune.`,
           tr: `${n.tr} stickten ${ms} ms sonra cevap veriyor ve hiç aşım yok. Daha keskin bir ayara yer var.`,
@@ -118,10 +120,10 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     if ((sure && s.steady < 0.93) || x.drift > DRIFT) {
       add({
         id: `weak-i-${axis}`, level: 'warn', axis: a,
-        title: { en: `${cap(n.en)} I up 15 %`, tr: `${n.tr} I %15 yukarı` },
+        title: { en: `${cap(n.en)} I up 15%`, tr: `${n.tr} I %15 yukarı` },
         text: x.drift > DRIFT
           ? { en: `${cap(n.en)} drifts by ${num(x.drift, 0)} deg/s while the stick rests. More I holds the attitude in wind and in fast forward flight.`, tr: `Stick ortadayken ${n.tr_at} saniyede ${num(x.drift, 0)} derece kayma var. Daha fazla I, rüzgarda ve hızlı uçuşta açıyı tutar.` }
-          : { en: `${cap(n.en)} settles at ${Math.round(s!.steady * 100)} % of what you ask for. More I closes the gap.`, tr: `${n.tr} istediğin değerin %${Math.round(s!.steady * 100)} kadarında kalıyor. Aradaki farkı I kapatır.` },
+          : { en: `${cap(n.en)} settles at ${Math.round(s!.steady * 100)}% of what you ask for. More I closes the gap.`, tr: `${n.tr} istediğin değerin %${Math.round(s!.steady * 100)} kadarında kalıyor. Aradaki farkı I kapatır.` },
         changes: list(scaled(I, 1.15)),
       });
     }
@@ -137,7 +139,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       ...(idleOff ? list(set('fc.dyn_idle_min_rpm', idle)) : []),
       ...(quiet && !washCured ? list(scaled('fc.d_roll', 1.1), scaled('fc.d_max_roll', 1.1), scaled('fc.d_pitch', 1.1), scaled('fc.d_max_pitch', 1.1)) : []),
     ];
-    const what = [idleOff ? ['dynamic idle on', 'dynamic idle açık'] : null, quiet && !washCured ? ['D up 10 %', 'D %10 yukarı'] : null].filter((v): v is string[] => v !== null);
+    const what = [idleOff ? ['dynamic idle on', 'dynamic idle açık'] : null, quiet && !washCured ? ['D up 10%', 'D %10 yukarı'] : null].filter((v): v is string[] => v !== null);
     add({
       id: 'propwash', level: r.propwash < 25 ? 'bad' : 'warn',
       title: what.length ? { en: `Propwash: ${what.map((w) => w[0]).join(', ')}`, tr: `Propwash: ${what.map((w) => w[1]).join(', ')}` } : { en: 'Propwash shakes the quad', tr: 'Propwash drone’u sallıyor' },
@@ -153,10 +155,10 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   if (dn > 3) {
     add({
       id: 'd-noise', level: dn > 5 ? 'bad' : 'warn',
-      title: { en: 'D term filters down 15 %', tr: 'D terimi filtreleri %15 aşağı' },
+      title: { en: 'D term filters down 15%', tr: 'D terimi filtreleri %15 aşağı' },
       text: {
-        en: `Noise in the D term moves the motors by ${num(dn, 1)} % of their range. That turns into heat. Filter a little more before you raise D again.`,
-        tr: `D terimindeki gürültü motorları aralıklarının %${num(dn, 1)} kadarı oynatıyor. Bu ısıya dönüşür. D’yi tekrar yükseltmeden önce biraz daha filtrele.`,
+        en: `Noise in the D term moves the motors by ${num(dn, 1)}% of their range. That turns into heat. Filter a little more before you raise D again.`,
+        tr: `D terimindeki gürültü motorları aralıklarının %${sayi(dn, 1)} kadarı oynatıyor. Bu ısıya dönüşür. D’yi tekrar yükseltmeden önce biraz daha filtrele.`,
       },
       changes: list(scaled('fc.dterm_lpf1_dyn_min', 0.85), scaled('fc.dterm_lpf1_dyn_max', 0.85), scaled('fc.dterm_lpf2_hz', 0.85)),
     });
@@ -168,7 +170,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     add({
       id: 'rpm-filter', level: 'warn',
       title: { en: 'Turn the RPM filter on', tr: 'RPM filtresini aç' },
-      text: { en: `${Math.round(share * 100)} % of the gyro noise sits on the speed of the motors and its multiples. The RPM filter removes exactly that and costs almost no delay.`, tr: `Gyro gürültüsünün %${Math.round(share * 100)} kadarı motor devrinde ve katlarında. RPM filtresi tam olarak bunu alır ve neredeyse hiç gecikme getirmez.` },
+      text: { en: `${Math.round(share * 100)}% of the gyro noise sits on the speed of the motors and its multiples. The RPM filter removes exactly that and costs almost no delay.`, tr: `Gyro gürültüsünün %${Math.round(share * 100)} kadarı motor devrinde ve katlarında. RPM filtresi tam olarak bunu alır ve neredeyse hiç gecikme getirmez.` },
       changes: list(set('fc.rpm_harmonics', 3)),
     });
   }
@@ -192,8 +194,8 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   if (dn > 0 && dn < 0.8 && left < 1.2 && delay > 1.6 && (r.propwash ?? 100) < 60) {
     add({
       id: 'open-filters', level: 'info',
-      title: { en: 'Filters up 20 %', tr: 'Filtreler %20 yukarı' },
-      text: { en: `The gyro is very clean (${num(left, 1)} deg/s of noise after the filters) while they delay it by ${num(delay, 1)} ms. Higher cutoffs give less delay and less propwash.`, tr: `Gyro çok temiz (filtrelerden sonra ${num(left, 1)} derece/sn gürültü), ama filtreler ${num(delay, 1)} ms gecikme ekliyor. Daha yüksek kesim frekansı daha az gecikme ve daha az propwash demek.` },
+      title: { en: 'Filters up 20%', tr: 'Filtreler %20 yukarı' },
+      text: { en: `The gyro is very clean (${num(left, 1)} deg/s of noise after the filters) while they delay it by ${num(delay, 1)} ms. Higher cutoffs give less delay and less propwash.`, tr: `Gyro çok temiz (filtrelerden sonra ${sayi(left, 1)} derece/sn gürültü), ama filtreler ${sayi(delay, 1)} ms gecikme ekliyor. Daha yüksek kesim frekansı daha az gecikme ve daha az propwash demek.` },
       changes: list(scaled('fc.gyro_lpf2_hz', 1.2), scaled('fc.dterm_lpf1_dyn_min', 1.2), scaled('fc.dterm_lpf1_dyn_max', 1.2), scaled('fc.dterm_lpf2_hz', 1.2)),
     });
   }
@@ -202,8 +204,8 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   if (m && m.high > 0.05) {
     add({
       id: 'saturation', level: m.high > 0.15 ? 'bad' : 'warn',
-      title: { en: `Motors at their limit ${Math.round(m.high * 100)} % of the time`, tr: `Motorlar sürenin %${Math.round(m.high * 100)} kadarında sınırda` },
-      text: { en: 'A motor at 100 % cannot correct any more, so the quad drifts off line in fast corners. Lower feedforward a little, leave some throttle in hand, or build lighter.', tr: 'Yüzde yüzdeki motor artık düzeltme yapamaz, bu yüzden drone hızlı virajlarda çizgiden çıkar. Feedforward’ı biraz düşür, gazda pay bırak ya da daha hafif kur.' },
+      title: { en: `Motors at their limit ${Math.round(m.high * 100)}% of the time`, tr: `Motorlar sürenin %${Math.round(m.high * 100)} kadarında sınırda` },
+      text: { en: 'A motor at 100% cannot correct any more, so the quad drifts off line in fast corners. Lower feedforward a little, leave some throttle in hand, or build lighter.', tr: 'Yüzde yüzdeki motor artık düzeltme yapamaz, bu yüzden drone hızlı virajlarda çizgiden çıkar. Feedforward’ı biraz düşür, gazda pay bırak ya da daha hafif kur.' },
       changes: list(scaled('fc.f_roll', 0.9), scaled('fc.f_pitch', 0.9)),
     });
   }
@@ -215,14 +217,14 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       add({
         id: 'balance', level: 'info',
         title: rear > 0 ? { en: 'Move the battery forward', tr: 'Pili öne kaydır' } : { en: 'Move the battery back', tr: 'Pili arkaya kaydır' },
-        text: { en: `The ${rear > 0 ? 'rear' : 'front'} motors work ${Math.round(Math.abs(rear) * 200)} % harder than the ${rear > 0 ? 'front' : 'rear'} ones. The centre of gravity is not between the props.`, tr: `${rear > 0 ? 'Arka' : 'Ön'} motorlar ${rear > 0 ? 'öndekilerden' : 'arkadakilerden'} %${Math.round(Math.abs(rear) * 200)} fazla çalışıyor. Ağırlık merkezi pervanelerin ortasında değil.` },
+        text: { en: `The ${rear > 0 ? 'rear' : 'front'} motors work ${Math.round(Math.abs(rear) * 200)}% harder than the ${rear > 0 ? 'front' : 'rear'} ones. The centre of gravity is not between the props.`, tr: `${rear > 0 ? 'Arka' : 'Ön'} motorlar ${rear > 0 ? 'öndekilerden' : 'arkadakilerden'} %${Math.round(Math.abs(rear) * 200)} fazla çalışıyor. Ağırlık merkezi pervanelerin ortasında değil.` },
         changes: [],
       });
     } else if (avg > 0.05 && Math.abs(right) > 0.09) {
       add({
         id: 'balance', level: 'info',
         title: right > 0 ? { en: 'The right motors work harder', tr: 'Sağ motorlar daha çok çalışıyor' } : { en: 'The left motors work harder', tr: 'Sol motorlar daha çok çalışıyor' },
-        text: { en: `${Math.round(Math.abs(right) * 200)} % more output on one side. Look for a bent prop, a worn motor or weight off centre.`, tr: `Bir tarafta %${Math.round(Math.abs(right) * 200)} fazla çıkış var. Eğri pervane, yorgun motor ya da ortada olmayan ağırlık ara.` },
+        text: { en: `${Math.round(Math.abs(right) * 200)}% more output on one side. Look for a bent prop, a worn motor or weight off centre.`, tr: `Bir tarafta %${Math.round(Math.abs(right) * 200)} fazla çıkış var. Eğri pervane, yorgun motor ya da ortada olmayan ağırlık ara.` },
         changes: [],
       });
     }

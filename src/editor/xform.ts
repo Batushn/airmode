@@ -145,6 +145,47 @@ export function radialArray(list: readonly Xform[], count: number, center: Vec3,
   });
 }
 
+/** Smooth curve through the points, about `step` metres between samples. */
+export function smoothCurve(pts: readonly Vec3[], step: number): Vec3[] {
+  const clean = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) > 0.02);
+  if (clean.length < 3) return clean.map((p) => [...p]);
+  const c = new THREE.CatmullRomCurve3(clean.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  return c.getSpacedPoints(Math.min(2000, Math.max(clean.length * 4, Math.ceil(c.getLength() / step)))).map((v) => v.toArray());
+}
+/**
+ * `count` places along a polyline, evenly spaced, the first one is where the piece stands already. It keeps its distance to the line and its angle to
+ * the direction of the line, so one barrier beside the track is enough to describe a whole row. `level`: the height of the line does not matter.
+ */
+export function pathArray(list: readonly Xform[], count: number, pivot: Vec3, line: readonly Vec3[], closed: boolean, level: boolean): Xform[][] {
+  const pts = closed && line.length > 2 ? [...line, line[0]] : [...line];
+  if (pts.length < 2 || count < 2) return [];
+  const at: number[] = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+  const total = at[at.length - 1];
+  const spot = (s: number): { p: Vec3; yaw: number } => {
+    let i = 1;
+    while (i < pts.length - 1 && at[i] < s) i++;
+    const a = pts[i - 1], b = pts[i], l = at[i] - at[i - 1] || 1, k = Math.min(1, Math.max(0, (s - at[i - 1]) / l));
+    return { p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], yaw: yawOf(b[0] - a[0], b[2] - a[2]) };
+  };
+  // The place on the line that belongs to the piece
+  let from = 0, best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[2] - a[2], l2 = dx * dx + dz * dz || 1e-9;
+    const k = Math.min(1, Math.max(0, ((pivot[0] - a[0]) * dx + (pivot[2] - a[2]) * dz) / l2)), d = Math.hypot(a[0] + dx * k - pivot[0], a[2] + dz * k - pivot[2]);
+    if (d < best) { best = d; from = at[i - 1] + (at[i] - at[i - 1]) * k; }
+  }
+  const first = spot(from), step = closed ? total / count : (total - from) / (count - 1);
+  return Array.from({ length: count - 1 }, (_, i) => {
+    const s = from + step * (i + 1), q = spot(closed ? s % total : s);
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (q.yaw - first.yaw) * DEG);
+    return list.map((x) => {
+      const r = rotatedAround(x, first.p, turn);
+      return { ...r, pos: [r.pos[0] + q.p[0] - first.p[0], r.pos[1] + (level ? 0 : q.p[1] - first.p[1]), r.pos[2] + q.p[2] - first.p[2]] as Vec3 };
+    });
+  });
+}
+
 export type AlignMode = 'min' | 'center' | 'max';
 /** `boxes` are world bounds in the same order as `list`. */
 export function aligned(list: readonly Xform[], boxes: readonly THREE.Box3[], axis: 0 | 1 | 2, mode: AlignMode): Xform[] {

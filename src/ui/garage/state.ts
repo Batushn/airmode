@@ -42,7 +42,7 @@ export function copyOf(d: DroneConfig, name?: string): DroneConfig { const { pre
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined, unsaved: DroneConfig | null = null;
 /** Writes a waiting change now. Called when a screen closes. */
-export function flush(): void { clearTimeout(saveTimer); if (unsaved) { const d = unsaved; unsaved = null; void saveDrone(d).catch((e) => { console.error('drone could not be saved', e); toast(L('Your browser did not store the drone. Export it to keep it.', 'Tarayıcı drone\'u kaydetmedi. Kaybetmemek için dışa aktar.'), { kind: 'error' }); }); } }
+export function flush(): void { clearTimeout(saveTimer); if (unsaved) { const d = unsaved; unsaved = null; void saveDrone(d).catch((e) => { console.error('drone could not be saved', e); toast(L('Your browser did not store the drone. Export it to keep it.', 'Tarayıcı drone’u kaydetmedi. Kaybetmemek için dışa aktar.'), { kind: 'error' }); }); } }
 function save(d: DroneConfig): void { unsaved = d; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 350); }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
 
@@ -60,7 +60,7 @@ export function edit(fn: (d: DroneConfig) => DroneConfig, key?: string): void {
       draft.value = own; opened.value = { ...from, id: own.id, name: own.name }; undoStack.value = [];
     });
     userDrones.value = [...userDrones.peek(), own];
-    toast(L(`Factory drones stay as they are. You are working on your own copy, ${own.name}.`, `Fabrika drone'ları değişmez. Kendi kopyan üzerinde çalışıyorsun: ${own.name}.`), { icon: 'copy', time: 5000 });
+    toast(L(`Factory drones stay as they are. You are working on your own copy, ${own.name}.`, `Fabrika drone’ları değişmez. Kendi kopyan üzerinde çalışıyorsun: ${own.name}.`), { icon: 'copy', time: 5000 });
   }
   const next = fn(d);
   if (next === d) return;
@@ -92,7 +92,7 @@ function applySoon(d: DroneConfig): void { if (!live.peek()) return; clearTimeou
 // ───────────────────────── tune
 
 export const valueIn = (d: DroneConfig, k: ParamKey): number => d.tune[k] ?? hardwareDefault(d, k);
-const RX = new Set<ParamKey>(['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'fc.looptime_khz']);
+const RX = new Set<ParamKey>(['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'fc.looptime_khz', 'fc.pid_denom']);
 const rxCache = new WeakMap<DroneConfig['parts'], Float32Array>();
 /** The value without a tune: the Betaflight default, for link and loop rate what the fitted boards bring. */
 export function hardwareDefault(d: DroneConfig, k: ParamKey): number {

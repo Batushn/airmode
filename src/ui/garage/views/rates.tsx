@@ -4,7 +4,7 @@ import { app } from '../../../core/app';
 import { L, lang, t } from '../../../core/i18n';
 import type { DroneConfig, L10n, TuneParams } from '../../../core/types';
 import type { ParamKey } from '../../../sim/gen';
-import { Graph, SegmentedControl, Slider, Toggle, type GraphMarker, type GraphSeries } from '../../kit';
+import { Graph, SegmentedControl, Slider, Toggle, type GraphMarker, type GraphSeries, withUnit } from '../../kit';
 import { int } from '../../lib/format';
 import { centreOf, convertRate, maxOf, rateAt, RATE_FIELDS, RATE_NOTE, type RawRate } from '../lib/rates';
 import { num, parseNum } from '../lib/num';
@@ -36,7 +36,7 @@ export function RatesEditor({ drone }: { drone: DroneConfig }) {
       <section class="g-axis" key={a}>
         <header><h3><i style={{ background: `var(--axis-${a})` }} />{title}</h3><p>{t(L('{c}°/s around the centre, {m}°/s at the end', 'ortada {c}°/s, uçta {m}°/s'), { c: int(centreOf(type, r)), m: int(real(drone, a, 1)) })}</p></header>
         {(['rc', 'super', 'expo'] as const).map((k) => { const d = f[k], s = d.scale; return (
-          <Slider key={k} compact label={t(d.label)} hint={t(d.hint)} value={Number((r[k] * s).toFixed(d.digits))} min={Number((d.min * s).toFixed(2))} max={Number((d.max * s).toFixed(2))} step={s} default={Number((neutral[k] * s).toFixed(d.digits))} format={(v) => `${num(v, d.digits)}${d.unit ? ` ${d.unit}` : ''}`} parse={parseNum} color={`--axis-${a}`}
+          <Slider key={k} compact label={t(d.label)} hint={t(d.hint)} value={Number((r[k] * s).toFixed(d.digits))} min={Number((d.min * s).toFixed(2))} max={Number((d.max * s).toFixed(2))} step={s} default={Number((neutral[k] * s).toFixed(d.digits))} format={(v) => withUnit(num(v, d.digits), d.unit)} parse={parseNum} color={`--axis-${a}`}
             onChange={(v) => setTune(Object.assign({}, ...on.map((x) => patchOf(x, { [k]: Math.round(v / s) }))), { key: `rates-${k}-${a}` })} />); })}
       </section>
     );
@@ -44,7 +44,7 @@ export function RatesEditor({ drone }: { drone: DroneConfig }) {
   return (
     <div class="g-rows-tune">
       <SegmentedControl label={t(L('Rate system', 'Rate sistemi'))} size="s" value={type} onChange={system} hint={t(RATE_NOTE[type])} options={['Betaflight', 'RaceFlight', 'KISS', 'Actual', 'Quick'].map((label, value) => ({ value, label }))} />
-      <div class="g-chips" role="group" aria-label={t(L('Ready made rates', 'Hazır rate\'ler'))}>{PRESETS.map((p) => { const want = (x: [number, number, number]) => convertRate(3, { rc: x[0], super: x[1], expo: x[2] }, type), rp = want(p.rp), y = want(p.y), hit = (r: RawRate, a: Axis) => { const o = rawOf(drone, a); return o.rc === r.rc && o.super === r.super && o.expo === r.expo; }; return <button key={p.name.en} type="button" aria-pressed={hit(rp, 'roll') && hit(rp, 'pitch') && hit(y, 'yaw')} onClick={() => setTune({ ...patchOf('roll', rp), ...patchOf('pitch', rp), ...patchOf('yaw', y) })}>{t(p.name)}</button>; })}</div>
+      <div class="g-chips" role="group" aria-label={t(L('Ready made rates', 'Hazır rate’ler'))}>{PRESETS.map((p) => { const want = (x: [number, number, number]) => convertRate(3, { rc: x[0], super: x[1], expo: x[2] }, type), rp = want(p.rp), y = want(p.y), hit = (r: RawRate, a: Axis) => { const o = rawOf(drone, a); return o.rc === r.rc && o.super === r.super && o.expo === r.expo; }; return <button key={p.name.en} type="button" aria-pressed={hit(rp, 'roll') && hit(rp, 'pitch') && hit(y, 'yaw')} onClick={() => setTune({ ...patchOf('roll', rp), ...patchOf('pitch', rp), ...patchOf('yaw', y) })}>{t(p.name)}</button>; })}</div>
       <Toggle label={t(L('Roll and pitch the same', 'Roll ve pitch aynı'))} value={linked} onChange={(v) => { setSplit(!v); if (v) setTune(patchOf('pitch', rawOf(drone, 'roll'))); }} />
       {linked ? group(t(L('Roll and pitch', 'Roll ve pitch')), ['roll', 'pitch'], 'roll') : (['roll', 'pitch'] as const).map((a) => group(a === 'roll' ? 'Roll' : 'Pitch', [a], a))}
       {group('Yaw', ['yaw'], 'yaw')}
@@ -95,10 +95,10 @@ export function RatesView({ drone }: { drone: DroneConfig }) {
   const fast = s ? (['roll', 'pitch', 'yaw'] as Axis[]).reduce((a, b) => (Math.abs(s[b]) > Math.abs(s[a]) ? b : a)) : null, m = real(drone, 'roll', 1);
   return (
     <section class="g-flight" aria-label={t(L('Rate curves', 'Rate eğrileri'))}>
-      <p class="g-verdict">{fast && s && Math.abs(s[fast]) > 0.06 ? t(L('Your stick asks for {n}°/s of {a}.', 'Stikin {a} için {n}°/s istiyor.'), { n: int(real(drone, fast, Math.abs(s[fast]))), a: fast }) : t(L('A full flip takes {f} s at full stick. Half stick turns {h}°/s.', 'Tam stikte bir flip {f} s sürer. Yarım stik {h}°/s döndürür.'), { f: (360 / Math.max(1, m)).toFixed(2).replace('.', t(L('.', ','))), h: int(real(drone, 'roll', 0.5)) })}</p>
-      <div class="g-plot tall"><Graph label={t(L('Turn speed over stick', 'Stike göre dönüş hızı'))} series={curves.series} x={{ min: 0, max: 100, unit: '%', ticks: [0, 25, 50, 75, 100] }} y={{ min: 0, max: Math.max(100, curves.top * 1.08), unit: '°/s' }} markers={dots} /></div>
-      {thr?.now && <div class="g-plot"><Graph label={t(L('Throttle over stick', 'Stike göre gaz'))} legend series={[...(thr.old ? [{ name: t(L('Before', 'Önce')), color: '--g5', y: thr.old, dash: [6, 4], width: 1.5 }] : []), { name: t(L('Throttle', 'Gaz')), color: '--axis-throttle', y: thr.now, width: 2.5 }]} x={{ min: 0, max: 100, unit: '%', ticks: [0, 25, 50, 75, 100] }} y={{ min: 0, max: 100, unit: '%', ticks: [0, 50, 100] }} markers={s ? [{ x: s.throttle * 100, y: thr.now[Math.round(s.throttle * 100)], color: '--axis-throttle' }] : undefined} /></div>}
-      {!s && <p class="g-caption">{t(L('Connect a radio or gamepad and move the sticks: a dot shows where you are on the curve.', 'Bir kumanda veya gamepad bağlayıp stikleri oynat: bir nokta eğride nerede olduğunu gösterir.'))}</p>}
+      <p class="g-verdict">{fast && s && Math.abs(s[fast]) > 0.06 ? t(L('Your stick asks for {n}°/s of {a}.', 'Stickin {a} için {n}°/s istiyor.'), { n: int(real(drone, fast, Math.abs(s[fast]))), a: fast }) : t(L('A full flip takes {f} s at full stick. Half stick turns {h}°/s.', 'Tam stickte bir flip {f} s sürer. Yarım stick {h}°/s döndürür.'), { f: (360 / Math.max(1, m)).toFixed(2).replace('.', t(L('.', ','))), h: int(real(drone, 'roll', 0.5)) })}</p>
+      <div class="g-plot tall"><Graph label={t(L('Turn speed over stick', 'Sticke göre dönüş hızı'))} series={curves.series} x={{ min: 0, max: 100, unit: '%', ticks: [0, 25, 50, 75, 100] }} y={{ min: 0, max: Math.max(100, curves.top * 1.08), unit: '°/s' }} markers={dots} /></div>
+      {thr?.now && <div class="g-plot"><Graph label={t(L('Throttle over stick', 'Sticke göre gaz'))} legend series={[...(thr.old ? [{ name: t(L('Before', 'Önce')), color: '--g5', y: thr.old, dash: [6, 4], width: 1.5 }] : []), { name: t(L('Throttle', 'Gaz')), color: '--axis-throttle', y: thr.now, width: 2.5 }]} x={{ min: 0, max: 100, unit: '%', ticks: [0, 25, 50, 75, 100] }} y={{ min: 0, max: 100, unit: '%', ticks: [0, 50, 100] }} markers={s ? [{ x: s.throttle * 100, y: thr.now[Math.round(s.throttle * 100)], color: '--axis-throttle' }] : undefined} /></div>}
+      {!s && <p class="g-caption">{t(L('Connect a radio or gamepad and move the sticks: a dot shows where you are on the curve.', 'Bir kumanda veya gamepad bağlayıp stickleri oynat: bir nokta eğride nerede olduğunu gösterir.'))}</p>}
     </section>
   );
 }

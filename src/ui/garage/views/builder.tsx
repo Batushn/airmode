@@ -78,7 +78,7 @@ export function Builder({ onDone }: { onDone: () => void }) {
           {SETUP.map((s) => line(s.id, t(s.label), s.value(d), s.id === 'look' ? <Swatches d={d} /> : undefined))}
         </div>
       </nav>
-      <div class={`g-stage ${stand ? 'stand' : ''}`}>
+      <div data-showroom class={`g-stage ${stand ? 'stand' : ''}`}>
         {issues.length > 0 && <Problems issues={issues} fixes={fixes} />}
         <div class="g-panel g-numbers" data-hit>
           {bench && <div class="g-numbers-top">

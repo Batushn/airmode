@@ -129,7 +129,7 @@ export function parseCsv(bytes: Uint8Array, name: string, extra: Record<string, 
   });
   if (lost / count > 0.002) {
     const p = ((lost / count) * 100).toFixed(1);
-    notes.push({ en: `${p} % of the frames are missing in this log and were filled in. Noise above a few hundred Hz is less exact.`, tr: `Bu logda karelerin %${p} kadarı eksik, aradaki boşluklar dolduruldu. Birkaç yüz Hz üstündeki gürültü daha az kesin.` });
+    notes.push({ en: `${p}% of the frames are missing in this log and were filled in. Noise above a few hundred Hz is less exact.`, tr: `Bu logda karelerin %${p.replace('.', ',')} kadarı eksik, aradaki boşluklar dolduruldu. Birkaç yüz Hz üstündeki gürültü daha az kesin.` });
   }
   const ch: FlightLog['ch'] = {};
   const poles = parseInt(headers.motor_poles ?? '', 10) || 14;

@@ -1,5 +1,6 @@
 // Frame of the designer: bar on top, panel of the active step on the left, what is selected on the right, tools below.
-import { useEffect } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import { Button, Icon, IconButton, inputDevice, KeyHint, Progress, Tabs, type IconName } from '../../ui/kit';
@@ -39,18 +40,29 @@ const TABS: { id: Tab; label: L10n; icon: IconName }[] = [
   { id: 'env', label: L('Light and air', 'Işık ve hava'), icon: 'wind' }, { id: 'map', label: L('Map', 'Harita'), icon: 'rules' },
 ];
 
+const NARROW = matchMedia('(max-width: 899px)');
+/** Phones and small windows: one panel at a time, and none while the hands are in the scene. */
+function useNarrow(): boolean {
+  const [narrow, set] = useState(NARROW.matches);
+  useEffect(() => { const on = (): void => set(NARROW.matches); NARROW.addEventListener('change', on); return () => NARROW.removeEventListener('change', on); }, []);
+  return narrow;
+}
+
 function Workspace() {
-  const ed = useEditor(), tab = ed.tab.value;
+  const ed = useEditor(), tab = ed.tab.value, narrow = useNarrow(), side = !narrow || ed.side.value;
+  useEffect(() => { ed.side.value = !narrow; }, [narrow]);
+  // A tool was picked up: it is needed in the scene, not behind the panel
+  useEffect(() => { if (narrow && ed.tool.value !== 'select') ed.side.value = false; }, [narrow, ed.tool.value, ed.armed.value]);
   useEffect(() => { document.body.classList.add('ed-open'); return () => document.body.classList.remove('ed-open'); }, []);
   if (!ed.panels.value) return <><div class="ed-hints ed-hints-low"><KeyHint keys={['U']}>{t(L('Show the panels', 'Panelleri göster'))}</KeyHint></div><Dialogs /></>;
   return (
     <>
       <TopBar />
-      <aside class="ed-left" data-hit aria-label={t(TABS.find((x) => x.id === tab)!.label)}>
+      {side && <aside class="ed-left" data-hit aria-label={t(TABS.find((x) => x.id === tab)!.label)}>
         {tab === 'build' && <Library />}{tab === 'course' && <CoursePanel />}{tab === 'terrain' && <TerrainPanel />}{tab === 'env' && <EnvironmentPanel />}{tab === 'map' && <MapPanel />}
-      </aside>
-      <Inspector />
-      <BottomBar />
+      </aside>}
+      {!(narrow && side) && <Inspector />}
+      <BottomBar panel={narrow ? <ToolButton icon={side ? 'close' : TABS.find((x) => x.id === tab)!.icon} text={t(TABS.find((x) => x.id === tab)!.label)} label={side ? L('Close the panel', 'Paneli kapat') : L('Open the panel', 'Paneli aç')} on={side} onClick={() => { ed.side.value = !side; }} /> : undefined} />
       <BusyNote />
       <Dialogs />
     </>
@@ -70,12 +82,12 @@ function TopBar() {
         <IconButton icon="back" label={t(L('Close the map', 'Haritayı kapat'))} sound="back" onClick={() => { void d.leave(); }} />
         <button type="button" class="ed-name" onClick={() => ed.setTab('map')} title={t(L('Name, description and more', 'Ad, açıklama ve diğerleri'))}><b>{t(map.name)}</b><span class={`ed-save ed-save-${save}`}>{t(SAVE[save])}</span></button>
       </div>
-      <Tabs shoulder label={t(L('Steps', 'Adımlar'))} value={ed.tab.value} onChange={(x) => ed.setTab(x)} tabs={TABS.map((x) => ({ id: x.id, label: t(x.label), icon: x.icon, ...(x.id === 'course' && gates ? { badge: gates } : x.id === 'map' && errors ? { badge: '!' } : {}) }))} />
+      <Tabs shoulder label={t(L('Steps', 'Adımlar'))} value={ed.tab.value} onChange={(x) => { ed.setTab(x); ed.side.value = true; }} tabs={TABS.map((x) => ({ id: x.id, label: t(x.label), icon: x.icon, ...(x.id === 'course' && gates ? { badge: gates } : x.id === 'map' && errors ? { badge: '!' } : {}) }))} />
       <div class="ed-top-end">
         <ToolButton icon={{ ed: 'undo' }} label={past.length ? L(`Undo: ${past[past.length - 1].label.en}`, `Geri al: ${past[past.length - 1].label.tr}`) : L('Undo', 'Geri al')} keys="Ctrl Z" disabled={!past.length} onClick={() => ed.undo()} />
         <ToolButton icon={{ ed: 'redo' }} label={L('Redo', 'Yinele')} keys="Ctrl Y" disabled={!future.length} onClick={() => ed.redo()} />
         <ToolButton icon="link" label={L('Share and export', 'Paylaş ve dışa aktar')} onClick={() => { ed.dialog.value = 'share'; }} />
-        <ToolButton icon="info" label={L('Keys and help', 'Tuşlar ve yardım')} keys="F1" onClick={() => { ed.dialog.value = 'help'; }} />
+        <ToolButton icon="info" class="ed-help" label={L('Keys and help', 'Tuşlar ve yardım')} keys="F1" onClick={() => { ed.dialog.value = 'help'; }} />
         <Button icon="race" disabled={!gates} onClick={() => { void d.test('start'); }} title={`${t(L('Fly the course against the clock', 'Parkuru süreye karşı uç'))}  (Shift P)`}>{t(L('Race', 'Yarış'))}</Button>
         <Button variant="primary" icon="fly" onClick={() => { void d.test('camera'); }} title={`${t(L('Take off below the camera', 'Kameranın altından kalk'))}  (P)`}>{t(L('Fly here', 'Burada uç'))}</Button>
       </div>
@@ -90,20 +102,21 @@ function Stepper({ value, list, unit, label, onChange }: { value: number; list: 
   return <button type="button" class="ed-step t-num" title={t(label)} aria-label={`${t(label)}: ${value} ${unit}`} onClick={() => go(1)} onContextMenu={(e) => { e.preventDefault(); go(-1); }}>{value}{unit === '°' ? '°' : ` ${unit}`}</button>;
 }
 
-function BottomBar() {
-  const ed = useEditor(), mode = ed.gizmoMode.value, pr = ed.prefs.value, tool = ed.tool.value, st = ed.stats.value;
+function BottomBar({ panel }: { /** Opens and closes the panel of the step in small windows. */ panel?: ComponentChildren }) {
+  const ed = useEditor(), mode = ed.gizmoMode.value, pr = ed.prefs.value, tool = ed.tool.value, st = ed.stats.value, hints = ed.hints.value;
   const pick = tool === 'select';
   return (
     <>
-      {pr.showHints && <div class="ed-hints">{ed.hints.value.map((h) => <KeyHint key={h.keys.join()} keys={h.keys.map(keyName)}>{t(h.text)}</KeyHint>)}</div>}
+      {pr.showHints && <div class="ed-hints">{hints.map((h) => <KeyHint key={h.keys.join()} keys={h.keys.map(keyName)}>{t(h.text)}</KeyHint>)}</div>}
       <footer class="ed-bottom" data-hit>
+        {panel && <div class="ed-tools">{panel}</div>}
         <div class="ed-tools" role="group" aria-label={t(L('Handles', 'Tutamaçlar'))}>
           <ToolButton icon={{ ed: 'move' }} label={L('Move', 'Taşı')} keys="1" on={pick && mode === 'move'} onClick={() => ed.setGizmoMode('move')} />
           <ToolButton icon={{ ed: 'rotate' }} label={L('Rotate', 'Döndür')} keys="2" on={pick && mode === 'rotate'} onClick={() => ed.setGizmoMode('rotate')} />
           <ToolButton icon={{ ed: 'scale' }} label={L('Scale', 'Ölçekle')} keys="3" on={pick && mode === 'scale'} onClick={() => ed.setGizmoMode('scale')} />
           <ToolButton icon={{ ed: pr.space }} label={pr.space === 'world' ? L('World axes; click for own axes', 'Dünya eksenleri; kendi eksenleri için tıkla') : L('Own axes; click for world axes', 'Kendi eksenleri; dünya eksenleri için tıkla')} keys="X" onClick={() => ed.patchPrefs({ space: pr.space === 'world' ? 'local' : 'world' })} />
         </div>
-        <div class="ed-tools" role="group" aria-label={t(L('Snapping', 'Yapışma'))}>
+        <div class="ed-tools ed-snaps" role="group" aria-label={t(L('Snapping', 'Yapışma'))}>
           <ToolButton icon={{ ed: 'grid' }} label={L('Snap to the grid', 'Izgaraya yapış')} keys="C" on={pr.gridOn} onClick={() => ed.patchPrefs({ gridOn: !pr.gridOn })} />
           <Stepper value={pr.grid} list={GRIDS} unit="m" label={L('Grid size', 'Izgara aralığı')} onChange={(grid) => ed.patchPrefs({ grid, gridOn: true })} />
           <ToolButton icon={{ ed: 'angle' }} label={L('Turn in steps', 'Adım adım döndür')} on={pr.angleOn} onClick={() => ed.patchPrefs({ angleOn: !pr.angleOn })} />
@@ -113,6 +126,7 @@ function BottomBar() {
           <ToolButton icon={{ ed: 'slope' }} label={L('Lean new pieces along the surface', 'Yeni parçaları yüzeye yatır')} keys="N" on={pr.normal} onClick={() => ed.patchPrefs({ normal: !pr.normal })} />
         </div>
         <div class="ed-tools" role="group" aria-label={t(L('View', 'Görünüm'))}>
+          <ToolButton icon={{ ed: 'ruler' }} label={L('Tape measure', 'Şerit metre')} keys="K" on={tool === 'path' && ed.path.measuring} onClick={() => { if (tool === 'path' && ed.path.measuring) ed.setTool('select'); else ed.path.measure(); }} />
           <ToolButton icon={{ ed: 'top' }} label={L('Map view from above', 'Yukarıdan harita görünümü')} keys="T" on={ed.topView.value} onClick={() => ed.setTop(!ed.topView.peek())} />
           <ToolButton icon={{ ed: 'focus' }} label={L('Show the selection, or everything', 'Seçimi ya da her şeyi göster')} keys="F" onClick={() => ed.focusSelection()} />
           <Stepper value={pr.speed} list={[0.25, 0.5, 1, 2, 4]} unit="×" label={L('Camera speed', 'Kamera hızı')} onChange={(s) => ed.setSpeed(s)} />

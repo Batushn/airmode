@@ -1,7 +1,8 @@
 // Betaflight CLI text in and out: `set p_roll = 45`, as in a dump, a diff or a snippet from a forum.
 import type { TuneParams, TuneSliders } from '../../../core/types';
 import { PARAM_DEFS, P, type ParamKey } from '../../../sim/gen';
-import { NEUTRAL } from './sliders';
+import { antiGravity, D_NAMES, DEFAULTS, firmwareOf, hasDMin, RENAMED, type Firmware } from './firmware';
+import { applySliders, handOf, PID_SLIDERS, slidersFor } from './sliders';
 
 interface Entry { key: ParamKey; name: string; /** CLI value = value * scale */ scale?: number; words?: string[]; section?: 'profile' | 'rateprofile' }
 const FILTER = ['PT1', 'BIQUAD', 'PT2', 'PT3'], ONOFF = ['OFF', 'ON'];
@@ -44,86 +45,123 @@ const SLIDER: Record<string, keyof TuneSliders> = {
   simplified_master_multiplier: 'master', simplified_pi_gain: 'pi', simplified_i_gain: 'i', simplified_d_gain: 'd', simplified_d_max_gain: 'd_max', simplified_dmax_gain: 'd_max', simplified_feedforward_gain: 'ff',
   simplified_pitch_pi_gain: 'pitch_pi', simplified_pitch_d_gain: 'pitch_d', simplified_dterm_filter_multiplier: 'dterm_filter', simplified_gyro_filter_multiplier: 'gyro_filter',
 };
-/** Names of older versions that mean the same today. */
-const OLD: Record<string, string> = {
-  dyn_lpf_gyro_min_hz: 'gyro_lpf1_dyn_min_hz', dyn_lpf_gyro_max_hz: 'gyro_lpf1_dyn_max_hz', gyro_lowpass_hz: 'gyro_lpf1_static_hz', gyro_lowpass_type: 'gyro_lpf1_type', gyro_lowpass2_hz: 'gyro_lpf2_static_hz', gyro_lowpass2_type: 'gyro_lpf2_type',
-  dyn_lpf_dterm_min_hz: 'dterm_lpf1_dyn_min_hz', dyn_lpf_dterm_max_hz: 'dterm_lpf1_dyn_max_hz', dterm_lowpass_hz: 'dterm_lpf1_static_hz', dterm_lowpass_type: 'dterm_lpf1_type', dterm_lowpass2_hz: 'dterm_lpf2_static_hz', dterm_lowpass2_type: 'dterm_lpf2_type', dyn_lpf_dterm_curve_expo: 'dterm_lpf1_dyn_expo',
-  ff_boost: 'feedforward_boost', ff_smooth_factor: 'feedforward_smooth_factor', ff_max_rate_limit: 'feedforward_max_rate_limit', ff_interpolate_sp: 'feedforward_averaging', feed_forward_transition: 'feedforward_transition',
-  dyn_idle_min_rpm_x100: 'dyn_idle_min_rpm', idle_min_rpm: 'dyn_idle_min_rpm', gyro_rpm_notch_harmonics: 'rpm_filter_harmonics', gyro_rpm_notch_q: 'rpm_filter_q', gyro_rpm_notch_min: 'rpm_filter_min_hz', dshot_idle_value: 'motor_idle',
-  level_limit: 'angle_limit', angle_level_strength: 'angle_p_gain', rc_smoothing_mode: 'rc_smoothing', thrust_linearization: 'thrust_linear',
-};
+const AXIS_D = AXES.map((a) => [`fc.d_${a}`, `fc.d_max_${a}`] as const);
 
 export interface CliResult {
-  tune: TuneParams; sliders?: TuneSliders;
-  /** Settings that were understood */
+  tune: TuneParams;
+  /** Slider lines, only the ones in the text. */
+  sliders: Partial<TuneSliders>;
+  /** Settings that were understood and count, of several profiles only those of the active one */
   used: number;
   /** Lines with a setting the simulator has no use for, or that made no sense. */
   ignored: string[];
   /** Values outside the allowed range, moved to the nearest one: "tpa_rate 130 -> 100" */
   clamped: string[];
-  /** The text is a whole dump or diff: what it does not mention is at the Betaflight default. */
+  /** The text is a whole dump or diff: what it does not mention is at the default of its firmware. */
   complete: boolean;
+  firmware: Firmware; version?: string;
   /** 1-based number of the profile and rate profile that was read, when the text holds several. */
   profile?: number; rateprofile?: number;
   craft?: string;
+  /** Bidirectional DShot is switched off, so the RPM filter and dynamic idle of this drone do not run. */
+  noRpm: boolean;
 }
 
+const OURS = '# AIRMODE tune';
 /** Reads any mix of CLI lines. A dump with several profiles ends with the active one, that is the one used. */
 export function parseCli(text: string): CliResult {
-  const by = new Map(TABLE.map((e) => [e.name, e]));
-  type Bag = { tune: TuneParams; sliders: Partial<TuneSliders> };
-  const bag = (): Bag => ({ tune: {}, sliders: {} }), main = bag(), profiles = new Map<number, Bag>(), rateprofiles = new Map<number, Bag>();
-  let section: 'main' | 'profile' | 'rateprofile' = 'main', prof = -1, rprof = -1, used = 0, craft: string | undefined, complete = false;
-  const ignored: string[] = [], clamped: string[] = [], pick = (m: Map<number, Bag>, i: number) => { let b = m.get(i); if (!b) m.set(i, (b = bag())); return b; };
+  const by = new Map(TABLE.map((e) => [e.name, e])), { firmware, version } = firmwareOf(text), dMin = hasDMin(firmware);
+  interface Bag { tune: TuneParams; sliders: Partial<TuneSliders>; clamped: string[] }
+  const bag = (): Bag => ({ tune: {}, sliders: {}, clamped: [] }), main = bag(), profiles = new Map<number, Bag>(), rateprofiles = new Map<number, Bag>();
+  let section: 'main' | 'profile' | 'rateprofile' = 'main', prof = -1, rprof = -1, craft: string | undefined, complete = false, noRpm = false, noNotch = false, noAg = false;
+  const ignored: string[] = [], pick = (m: Map<number, Bag>, i: number) => { let b = m.get(i); if (!b) m.set(i, (b = bag())); return b; };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith('#')) {
-      if (/^#\s*(diff|dump)\b/i.test(line) || /^#\s*Betaflight\s*\//i.test(line)) complete = true;
+      if (/^#\s*(diff|dump)\b/i.test(line) || /^#\s*Betaflight\s*\//i.test(line) || line.startsWith(OURS)) complete = true;
       craft ??= /^#\s*name:\s*(\S.*)$/i.exec(line)?.[1];
       continue;
     }
     let m = /^(profile|rateprofile)\s+(\d+)$/i.exec(line);
     if (m) { section = m[1].toLowerCase() as 'profile' | 'rateprofile'; if (section === 'profile') prof = +m[2]; else rprof = +m[2]; continue; }
     if (/^(batch\s|defaults\b|save\b|exit\b|board_name|manufacturer_id|mcu_id|signature|profile_|get\s)/i.test(line)) { if (/^defaults\b/i.test(line)) complete = true; continue; }
-    m = /^feature\s+(-?)AIRMODE$/i.exec(line);
-    if (m) { main.tune['fc.airmode'] = m[1] ? 0 : 1; used++; continue; }
+    // A dump lists every feature with a minus first and then the ones in use, so the last line counts.
+    m = /^feature\s+(-?)(AIRMODE|DYNAMIC_FILTER|ANTI_GRAVITY)$/i.exec(line);
+    if (m) {
+      const f = m[2].toUpperCase();
+      if (f === 'AIRMODE') main.tune['fc.airmode'] = m[1] ? 0 : 1; else if (f === 'DYNAMIC_FILTER') noNotch = !!m[1]; else noAg = !!m[1];
+      continue;
+    }
     m = /^set\s+([a-z0-9_]+)\s*=\s*(.*)$/i.exec(line) ?? /^([a-z0-9_]+)\s*=\s*(.+)$/i.exec(line);
     if (!m) { ignored.push(line); continue; }
-    const name = OLD[m[1].toLowerCase()] ?? m[1].toLowerCase(), value = m[2].trim();
+    const said = m[1].toLowerCase(), name = RENAMED[said] ?? (dMin ? D_NAMES[said] : undefined) ?? said, value = m[2].trim();
     if (name === 'craft_name' || name === 'name') { if (value && value !== '-') craft = value; continue; }
     if (name === 'profile_name' || name === 'rateprofile_name') continue;
+    if (name === 'dshot_bidir') { noRpm = /^(OFF|0)$/i.test(value); continue; }
+    if (name === 'dyn_notch_width_percent') { main.tune['fc.dyn_notch_count'] = parseInt(value, 10) > 0 ? 2 : 1; continue; }
     const slider = SLIDER[name], e = by.get(name);
-    const target = slider ? (name.includes('gyro') ? main : prof >= 0 && section === 'profile' ? pick(profiles, prof) : main) : e?.section === 'profile' && prof >= 0 ? pick(profiles, prof) : e?.section === 'rateprofile' && rprof >= 0 ? pick(rateprofiles, rprof) : main;
-    if (slider) { const v = parseInt(value, 10); if (Number.isFinite(v)) { target.sliders[slider] = Math.min(200, Math.max(0, v)); used++; } else ignored.push(line); continue; }
-    if (name === 'rpm_filter_weights') { const w = value.split(',').map((x) => parseInt(x, 10)); if (w.length && w.every((x) => x >= 0 && x <= 100)) { WEIGHTS.forEach((k, i) => { if (w[i] !== undefined) main.tune[k] = w[i]; }); used++; } else ignored.push(line); continue; }
+    // Up to 4.3 the TPA lived in the rate profile.
+    const home = slider ? (name.includes('gyro') ? undefined : 'profile') : section === 'rateprofile' && /^tpa_(rate|breakpoint|mode)$/.test(name) ? 'rateprofile' : e?.section;
+    const target = home === 'profile' && prof >= 0 ? pick(profiles, prof) : home === 'rateprofile' && rprof >= 0 ? pick(rateprofiles, rprof) : main;
+    if (slider) { const v = parseInt(value, 10); if (Number.isFinite(v)) target.sliders[slider] = Math.min(200, Math.max(0, v)); else ignored.push(line); continue; }
+    if (name === 'rpm_filter_weights') { const w = value.split(',').map((x) => parseInt(x, 10)); if (w.length && w.every((x) => x >= 0 && x <= 100)) WEIGHTS.forEach((k, i) => { if (w[i] !== undefined) main.tune[k] = w[i]; }); else ignored.push(line); continue; }
     if (!e) { ignored.push(line); continue; }
     let v: number;
     if (e.words) { const u = value.toUpperCase(); v = e.words.indexOf(u); if (v < 0 && name === 'mixer_type' && u === 'EZLANDING') v = 1; if (v < 0 && name === 'feedforward_averaging') v = ['OFF', 'ON', 'AVERAGED_2', 'AVERAGED_3', 'AVERAGED_4'].indexOf(u) - 1; if (v < 0 && /^\d+$/.test(u) && +u < e.words.length) v = +u; if (v < 0) { ignored.push(line); continue; } }
-    else { v = parseFloat(value) / (e.scale ?? 1); if (!Number.isFinite(v)) { ignored.push(line); continue; } }
+    else { v = parseFloat(value) / (e.scale ?? 1); if (!Number.isFinite(v)) { ignored.push(line); continue; } if (name === 'anti_gravity_gain') v = Math.round(antiGravity(v, firmware)); }
     const d = PARAM_DEFS[P[e.key]], c = Math.min(d.max, Math.max(d.min, v));
-    if (c !== v) clamped.push(`${name} ${value} → ${+(c * (e.scale ?? 1)).toFixed(2)}`);
-    target.tune[e.key] = c; used++;
+    if (c !== v) target.clamped.push(`${said} ${value} → ${+(c * (e.scale ?? 1)).toFixed(2)}`);
+    target.tune[e.key] = c;
   }
-  const a = profiles.get(prof), b = rateprofiles.get(rprof), sliders = { ...main.sliders, ...a?.sliders };
+  const a = profiles.get(prof), b = rateprofiles.get(rprof), tune: TuneParams = { ...main.tune, ...a?.tune, ...b?.tune, ...(noNotch ? { 'fc.dyn_notch_count': 0 } : {}), ...(noAg ? { 'fc.anti_gravity_gain': 0 } : {}) }, sliders = { ...main.sliders, ...a?.sliders };
+  const used = Object.keys(tune).length + Object.keys(sliders).length;
+  if (dMin) for (const [low, high] of AXIS_D) {
+    // d_min at 0, or above D, means that D does not move at all.
+    const lo = tune[low] ?? (complete ? DEFAULTS[firmware][low] ?? PARAM_DEFS[P[low]].def : undefined), hi = tune[high] ?? (complete ? DEFAULTS[firmware][high] ?? PARAM_DEFS[P[high]].def : undefined);
+    if (hi !== undefined && lo !== undefined && (lo === 0 || lo > hi)) tune[low] = hi; else if (lo === 0) delete tune[low];
+  }
+  if (noRpm) { tune['fc.rpm_harmonics'] = 0; tune['fc.dyn_idle_min_rpm'] = 0; }
   return {
-    tune: { ...main.tune, ...a?.tune, ...b?.tune }, sliders: Object.keys(sliders).length ? { ...NEUTRAL, ...sliders } : undefined, used, ignored, clamped, complete,
+    tune, sliders, used, ignored, clamped: [...main.clamped, ...(a?.clamped ?? []), ...(b?.clamped ?? [])], complete, firmware, version, noRpm,
     profile: profiles.size > 1 ? prof + 1 : undefined, rateprofile: rateprofiles.size > 1 ? rprof + 1 : undefined, craft,
   };
 }
 
+const GAIN = /^fc\.(p|i|d|f|d_max)_(roll|pitch|yaw)$/, GYRO_LPF = /^fc\.gyro_lpf/, DTERM_LPF = /^fc\.dterm_lpf/;
+/** The tune after the text. `wipe` starts from the defaults of the firmware it came from, otherwise from the tune in use. */
+export function applyCli(r: CliResult, get: (k: ParamKey) => number, now: { tune: TuneParams; sliders?: TuneSliders }, wipe: boolean): { tune: TuneParams; sliders?: TuneSliders } {
+  const base: TuneParams = wipe ? { ...DEFAULTS[r.firmware] } : { ...now.tune }, said = Object.keys(r.tune), told = (re: RegExp) => said.some((k) => re.test(k)), moved = Object.keys(r.sliders).length > 0;
+  const at = (k: ParamKey) => base[k] ?? (wipe ? PARAM_DEFS[P[k]].def : get(k)), before = slidersFor(at, wipe ? undefined : now.sliders), s = { ...before, ...r.sliders };
+  // A dump names the gains its sliders lead to. A few lines typed by hand do not, there the sliders have to move them.
+  if (moved && !wipe) {
+    if (PID_SLIDERS.some((k) => r.sliders[k] !== undefined) && !told(GAIN)) Object.assign(base, applySliders(at, s, handOf(at, before), 'pid'));
+    if (r.sliders.gyro_filter !== undefined && !told(GYRO_LPF)) Object.assign(base, applySliders(at, s, {}, 'gyro'));
+    if (r.sliders.dterm_filter !== undefined && !told(DTERM_LPF)) Object.assign(base, applySliders(at, s, {}, 'dterm'));
+  }
+  return { tune: { ...base, ...r.tune }, sliders: moved ? s : undefined };
+}
+
+/** Version the text is written for: up to 4.5 there is a d_min instead of a d_max. */
+export type CliTarget = 'now' | '4.5';
+const NAMES_45 = new Map([...Object.entries(D_NAMES).map(([old, now]) => [now, old] as const), ['motor_idle', 'dshot_idle_value'], ['simplified_d_max_gain', 'simplified_dmax_gain']]);
+
 /** Lines for the CLI of a real flight controller. Without `all` only what differs from the Betaflight defaults. */
-export function printCli(get: (k: ParamKey) => number, name: string, sliders: TuneSliders, all = false): string {
-  const lines: Record<'main' | 'profile' | 'rateprofile', string[]> = { main: [], profile: [], rateprofile: [] };
-  const differs = (k: ParamKey) => all || Math.abs(get(k) - PARAM_DEFS[P[k]].def) > PARAM_DEFS[P[k]].step / 2;
+export function printCli(read: (k: ParamKey) => number, name: string, sliders: TuneSliders, all = false, target: CliTarget = 'now'): string {
+  const lines: Record<'main' | 'profile' | 'rateprofile', string[]> = { main: [], profile: [], rateprofile: [] }, old = target === '4.5';
+  // A D that never moves is written as d_min = 0 there.
+  const fixed = new Map<ParamKey, number>(old ? AXIS_D.filter(([low, high]) => read(high) <= read(low)).flatMap(([low, high]) => [[low, 0], [high, read(low)]] as const) : []);
+  const get = (k: ParamKey) => fixed.get(k) ?? read(k), called = (n: string) => (old ? NAMES_45.get(n) ?? n : n);
+  // The defaults that moved between 2025.12 and the next version are always written.
+  const differs = (k: ParamKey) => all || (!old && k in DEFAULTS['2025.12']) || Math.abs(get(k) - (DEFAULTS[target][k] ?? PARAM_DEFS[P[k]].def)) > PARAM_DEFS[P[k]].step / 2;
   for (const e of TABLE) {
-    if (e.name === 'iterm_limit' || !differs(e.key)) continue;
+    if (e.name === 'iterm_limit' || (old && e.key === 'rates.thr_hover') || !differs(e.key)) continue;
     const v = get(e.key);
-    lines[e.section ?? 'main'].push(`set ${e.name} = ${e.words ? e.words[v] ?? e.words[0] : Math.round(v * (e.scale ?? 1))}`);
+    lines[e.section ?? 'main'].push(`set ${called(e.name)} = ${e.words ? e.words[v] ?? e.words[0] : Math.round(v * (e.scale ?? 1))}`);
   }
   if (WEIGHTS.some(differs)) lines.main.push(`set rpm_filter_weights = ${WEIGHTS.map(get).join(',')}`);
   if (differs('fc.airmode')) lines.main.push(`feature ${get('fc.airmode') ? '' : '-'}AIRMODE`);
-  for (const [n, k] of Object.entries(SLIDER)) if (n !== 'simplified_dmax_gain' && (all || sliders[k] !== 100)) lines[k === 'gyro_filter' ? 'main' : 'profile'].push(`set ${n} = ${sliders[k]}`);
+  for (const [n, k] of Object.entries(SLIDER)) if (n !== 'simplified_dmax_gain' && (all || sliders[k] !== 100)) lines[k === 'gyro_filter' ? 'main' : 'profile'].push(`set ${called(n)} = ${sliders[k]}`);
   const safe = name.replace(/[\r\n#]+/g, ' ').trim();
-  return [`# AIRMODE tune: ${safe}`, ...lines.main, '', 'profile 0', ...lines.profile, '', 'rateprofile 0', ...lines.rateprofile, ''].join('\n');
+  return [`${OURS} for Betaflight ${old ? '4.5' : '2025.12 and newer'}: ${safe}`, ...(get('fc.rpm_harmonics') > 0 ? ['# The RPM filter needs bidirectional DShot: set dshot_bidir = ON'] : []), ...lines.main, '', 'profile 0', ...lines.profile, '', 'rateprofile 0', ...lines.rateprofile, ''].join('\n');
 }

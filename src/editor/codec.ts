@@ -105,6 +105,7 @@ export function parseMapText(text: string): MapDef {
   }
   const shared = parseShareHash(s);
   if (shared) return shared;
+  if (!/^\d+\.[\w+/=-]+$/.test(s)) throw new MapFormatError(L('There is no AIRMODE map in this text.', 'Bu metinde AIRMODE haritası yok.'));
   return unpackMap(s);
 }
 /** Readable JSON: one object, gate or scatter rule per line, so that maps make good diffs in pull requests. */
@@ -120,7 +121,7 @@ export function formatMap(map: MapDef): string {
 }
 
 // ── Clipboard between maps: plain text, so it also works between two browser windows and in a chat.
-export interface Clip { airmode: 'objects'; version: 1; objects: ObjectDef[]; gates?: { object: string; opening?: number; kind?: GateDef['kind']; both?: boolean }[]; pivot: Vec3 }
+export interface Clip { airmode: 'objects'; version: 1; objects: ObjectDef[]; gates?: { object: string; opening?: number; kind?: GateDef['kind']; both?: boolean; rot?: Vec3 }[]; pivot: Vec3 }
 export function clipText(objects: readonly ObjectDef[], gates: Clip['gates'], pivot: Vec3): string {
   return JSON.stringify({ airmode: 'objects', version: 1, objects: [...objects], gates: gates?.length ? gates : undefined, pivot } satisfies Clip);
 }
@@ -133,7 +134,7 @@ export function parseClip(text: string): Clip | null {
     if (!objects?.length) return null;
     const ids = new Set(objects.map((o) => o.id));
     const gates = (Array.isArray(v.gates) ? v.gates : []).slice(0, 200).filter((g) => g && typeof g.object === 'string' && ids.has(g.object))
-      .map((g) => ({ object: g.object, ...(typeof g.opening === 'number' ? { opening: Math.max(0, Math.floor(g.opening)) } : {}), ...(g.kind && ['gate', 'flag', 'dive', 'checkpoint', 'finish'].includes(g.kind) ? { kind: g.kind } : {}), ...(g.both === true ? { both: true } : {}) }));
+      .map((g) => ({ object: g.object, ...(typeof g.opening === 'number' ? { opening: Math.max(0, Math.floor(g.opening)) } : {}), ...(g.kind && ['gate', 'flag', 'dive', 'checkpoint', 'finish'].includes(g.kind) ? { kind: g.kind } : {}), ...(g.both === true ? { both: true } : {}), ...(Array.isArray(g.rot) && g.rot.length === 3 && g.rot.every((x) => typeof x === 'number' && Math.abs(x) <= 3600) ? { rot: [...g.rot] as Vec3 } : {}) }));
     const p = Array.isArray(v.pivot) ? v.pivot.map((x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)) : [0, 0, 0];
     return { airmode: 'objects', version: 1, objects, gates, pivot: [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0] };
   } catch { return null; }

@@ -275,8 +275,8 @@ const KINDS = {
       rosette(['dock_a', 'dock_a', 'dock_b', 'dock_y'], 9, [0.74, 0.82, 0.66], 1.2, 1)(s, rng, w, h);
     },
   },
-  fern: { w: 0.56, h: 0.36, match: 0.25, bend: 0.7, scale: 0.15, crown: 0.85, draw: fern(6, 1.0) },
-  fern_b: { w: 0.92, h: 0.6, match: 0.25, bend: 0.7, scale: 0.15, crown: 0.7, draw: fern(8, 1.15) },
+  fern: { w: 0.56, h: 0.36, match: 0.25, bend: 0.7, scale: 0.15, crown: 0.85, floor: 2, draw: fern(6, 1.0) },
+  fern_b: { w: 0.92, h: 0.6, match: 0.25, bend: 0.7, scale: 0.15, crown: 0.7, floor: 2, draw: fern(8, 1.15) },
   reeds: { w: 0.62, h: 1.75, match: 0.2, bend: 1.1, scale: 0, draw: reeds },
   weeds: {
     w: 0.32, h: 0.3, match: 0.5, bend: 0.8, scale: 0.6, blades: 0.5, floor: 1, draw: (s, c, rng, w, h) => {
@@ -310,10 +310,10 @@ const KINDS = {
   floor_a: { w: 1, h: 1, match: 0.85, bend: 0, scale: 0, draw: thatch([0.62, 0.7, 0.46], 0.2) },
   floor_b: { w: 1, h: 1, match: 0.5, bend: 0, scale: 0, draw: thatch([0.9, 0.8, 0.54], 0.6) },
   sprouts: {
-    w: 0.3, h: 0.18, match: 0.45, bend: 0.6, scale: 0.4, draw: (s, c, rng, w, h) => {
+    w: 0.26, h: 0.2, match: 0.45, bend: 0.6, scale: 0.4, floor: 1, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
-      rosette(['dleaf_a', 'dock_a', 'nettle_b'], 9, [0.66, 0.76, 0.58], 1.2, 0.8)(s, rng, w, h);
-      blades(s, rng, w, h * 0.9, 12, GREEN, { width: 1 });
+      rosette(['dleaf_a', 'dock_a', 'nettle_b'], 6, [0.62, 0.72, 0.54], 0.95, 0.74)(s, rng, w, h);
+      blades(s, rng, w * 0.7, h * 0.95, 13, GREEN, { width: 0.8, over: 1.4 });
     },
   },
 } satisfies Record<string, PlantKind>;
@@ -359,7 +359,7 @@ export const COVERS: Record<GroundCover, Cover> = {
   meadow: { common: { ...GRASS, seeds: 5, weeds: 2, clover: 2, dandelion: 0.6 }, patch: { ...GRASS, grass_b: 34, seeds: 13, daisies: 5, poppies: 1.4, dandelion: 3, clover: 8, weeds: 5, dock: 1.4, nettle: 1.4 }, density: 1, height: 1, rows: 0 },
   lawn: { common: { lawn_a: 52, lawn_b: 46, clover: 1.5 }, patch: { lawn_a: 40, lawn_b: 40, clover: 12, celandine: 2, dandelion: 1.5 }, density: 1.25, height: 0.5, rows: 0 },
   dry: { common: { dry_a: 44, dry_b: 26, seeds: 14, grass_d: 10 }, patch: { dry_a: 30, dry_b: 40, seeds: 22, weeds: 5 }, density: 0.8, height: 1.1, rows: -0.3 },
-  forest: { common: { grass_c: 26, grass_a: 8, dry_b: 7, sprouts: 34, fern: 3, clover: 14, weeds: 5 }, patch: { fern: 15, fern_b: 9, nettle: 7, grass_c: 22, sprouts: 28, celandine: 6, clover: 10 }, density: 0.4, height: 0.7, rows: -0.6 },
+  forest: { common: { grass_c: 26, grass_a: 8, dry_b: 7, sprouts: 34, fern: 3, clover: 14, weeds: 5 }, patch: { fern: 15, fern_b: 9, nettle: 7, grass_c: 22, sprouts: 28, celandine: 6, clover: 10 }, density: 0.55, height: 0.75, rows: -0.7 },
   heath: { common: { dry_a: 22, grass_d: 26, weeds: 16, seeds: 16, grass_b: 20 }, patch: { weeds: 24, dock: 5, nettle: 14, seeds: 20, dry_b: 20, poppies: 5 }, density: 0.6, height: 1, rows: -0.35 },
   dune: { common: { dune: 80, dry_a: 14, weeds: 6 }, patch: { dune: 90, dry_b: 10 }, density: 0.3, height: 1, rows: -0.9 },
   wheat: { common: { wheat_a: 50, wheat_b: 50 }, patch: { wheat_a: 49, wheat_b: 49, poppies: 2 }, density: 1.1, height: 1, rows: 0 },

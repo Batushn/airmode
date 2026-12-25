@@ -1,6 +1,7 @@
 // Canvas helpers shared by the charts of the analyser. The categorical colours are checked for colour blind separation on the
 // graphite panel; this log is always the yellow needle, the log it is compared with always the blue ghost.
 import { MinMax } from '../../core/analysis/minmax';
+import { decimal } from '../kit/units';
 
 export const COLOR = {
   a: '#ffc629', b: '#58a6f5', target: '#f1f3f0', raw: '#6f7e86',
@@ -63,7 +64,7 @@ export function number(v: number, digits?: number): string {
   if (!Number.isFinite(v)) return '–';
   const a = Math.abs(v);
   const s = a.toFixed(digits ?? (a >= 100 || Number.isInteger(v) ? 0 : a >= 10 ? 1 : 2));
-  return v < 0 && Number(s) !== 0 ? `−${s}` : s;
+  return decimal(v < 0 && Number(s) !== 0 ? `−${s}` : s);
 }
 
 const pyramids = new WeakMap<Float32Array, MinMax>();

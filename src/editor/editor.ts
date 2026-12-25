@@ -10,7 +10,7 @@ import { getPrefab } from '../world/prefabs/registry';
 import type { MapProblem } from '../world/validate';
 import { EditorCamera, type CameraState, type FlyKey } from './camera';
 import { clipText, parseClip } from './codec';
-import { craftFor, estimateCourse, isCircuit, newCourse, patchCourse, type LineResult } from './course';
+import { aimCourse, craftFor, estimateCourse, isCircuit, isGate, newCourse, patchCourse, type LineResult } from './course';
 import { Gizmo, type GizmoMode } from './gizmo';
 import { History } from './history';
 import * as ops from './ops';
@@ -18,6 +18,7 @@ import { Overlay } from './overlay';
 import { PREFS, savePrefs, type EditorPrefs } from './storage';
 import { Stage, type Busy, type Hit } from './stage';
 import { GateTool } from './tools/gate';
+import { PathTool } from './tools/path';
 import { PlaceTool } from './tools/place';
 import { PointTool } from './tools/point';
 import { ScatterTool } from './tools/scatter';
@@ -38,11 +39,15 @@ export interface EditorHost {
   /** Full-screen element under the panels. Gets the overlay canvas and the pointer events. */
   view: HTMLElement;
   notify(n: Notice): void;
+  /** A map file was dropped on the scene. */
+  openFile(f: File): void;
 }
 /** Everything that survives a test flight or a closed designer. */
 export interface EditorMemory { camera: CameraState; tab: Tab; course: string; sel: readonly string[]; locked: string[]; hidden: string[] }
 
 const _box = new THREE.Box3();
+/** Last copied pieces, for browsers that do not let a page read the clipboard. Outlives the open map. */
+let clipboard = '';
 export const ACCENT = '#ffc629';
 export const PLATE = '#f1f3f0';
 export const INK = '#11171a';
@@ -68,6 +73,8 @@ export class Editor {
   readonly hints = signal<readonly Hint[]>([]);
   readonly dialog = signal<DialogId>(null);
   readonly panels = signal(true);
+  /** The panel of the step. Only small windows close it, there it would cover the scene. */
+  readonly side = signal(true);
   /** Prefab on the cursor of the place tool. */
   readonly armed = signal('');
   readonly gizmoMode = signal<GizmoMode>('move');
@@ -83,6 +90,7 @@ export class Editor {
   readonly sculpt: SculptTool;
   readonly paint: PaintTool;
   readonly scatter: ScatterTool;
+  readonly path: PathTool;
   private readonly _tool = signal<ToolId>('select');
   private readonly tools: Record<ToolId, Tool>;
   readonly course: ReadonlySignal<CourseDef | null>;
@@ -113,7 +121,8 @@ export class Editor {
     this.sculpt = new SculptTool(this);
     this.paint = new PaintTool(this);
     this.scatter = new ScatterTool(this);
-    this.tools = { select: this.select, place: this.place, gate: this.gate, point: this.point, sculpt: this.sculpt, paint: this.paint, scatter: this.scatter };
+    this.path = new PathTool(this);
+    this.tools = { select: this.select, place: this.place, gate: this.gate, point: this.point, sculpt: this.sculpt, paint: this.paint, scatter: this.scatter, path: this.path };
     this.course = computed(() => { const m = this.history.map.value; return m.courses.find((c) => c.id === this.courseId.value) ?? m.courses[0] ?? null; });
     this.cam.extent = this.stage.size;
     this.cam.floor = (x, z) => this.stage.ground(x, z);
@@ -122,10 +131,10 @@ export class Editor {
     this.offs.push(
       effect(() => { const m = this.history.map.value, h = this.hidden.value; stage.apply(m, h); this.lightStale.value = stage.lightStale; }),
       effect(() => { void this.prefs.value; if (this.prefsReady) void savePrefs(this.prefs.value); }),
+      effect(() => { void this.history.sel.value; this.refreshHints(); }),
     );
     this.listen();
     this.worldChanged();
-    this.refreshHints();
   }
   private prefsReady = false;
   setPrefs(p: EditorPrefs): void { this.prefs.value = p; this.cam.speed = p.speed; this.prefsReady = true; }
@@ -145,8 +154,10 @@ export class Editor {
   selectedObjects(): ObjectDef[] { const ids = this.selectedIds(); return this.map.objects.filter((o) => ids.has(o.id)); }
   selectedIds(): Set<string> { return new Set(this.sel.filter((r) => r[0] === 'o').map((r) => r.slice(2))); }
   xforms(refs: Iterable<string> = this.sel): Map<string, X.Xform> {
-    const out = new Map<string, X.Xform>();
-    for (const r of refs) { const x = X.getXform(this.map, r, this.ground); if (x) out.set(r, x); }
+    const out = new Map<string, X.Xform>(), list = [...refs];
+    // Looking up thousands of selected pieces one by one takes longer than a frame
+    const all = list.length > 8 ? new Map(this.map.objects.map((o) => [X.refObject(o.id), o])) : null;
+    for (const r of list) { const o = all?.get(r), x = o ? X.objectXform(o, this.ground) : X.getXform(this.map, r, this.ground); if (x) out.set(r, x); }
     return out;
   }
   /** World box of anything selectable. */
@@ -225,13 +236,14 @@ export class Editor {
   // ── commands on the selection
 
   remove(): void {
+    if (this._tool.peek() === 'path') { this.path.back(); return; }
     const n = this.sel.length;
     if (!n) return;
     const only = this.sel.every((r) => r[0] === 's') && this.map.spawns.length <= n;
     if (only) { this.notify(L('The map needs one start block.', 'Haritada en az bir başlangıç noktası kalmalı.'), 'warn'); return; }
     this.edit(L('Delete', 'Sil'), (m) => ops.removeRefs(m, this.sel), { sel: [] });
   }
-  /** Copies in place, next to the original when grid snapping is on. Gates of the active course come along at the end of the course. */
+  /** Copies with an offset. Copied gates do not join the course: only the pilot knows where they belong in it. */
   duplicate(offset: Vec3 = [0, 0, 0]): void {
     const src = this.selectedObjects();
     if (!src.length) return;
@@ -329,6 +341,13 @@ export class Editor {
     }
     this.edit(L('Array', 'Dizi'), () => out, { sel });
   }
+  /** A row of the selection along a line, evenly spaced from the place where it stands. The line is a curve the user draws, or the racing line. */
+  arrayAlong(count: number, along: 'curve' | 'line'): void {
+    const c = this.selectionCenter(), make = (line: readonly Vec3[], closed: boolean, level: boolean): void => this.array((xs) => X.pathArray(xs, count, c, line, closed, level));
+    if (along === 'curve') { this.path.ask(c, (line) => make(line, false, false)); return; }
+    const line = this.line.peek()?.points, course = this.course.peek();
+    if (line && course) make(line, isCircuit(course), true);
+  }
   group(): void { const ids = this.selectedIds(); if (ids.size > 1) this.edit(L('Group', 'Grupla'), (m) => ops.setGroup(m, ids, ops.newGroupId(m))); }
   ungroup(): void { this.edit(L('Ungroup', 'Grubu çöz'), (m) => ops.setGroup(m, this.selectedIds(), null)); }
   setLocked(ids: Iterable<string>, on: boolean): void {
@@ -348,25 +367,30 @@ export class Editor {
     const objects = this.selectedObjects();
     if (!objects.length) return;
     const ids = new Set(objects.map((o) => o.id));
-    const gates = this.course.peek()?.gates.filter((g) => g.object && ids.has(g.object)).map((g) => ({ object: g.object!, opening: g.opening, kind: g.kind, both: g.both }));
+    const gates = this.course.peek()?.gates.filter((g) => g.object && ids.has(g.object)).map((g) => ({ object: g.object!, opening: g.opening, kind: g.kind, both: g.both, rot: g.rot }));
     // Heights are stored relative to the ground for snapped objects, so only x and z need a pivot
     const c = this.selectionCenter();
     const text = clipText(objects, gates, [c[0], c[1], c[2]]);
-    this.clip = text;
+    clipboard = text;
     try { await navigator.clipboard.writeText(text); } catch { /* the copy inside the designer still works */ }
     if (cut) this.remove();
     this.notify(L(`Copied ${objects.length} pieces. You can paste them into any map or chat.`, `${objects.length} parça kopyalandı. Başka bir haritaya ya da sohbete yapıştırabilirsin.`), 'ok');
   }
-  private clip = '';
   async paste(text?: string): Promise<boolean> {
     let s = text ?? '';
-    if (!s) { try { s = await navigator.clipboard.readText(); } catch { s = this.clip; } }
-    const clip = parseClip(s) ?? parseClip(this.clip);
+    if (!s) { try { s = await navigator.clipboard.readText(); } catch { s = clipboard; } }
+    const clip = parseClip(s) ?? parseClip(clipboard);
     if (!clip) return false;
     const h = this.inside ? this.hit() : this.stage.hit(this.overlay.ray(this.overlay.w / 2, this.overlay.h / 2));
     const at: Vec3 = h ? [h.point.x, h.point.y, h.point.z] : clip.pivot;
     let sel: string[] = [];
-    this.edit(L('Paste', 'Yapıştır'), (m) => { const r = ops.pasteClip(m, clip, at, this.course.peek()?.id); sel = r.sel; return r.map; });
+    this.edit(L('Paste', 'Yapıştır'), (m) => {
+      // Gates from another map bring their order along, also into a map that has no course yet
+      const c = this.course.peek() ?? (clip.gates?.length ? newCourse(m) : null);
+      const r = ops.pasteClip(c && !m.courses.length ? { ...m, courses: [c] } : m, clip, at, c?.id);
+      sel = r.sel;
+      return r.map;
+    });
     this.history.select(sel);
     return true;
   }
@@ -424,25 +448,45 @@ export class Editor {
   }
   refreshCourse(): void {
     if (this.suspended) return;
-    this.problems.value = this.stage.world.problems();
     const c = this.course.peek();
     const gates = this.resolvedGates();
     const spawn = this.stage.world.spawns[0];
     const near = spawn && gates[0] && spawn.pos.distanceTo(new THREE.Vector3().setFromMatrixPosition(gates[0].matrix)) < 60;
     this.gateKey.value = `${c?.id} ${c?.laps} ${gates.map((g) => g.matrix.elements.map((v) => v.toFixed(2)).join()).join(' ')}`;
     this.line.value = c && gates.length === c.gates.length ? estimateCourse(c, gates, craftFor(this.map, c), near ? spawn : undefined) : null;
+    const problems = this.stage.world.problems(), line = this.line.peek();
+    // The line passes the posts of its own gates closely, that is no mistake
+    const hit = c && line && this.firstHit(line.points, new Set(c.gates.flatMap((g) => g.object ?? [])));
+    this.problems.value = hit ? [...problems, { level: 'warning', course: c.id, object: hit, text: L(`The racing line runs into “${hit}”.`, `Yarış çizgisi “${hit}” parçasına çarpıyor.`) }] : problems;
+  }
+
+  /** Turns all gates of the active course along its flow, after they were moved around. */
+  aimGates(): void {
+    const c = this.course.peek();
+    if (!c) return;
+    const done = this.edit(L('Turn the gates to the course', 'Kapıları parkura göre döndür'), (m) => aimCourse(m, c.id, this.ground, (g) => {
+      const o = g.object ? this.stage.info(g.object)?.openings[g.opening ?? 0] : undefined;
+      if (!o || g.kind === 'dive' || Math.abs(o.rot?.[0] ?? 0) > 45 || !isGate(this.object(g.object!)?.prefab)) return null;
+      return (o.rot?.[1] ?? 0) + (g.rot?.[1] ?? 0);
+    }));
+    if (!done) this.notify(L('The gates face the right way already.', 'Kapılar zaten doğru yöne bakıyor.'));
   }
 
   /** First object that a flown line runs into. */
   lineObstacle(rec: Recording): string | null {
+    const line: Vec3[] = [];
+    for (let i = 0; i < rec.data.length; i += rec.stride) line.push([rec.data[i + 1], rec.data[i + 2], rec.data[i + 3]]);
+    return this.firstHit(line);
+  }
+  private firstHit(line: readonly Vec3[], skip?: ReadonlySet<string>): string | null {
     const a = new THREE.Vector3(), b = new THREE.Vector3(), ray = new THREE.Ray();
-    for (let i = 0; i < rec.data.length; i += rec.stride) {
-      b.set(rec.data[i + 1], rec.data[i + 2], rec.data[i + 3]);
+    for (let i = 0; i < line.length; i++) {
+      b.set(...line[i]);
       if (i) {
         const d = a.distanceTo(b);
         if (d < 0.3) continue;
         ray.origin.copy(a); ray.direction.copy(b).sub(a).divideScalar(d);
-        const hit = this.stage.world.raycast(ray, d);
+        const hit = this.stage.world.raycast(ray, d, skip && ((id) => skip.has(id)));
         if (hit) return hit.id;
       }
       a.copy(b);
@@ -488,6 +532,7 @@ export class Editor {
       if (this.suspended) return;
       (document.activeElement as HTMLElement | null)?.blur?.();
       const p = this.at(e);
+      if (p.touch) { v.setPointerCapture(e.pointerId); this.touchDown(e.pointerId, p); return; }
       this.moved = 0; p.dx = p.dy = 0;
       v.setPointerCapture(e.pointerId);
       if (e.button === 2) this.drag = 'look';
@@ -496,6 +541,7 @@ export class Editor {
     });
     on<PointerEvent>(v, 'pointermove', (e) => {
       if (this.suspended) return;
+      if (e.pointerType === 'touch') { this.touchMove(e); return; }
       const p = this.at(e);
       p.dx = e.movementX; p.dy = e.movementY;
       this.moved += Math.abs(p.dx) + Math.abs(p.dy);
@@ -507,6 +553,7 @@ export class Editor {
       else this.active.hover?.(p);
     });
     const up = (e: PointerEvent): void => {
+      if (e.pointerType === 'touch') { this.touchUp(e.pointerId, e.type === 'pointercancel'); return; }
       if (this.suspended) return;
       const p = this.at(e), d = this.drag;
       this.drag = null;
@@ -536,14 +583,61 @@ export class Editor {
     });
     on<DragEvent>(v, 'dragleave', () => { this.inside = false; });
     on<DragEvent>(v, 'drop', (e) => {
+      e.preventDefault(); // otherwise the browser leaves the page for the file
+      const file = e.dataTransfer?.files[0];
+      if (file && !this.dragging) { this.host.openFile(file); return; }
       if (!this.dragging) return;
-      e.preventDefault();
       this.place.hover(this.at(e));
       this.place.put();
       this.dragging = null;
       this.setTool('select');
     });
     on<Event>(window, 'blur', () => { this.cam.keys.clear(); this.cam.fast = false; });
+  }
+  // ── fingers: one works with the tool or turns the view, two slide and pinch it
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  /** The first finger waits here until it is clear that no second one follows. */
+  private tap: { x: number; y: number } | null = null;
+  private touchDown(id: number, p: Pointer): void {
+    this.fingers.set(id, { x: p.x, y: p.y });
+    p.dx = p.dy = 0;
+    if (this.fingers.size === 1) { this.tap = { x: p.x, y: p.y }; this.inside = true; this.moved = 0; return; }
+    if (this.drag === 'tool') this.active.cancel?.();
+    this.tap = null;
+    this.drag = 'pan';
+  }
+  private touchMove(e: PointerEvent): void {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) return;
+    const others = [...this.fingers.values()].filter((x) => x !== f), was = others[0] && Math.hypot(others[0].x - f.x, others[0].y - f.y);
+    const p = this.at(e), t = this.active, dx = p.x - f.x, dy = p.y - f.y;
+    f.x = p.x; f.y = p.y; p.dx = dx; p.dy = dy;
+    if (others[0]) {
+      const o = others[0], now = Math.hypot(o.x - f.x, o.y - f.y), mid = { x: (o.x + f.x) / 2, y: (o.y + f.y) / 2 };
+      this.cam.pan(dx / 2, dy / 2, this.overlay.h);
+      if (was && now > 20) this.cam.zoom(Math.log(now / was) / -Math.log(0.86), this.hit(mid)?.point ?? null);
+      return;
+    }
+    this.moved += Math.abs(dx) + Math.abs(dy);
+    if (this.tap && this.moved > 9) {
+      const at = this.tap;
+      this.tap = null;
+      // Pieces and gates follow the finger and are set down where it lifts, everything else starts under it
+      if (t === this.gate || t === this.path || (t === this.place && !this.place.brush.peek().on)) this.drag = null;
+      else if (t === this.select && !this.select.grabs({ ...p, ...at })) this.drag = 'orbit';
+      else this.drag = t.down({ ...p, ...at }) ? 'tool' : null;
+    }
+    if (this.tap) return;
+    if (this.drag === 'orbit') this.cam.orbit(dx, dy, this.overlay.h); else if (this.drag === 'tool') t.drag?.(p); else if (this.drag === null) t.hover?.(p);
+  }
+  private touchUp(id: number, lost: boolean): void {
+    if (!this.fingers.delete(id) || this.suspended) return;
+    const { drag, tap, pointer: p, active: t } = this;
+    if (this.fingers.size) return; // the finger that stays goes on sliding the view
+    this.drag = null; this.tap = null;
+    if (lost) t.cancel?.(); else if (drag === 'tool') t.up?.(p); else if (tap || (drag === null && t !== this.select)) { t.hover?.(p); if (t.down(p)) t.up?.(p); }
+    this.inside = false;
+    this.select.hovered = null;
   }
   /** Prefab that is being dragged out of the library. */
   dragging: string | null = null;

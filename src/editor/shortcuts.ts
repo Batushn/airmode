@@ -61,6 +61,7 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'fly', keys: ['C'], text: L('Grid on or off', 'Izgara açık, kapalı'), on: ['KeyC'], run: (e) => e.patchPrefs({ gridOn: !e.prefs.peek().gridOn }) },
   { group: 'fly', keys: ['J'], text: L('Snap to pieces', 'Parçalara yapış'), on: ['KeyJ'], run: (e) => e.patchPrefs({ pieces: !e.prefs.peek().pieces }) },
   { group: 'fly', keys: ['N'], text: L('Stand along the surface', 'Yüzeye göre yatır'), on: ['KeyN'], run: (e) => e.patchPrefs({ normal: !e.prefs.peek().normal }) },
+  { group: 'fly', keys: ['K'], text: L('Tape measure', 'Şerit metre'), on: ['KeyK'], run: (e) => { if (e.tool.peek() === 'path' && e.path.measuring) e.setTool('select'); else e.path.measure(); } },
   { group: 'fly', keys: ['Ctrl'], text: L('Hold: the other way round for grid and angle', 'Basılı tut: ızgara ve açı tersine döner') },
   { group: 'fly', keys: ['[', ']'], text: L('Brush size', 'Fırça boyu'), on: ['BracketLeft'], run: (e) => size(e, -2) },
   { group: 'fly', keys: [], text: L('', ''), on: ['BracketRight'], run: (e) => size(e, 2) },
@@ -93,6 +94,7 @@ export function installKeys(ed: Editor, actions: EditorActions, active: () => bo
     const tab = /^F([2-6])$/.exec(e.code);
     if (tab && !ctrl) { take(); ed.setTab(TABS[Number(tab[1]) - 2]); return; }
     if (e.key === 'Escape') { take(); ed.escape(); return; }
+    if (e.key === 'Enter' && ed.tool.peek() === 'path') { take(); ed.path.finish(); return; }
     if (e.key === 'Alt') { e.preventDefault(); return; } // otherwise Firefox and Windows open the menu bar
     ed.cam.fast = e.shiftKey;
     if (!ctrl && !e.altKey && ed.flyKey(e.code, true)) { take(); return; }

@@ -29,7 +29,7 @@ export const fileOf = (d: DroneConfig): string => { const { preset: _p, blurb: _
 export const fileName = (d: DroneConfig) => `${d.name.normalize('NFKD').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'drone'}.airmode.json`;
 
 export class ImportError extends Error { constructor(readonly text: L10n) { super(text.en); } }
-const bad = () => new ImportError(L('This is not an AIRMODE drone. Paste a code that starts with AM1- or pick an exported file.', 'Bu bir AIRMODE drone\'u değil. AM1- ile başlayan bir kod yapıştır veya dışa aktarılmış bir dosya seç.'));
+const bad = () => new ImportError(L('This is not an AIRMODE drone. Paste a code that starts with AM1- or pick an exported file.', 'Bu bir AIRMODE drone’u değil. AM1- ile başlayan bir kod yapıştır veya dışa aktarılmış bir dosya seç.'));
 
 const num = (v: unknown, a: number, b: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : def);
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});

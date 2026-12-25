@@ -71,8 +71,8 @@ const wicker = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, '
 
 /** Envelope between two heights as a collision mesh, coarser than the picture but with the same outline. */
 function shell(R: number, H: number, y0: number): THREE.BufferGeometry {
-  const pts = Array.from({ length: 13 }, (_, i) => new THREE.Vector2(Math.max(0.01, profile(i / 12) * R), y0 + (i / 12) * H));
-  return new THREE.LatheGeometry(pts, 20);
+  const pts = Array.from({ length: 19 }, (_, i) => new THREE.Vector2(Math.max(0.01, profile(i / 18) * R), y0 + (i / 18) * H));
+  return new THREE.LatheGeometry(pts, 36);
 }
 
 function balloon(k: Kit, R: number, up: number, name: string): void {
@@ -309,6 +309,7 @@ function grainBin(k: Kit, R: number, H: number): void {
   }, 30, 110);
   const wall = new THREE.CylinderGeometry(R, R, H, 24), roof = new THREE.CylinderGeometry(0.42, R + 0.16, rise, 24);
   k.colliders.push({ shape: 'mesh', geometry: wall.translate(0, H / 2, 0), material: 'metal' }, { shape: 'mesh', geometry: roof.translate(0, H + rise / 2, 0), material: 'metal' });
+  k.colliders.push({ shape: 'cylinder', pos: [0, H + rise + 0.2, 0], r: 0.45, h: 0.5, material: 'metal' }, { shape: 'cylinder', pos: [0, -0.15, 0], r: R + 0.5, h: 0.7, material: 'concrete' });
   k.solidRod('metal', on(0), on(1), 0.13);
   k.solidBox('metal', [0.9, 0.62, 1.1], [from[0] + 0.1, 0.35, 0]);
   k.solidBox('metal', [0.45, H, 0.06], [0, H / 2 + 0.4, -R - 0.17]);

@@ -51,7 +51,7 @@ describe('curriculum', () => {
   it('criteria read like sentences', () => {
     expect(criterionText({ m: 'resets', max: 0 }).en).toBe('First try, no restarts');
     expect(criterionText({ m: 'time', max: 20 }).en).toBe('Time 20 s or less');
-    expect(criterionText({ m: 'time', max: 20 }).tr).toBe('Süre en fazla 20 s');
+    expect(criterionText({ m: 'time', max: 20 }).tr).toBe('Süre en fazla 20 sn');
   });
   it('shows where to fly: every step with a place has a mark, inside the field', () => {
     for (const d of LESSON_DEFS) for (const s of d.steps) {

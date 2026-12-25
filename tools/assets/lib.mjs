@@ -206,10 +206,14 @@ export function readState(kind, id, key) {
     return s.key === key && s.files.every((f) => existsSync(join(OUT, f))) ? s : null;
   } catch { return null; }
 }
-/** entries: [[id, manifest entry]], files: paths below public/assets */
-export function writeState(kind, id, key, { entries, files, credits, note }) {
+/** Result of the last run, whatever its settings were. */
+export function lastState(kind, id) {
+  try { return JSON.parse(readFileSync(stateFile(kind, id), 'utf8')); } catch { return null; }
+}
+/** entries: [[id, manifest entry]], files: paths below public/assets, maps: settings of the single files */
+export function writeState(kind, id, key, { entries, files, credits, note, maps }) {
   const f = stateFile(kind, id);
-  writeFileSync(f + '.part', JSON.stringify({ kind, id, key, entries, files, credits, note }, null, 1));
+  writeFileSync(f + '.part', JSON.stringify({ kind, id, key, entries, files, credits, note, maps }, null, 1));
   renameSync(f + '.part', f);
   writeManifest();
 }

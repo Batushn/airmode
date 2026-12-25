@@ -85,4 +85,6 @@ export function download(name: string, content: Blob | string, type = 'applicati
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
-export const fileName = (m: MapDef): string => `${(m.name.en || m.id).normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 48) || 'map'}.airmode.json`;
+/** Name of a map as it may be used for files and for src/maps/community: small letters, digits, dashes. */
+export const slugOf = (m: Pick<MapDef, 'name' | 'id'>): string => (m.name.en || m.id).replace(/[ıİ]/g, 'i').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 48).replace(/-+$/, '') || 'map';
+export const fileName = (m: MapDef): string => `${slugOf(m)}.airmode.json`;

@@ -52,15 +52,15 @@ export function Hangar({ onBuild }: { onBuild: () => void }) {
     <Screen section="garage" scrim="none" class="g-hangar" actions={<Button size="s" icon="upload" onClick={() => setDialog('import')}>{t(L('Import', 'İçe aktar'))}</Button>}>
       <aside class="g-panel g-list" data-hit>
         <div class="g-scroll">
-          {own.length > 0 && <Fleet title={t(L('My builds', 'Benim drone\'larım'))} drones={own} value={d.id} />}
-          <Fleet title={t(L('Factory drones', 'Fabrika drone\'ları'))} drones={presets.value} value={d.id} />
+          {own.length > 0 && <Fleet title={t(L('My builds', 'Benim drone’larım'))} drones={own} value={d.id} />}
+          <Fleet title={t(L('Factory drones', 'Fabrika drone’ları'))} drones={presets.value} value={d.id} />
         </div>
       </aside>
-      <div class="g-stage"><div class="g-explode g-panel" data-hit><Slider label={t(L('Take apart', 'Parçalara ayır'))} hideLabel value={explode} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}`} onChange={setExplode} ends={[t(L('Assembled', 'Toplu')), t(L('Taken apart', 'Sökülmüş'))]} /></div></div>
+      <div class="g-stage" data-showroom><div class="g-explode g-panel" data-hit><Slider label={t(L('Take apart', 'Parçalara ayır'))} hideLabel value={explode} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}`} onChange={setExplode} ends={[t(L('Assembled', 'Toplu')), t(L('Taken apart', 'Sökülmüş'))]} /></div></div>
       <aside class="g-panel g-sheet" data-hit>
         <div class="g-scroll">
           <h2 class="t-wide g-name">{d.name}</h2>
-          <p class="g-blurb">{d.blurb ? t(d.blurb) : t(L('Your own build.', 'Kendi setup\'ın.'))}</p>
+          <p class="g-blurb">{d.blurb ? t(d.blurb) : t(L('Your own build.', 'Kendi setup’ın.'))}</p>
           {errors > 0 && <button type="button" class="g-alert" onClick={onBuild}><Icon name="warning" />{errors === 1 ? t(L('One part does not fit. Fix it', 'Bir parça uymuyor. Düzelt')) : t(L('{n} parts do not fit. Fix them', '{n} parça uymuyor. Düzelt'), { n: errors })}</button>}
           <FleetScales drone={d} fleet={all.filter((x) => x.id !== d.id)} />
         </div>

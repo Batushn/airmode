@@ -56,6 +56,7 @@ const guard = setTimeout(() => { console.error('hard timeout'); browser.close().
 try {
   const ctx = await browser.newContext({ viewport: { width: Number(opt.w), height: Number(opt.h) }, deviceScaleFactor: Number(opt.dpr), hasTouch: !!opt.mobile, isMobile: !!opt.mobile });
   const page = await ctx.newPage();
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(5000));
   const seen = new Set();
   const say = (kind, text) => { const line = `[${kind}] ${text}`.slice(0, 700); if (!seen.has(line)) { seen.add(line); console.log(line); } };
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) || /^\[dev\]/.test(m.text())) say(m.type(), m.text()); });

@@ -1,5 +1,6 @@
 // Line graph on canvas in the style of a bench instrument: thin grid, crisp lines, values under the crosshair.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { decimal, unitFirst, withUnit } from './units';
 
 export interface GraphAxis {
   min: number; max: number;
@@ -50,7 +51,7 @@ function niceTicks(a: GraphAxis, want: number): number[] {
   for (let v = Math.ceil(a.min / step - 1e-9) * step; v <= a.max + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
   return out;
 }
-const fmt = (v: number) => (Math.abs(v) >= 1000 ? String(Math.round(v)) : String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2))));
+const fmt = (v: number) => (Math.abs(v) >= 1000 ? String(Math.round(v)) : decimal(String(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)))));
 
 export function Graph({ series, x, y, label, height, markers, bands, legend = series.filter((s) => !s.quiet).length > 1, readout = true, class: cls }: GraphProps) {
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
@@ -113,12 +114,12 @@ export function Graph({ series, x, y, label, height, markers, bands, legend = se
     const xt = niceTicks(x, Math.max(2, Math.round((R - L) / (5 * rem))));
     g.textBaseline = 'alphabetic';
     let lastEnd = -Infinity;
-    const unitW = x.unit ? g.measureText(` ${x.unit}`).width : 0;
+    const unitW = x.unit ? g.measureText(withUnit('', x.unit)).width * (unitFirst(x.unit) ? -1 : 1) : 0;
     xt.forEach((v, i) => {
       const p = crisp(X(v));
       g.strokeStyle = v === 0 && x.min < 0 ? 'rgb(255 255 255 / .42)' : 'rgb(255 255 255 / .11)';
       g.beginPath(); g.moveTo(p, T); g.lineTo(p, B); g.stroke();
-      const s = xf(v) + (i === xt.length - 1 && x.unit ? ` ${x.unit}` : ''), tw = g.measureText(s).width;
+      const s = i === xt.length - 1 ? withUnit(xf(v), x.unit) : xf(v), tw = g.measureText(s).width;
       const cx = Math.min(p + (i === xt.length - 1 ? unitW / 2 : 0), w - tw / 2 - 1), a = Math.max(0, cx - tw / 2);
       if (a < lastEnd + 6) return;
       lastEnd = a + tw; g.textAlign = 'left'; g.fillText(s, a, h - fs * .35);
@@ -172,8 +173,8 @@ export function Graph({ series, x, y, label, height, markers, bands, legend = se
         <canvas ref={canvas} role="img" aria-label={label} />
         {hover !== null && (
           <div class="k-graph-tip" style={nx(hover) > .6 ? { right: `${size[0] - plot.current.l - nx(hover) * (plot.current.r - plot.current.l) + 10}px` } : { left: `${plot.current.l + nx(hover) * (plot.current.r - plot.current.l) + 10}px` }}>
-            <b>{xf(hover)}{x.unit ? ` ${x.unit}` : ''}</b>
-            {shown.map((s) => { const v = at(s, hover); return <span key={s.name}><i style={{ background: s.color.startsWith('--') ? `var(${s.color})` : s.color }} />{s.name}<em>{Number.isFinite(v) ? yf(v) : '–'}{y.unit ? ` ${y.unit}` : ''}</em></span>; })}
+            <b>{withUnit(xf(hover), x.unit)}</b>
+            {shown.map((s) => { const v = at(s, hover); return <span key={s.name}><i style={{ background: s.color.startsWith('--') ? `var(${s.color})` : s.color }} />{s.name}<em>{Number.isFinite(v) ? withUnit(yf(v), y.unit) : '–'}</em></span>; })}
           </div>
         )}
       </div>

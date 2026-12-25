@@ -1,0 +1,219 @@
+###WARNING: NO CUSTOM DEFAULTS FOUND###
+
+# version
+# Betaflight / STM32F7X2 (S7X2) 4.3.1 Jul 14 2022 / 03:49:11 (8d4f005) MSP API: 1.44
+###WARNING: NO CUSTOM DEFAULTS FOUND###
+
+# config: YES
+
+# start the command batch
+batch start
+
+# reset configuration to default settings
+defaults nosave
+
+board_name SPEEDYBEEF7V3
+manufacturer_id SPBE
+mcu_id 003600473530500420353537
+signature 
+
+# name: Kestrel5
+
+# resources
+resource BEEPER 1 C13
+resource MOTOR 1 A02
+resource MOTOR 2 A01
+resource MOTOR 3 A00
+resource MOTOR 4 A03
+resource LED_STRIP 1 C08
+
+# timer
+timer A02 AF1
+# pin A02: TIM2 CH3 (AF1)
+
+# dma
+dma ADC 1 1
+# ADC 1: DMA2 Stream 4 Channel 0
+
+# feature
+feature -RX_PARALLEL_PWM
+feature GPS
+feature TELEMETRY
+feature LED_STRIP
+feature OSD
+
+# beeper
+beeper -GYRO_CALIBRATED
+beeper -BAT_LOW
+
+# beacon
+beacon RX_SET
+
+# map
+map TAER1234
+
+# serial
+serial 0 64 115200 57600 0 115200
+serial 2 2 115200 57600 0 115200
+
+# led
+led 0 7,7::C:4
+
+# color
+color 0 0,0,255
+
+# aux
+aux 0 0 0 1700 2100 0 0
+aux 1 1 1 900 1300 0 0
+aux 2 13 2 1700 2100 0 0
+aux 3 35 3 1700 2100 0 0
+
+# vtxtable
+vtxtable bands 5
+vtxtable channels 8
+vtxtable band 1 BOSCAM_A A FACTORY 5865 5845 5825 5805 5785 5765 5745 5725
+vtxtable powerlevels 4
+vtxtable powervalues 25 200 400 800
+vtxtable powerlabels 25 200 400 800
+
+# vtx
+vtx 0 0 5 1 1 900 1300
+
+# rxfail
+rxfail 4 s 1800
+
+# master
+set gyro_lpf1_type = BIQUAD
+set gyro_lpf1_dyn_min_hz = 300
+set gyro_lpf1_dyn_max_hz = 600
+set gyro_lpf2_static_hz = 600
+set dyn_notch_count = 1
+set dyn_notch_q = 500
+set acc_calibration = -12,34,-7,1
+set mag_hardware = NONE
+set rssi_channel = 9
+set serialrx_provider = CRSF
+set rc_smoothing_auto_factor = 45
+set blackbox_sample_rate = 1/2
+set dshot_idle_value = 600
+set dshot_bidir = ON
+set motor_pwm_protocol = DSHOT600
+set motor_poles = 14
+set failsafe_procedure = GPS-RESCUE
+set vbat_max_cell_voltage = 435
+set vbat_warning_cell_voltage = 340
+set ibata_scale = 386
+set yaw_motors_reversed = ON
+set small_angle = 180
+set deadband = 2
+set yaw_deadband = 4
+set pid_process_denom = 1
+set simplified_gyro_filter_multiplier = 120
+set osd_warn_batt_not_full = OFF
+set osd_vbat_pos = 2433
+set osd_rssi_pos = 2105
+set osd_craft_name_pos = 2540
+set vtx_band = 5
+set vtx_channel = 1
+set vtx_power = 2
+set vtx_freq = 5658
+set gps_provider = UBLOX
+set rpm_filter_q = 700
+set rpm_filter_min_hz = 90
+set name = Kestrel5
+
+profile 0
+
+# profile 0
+set profile_name = race
+set dterm_lpf1_dyn_min_hz = 90
+set dterm_lpf1_dyn_max_hz = 180
+set dterm_lpf2_static_hz = 180
+set vbat_sag_compensation = 100
+set anti_gravity_gain = 5000
+set iterm_relax_cutoff = 20
+set yaw_lowpass_hz = 0
+set throttle_boost = 7
+set p_pitch = 58
+set i_pitch = 96
+set d_pitch = 60
+set f_pitch = 140
+set p_roll = 54
+set i_roll = 90
+set d_roll = 52
+set f_roll = 133
+set p_yaw = 50
+set d_min_roll = 38
+set d_min_pitch = 44
+set d_max_advance = 0
+set thrust_linear = 20
+set feedforward_averaging = 2_POINT
+set feedforward_boost = 18
+set dyn_idle_min_rpm = 35
+set simplified_master_multiplier = 110
+set simplified_dterm_filter_multiplier = 120
+
+profile 1
+
+# profile 1
+set profile_name = cine
+set p_roll = 30
+set d_roll = 33
+set d_min_roll = 0
+set tpa_rate = 10
+
+profile 2
+
+# profile 2
+
+# restore original profile selection
+profile 0
+
+rateprofile 0
+
+# rateprofile 0
+set rateprofile_name = freestl
+set thr_mid = 35
+set thr_expo = 30
+set tpa_rate = 75
+set tpa_breakpoint = 1300
+set roll_rc_rate = 12
+set pitch_rc_rate = 12
+set yaw_rc_rate = 10
+set roll_expo = 45
+set pitch_expo = 45
+set yaw_expo = 38
+set roll_srate = 95
+set pitch_srate = 90
+set yaw_srate = 72
+
+rateprofile 1
+
+# rateprofile 1
+set rates_type = KISS
+set tpa_rate = 20
+set roll_rc_rate = 100
+set roll_srate = 70
+
+rateprofile 2
+
+# rateprofile 2
+
+rateprofile 3
+
+# rateprofile 3
+
+rateprofile 4
+
+# rateprofile 4
+
+rateprofile 5
+
+# rateprofile 5
+
+# restore original rateprofile selection
+rateprofile 0
+
+# save configuration
+save
+# 

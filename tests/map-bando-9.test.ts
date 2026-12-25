@@ -32,9 +32,9 @@ describe('bando 9', () => {
     }
     for (const s of map.scatter!) for (const i of s.items) expect(getPrefab(i.prefab), i.prefab).toBeDefined();
   });
-  it('has no problems but the wanted turn into the pipe bridge', () => {
+  it('has no problems', () => {
     const source = mapSource(map);
-    expect(validateMap(map, { groundHeight: () => 0, gates: mapGates(map), openings: (id) => source.object(id)?.openings.length ?? 0 }).map((p) => p.text.en)).toEqual(['“Floor by floor”: gate 3 seems to face the wrong way.']);
+    expect(validateMap(map, { groundHeight: () => 0, gates: mapGates(map), openings: (id) => source.object(id)?.openings.length ?? 0 }).map((p) => p.text.en)).toEqual([]);
   }, 60_000);
   it('leaves every gate open', async () => {
     const sim = await newSim(), source = mapSource(map);

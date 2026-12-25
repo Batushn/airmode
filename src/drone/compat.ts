@@ -45,9 +45,9 @@ export function checkCompatibility(c: DroneConfig): DroneStats['issues'] {
   }
   const l = computeLayout(c);
   const { frame, motor, prop, battery, esc, fc, camera, vtx } = l;
-  const inch = (v: number) => (v < 2 ? `${Math.round(v * 25.4)} mm` : `${+v.toFixed(1)}"`);
+  const inch = (v: number) => (v < 2 ? `${Math.round(v * 25.4)} mm` : `${+v.toFixed(1)}"`), tr = (v: number | string) => String(v).replace(/\./g, ',');
 
-  if (prop.diameter_in > frame.prop_max_in + 0.03) err(L(`${inch(prop.diameter_in)} props do not fit, this frame takes up to ${inch(frame.prop_max_in)}.`, `${inch(prop.diameter_in)} pervane sığmaz, bu gövde en fazla ${inch(frame.prop_max_in)} alır.`));
+  if (prop.diameter_in > frame.prop_max_in + 0.03) err(L(`${inch(prop.diameter_in)} props do not fit, this frame takes up to ${inch(frame.prop_max_in)}.`, `${tr(inch(prop.diameter_in))} pervane sığmaz, bu gövde en fazla ${tr(inch(frame.prop_max_in))} alır.`));
   else if (prop.diameter_in < frame.prop_max_in * 0.72) warn(L('The props are small for this frame, it will feel heavy.', 'Pervaneler bu gövdeye göre küçük, drone ağır hissettirir.'));
   // Neighbouring discs must not touch.
   let gap = Infinity;
@@ -55,29 +55,29 @@ export function checkCompatibility(c: DroneConfig): DroneStats['issues'] {
   if (gap < 2 * l.propRadius + 1) err(L('The prop discs overlap.', 'Pervane alanları birbirine giriyor.'));
 
   if (Math.abs(motor.mount_mm - frame.motor_mount_mm) > 0.1) {
-    const text = L(`Motor bolt pattern ${motor.mount_mm} mm, arms are drilled for ${frame.motor_mount_mm} mm.`, `Motor vida aralığı ${motor.mount_mm} mm, kollar ${frame.motor_mount_mm} mm delikli.`);
+    const text = L(`Motor bolt pattern ${motor.mount_mm} mm, arms are drilled for ${frame.motor_mount_mm} mm.`, `Motor vida aralığı ${tr(motor.mount_mm)} mm, kollar ${tr(frame.motor_mount_mm)} mm delikli.`);
     if (Math.abs(motor.mount_mm - frame.motor_mount_mm) > 3.5) err(text); else warn(text);
   }
-  if (!frame.stack_mm.includes(fc.stack_mm)) err(L(`The flight controller is ${fc.stack_mm} mm, the frame has holes for ${frame.stack_mm.join(' / ')} mm.`, `Uçuş kontrolcüsü ${fc.stack_mm} mm, gövdede ${frame.stack_mm.join(' / ')} mm delik var.`));
-  if (!frame.stack_mm.includes(esc.stack_mm)) err(L(`The ESC is ${esc.stack_mm} mm, the frame has holes for ${frame.stack_mm.join(' / ')} mm.`, `ESC ${esc.stack_mm} mm, gövdede ${frame.stack_mm.join(' / ')} mm delik var.`));
+  if (!frame.stack_mm.includes(fc.stack_mm)) err(L(`The flight controller is ${fc.stack_mm} mm, the frame has holes for ${frame.stack_mm.join(' / ')} mm.`, `Uçuş kontrolcüsü ${tr(fc.stack_mm)} mm, gövdede ${tr(frame.stack_mm.join(' / '))} mm delik var.`));
+  if (!frame.stack_mm.includes(esc.stack_mm)) err(L(`The ESC is ${esc.stack_mm} mm, the frame has holes for ${frame.stack_mm.join(' / ')} mm.`, `ESC ${tr(esc.stack_mm)} mm, gövdede ${tr(frame.stack_mm.join(' / '))} mm delik var.`));
   if (fc.stack_mm !== esc.stack_mm) warn(L('FC and ESC have different hole patterns, you need an adapter plate.', 'FC ve ESC delik aralıkları farklı, adaptör plaka gerekir.'));
   if (fc.design.aio !== esc.design.aio) warn(L('Half of an all-in-one board without its other half. It works in here, on a real bench you would need the pair.', 'Hepsi bir arada kartın sadece yarısı seçili. Burada çalışır ama gerçekte ikisi birlikte gelir.'));
 
   const range = ([a, b]: [number, number]) => (a === b ? `${a}S` : `${a}-${b}S`);
   if (battery.cells > motor.cells[1]) err(L(`${battery.cells}S is too much for this motor (${range(motor.cells)}). It will burn.`, `${battery.cells}S bu motora fazla (${range(motor.cells)}). Yanar.`));
   else if (battery.cells < motor.cells[0]) warn(L(`This motor is wound for ${range(motor.cells)}, on ${battery.cells}S it stays lazy.`, `Bu motorun sargısı ${range(motor.cells)} için, ${battery.cells}S ile uyuşuk kalır.`));
-  if (battery.cells > esc.cells[1]) err(L(`${battery.cells}S kills this ESC (${range(esc.cells)}).`, `${battery.cells}S bu ESC'yi yakar (${range(esc.cells)}).`));
+  if (battery.cells > esc.cells[1]) err(L(`${battery.cells}S kills this ESC (${range(esc.cells)}).`, `${battery.cells}S bu ESC’yi yakar (${range(esc.cells)}).`));
   else if (battery.cells < esc.cells[0]) err(L(`The ESC does not start on ${battery.cells}S (${range(esc.cells)}).`, `ESC ${battery.cells}S ile açılmaz (${range(esc.cells)}).`));
 
   const t = estimateThrust(l), twr = 4 * t.thrust_g / l.mass;
-  if (t.current_a > esc.i_max_a * 1.35) err(L(`About ${Math.round(t.current_a)} A per motor at full throttle, the ESC is rated ${esc.i_max_a} A.`, `Tam gazda motor başına yaklaşık ${Math.round(t.current_a)} A çekilir, ESC ${esc.i_max_a} A'lik.`));
-  else if (t.current_a > esc.i_max_a * 1.08) warn(L(`Full throttle bursts of ${Math.round(t.current_a)} A are over the ESC rating of ${esc.i_max_a} A.`, `Tam gazda ${Math.round(t.current_a)} A, ESC'nin ${esc.i_max_a} A sınırının üstünde.`));
+  if (t.current_a > esc.i_max_a * 1.35) err(L(`About ${Math.round(t.current_a)} A per motor at full throttle, the ESC is rated ${esc.i_max_a} A.`, `Tam gazda motor başına yaklaşık ${Math.round(t.current_a)} A çekilir, ESC ${esc.i_max_a} A’lik.`));
+  else if (t.current_a > esc.i_max_a * 1.08) warn(L(`Full throttle bursts of ${Math.round(t.current_a)} A are over the ESC rating of ${esc.i_max_a} A.`, `Tam gazda ${Math.round(t.current_a)} A, ESC’nin ${esc.i_max_a} A sınırının üstünde.`));
   if (t.current_a > motor.i_max_a * 1.3) warn(L(`The prop asks for ${Math.round(t.current_a)} A, the motor is good for ${motor.i_max_a} A. Expect heat.`, `Pervane ${Math.round(t.current_a)} A istiyor, motorun sınırı ${motor.i_max_a} A. Isınır.`));
   const packA = 4 * t.current_a, c_ = packA / (battery.capacity_mah * 1e-3);
   // Full throttle lasts seconds: a pack may give half as much again as its rating, Li-ion cells more than twice.
   if (c_ > battery.c_rating * (battery.chem === 'liion' ? 2.3 : 1.5)) warn(L(`The pack would have to deliver ${Math.round(c_)}C, expect heavy voltage sag.`, `Bataryanın ${Math.round(c_)}C vermesi gerekir, voltaj ciddi çöker.`));
-  if (twr < 1.4) err(L(`Thrust to weight is only ${twr.toFixed(1)}:1, it barely leaves the ground.`, `İtki/ağırlık oranı sadece ${twr.toFixed(1)}:1, yerden zor kalkar.`));
-  else if (twr < 2.4) warn(L(`Thrust to weight is ${twr.toFixed(1)}:1, fine for cruising, not for acro.`, `İtki/ağırlık oranı ${twr.toFixed(1)}:1, gezinti için olur, akro için az.`));
+  if (twr < 1.4) err(L(`Thrust to weight is only ${twr.toFixed(1)}:1, it barely leaves the ground.`, `İtki/ağırlık oranı sadece ${tr(twr.toFixed(1))}:1, yerden zor kalkar.`));
+  else if (twr < 2.4) warn(L(`Thrust to weight is ${twr.toFixed(1)}:1, fine for cruising, not for acro.`, `İtki/ağırlık oranı ${tr(twr.toFixed(1))}:1, gezinti için olur, akro için az.`));
 
   if (camera.size_mm > frame.design.cam_mm + 1) err(L(`The ${camera.size_mm} mm camera does not fit between the ${frame.design.cam_mm} mm plates.`, `${camera.size_mm} mm kamera ${frame.design.cam_mm} mm yuvaya sığmaz.`));
   if (camera.feed !== vtx.system) err(L('Camera and video transmitter speak different systems.', 'Kamera ile görüntü vericisi farklı sistemlerden.'));

@@ -8,6 +8,9 @@ const lane = laneGates(), rings = ringGates();
 const calm = { damage: 1 as const, wind: 0.3, battery: 0 as const };
 const turnGate = LANE[4], turnAt: GateSpec = { at: [turnGate.x, GATE_SILL + turnGate.size / 2, turnGate.z], heading: 0, size: [turnGate.size, turnGate.size] };
 const back = (g: GateSpec): GateSpec => ({ ...g, heading: (g.heading + 180) % 360 });
+/** A frame of light over the runway in any width. */
+const narrow = (w: number): GateSpec => ({ at: [0, 2.2, 8], heading: 0, size: [w, Math.min(w, 2.2)] });
+const narrowStart = { at: [0, 2.2, 26] as [number, number, number], heading: 0, air: true };
 const slot: GateSpec = { at: [SLOT.at[0], 1.3, SLOT.at[2]], heading: 0, size: [SLOT.width, SLOT.height] };
 const slotHigh: GateSpec = { at: [SLOT.at[0], SLOT.height + 0.5 + 1.1, SLOT.at[2]], heading: 180, size: [5, 2.6] };
 const ladder = [ladderGate(0, 0), ladderGate(1, 180), ladderGate(2, 0)];
@@ -25,6 +28,20 @@ export const PRECISION: LessonDef[] = [
       { id: 'flow', title: L('Without slowing down', 'Yavaşlamadan'), text: L('Again, at least five metres per second in every gate.', 'Bir daha, her kapıda en az saniyede beş metre.'), start: { at: [32, 1.8, 52], heading: 0, air: true }, sticks: ANIM.forward, goal: { type: 'gates', gates: lane.map((g) => ({ ...g, min_speed: 5 })) }, markers: lane.map(mark) },
     ],
     two: [{ m: 'time', max: 45 }, { m: 'centring', min: 45 }], three: [{ m: 'time', max: 28 }, { m: 'centring', min: 62 }, { m: 'resets', max: 0 }],
+  },
+  {
+    id: 'shrinking-gate', category: 'precision', minutes: 4, level: 3, gameplay: calm, after: ['first-gates'],
+    title: L('The shrinking gate', 'Daralan kapı'),
+    blurb: L('The same gate again and again, a little smaller every time.', 'Hep aynı kapı, her seferinde biraz daha dar.'),
+    brief: L('The gate is made of light, so nothing can break. Fly the same calm line every time: only the room for mistakes gets smaller. The last one is as wide as a door.', 'Kapı ışıktan, yani çarpıp kıracağın bir şey yok. Her seferinde aynı sakin çizgiyi uç: değişen yalnız hata payı. Sonuncusu bir oda kapısı kadar dar.'),
+    start: narrowStart, steps: ([
+      ['w30', 3, L('Three metres', 'Üç metre'), L('North through the gate of light, turn around and come back through it.', 'Işıktan kapıdan kuzeye geç, dön ve aynı kapıdan geri gel.')],
+      ['w22', 2.2, L('Two metres twenty', 'İki yirmi'), L('Again, there and back. Fly the last metres straight, whatever happens.', 'Bir daha, git gel. Ne olursa olsun son metreleri düz uç.')],
+      ['w16', 1.6, L('One metre sixty', 'Bir altmış'), L('Smaller. Take more distance for the turn, then there is time to line up.', 'Daha dar. Dönüşü daha uzakta yap, hizalanmaya zamanın kalsın.')],
+      ['w12', 1.2, L('One metre twenty', 'Bir yirmi'), L('Look at the middle of the gate, not at its edge. You fly where you look.', 'Kapının kenarına değil ortasına bak. Nereye bakarsan oraya uçarsın.')],
+      ['w09', 0.9, L('Ninety centimetres', 'Doksan santim'), L('As wide as a door, once in one direction only. Slow is fine.', 'Bir oda kapısı kadar, tek yönde ve bir kez. Yavaş olabilir.')],
+    ] as const).map(([id, w, title, text]) => ({ id, title, text, retry: narrowStart, sticks: ANIM.forward, goal: { type: 'gates' as const, gates: w > 1 ? [narrow(w), back(narrow(w))] : [narrow(w)] }, markers: [mark(narrow(w))] })),
+    two: [{ m: 'resets', max: 10 }], three: [{ m: 'resets', max: 3 }, { m: 'time', max: 110 }],
   },
   {
     id: 'ring-garden', category: 'precision', minutes: 5, level: 3, gameplay: calm, after: ['first-gates', 'level-turns'],
@@ -46,7 +63,7 @@ export const PRECISION: LessonDef[] = [
     start: { at: [64, 1.6, 22], heading: 0, air: true },
     steps: [
       { id: 'slow', title: L('Straight through', 'Düz geç'), text: L('Through the slot towards the north.', 'Kuzeye doğru boşluktan geç.'), sticks: ANIM.forward, goal: { type: 'gates', gates: [slot] }, markers: [mark(slot)] },
-      { id: 'over', title: L('Back over the top', 'Üstünden dön'), text: L('Turn around, pass back over the containers, turn again and go through once more.', 'Dön, konteynerlerin üzerinden geri geç, tekrar dön ve bir kez daha aralarından geç.'), sticks: ANIM.turn, goal: { type: 'gates', gates: [slotHigh, slot] }, markers: [mark(slotHigh), mark(slot)],
+      { id: 'over', retry: { at: [SLOT.at[0], 2.5, SLOT.at[2] - 16], heading: 0, air: true }, title: L('Back over the top', 'Üstünden dön'), text: L('Turn around, pass back over the containers, turn again and go through once more.', 'Dön, konteynerlerin üzerinden geri geç, tekrar dön ve bir kez daha aralarından geç.'), sticks: ANIM.turn, goal: { type: 'gates', gates: [slotHigh, slot] }, markers: [mark(slotHigh), mark(slot)],
         demo: [{ do: 'fly', path: { kind: 'points', points: [[64, 1.4, -8], [61, 2.6, -16], [64, 4, -20], [66.5, 4.4, -14], [64, 4.2, 0], [64, 4, 9], [60, 3, 18], [57, 2, 25], [61, 1.5, 28], [64, 1.35, 20], [64, 1.3, 6], [64, 1.3, 0], [64, 1.3, -8]] }, speed: 6.5 }, { do: 'level', s: 1 }] },
       { id: 'fast', title: L('With speed', 'Hızla'), text: L('Fresh start, at least nine metres per second in the slot.', 'Baştan, boşlukta en az saniyede dokuz metre.'), start: { at: [64, 1.6, 26], heading: 0, air: true }, sticks: ANIM.forward, goal: { type: 'gates', gates: [{ ...slot, min_speed: 9 }] }, markers: [mark(slot)] },
     ],
@@ -72,7 +89,7 @@ export const PRECISION: LessonDef[] = [
     start: { at: [LADDER.at[0], 1.6, LADDER.at[2] + 14], heading: 0, air: true },
     steps: [
       { id: 'up', title: L('Climb it', 'Yukarı'), text: L('Low opening to the north, middle one to the south, top one to the north.', 'Alt açıklıktan kuzeye, ortadakinden güneye, üsttekinden kuzeye.'), sticks: ANIM.brake, goal: { type: 'gates', gates: ladder }, markers: ladder.map(mark) },
-      { id: 'down', title: L('And down', 'Aşağı'), text: L('Now from the top: south, north, south. Careful with the prop wash when you drop.', "Şimdi yukarıdan: güney, kuzey, güney. Alçalırken propwash'a dikkat."), sticks: ANIM.brake, goal: { type: 'gates', gates: [ladderGate(2, 180), ladderGate(1, 0), ladderGate(0, 180)] }, markers: ladder.map(mark) },
+      { id: 'down', retry: { at: [LADDER.at[0], LADDER.size / 2 + 2 * LADDER.pitch, LADDER.at[2] - 14], heading: 180, air: true }, title: L('And down', 'Aşağı'), text: L('Now from the top: south, north, south. Careful with the prop wash when you drop.', "Şimdi yukarıdan: güney, kuzey, güney. Alçalırken propwash'a dikkat."), sticks: ANIM.brake, goal: { type: 'gates', gates: [ladderGate(2, 180), ladderGate(1, 0), ladderGate(0, 180)] }, markers: ladder.map(mark) },
     ],
     two: [{ m: 'time', max: 45 }, { m: 'resets', max: 6 }], three: [{ m: 'time', max: 28 }, { m: 'centring', min: 45 }, { m: 'resets', max: 1 }],
   },
@@ -105,11 +122,12 @@ export const PRECISION: LessonDef[] = [
   {
     id: 'whoop-tour', category: 'precision', minutes: 5, level: 3, map: 'whoop-house', drone: 'whoop-65', gameplay: { damage: 0, battery: 0 }, after: ['first-gates', 'hover-acro'],
     title: L('Indoors with a whoop', 'Whoop ile ev içi'),
-    blurb: L('A tiny drone in a real flat: under chairs, through shelves, up the stairs.', 'Gerçek bir evde minik drone: sandalyelerin altından, rafların arasından, merdivenden yukarı.'),
+    blurb: L('A tiny drone in a real house: through doors and a serving hatch, out over the terrace and up the stairs.', 'Gerçek bir evde minik drone: kapılardan ve servis penceresinden geç, terasa çık, merdivenden yukarı uç.'),
     brief: L('A whoop has little thrust and no weight. Every turn needs throttle, and every wall is close enough to touch, so touch it gently.', 'Whoop\'un itişi az, ağırlığı yok denecek kadar. Her viraj gaz ister ve her duvar dokunacak kadar yakın, o yüzden yumuşak dokun.'),
     start: { at: [0, 0, 0], heading: 0, spawn: 0 },
     steps: [
-      { id: 'lap', title: L('One lap of the house', 'Evde bir tur'), text: L('Take off and follow the gates once around the house. Contact is allowed.', 'Kalk ve kapıları takip ederek evi bir kez dolaş. Çarpmak serbest.'), sticks: ANIM.weave, goal: { type: 'course', course: '#0' } },
+      { id: 'lap', title: L('One lap of the house', 'Evde bir tur'), text: L('Take off and follow the gates once around the ground floor. Contact is allowed.', 'Kalk ve kapıları takip ederek zemin katı bir kez dolaş. Çarpmak serbest.'), sticks: ANIM.weave, goal: { type: 'course', course: '#0' } },
+      { id: 'up', title: L('Up the stairs', 'Merdivenden yukarı'), text: L('Through the arch, up the stairwell, through the bedroom and out of the window. Climb with throttle, not with speed.', 'Kemerden geç, merdiven boşluğundan yüksel, yatak odasından geçip pencereden çık. Hızla değil, gazla tırman.'), sticks: ANIM.altitude, goal: { type: 'course', course: '#1' } },
       { id: 'two', title: L('Two more', 'İki tur daha'), text: L('Two laps in a row. Look through the next gate while you are still in this one.', 'Arka arkaya iki tur. Daha bu kapıdayken sonrakinin içinden bak.'), sticks: ANIM.weave, goal: { type: 'course', course: '#0', laps: 2 } },
     ],
     two: [{ m: 'resets', max: 6 }, { m: 'time', max: 170 }], three: [{ m: 'resets', max: 2 }, { m: 'time', max: 100 }],

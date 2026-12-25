@@ -147,6 +147,26 @@ describe('computeProbes', () => {
     expect(broken.calls).toHaveLength(2);
     expect(good.calls).toHaveLength(1);
   });
+  it('gives every scene and light its own key', () => {
+    const geo = (): CollisionGeometry => ({
+      ...boxes([[-5, 0, -5], [5, 3, 5]], [[1, 0, 1], [2, 1, 2]]),
+      heightfield: { heights: new Float32Array(9), materials: new Uint8Array(9), nx: 3, nz: 3, x0: 0, z0: 0, sx: 1, sz: 1 },
+    });
+    const req = (): BakeRequest => ({
+      sunDir: [0, 1, 0], sunColor: [1, 1, 1], skySh: Array.from({ length: 9 }, (_, i) => [i, 0, 0]), min: [0, 0, 0], cell: [1, 1, 1], dims: [2, 3, 4], rays: 64, bounces: 2,
+      points: [{ pos: [1, 2, 3], color: [1, 1, 1], range: 5 }, { pos: [3, 2, 1], color: [1, 1, 1], range: 5 }],
+    });
+    const cases: ((g: CollisionGeometry, r: BakeRequest) => void)[] = [
+      () => {}, (g) => g.meshes.reverse(), (g) => { g.meshes.pop(); }, (g) => { g.meshes[0]!.material = 7; }, (g) => { g.meshes[0]!.indices.reverse(); },
+      (g) => { const p = g.meshes[0]!.positions; [p[0], p[1]] = [p[1]!, p[0]!]; }, (g) => { g.meshes[1]!.positions[0]! += 1e-4; },
+      (g) => { g.heightfield!.heights[8] = 0.01; }, (g) => { g.heightfield!.materials[0] = 1; }, (g) => { g.heightfield!.x0 = 1; }, (g) => { delete g.heightfield; },
+      (_, r) => { r.points[0]!.color = [1, 1, 1.01]; }, (_, r) => { r.points[0]!.range = -5; }, (_, r) => { r.points.pop(); }, (_, r) => { r.sunColor = [1, 1.01, 1]; }, (_, r) => { r.skySh[8]![2] = 0.001; },
+      (_, r) => { r.dims = [3, 2, 4]; }, (_, r) => { r.min = [0, 0.01, 0]; }, (_, r) => { r.cell = [1, 1, 1.01]; }, (_, r) => { r.rays = 80; }, (_, r) => { r.bounces = 3; },
+    ];
+    const keys = cases.map((change) => { const g = geo(), r = req(); change(g, r); return bakeKey(g, r); });
+    expect(new Set(keys).size).toBe(cases.length);
+    expect(bakeKey(geo(), req())).toBe(keys[0]);
+  });
   it('hashes unaligned material arrays', () => {
     const geo = (last: number): CollisionGeometry => ({ ...boxes(), heightfield: { heights: new Float32Array(9), materials: new Uint8Array([9, 0, 0, 0, 0, 0, 0, 0, 0, last]).subarray(1), nx: 3, nz: 3, x0: 0, z0: 0, sx: 1, sz: 1 } });
     const r: BakeRequest = { sunDir: [0, 1, 0], sunColor: [0, 0, 0], skySh: [], points: [], min: [0, 0, 0], cell: [1, 1, 1], dims: [2, 2, 2], rays: 64, bounces: 1 };

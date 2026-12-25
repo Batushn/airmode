@@ -47,7 +47,10 @@ function Head({ objects, count }: { objects: ObjectDef[]; count: number }) {
 }
 
 function Placement() {
-  const ed = useEditor(), list = [...ed.xforms()], pr = ed.prefs.value;
+  const ed = useEditor();
+  // Without these the numbers would stay those of the first selection: a component without props is only drawn again for the signals it reads
+  void ed.history.map.value; void ed.history.sel.value; void ed.worldVersion.value;
+  const list = [...ed.xforms()], pr = ed.prefs.value;
   if (!list.length) return null;
   const first = list[0][1], diff = (k: 'pos' | 'rot' | 'scale'): [boolean, boolean, boolean] => [0, 1, 2].map((i) => list.some(([, x]) => Math.abs(x[k][i] - first[k][i]) > 5e-4)) as [boolean, boolean, boolean];
   const objects = ed.selectedObjects(), kinds = new Set(ed.sel.map((r) => parseRef(r).kind));
@@ -147,7 +150,7 @@ function GateUse({ object }: { object: ObjectDef }) {
 }
 function GateRow({ course, index }: { course: string; index: number }) {
   const ed = useEditor();
-  return <div class="ed-inline"><span class="ed-num">{index + 1}</span><span>{t(L('Gate', 'Kapı'))}</span><Button size="s" onClick={() => ed.edit(L('Turn gate around', 'Kapıyı çevir'), (m) => flipGate(m, course, index))}>{t(L('Turn around', 'Yönünü çevir'))}</Button></div>;
+  return <div class="ed-inline"><span class="ed-num">{index + 1}</span><span class="ed-grow">{t(L('Gate', 'Kapı'))}</span><Button size="s" icon="plus" title={t(L('Put a new gate between this one and the next', 'Bu kapıyla sonraki arasına yeni kapı koy'))} onClick={() => ed.gate.insertAfter(index)}>{t(L('Insert after', 'Ardına ekle'))}</Button><Button size="s" onClick={() => ed.edit(L('Turn gate around', 'Kapıyı çevir'), (m) => flipGate(m, course, index))}>{t(L('Turn around', 'Yönünü çevir'))}</Button></div>;
 }
 const GATE_KINDS: { value: 'gate' | 'flag' | 'dive' | 'checkpoint' | 'finish'; label: L10n }[] = [
   { value: 'gate', label: L('Gate', 'Kapı') }, { value: 'flag', label: L('Flag, pass on its side', 'Bayrak, yanından geç') }, { value: 'dive', label: L('Dive gate, from above', 'Dalış kapısı, yukarıdan') },

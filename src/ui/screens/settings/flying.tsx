@@ -39,7 +39,7 @@ export function Flying() {
       <Group title={t(L('Help', 'Yardım'))}>
         <Toggle label={t(L('Reset after a crash', 'Düşünce otomatik reset'))} value={g.auto_reset} onChange={(v) => set({ auto_reset: v })} />
         <Slider label={t(L('Wait before the reset', 'Resetten önce bekle'))} value={g.reset_delay_s} default={D.reset_delay_s} min={0} max={5} step={.1} unit="s" disabled={!g.auto_reset} onChange={(v) => set({ reset_delay_s: v })} />
-        <Slider label={t(L('Speed of time', 'Zaman hızı'))} value={g.slowmo} default={D.slowmo} min={.25} max={1} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ slowmo: v })} hint={t(L('Slow time for practice. Lap times only count at 100 %.', 'Antrenman için zamanı yavaşlat. Tur süreleri sadece %100 hızda sayılır.'))} />
+        <Slider label={t(L('Speed of time', 'Zaman hızı'))} value={g.slowmo} default={D.slowmo} min={.25} max={1} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ slowmo: v })} hint={t(L('Slow time for practice. Lap times only count at 100%.', 'Antrenman için zamanı yavaşlat. Tur süreleri sadece %100 hızda sayılır.'))} />
         <Toggle label={t(L('Racing line', 'Yarış çizgisi'))} value={g.guide_line} onChange={(v) => set({ guide_line: v })} />
         <Toggle label={t(L('Wider gates', 'Daha geniş kapılar'))} value={g.gate_assist} onChange={(v) => set({ gate_assist: v })} hint={t(L('A near miss still counts as a pass.', 'Kıl payı kaçırmak da geçiş sayılır.'))} />
       </Group>

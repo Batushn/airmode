@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
 import { clickSound, hoverSound } from './button';
 import { Icon, type IconName } from './icons';
+import { decimal, unitFirst, withUnit } from './units';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const decimals = (step: number) => { const s = String(step); return s.includes('e-') ? Number(s.split('e-')[1]) : (s.split('.')[1]?.length ?? 0); };
@@ -55,7 +56,7 @@ export interface NumberFieldProps {
 /** Text box for a number: type it, arrow up/down (Shift = 10 steps), or drag the unit sideways. */
 export function NumberField({ value, onChange, min = -Infinity, max = Infinity, step = 1, unit, label, disabled, format, parse, size = 'm', id, class: cls }: NumberFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const show = format ? format(value) : value.toFixed(decimals(step));
+  const show = format ? format(value) : decimal(value.toFixed(decimals(step)));
   const set = (v: number) => { if (Number.isFinite(v)) { const n = Number.isFinite(min) ? snapTo(v, min, max, step) : clamp(v, min, max); if (n !== value) onChange(n); } };
   const commit = () => { if (draft !== null) { set(parse ? parse(draft) : parseFloat(draft.replace(',', '.'))); setDraft(null); } };
   const drag = useRef<{ x: number; v: number } | null>(null);
@@ -70,7 +71,7 @@ export function NumberField({ value, onChange, min = -Infinity, max = Infinity, 
           else if (e.key === 'Escape') { setDraft(null); e.stopPropagation(); e.currentTarget.blur(); }
           else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setDraft(null); set(value + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1)); }
         }} />
-      {unit && <span class="k-num-unit" aria-hidden="true"
+      {unit && <span class={`k-num-unit ${unitFirst(unit) ? 'first' : ''}`} aria-hidden="true"
         onPointerDown={(e) => { if (disabled) return; drag.current = { x: e.clientX, v: value }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { if (drag.current) set(drag.current.v + Math.round((e.clientX - drag.current.x) / 4) * step); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>{unit}</span>}
@@ -107,13 +108,14 @@ export function Slider({ label, hint, hideLabel, disabled, value, onChange, onCo
   const n = steps <= 24 ? steps : 20;
   const major = n === 20 ? 5 : n % 4 === 0 && n > 4 ? n / 4 : n % 5 === 0 && n > 5 ? 5 : n;
   const changed = def !== undefined && Math.abs(value - def) > step / 2;
-  const text = format ? format(value) : `${value.toFixed(decimals(step))}${unit ? ` ${unit}` : ''}`;
+  const text = format ? format(value) : withUnit(decimal(value.toFixed(decimals(step))), unit);
   const zero = min < 0 && max > 0 ? pos(0) : 0;
   const p = pos(value);
   const style = { '--p': p, '--a': Math.min(p, zero), '--b': Math.max(p, zero), '--n': n, '--maj': major, ...(color ? { '--fill': `var(${color})` } : {}) } as CSSProperties;
+  const away = def === undefined ? '' : format ? format(def) : withUnit(decimal(String(def)), unit);
   const reset = def !== undefined && (
     <button type="button" class={`k-reset ${changed ? '' : 'k-hidden'}`} tabIndex={changed ? 0 : -1} aria-hidden={!changed} disabled={disabled || !changed}
-      title={t(RESET, { v: format ? format(def) : def })} aria-label={`${label}: ${t(RESET, { v: format ? format(def) : def })}`} onClick={() => { clickSound(); onChange(def); onCommit?.(def); }}><Icon name="reset" size={.95} /></button>
+      title={t(RESET, { v: away })} aria-label={`${label}: ${t(RESET, { v: away })}`} onClick={() => { clickSound(); onChange(def); onCommit?.(def); }}><Icon name="reset" size={.95} /></button>
   );
   const num = <NumberField label={label} value={value} min={min} max={max} step={step} unit={unit} format={format} parse={parse} disabled={disabled} size="s" onChange={(v) => { onChange(v); onCommit?.(v); }} />;
   const scale = (

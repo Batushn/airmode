@@ -5,7 +5,7 @@ import { railing, wall, type Hole } from '../../world/prefabs/urban/lib/facade';
 import { ceramic } from '../../world/prefabs/indoor/lib/ceramic';
 import { painted } from '../../world/prefabs/indoor/lib/paint';
 import { clearGlass, door, floorOf } from '../../world/prefabs/indoor/lib/room';
-import { black, oak } from '../../world/prefabs/indoor/lib/small';
+import { oak } from '../../world/prefabs/indoor/lib/small';
 import { BALCONY, DECK, GAP, LAWN, LOW, OUTER, TOP, UP, WALL, WELL, X, Z, type Span } from './plan';
 
 export type Face = 'n' | 'e' | 's' | 'w';
@@ -74,7 +74,7 @@ export function shell(b: Build): void {
   partition(b, { face: 'w', at: X.e, a: [Z.mid, Z.s], t: OUTER, A: [[0, 0.9, white], [0.9, 1.5, tile], [1.5, LOW, white], ...U(blue)], B: out, ext: [0, OUTER], cuts: [{ a: [0.5, 2.4], y: [1.22, 2.3], k: 'window' }] });
   partition(b, { face: 'w', at: X.e, a: [Z.n, Z.mid], t: OUTER, A: [...G(block), ...bath], B: out, ext: [OUTER, 0], cuts: [{ a: [-3.0, -1.9], y: [1.3, 2.2], k: 'window' }] });
   partition(b, { face: 's', at: Z.n, a: [X.w, X.den], t: OUTER, A: both(ink, honey), B: out, ext: [OUTER, 0] });
-  partition(b, { face: 's', at: Z.n, a: [X.den, X.east], t: OUTER, A: both(white, white), B: out, cuts: [{ a: [1.82, 2.68], y: [0, 2.08], k: 'shut' }, { a: [-1.5, 0.5], y: [3.95, 5.2], k: 'window' }] });
+  partition(b, { face: 's', at: Z.n, a: [X.den, X.east], t: OUTER, A: [[0, TOP, white]], B: out, cuts: [{ a: [1.82, 2.68], y: [0, 2.08], k: 'shut' }, { a: [-1.5, 0.5], y: [3.95, 5.2], k: 'window' }] });
   partition(b, { face: 's', at: Z.n, a: [X.east, X.e], t: OUTER, A: [...G(block), ...bath], B: out, ext: [0, OUTER], cuts: [{ a: [4.9, 6.0], y: [4.35, 5.25], k: 'window' }] });
   // ── inner walls
   const h = WALL / 2;

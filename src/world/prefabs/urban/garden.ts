@@ -2,7 +2,7 @@
 import type { PrefabDef, PrefabParams } from '../../../core/types';
 import { arcPts, flag, num, pick, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pLit, pNum, pSeed, pSel } from './lib/def';
-import { nature } from './lib/nature';
+import { leafUv, nature } from './lib/nature';
 
 /** Smooth pseudo noise -1..1 from a few sines, different per phase. */
 const wave = (x: number, k: number): number => Math.sin(x * 1.7 + k * 2.3) * 0.5 + Math.sin(x * 3.9 + k * 5.1) * 0.3 + Math.sin(x * 8.3 + k) * 0.2;
@@ -31,7 +31,7 @@ function fence(b: Build, p: PrefabParams): void {
   b.cbox('wood', [Math.hypot(L, rise), kind === 'rail' ? 0.6 : H, 0.07], [0, rise / 2 + (kind === 'rail' ? H * 0.65 : H / 2), 0.02], [0, 0, a]);
 }
 
-/** Dense leaves as small quads on a rounded box; no alpha textures, so it stays crisp and cheap at any distance. */
+/** Dense leaves as small quads on a rounded box, their outline cut by the shader: no alpha textures, crisp from any distance. */
 function hedge(b: Build, p: PrefabParams): void {
   const L = num(p, 'length', 4), H = num(p, 'height', 1.4), T = num(p, 'depth', 0.8), rise = num(p, 'rise', 0), r = b.rng, wild = num(p, 'wild', 0.35), k = num(p, 'seed', 1), y = (x: number): number => rise * (x / L + 0.5);
   const greens = str(p, 'kind', 'box') === 'beech' ? ['#5d3f22', '#6e4a26', '#4c5a24', '#7a5a2c'] : ['#2f4d1f', '#3b5c25', '#48692c', '#587a35', '#27401a'], G = greens.map((c) => nature(b, c, 'leaf')), core = nature(b, greens[2], 'foliage');
@@ -40,36 +40,38 @@ function hedge(b: Build, p: PrefabParams): void {
     const x = (u - 0.5) * L, a = v * Math.PI, c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** E + s ** E) ** (-1 / E), cx = c * q, sy = s * q, lump = 1 + wild * 0.13 * (wave(x * 1.3 + v * 4, k) + 0.5 * wave(x * 4 - v * 9, k + 3)), z = cx * (T / 2 + o) * lump, h = sy * (H + o) * (1 + wild * 0.06 * wave(x * 2.2, k + 7));
     const nz = (Math.sign(c) * Math.abs(cx) ** (E - 1)) / T, ny = sy ** (E - 1) / H, l = Math.hypot(nz, ny) || 1; return { p: [x, y(x) + h, z], n: [0, ny / l, nz / l] };
   };
-  // table by arc length
+  // table by arc length for the leaves; the rows of the core stand closer together on the shoulders
   const arc: number[] = [0]; for (let i = 1; i <= 64; i++) { const a = at(0.5, (i - 1) / 64, 0).p, c = at(0.5, i / 64, 0).p; arc.push(arc[i - 1] + Math.hypot(c[1] - a[1], c[2] - a[2])); }
   const even = (t: number): number => { const g = t * arc[64]; let i = 1; while (i < 64 && arc[i] < g) i++; return (i - 1 + (g - arc[i - 1]) / Math.max(1e-6, arc[i] - arc[i - 1])) / 64; };
-  const shell = (s: Surf, o: number, nu: number, nv: number): void => { b.grid(s, nu, nv, (u, v) => at(u, v, o).p, { tone: (u, v) => 0.78 + 0.14 * Math.sin(v * Math.PI) + 0.08 * wave(u * L * 3 + v * 11, k) }); for (const g of [0, 1]) { const poly: P2[] = Array.from({ length: nv + 1 }, (_, i): P2 => { const q = at(g, i / nv, o).p; return [-q[2], q[1]]; }); b.at([(g - 0.5) * L, 0, 0], () => b.extrude(s, poly, 0.01), [0, 90, 0]); } };
+  const half = [0, 0.11, 0.185, 0.225, 0.25, 0.275, 0.315, 0.38], rows = [...half, 0.5, ...half.map((v) => 1 - v).reverse()], nv = rows.length - 1;
+  const shell = (s: Surf, o: number, nu: number): void => { b.grid(s, nu, nv, (u, v) => at(u, rows[Math.round(v * nv)], o).p, { tone: (u, v) => 0.78 + 0.14 * Math.sin(v * Math.PI) + 0.08 * wave(u * L * 3 + v * 11, k) }); for (const g of [0, 1]) { const poly: P2[] = rows.map((v): P2 => { const q = at(g, v, o).p; return [-q[2], q[1]]; }); b.at([(g - 0.5) * L, 0, 0], () => b.extrude(s, poly, 0.01), [0, 90, 0]); } };
   const leaves = (n: number, size: number): void => {
-    const area = L * (2 * H + T), all = Math.round(n * (area + 2 * H * T)), P: number[][] = G.map(() => []), C: number[][] = G.map(() => []), N: number[][] = G.map(() => []), I: number[][] = G.map(() => []);
+    const area = L * (2 * H + T), all = Math.round(n * (area + 3.4 * H * T)), P: number[][] = G.map(() => []), C: number[][] = G.map(() => []), N: number[][] = G.map(() => []), I: number[][] = G.map(() => []), U: number[][] = G.map(() => []), uv = leafUv('ovate');
     for (let i = 0; i < all; i++) {
-      const end = r() < (2 * H * T) / (area + 2 * H * T); let q: { p: P3; n: P3 };
-      if (end) { const g = r() < 0.5 ? 0 : 1, e = at(g, 0.5, 0), z = (r() - 0.5) * T * 0.96, h = r() ** 0.8 * H * 0.97; q = { p: [e.p[0] + (g ? 0.02 : -0.02), y((g - 0.5) * L) + h, z], n: [g ? 1 : -1, 0, 0] }; } else q = at(r(), even(r()), 0.005 + r() * 0.035);
+      const end = r() < (3.8 * H * T) / (area + 3.8 * H * T); let q: { p: P3; n: P3 };
+      if (end) { const g = r() < 0.5 ? 0 : 1, e = at(g, 0.5, 0), z = (r() - 0.5) * T * 0.96, h = r() ** 0.8 * H * 0.97; q = { p: [e.p[0] + (g ? -0.012 : 0.012), y((g - 0.5) * L) + h, z], n: [g ? 1 : -1, 0, 0] }; } else q = at(r(), even(r()), 0.005 + r() * 0.035);
       const c = Math.floor(r() * G.length), j = P[c].length / 3, s = size * (0.7 + r() * 0.6), a = r() * 6.283, tilt = 0.2 + r() * 0.9, [nx, ny, nz] = q.n;
       const t: P3 = Math.abs(ny) > 0.9 ? [1, 0, 0] : [nz, 0, -nx], tl = Math.hypot(...t) || 1, T1: P3 = [t[0] / tl, 0, t[2] / tl], T2: P3 = [ny * T1[2] - nz * T1[1], nz * T1[0] - nx * T1[2], nx * T1[1] - ny * T1[0]], d: P3 = [0, 1, 2].map((m) => (T1[m] * Math.cos(a) + T2[m] * Math.sin(a)) * Math.cos(tilt) + q.n[m] * Math.sin(tilt)) as P3, w: P3 = [d[1] * nz - d[2] * ny, d[2] * nx - d[0] * nz, d[0] * ny - d[1] * nx], wl = Math.hypot(...w) || 1;
-      const base = q.p, W = s * 0.34; for (const [l, m] of [[0, 0], [0.55, -1], [1, 0], [0.55, 1]]) { P[c].push(base[0] + d[0] * s * l + (w[0] / wl) * W * m, base[1] + d[1] * s * l + (w[1] / wl) * W * m, base[2] + d[2] * s * l + (w[2] / wl) * W * m); N[c].push(nx + d[0] * 0.35, ny + 0.25 + d[1] * 0.35, nz + d[2] * 0.35); }
-      const lit = 0.75 + 0.25 * r(); C[c].push(...[0.4, 0.85, 1, 0.85].flatMap((f) => [f * lit, f * lit, f * lit])); I[c].push(j, j + 1, j + 2, j, j + 2, j + 3); // the foot of a leaf lies in the shade of the others
+      const base = q.p, W = s * 0.33; for (const [l, m] of [[0, -1], [0, 1], [1, 1], [1, -1]]) { P[c].push(base[0] + d[0] * s * l + (w[0] / wl) * W * m, base[1] + d[1] * s * l + (w[1] / wl) * W * m, base[2] + d[2] * s * l + (w[2] / wl) * W * m); N[c].push(nx + d[0] * 0.35 + (w[0] / wl) * 0.25 * m, ny + 0.25 + d[1] * 0.35 + (w[1] / wl) * 0.25 * m, nz + d[2] * 0.35 + (w[2] / wl) * 0.25 * m); }
+      const lit = 0.75 + 0.25 * r(); C[c].push(...[0.42, 0.42, 1, 1].flatMap((f) => [f * lit, f * lit, f * lit])); U[c].push(...uv); I[c].push(j, j + 1, j + 2, j, j + 2, j + 3); // the foot of a leaf lies in the shade of the others
     }
-    G.forEach((g, c) => b.mesh(g, P[c], N[c], I[c], undefined, 1, C[c]));
+    G.forEach((g, c) => b.mesh(g, P[c], N[c], I[c], U[c], 1, C[c]));
   };
-  b.lod(0, 14, () => { shell(core, -0.02, Math.round(L * 3), 10); b.shadow(false, () => leaves(400, 0.062)); });
-  b.lod(14, 45, () => { shell(core, -0.02, Math.round(L * 2), 8); b.shadow(false, () => leaves(110, 0.115)); });
-  b.lod(45, 1e9, () => shell(core, 0.02, Math.round(L * 1.5), 8));
+  b.lod(0, 14, () => { shell(core, -0.012, Math.round(L * 3)); b.shadow(false, () => leaves(430, 0.066)); });
+  b.lod(14, 45, () => { shell(core, -0.005, Math.round(L * 2)); b.shadow(false, () => leaves(120, 0.118)); });
+  b.lod(45, 1e9, () => shell(core, 0.02, Math.round(L * 1.2)));
   b.cbox('foliage', [Math.hypot(L, rise), H, T], [0, rise / 2 + H / 2, 0], [0, 0, (Math.atan2(rise, L) * 180) / Math.PI]);
 }
 
 function gazebo(b: Build, p: PrefabParams): void {
-  const R = num(p, 'radius', 2.4), h = 2.5, n = 8, wh = str(p, 'color', 'white') === 'white', s = wh ? b.pal('#dcdad2', 0.55) : b.timber('#b58f66'), deck = b.tuv('wood_floor_deck'), sh = b.tex('roof_slates_02'), on = num(p, 'lit', 0) > 0, a0 = 22.5, P = (r: number, i: number): P2 => { const a = ((a0 + (i * 360) / n) * Math.PI) / 180; return [Math.sin(a) * r, Math.cos(a) * r]; };
+  const R = num(p, 'radius', 2.4), h = 2.5, n = 8, wh = str(p, 'color', 'white') === 'white', s = wh ? b.pal('#dcdad2', 0.55) : b.timber('#b58f66'), deck = b.tuv('weathered_planks', { tint: '#d8b994' }), sh = b.tex('roof_slates_02'), on = num(p, 'lit', 0) > 0, a0 = 22.5, P = (r: number, i: number): P2 => { const a = ((a0 + (i * 360) / n) * Math.PI) / 180; return [Math.sin(a) * r, Math.cos(a) * r]; };
   const oct = Array.from({ length: n }, (_, i): P2 => { const q = P(R + 0.15, i); return [q[0], -q[1]]; }); b.extrude(deck, oct, 0.14, [0, 0.33, 0], { rot: [-90, 0, 0], edge: s }); b.extrude(b.tex('rock_wall_08'), oct.map(([x, y]): P2 => [x * 0.96, y * 0.96]), 0.9, [0, -0.18, 0], { rot: [-90, 0, 0], caps: 0 }); b.cmesh('wood', (m) => m.extrude(m.pal('#fff'), oct, 0.9, [0, -0.05, 0], { rot: [-90, 0, 0] }));
   for (let i = 0; i < n; i++) {
     const c = P(R, i), d = P(R, i + 1), mid: P3 = [(c[0] + d[0]) / 2, 0.4, (c[1] + d[1]) / 2], w = Math.hypot(c[0] - d[0], c[1] - d[1]), yaw = ((a0 + ((i + 0.5) * 360) / n));
     b.lathe(s, [[0.075, 0.4], [0.075, 0.95], [0.05, 0.99], [0.07, 1.05], [0.055, 1.4], [0.05, h - 0.1], [0.075, h], [0.075, h + 0.4]], [c[0], 0, c[1]], { seg: 12 }); b.ccyl('wood', 0.075, h, [c[0], h / 2 + 0.4, c[1]]);
     b.at(mid, () => {
-      b.box(s, [w, 0.16, 0.1], [0, h + 0.05, 0], { bevel: 0.01 }); b.extrude(s, [[-w / 2, h - 0.03], ...arcPts(0, h - 0.62, w / 2 - 0.06, 162, 18, 8).map(([x, y]): P2 => [x, y]), [w / 2, h - 0.03]], 0.03, [0, 0, 0]); // frieze
+      b.box(s, [w, 0.16, 0.1], [0, h + 0.05, 0], { bevel: 0.01 }); b.box(s, [w - 0.1, 0.045, 0.05], [0, h - 0.27, 0], { bevel: 0.006 }); const f = Math.round((w - 0.2) / 0.085); b.lod(45, 1e9, () => b.box(s, [w - 0.2, 0.22, 0.012], [0, h - 0.14, 0])); b.lod(0, 45, () => { for (let k = 0; k < f; k++) b.lathe(s, [[0.011, 0], [0.011, 0.05], [0.02, 0.07], [0.02, 0.1], [0.011, 0.12], [0.011, 0.22]], [-w / 2 + 0.1 + ((k + 0.5) * (w - 0.2)) / f, h - 0.25, 0], { seg: 6 }); });
+      for (const g of [-1, 1]) b.extrude(s, [[g * (w / 2 - 0.05), h - 0.29], [g * (w / 2 - 0.05), h - 0.72], ...arcPts(g * (w / 2 - 0.44), h - 0.68, 0.36, g > 0 ? 0 : 180, 90, 6), [g * (w / 2 - 0.44), h - 0.29]].map(([x, y]): P2 => [x, y]), 0.035, [0, 0, 0], { bevel: 0.004 }); // frieze
       if (i === 0) { for (let k = 0; k < 2; k++) { const y = -0.15 - k * 0.15; b.box(s, [w, 0.04, 0.3], [0, y, 0.3 + k * 0.28], { bevel: 0.01, c: 'wood' }); b.box(s, [w - 0.04, 0.45 + y, 0.26], [0, (y - 0.45) / 2, 0.29 + k * 0.28], { tone: 0.7 }); } b.opening([0, 1.15, 0], [w - 0.2, 2.1]); return; }
       b.box(s, [w - 0.1, 0.06, 0.09], [0, 0.88, 0], { bevel: 0.015 }); b.box(s, [w - 0.1, 0.05, 0.06], [0, 0.12, 0], { bevel: 0.01 }); const q = Math.round((w - 0.2) / 0.13); for (let k = 0; k < q; k++) b.box(s, [0.03, 0.72, 0.03], [-w / 2 + 0.1 + ((k + 0.5) * (w - 0.2)) / q, 0.5, 0], { skip: 'yY' }); b.cbox('wood', [w, 0.9, 0.08], [0, 0.45, 0]);
       b.box(deck, [w - 0.35, 0.04, 0.38], [0, 0.42, -0.24], { bevel: 0.01 }); b.opening([0, 1.6, 0], [w - 0.2, 1.3]);

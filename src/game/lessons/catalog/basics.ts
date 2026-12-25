@@ -15,7 +15,7 @@ export const BASICS: LessonDef[] = [
     brief: L('Always the same order: throttle down, arm, fly, land, disarm. On a real quad the props are live the moment you arm, so keep hands and people away.', 'Sıra hep aynıdır: gaz sıfır, arm, uçuş, iniş, disarm. Gerçek drone arm edildiği anda pervaneler döner, eller ve insanlar uzakta olsun.'),
     start: { at: LAUNCH, heading: 0 },
     steps: [
-      { id: 'tour', title: L('Get to know the sticks', "Stick'leri tanı"), text: L('The drone is held on the pad. Move one axis at a time, all the way.', 'Drone pistte sabit duruyor. Eksenleri tek tek, sonuna kadar oynat.'), sticks: ANIM.tour,
+      { id: 'tour', title: L('Get to know the sticks', "Stick'leri tanı"), text: L('The drone is held on the pad. Move one axis at a time, all the way.', 'Drone iniş pedinde sabit duruyor. Eksenleri tek tek, sonuna kadar oynat.'), sticks: ANIM.tour,
         goal: { type: 'sticks', moves: [
           { axis: 'throttle', to: 1, text: L('Throttle: all the way up', 'Gaz: sonuna kadar aç') }, { axis: 'throttle', to: 0, text: L('Throttle: back to zero', 'Gaz: sıfıra indir') },
           { axis: 'yaw', to: 1, text: L('Yaw right: the nose turns right', 'Yaw sağa: burun sağa döner') }, { axis: 'yaw', to: -1, text: L('Yaw left', 'Yaw sola') },
@@ -59,14 +59,14 @@ export const BASICS: LessonDef[] = [
   },
   {
     id: 'first-moves', category: 'basics', minutes: 4, level: 1, mode: 1, gameplay: easy, after: ['hover-angle'],
-    title: L('From pad to pad', 'Pistten piste'),
-    blurb: L('Fly to the painted pads and stop above each one.', 'Boyalı pistlere uç ve her birinin üstünde dur.'),
+    title: L('From pad to pad', 'Pedden pede'),
+    blurb: L('Fly to the painted pads and stop above each one.', 'Boyalı iniş pedlerine uç ve her birinin üstünde dur.'),
     brief: L('Moving is easy, stopping is the skill. Lean, let go, glide, and lean back before you arrive.', 'Hareket etmek kolay, beceri durmaktır. Yatır, bırak, süzül ve varmadan önce ters yöne yatır.'),
     start: { at: HOVER, heading: 0 },
     steps: [
-      { id: 'sides', title: L('Left, right, back to the middle', 'Sol, sağ, tekrar orta'), text: L('Keep the nose to the north and use roll. Stay one second above each pad.', 'Burnu kuzeyde tut, roll kullan. Her pistin üstünde bir saniye kal.'), sticks: ANIM.strafe,
+      { id: 'sides', title: L('Left, right, back to the middle', 'Sol, sağ, tekrar orta'), text: L('Keep the nose to the north and use roll. Stay one second above each pad.', 'Burnu kuzeyde tut, roll kullan. Her pedin üstünde bir saniye kal.'), sticks: ANIM.strafe,
         goal: { type: 'visit', dwell: 1, heading: { deg: 0, tol: 35 }, zones: [PADS.west, PADS.east, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [0.7, 5] })) } },
-      { id: 'along', title: L('Forward and back', 'İleri ve geri'), text: L('Now with pitch: north pad, south pad, middle.', 'Şimdi pitch ile: kuzey pisti, güney pisti, orta.'), sticks: ANIM.strafe,
+      { id: 'along', title: L('Forward and back', 'İleri ve geri'), text: L('Now with pitch: north pad, south pad, middle.', 'Şimdi pitch ile: kuzey pedi, güney pedi, orta.'), sticks: ANIM.strafe,
         goal: { type: 'visit', dwell: 1, heading: { deg: 0, tol: 35 }, zones: [PADS.north, PADS.south, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.4, h: [0.7, 5] })) } },
       { id: 'round', title: L('Once around', 'Bir tur'), text: L('West, north, east, south. The same height all the way.', 'Batı, kuzey, doğu, güney. İrtifa hep aynı kalsın.'), sticks: ANIM.strafe,
         goal: { type: 'visit', dwell: 0.8, alt: [1, 3.6], zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.2, h: [0.7, 4.2] })) } },
@@ -77,14 +77,14 @@ export const BASICS: LessonDef[] = [
     id: 'landing', category: 'basics', minutes: 3, level: 1, mode: 1, gameplay: easy, after: ['first-moves'],
     title: L('Soft landings', 'Yumuşak iniş'),
     blurb: L('Touch down slower than one metre per second, on the spot.', 'Saniyede bir metreden yavaş, tam noktaya in.'),
-    brief: L('Three phases: stop above the pad, sink steadily, slow down again in the last metre. Close to the ground the drone floats on its own air cushion.', 'Üç aşama: pistin üstünde dur, sabit hızla alçal, son metrede tekrar yavaşla. Yere yakın drone kendi hava yastığında yüzer.'),
+    brief: L('Three phases: stop above the pad, sink steadily, slow down again in the last metre. Close to the ground the drone floats on its own air cushion.', 'Üç aşama: pedin üstünde dur, sabit hızla alçal, son metrede tekrar yavaşla. Yere yakın drone kendi hava yastığında yüzer.'),
     start: { at: [hx, 4, hz], heading: 0, air: true },
     steps: [
-      { id: 'middle', title: L('The middle pad', 'Orta pist'), text: L('Sink from four metres and touch down inside the painted square.', 'Dört metreden alçal ve boyalı karenin içine in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [4, 0, 4] }] },
-      { id: 'east', title: L('The east pad', 'Doğu pisti'), text: L('Take off again, fly to the east pad and land there.', 'Tekrar kalk, doğu pistine uç ve oraya in.'), sticks: ANIM.land, goal: { type: 'land', at: PADS.east, r: 1.6, max_touch: 1.4 }, markers: [{ kind: 'pad', at: PADS.east, size: [3.2, 0, 3.2] }] },
-      { id: 'home', title: L('Home', 'Eve dönüş'), text: L('And back to the launch pad. Land and disarm.', 'Şimdi kalkış pistine geri dön. İn ve disarm et.'), sticks: ANIM.land, goal: { type: 'land', at: LAUNCH, r: 1.6, max_touch: 1.2, disarm: true }, markers: [{ kind: 'pad', at: LAUNCH, size: [3.2, 0, 3.2] }] },
+      { id: 'middle', title: L('The middle pad', 'Orta ped'), text: L('Sink from four metres and touch down inside the painted square.', 'Dört metreden alçal ve boyalı karenin içine in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [4, 0, 4] }] },
+      { id: 'east', title: L('The east pad', 'Doğu pedi'), text: L('Take off again, fly to the east pad and land there.', 'Tekrar kalk, doğu pedine uç ve oraya in.'), sticks: ANIM.land, goal: { type: 'land', at: PADS.east, r: 1.6, max_touch: 1.4 }, markers: [{ kind: 'pad', at: PADS.east, size: [3.2, 0, 3.2] }] },
+      { id: 'home', title: L('Home', 'Eve dönüş'), text: L('And back to the launch pad. Land and disarm.', 'Şimdi kalkış pedine geri dön. İn ve disarm et.'), sticks: ANIM.land, goal: { type: 'land', at: LAUNCH, r: 1.6, max_touch: 1.2, disarm: true }, markers: [{ kind: 'pad', at: LAUNCH, size: [3.2, 0, 3.2] }] },
     ],
-    two: [{ m: 'touch', max: 1.5 }, { m: 'pad', max: 1.3 }], three: [{ m: 'touch', max: 1 }, { m: 'pad', max: 0.8 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'touch', max: 2 }, { m: 'pad', max: 1.3 }], three: [{ m: 'touch', max: 1.2 }, { m: 'pad', max: 0.8 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'hover-acro', category: 'basics', minutes: 6, level: 2, mode: 0, gameplay: easy, after: ['hover-angle'],
@@ -139,7 +139,7 @@ export const ORIENTATION: LessonDef[] = [
     start: { at: HOVER, heading: 0 },
     steps: [
       { id: 'turn', title: L('Turn it around', 'Çevir'), text: L('Take off, then half a turn until the camera looks at you.', 'Kalk, sonra kamera sana bakana kadar yarım tur dön.'), sticks: ANIM.yaw, goal: { type: 'hold', seconds: 7, zone: los(4, 1.9), heading: { deg: 180, tol: 30 } }, markers: [{ kind: 'box', at: [hx, 2.6, hz], size: [8, 3.8, 8] }, { kind: 'arrow', at: [hx, 0.1, hz + 5], heading: 180 }] },
-      { id: 'pads', title: L('Pad to pad, nose-in', 'Burun sana dönük, pistten piste'), text: L('Visit the west pad and the east pad while the drone keeps looking at you.', 'Drone sana bakmaya devam ederken batı ve doğu pistlerine git.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 1, heading: { deg: 180, tol: 40 }, zones: [PADS.west, PADS.east, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 3, h: [0.6, 6] })) } },
+      { id: 'pads', title: L('Pad to pad, nose-in', 'Burun sana dönük, pedden pede'), text: L('Visit the west pad and the east pad while the drone keeps looking at you.', 'Drone sana bakmaya devam ederken batı ve doğu pedlerine git.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 1, heading: { deg: 180, tol: 40 }, zones: [PADS.west, PADS.east, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 3, h: [0.6, 6] })) } },
       { id: 'land', title: L('Land nose-in', 'Burun sana dönük in'), text: L('Stay nose-in and land in the middle.', 'Drone sana bakarken ortaya in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2.6, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [5.2, 0, 5.2] }] },
     ],
     two: [{ m: 'time', max: 95 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 65 }, { m: 'touch', max: 1.3 }, { m: 'resets', max: 0 }],
@@ -147,11 +147,11 @@ export const ORIENTATION: LessonDef[] = [
   {
     id: 'square', category: 'orientation', minutes: 4, level: 2, mode: 0, gameplay: easy, after: ['hover-acro'],
     title: L('Square without yaw', 'Yaw\'sız kare'),
-    blurb: L('Fly the four pads in Acro, the nose always to the north.', "Acro'da dört pisti dolaş, burun hep kuzeyde."),
+    blurb: L('Fly the four pads in Acro, the nose always to the north.', "Acro'da dört pedi dolaş, burun hep kuzeyde."),
     brief: L('Roll and pitch move you, yaw only points the camera. Keeping them apart in your head makes every orbit and every gap easier later.', 'Seni roll ve pitch taşır, yaw yalnız kamerayı çevirir. Bunları kafanda ayırırsan ileride her orbit ve gap kolaylaşır.'),
     start: { at: [hx, 3, hz], heading: 0, air: true },
     steps: [
-      { id: 'cw', title: L('Clockwise', 'Saat yönünde'), text: L('West, north, east, south. Stop for a moment above each pad.', 'Batı, kuzey, doğu, güney. Her pistin üstünde kısa süre dur.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 0.6, heading: { deg: 0, tol: 25 }, zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [1, 5.5] })) } },
+      { id: 'cw', title: L('Clockwise', 'Saat yönünde'), text: L('West, north, east, south. Stop for a moment above each pad.', 'Batı, kuzey, doğu, güney. Her pedin üstünde kısa süre dur.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 0.6, heading: { deg: 0, tol: 25 }, zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [1, 5.5] })) } },
       { id: 'ccw', title: L('And back', 'Şimdi tersi'), text: L('The other way round, without stopping this time. Same height.', 'Şimdi ters yönde ve durmadan. İrtifa aynı kalsın.'), sticks: ANIM.strafe, goal: { type: 'visit', heading: { deg: 0, tol: 25 }, alt: [1.5, 4.8], zones: [PADS.east, PADS.north, PADS.west, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [1, 5.5] })) } },
     ],
     two: [{ m: 'time', max: 80 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 50 }, { m: 'smooth', min: 42 }, { m: 'resets', max: 0 }],

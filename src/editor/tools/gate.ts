@@ -4,7 +4,7 @@ import { L } from '../../core/i18n';
 import type { GateDef, MapDef, ObjectDef, Vec3 } from '../../core/types';
 import { allPrefabs } from '../../world/prefabs/registry';
 import { composeMatrix } from '../../world/gates';
-import { flowYaws, isGate, patchCourse, startBlock } from '../course';
+import { flowYaws, gatePlaces, isCircuit, isGate, patchCourse, startBlock } from '../course';
 import { ACCENT, INK, getPrefab, type Editor } from '../editor';
 import { addObjects, idSource, withGates } from '../ops';
 import type { Overlay } from '../overlay';
@@ -25,6 +25,10 @@ export class GateTool implements Tool {
   /** An existing piece under the cursor that could be used as the gate. */
   private use: { id: string; opening: number } | null = null;
   private closing = false;
+  /** Number of gates in front of the first inserted one, -1 while gates are added at the end. */
+  private from = -1;
+  /** What was inserted since then. Undone ones no longer count. */
+  private added: string[] = [];
   constructor(private readonly ed: Editor) {}
 
   /** The remembered gate, or the first one that fits the size of the map. */
@@ -36,12 +40,22 @@ export class GateTool implements Tool {
   enter(): void {
     this.stale = true;
     this.twist = 0;
+    this.from = -1; this.added = [];
     this.auto.clear();
     this.ed.history.select([]);
     if (!this.prefab) this.ed.notify(L('No gate prefabs are loaded.', 'Yüklü kapı parçası yok.'), 'warn');
   }
   leave(): void { this.ed.stage.setGhost(null); this.spot = null; this.use = null; }
   hover(_p: Pointer): void { this.stale = true; }
+  /** The next gates go into the middle of the course instead of its end. */
+  insertAfter(index: number): void { this.ed.setTab('course'); this.ed.setTool('gate'); this.from = index + 1; this.added = []; this.stale = true; this.ed.refreshHints(); }
+  get inserting(): boolean { const n = this.ed.course.peek()?.gates.length ?? 0; return this.before(n) < n; }
+  /** How many gates the pilot flies before the next one. */
+  private before(n: number): number {
+    if (this.from < 0) return n;
+    const used = new Set(this.ed.course.peek()?.gates.map((g) => g.object));
+    return Math.min(n, this.from + this.added.filter((id) => used.has(id)).length);
+  }
 
   private centers(): Vec3[] { return this.ed.resolvedGates().map((g) => [g.matrix.elements[12], g.matrix.elements[13], g.matrix.elements[14]]); }
   private refresh(): void {
@@ -51,10 +65,10 @@ export class GateTool implements Tool {
     // Whoever clicks a gate that stands already means that gate, also when the ray goes through its opening
     const again = ed.inside ? ed.gateAt(ed.pointer, hit?.distance) : -1, course = ed.course.peek();
     if (again >= 0 && course) {
-      const g = course.gates[again];
-      this.closing = again === 0 && course.gates.length > 2;
+      const g = course.gates[again], n = this.before(course.gates.length);
+      this.closing = !this.inserting && again === 0 && course.gates.length > 2;
       // The same gate twice in a row cannot be flown
-      this.use = !this.closing && g.object && again !== course.gates.length - 1 && again !== 0 ? { id: g.object, opening: g.opening ?? 0 } : null;
+      this.use = !this.closing && g.object && again !== n - 1 && again !== n && again !== 0 ? { id: g.object, opening: g.opening ?? 0 } : null;
       ed.stage.setGhost(null); this.spot = null;
       return;
     }
@@ -74,7 +88,7 @@ export class GateTool implements Tool {
         if (!taken || open.length > 1) { this.use = { id: hit.object, opening: best }; ed.stage.setGhost(null); this.spot = null; return; }
       }
     }
-    const pr = ed.prefs.peek(), pts = this.centers(), last = pts[pts.length - 1];
+    const pr = ed.prefs.peek(), pts = this.centers(), last = pts[this.before(pts.length) - 1];
     const towards = (q: { x: number; z: number }): number => (last ? yawOf(q.x - last[0], q.z - last[2]) : this.facing());
     const on = ed.pointer.alt ? hit : standBeside(ed, hit, wrapDeg(towards(hit.point) + this.twist));
     const p: Vec3 = [on.point.x, on.point.y, on.point.z];
@@ -95,7 +109,7 @@ export class GateTool implements Tool {
   put(): void {
     const { ed } = this;
     this.refresh();
-    if (this.closing) { this.close(); ed.setTool('select'); ed.notify(L('Lap closed. Press P to fly it.', 'Tur kapandı. Uçmak için P’ye bas.'), 'ok'); return; }
+    if (this.closing) { this.close(); ed.setTool('select'); ed.notify(L('Lap closed. Shift P starts the race.', 'Tur kapandı. Shift P yarışı başlatır.'), 'ok'); return; }
     if (!this.spot && !this.use) return;
     ed.history.begin(L('Add gate', 'Kapı ekle'));
     const course = ed.ensureCourse();
@@ -109,18 +123,19 @@ export class GateTool implements Tool {
       map = addObjects(map, [{ ...this.spot!, id: placed }]);
       gate = { object: placed };
     }
-    map = patchCourse(map, course, (c) => withGates(c, [...c.gates, gate]));
+    map = patchCourse(map, course, (c) => { const n = this.before(c.gates.length); return withGates(c, [...c.gates.slice(0, n), gate, ...c.gates.slice(n)]); });
     if (placed && ed.prefs.peek().autoAim) { this.auto.set(placed, this.twist); map = this.aim(map, course); }
     if (first || this.auto.has(map.courses.find((c) => c.id === course)!.gates[0]?.object ?? '')) map = this.placeStart(map, course, first);
     ed.history.preview(map, []);
     ed.history.commit();
+    if (gate.object) this.added.push(gate.object);
     this.twist = 0;
     this.stale = true;
     ed.refreshHints();
   }
   /** Does the course reach this opening from its back? Dive openings keep their direction. */
   private fromBehind({ id, opening }: { id: string; opening: number }): boolean {
-    const { ed } = this, pts = this.centers(), last = pts[pts.length - 1], o = ed.stage.info(id)?.openings[opening], m = ed.stage.matrix(id);
+    const { ed } = this, pts = this.centers(), last = pts[this.before(pts.length) - 1], o = ed.stage.info(id)?.openings[opening], m = ed.stage.matrix(id);
     if (!o || !m) return false;
     const at = composeMatrix(o.pos, o.rot).premultiply(m), way = new THREE.Vector3(0, 0, -1).transformDirection(at);
     const from = last ? new THREE.Vector3(...last) : ed.cam.pos;
@@ -139,13 +154,13 @@ export class GateTool implements Tool {
   /** Turns the gates of this session along the course. The direction out of a gate is known once the next one stands. */
   private aim(map: MapDef, course: string, closed = false): MapDef {
     const c = map.courses.find((x) => x.id === course)!;
-    const at = c.gates.map((g): Xform | null => { const o = g.object && map.objects.find((x) => x.id === g.object); return o ? objectXform(o, this.ed.ground) : null; });
-    if (at.some((x) => !x)) return map;
-    const yaws = flowYaws(at.map((x) => x!.pos), closed);
+    const at = gatePlaces(map, c, this.ed.ground);
+    if (!at) return map;
+    const yaws = flowYaws(at.map((x) => x.pos), closed || this.inserting && isCircuit(c)), n = this.before(c.gates.length - 1);
     const turn = new Map<string, Xform>();
     c.gates.forEach((g, i) => {
-      const x = at[i]!, extra = this.auto.get(g.object ?? '');
-      if (extra === undefined || i < c.gates.length - 2 && i !== 0) return;
+      const x = at[i], extra = this.auto.get(g.object ?? '');
+      if (extra === undefined || (this.inserting ? Math.abs(i - n) > 1 : i < c.gates.length - 2 && i !== 0)) return;
       if (c.gates.length === 1) return;
       turn.set(refObject(g.object!), { ...x, rot: [x.rot[0], round(wrapDeg(yaws[i] + extra), 0.1), x.rot[2]] });
     });
@@ -178,7 +193,7 @@ export class GateTool implements Tool {
   update(): void { if (this.stale) { this.stale = false; this.refresh(); } }
 
   draw(o: Overlay): void {
-    const { ed } = this, pts = this.centers(), n = pts.length;
+    const { ed } = this, pts = this.centers(), n = this.before(pts.length);
     const info = ed.stage.info(GHOST), m = ed.stage.matrix(GHOST);
     let at: THREE.Vector3 | null = null;
     if (this.spot && info && m) {
@@ -202,6 +217,7 @@ export class GateTool implements Tool {
     } else if (this.closing) { const q = o.project(...pts[0]); if (q) o.plate(q.x, q.y, ed.text(L('Close the lap', 'Turu kapat')), { bg: '#43c07c', ink: INK, size: 15 }); at = new THREE.Vector3(...pts[0]); }
     if (at && n) {
       o.line(new THREE.Vector3(...pts[n - 1]), at, { color: ACCENT, width: 2, dash: [8, 6] });
+      if (this.inserting && pts[n]) o.line(at, new THREE.Vector3(...pts[n]), { color: ACCENT, width: 2, dash: [8, 6] });
       const d = at.distanceTo(new THREE.Vector3(...pts[n - 1]));
       o.text(ed.pointer.x + 18, ed.pointer.y + 26, `${d.toFixed(1)} m${this.lift ? `  +${this.lift} m` : ''}`, '#ffffff');
     }
@@ -209,7 +225,7 @@ export class GateTool implements Tool {
   hints(): Hint[] {
     return [
       { keys: ['Click', 'G'], text: L('add the next gate', 'sıradaki kapıyı ekle') }, { keys: ['Wheel', 'R'], text: L('turn', 'döndür') }, { keys: ['Shift Wheel'], text: L('height', 'yükseklik') },
-      { keys: ['Click 1'], text: L('close the lap', 'turu kapat') }, { keys: ['Esc'], text: L('done', 'bitir') },
+      ...(this.inserting ? [] : [{ keys: ['Click 1'], text: L('close the lap', 'turu kapat') }]), { keys: ['Esc'], text: L('done', 'bitir') },
     ];
   }
   cursor(): string { return 'crosshair'; }

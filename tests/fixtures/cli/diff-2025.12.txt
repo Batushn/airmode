@@ -1,0 +1,65 @@
+# diff all
+
+# version
+# Betaflight / STM32H743 (SH74) 2025.12.1 Jan 11 2026 / 09:12:44 (5c1f5ab) MSP API: 1.47
+# board: manufacturer_id: MTKS, board_name: MATEKH743
+
+# start the command batch
+batch start
+
+# reset configuration to default settings
+defaults nosave
+
+mcu_id 001f00313133510e37363938
+signature 
+
+# name: seven
+
+# feature
+feature OSD
+feature GPS
+
+# serial
+serial UART6 64 115200 57600 0 115200
+
+# aux
+aux 0 0 0 1700 2100 0 0
+
+# master
+set gyro_lpf1_static_hz = 0
+set gyro_lpf1_dyn_min_hz = 0
+set gyro_lpf1_dyn_max_hz = 0
+set motor_idle = 400
+set dshot_bidir = ON
+set dyn_notch_count = 2
+set rpm_filter_weights = 100,0,60
+set craft_name = seven
+set pilot_name = nobody
+set position_alt_source = DEFAULT
+
+profile 0
+
+# profile 0
+set p_roll = 62
+set d_roll = 41
+set d_max_roll = 55
+set d_max_pitch = 0
+set tpa_mode = PD
+set tpa_low_rate = 10
+set mixer_type = EZLANDING
+set ez_landing_threshold = 25
+
+# restore original profile selection
+profile 0
+
+rateprofile 0
+
+# rateprofile 0
+set rates_type = QUICK
+set roll_rc_rate = 120
+set roll_srate = 85
+set roll_expo = 30
+set thr_hover = 28
+
+# save configuration
+save

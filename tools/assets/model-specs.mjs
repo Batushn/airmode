@@ -8,7 +8,7 @@
 // solid     triangles of the collision mesh, 0 = none (the bounding box is good enough, or you fly through)
 // origin    bottom (default) | top (hangs from a ceiling) | wall (centre bottom of the back plane) | keep
 // scale     corrects sources that are not in real size
-// glass     { material: alpha } plain transparent glass, `opaque` = dark reflecting pane
+// glass     { material: alpha } plain transparent glass, `opaque` = dark reflecting pane, [r, g, b] = the same with its own tint
 // cut       { material: alpha map of the API } alpha tested
 // veil      the same, blended: wire mesh
 // drop      node or material names (RegExp) that are left out
@@ -23,8 +23,8 @@
 export const TEX = { S: [512, 512, 256], M: [1024, 512, 512], L: [1024, 1024, 512], XL: [2048, 2048, 1024], CLIFF: [2048, 2048, 512], FACADE: [1024, 1024, 512] };
 
 export const GROUPS = {
-  rocks: { tris: 6000, tex: TEX.L, normal: { rdo: 5 }, bake: true, solid: 500, tags: ['rock', 'nature'], twoSided: false },
-  wood: { tris: 6000, tex: TEX.L, normal: { rdo: 5 }, bake: true, solid: 400, tags: ['wood', 'nature'], twoSided: false },
+  rocks: { tris: 6000, tex: TEX.L, normal: { rdo: 7 }, bake: true, solid: 500, tags: ['rock', 'nature'], twoSided: false },
+  wood: { tris: 6000, tex: TEX.L, normal: { rdo: 7 }, bake: true, solid: 400, tags: ['wood', 'nature'], twoSided: false },
   plants: { tris: 7000, tex: TEX.M, solid: 0, foliage: true, tags: ['plant', 'nature'] },
   industrial: { tris: 5000, tex: TEX.M, solid: 200, tags: ['industrial'] },
   urban: { tris: 5000, tex: TEX.M, solid: 250, tags: ['urban'] },
@@ -118,7 +118,7 @@ export const SPECS = {
   weed_plant_02: { main: 'a', cut: { weed_plant_02: 'Alpha' }, tex: TEX.S, modules: each(/_([a-e])_LOD0$/) },
 
   // ── industrial
-  modular_factory_facade: { main: 'window_centered_large_01', tris: 4000, lods: [0.4, 0.1], tex: TEX.FACADE, normal: { rdo: 5 }, solid: 150, glass: { modular_factory_facade_windows_glass: 'opaque' }, modules: facade, tags: ['facade', 'kit'], twoSided: false },
+  modular_factory_facade: { main: 'window_centered_large_01', tris: 4000, lods: [0.4, 0.1], tex: TEX.FACADE, normal: { rdo: 8 }, solid: 150, glass: { modular_factory_facade_windows_glass: 'opaque' }, modules: facade, tags: ['facade', 'kit'], twoSided: false },
   modular_fire_escape: { main: 'storey', tris: 7000, lods: [0.34, 0.12], near: 2.6, solid: 400, modules: fireEscape, tags: ['kit'] },
   modular_chainlink_fence: {
     main: 'panel_2m', tris: 3000, solid: 60, veil: { modular_chainlink_fence_wire: 'wire_alpha' }, tags: ['fence', 'kit'],
@@ -163,7 +163,7 @@ export const SPECS = {
   drill_press_01: { tris: 8000, solid: 250 },
 
   // ── urban
-  modular_urban_apartments_facade: { main: 'window_centered_large_01', tris: 5000, lods: [0.4, 0.1], tex: TEX.FACADE, normal: { rdo: 5 }, solid: 150, glass: { modular_urban_apartments_facade_glass: 'opaque' }, modules: facade, tags: ['facade', 'kit'], twoSided: false },
+  modular_urban_apartments_facade: { main: 'window_centered_large_01', tris: 5000, lods: [0.4, 0.1], tex: TEX.FACADE, normal: { rdo: 8 }, solid: 150, glass: { modular_urban_apartments_facade_glass: [0.1, 0.105, 0.115] }, modules: facade, tags: ['facade', 'kit'], twoSided: false },
   street_lamp_01: { tris: 7000, glass: { street_lamp_01_glass: 0.3 }, tags: ['light'] },
   street_lamp_02: { tris: 6000, glass: { street_lamp_02_glass: 0.3 }, tags: ['light'] },
   fire_hydrant: { main: 'clean', tris: 5000, solid: 150, modules: (names) => [{ id: 'clean', nodes: names.filter((n) => !/aged/.test(n)) }, { id: 'aged', nodes: names.filter((n) => /aged/.test(n)) }] },
@@ -173,8 +173,8 @@ export const SPECS = {
   water_manhole_cover: { tris: 2500, tex: TEX.M, solid: 0 },
   ocean_buoy: { tris: 6000 }, lateral_sea_marker: { tris: 7000 },
   lifebuoy: { tris: 3000, tex: TEX.S, solid: 120 },
-  modular_wooden_pier: { main: 'section_02', tris: 6000, tex: TEX.L, solid: 400, tags: ['kit', 'pier'], modules: (names) => each(/_(section_\d+|planks|poles)$/)(names).map((m) => ({ ...m, ...PIER[m.id] })) },
-  dutch_ship_medium: { tris: 26000, tex: TEX.L, solid: 2500, origin: 'keep', cut: { dutch_ship_medium_sails: 'sails_alpha' }, twoSidedMaterials: /sails/ },
+  modular_wooden_pier: { main: 'section_02', tris: 6000, tex: TEX.L, normal: { rdo: 7 }, solid: 400, tags: ['kit', 'pier'], modules: (names) => each(/_(section_\d+|planks|poles)$/)(names).map((m) => ({ ...m, ...PIER[m.id] })) },
+  dutch_ship_medium: { tris: 26000, tex: TEX.L, normal: { rdo: 7 }, solid: 2500, origin: 'keep', cut: { dutch_ship_medium_sails: 'sails_alpha' }, twoSidedMaterials: /sails/ },
 
   // ── indoor
   sofa_03: { cut: { sofa_03_fringe: 'opacity' } },

@@ -6,6 +6,7 @@ import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Vec3 } from '../
 import { I, S } from '../sim/gen';
 import { demoSticks, hud, note, type LessonGoalView } from '../ui/hud-state';
 import { gateAt } from './gate-math';
+import { courseGates, courseRoute } from './lesson-course';
 import { LessonMarkers } from './lesson-markers';
 import { LessonCues } from './lessons/cues';
 import { GatesGoal, type Gauge } from './lessons/goals';
@@ -18,15 +19,13 @@ const p = new Vector3();
 const q = new Quaternion();
 const e = new Vector3();
 
-/** Opening of a map gate in the words of the lessons. */
-function specOf(g: ResolvedGate): GateSpec {
-  p.setFromMatrixPosition(g.matrix);
-  e.set(-g.matrix.elements[8], -g.matrix.elements[9], -g.matrix.elements[10]).normalize();
-  return { at: [p.x, p.y, p.z], heading: (Math.atan2(e.x, -e.z) * 180) / Math.PI, pitch: (Math.asin(Math.max(-1, Math.min(1, e.y))) * 180) / Math.PI, size: g.size, both: g.both, shape: g.kind === 'flag' ? 'flag' : 'rect' };
-}
 const resolved = (g: GateSpec): ResolvedGate => gateAt(g.at, -g.heading, [g.size[0], g.size[1]], { pitch: g.pitch ?? 0, both: g.both, kind: g.shape === 'flag' ? 'flag' : 'gate' });
 
-function gaugeText(g: Gauge): string { const v = `${Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? Math.round(g.value) : g.value.toFixed(1)}${g.unit === '°' || g.unit === '%' ? '' : ' '}${g.unit}`; return lang.peek() === 'tr' ? v.replace('.', ',') : v; }
+function gaugeText(g: Gauge): string {
+  const n = Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? String(Math.round(g.value)) : g.value.toFixed(1), tr = lang.peek() === 'tr';
+  if (g.unit === '%') return tr ? `%${n}` : `${n}%`;
+  return (tr ? n.replace('.', ',') : n) + (g.unit === '°' ? '°' : ` ${tr && g.unit === 's' ? 'sn' : g.unit}`);
+}
 
 /** A demonstration under way: first from outside, short ones a second time through the goggles. */
 interface Show { ghost: StepGhost; t: number; round: 0 | 1; rounds: 1 | 2; speed: number; guest: Guest }
@@ -40,7 +39,7 @@ export class Training implements SessionExtension {
   readonly runner: LessonRunner;
   private readonly markers = new LessonMarkers();
   private readonly cues = new LessonCues();
-  private readonly courses: Record<string, GateSpec[]> = {};
+  private readonly courses: Record<string, GateSpec[]>;
   private gates: ResolvedGate[] = [];
   private epoch = -1;
   private ghosts: StepGhost[] | null = null;
@@ -54,7 +53,7 @@ export class Training implements SessionExtension {
   constructor(private readonly s: Session, readonly def: LessonDef) {
     const { sim, engine } = s.deps;
     this.gameplay = { ...def.gameplay };
-    s.req.map.courses.forEach((c, i) => { this.courses[c.id] = this.courses[`#${i}`] = (s.world.gates[i] ?? []).map(specOf); });
+    this.courses = courseGates(s.req.map, s.world.gates);
     const host: LessonHost = {
       sim: {
         get state() { return sim.state; }, get input() { return sim.input; },
@@ -90,10 +89,11 @@ export class Training implements SessionExtension {
     const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en} ${h.tip.en}`, tr: `${h.message.tr} ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
     return {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: h.text, focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
-      waiting: h.confirm, tip, again: h.again, attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft,
+      waiting: h.confirm, tip, again: h.again, attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
       next: h.confirm ? this.next : undefined, skip: h.phase === 'fly' || h.phase === 'fail' || h.phase === 'ready' ? this.skip : undefined, demo: this.hasDemo ? this.demo : undefined,
     };
   }
+  private readonly slowmo = (): void => { this.s.deps.input.trigger('slowmo'); };
   private readonly next = (): void => this.runner.next();
   private readonly skip = (): void => this.runner.skip();
   private get hasDemo(): boolean { const t = this.runner.step?.goal.type; return t !== 'ack' && t !== 'sticks' && t !== 'arm' && this.runner.step?.demo !== false; }
@@ -101,7 +101,7 @@ export class Training implements SessionExtension {
   /** The bot has flown the lesson ahead of time. Its flight takes the place of the own drone, with its sticks on the card. */
   private readonly demo = (): void => {
     const { runner, s } = this;
-    this.ghosts ??= flyLesson(this.def, { ground: this.ground, courses: this.courses, spots: this.spots, spawns: this.spawns, record: true }).ghosts;
+    this.ghosts ??= flyLesson(this.def, { ground: this.ground, courses: this.courses, spots: this.spots, spawns: this.spawns, record: true, ...(this.def.map ? { route: courseRoute(s.req.map, s.world.gates, s.craft, s.clear) } : {}) }).ghosts;
     const ghost = this.ghosts.find((x) => x.step === runner.index);
     if (!ghost) { note(L('No demonstration for this step', 'Bu adımın gösterimi yok')); return; }
     const speed = QUICK.includes(runner.step.goal.type) ? 0.5 : 1, los = this.def.camera === 'los';
@@ -150,6 +150,7 @@ export class Training implements SessionExtension {
       this.cardT += dt;
       if (input.throttle < 0.04) this.low = true; else if (this.low && this.cardT > 0.8 && input.throttle > 0.12 && this.runner.flight.armed) { this.low = false; runner.next(); }
     } else { this.cardT = 0; this.low = false; }
+    if (runner.phase === 'fly' && this.s.pace < 1) runner.slowed = true;
     runner.update(input, dt);
     if (runner.epoch !== this.epoch) this.enter();
     const goal = runner.goal;

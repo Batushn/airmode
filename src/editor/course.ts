@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { CourseDef, GateDef, MapDef, ResolvedGate, Vec3 } from '../core/types';
 import { L } from '../core/i18n';
-import { dirOf, round, yawOf } from './xform';
+import { dirOf, objectXform, refObject, round, setXforms, wrapDeg, yawOf, type Ground, type Xform } from './xform';
 import { getPrefab } from '../world/prefabs/registry';
 import { planLine, speedProfile, type CraftLimits } from '../game/line';
 import { isCircuit } from '../game/race';
@@ -73,6 +73,32 @@ export function flowYaws(pts: readonly Vec3[], closed: boolean): number[] {
     if (Math.hypot(x, z) < 0.05 && a) return yawOf(p[0] - a[0], p[2] - a[2]);
     return Math.hypot(x, z) < 1e-6 ? 0 : yawOf(x, z);
   });
+}
+/** Where the gates of a course stand, null while one of them points to nothing. */
+export function gatePlaces(map: MapDef, c: CourseDef, ground: Ground): Xform[] | null {
+  const byId = new Map(map.objects.map((o) => [o.id, o])), out: Xform[] = [];
+  for (const g of c.gates) {
+    const o = g.object ? byId.get(g.object) : undefined;
+    if (o) out.push(objectXform(o, ground)); else if (g.pos) out.push({ pos: g.pos, rot: g.rot ?? [0, 0, 0], scale: [1, 1, 1] }); else return null;
+  }
+  return out;
+}
+/**
+ * Turns every gate along the way the course flows. `facing` is the heading of the opening inside its piece, null when the piece has to stay:
+ * buildings, dive gates. Towers that are flown more than once stay too.
+ */
+export function aimCourse(map: MapDef, id: string, ground: Ground, facing: (g: GateDef) => number | null): MapDef {
+  const c = map.courses.find((x) => x.id === id), at = c && c.gates.length > 1 ? gatePlaces(map, c, ground) : null;
+  if (!c || !at) return map;
+  const yaws = flowYaws(at.map((x) => x.pos), isCircuit(c)), uses = new Map<string, number>(), turn = new Map<string, Xform>();
+  for (const x of map.courses) for (const g of x.gates) if (g.object) uses.set(g.object, (uses.get(g.object) ?? 0) + 1);
+  let gates = c.gates;
+  c.gates.forEach((g, i) => {
+    if (!g.object) { if (Math.abs(wrapDeg(yaws[i] - (g.rot?.[1] ?? 0))) > 0.1) gates = gates.map((x, k) => (k === i ? { ...x, rot: [x.rot?.[0] ?? 0, round(yaws[i], 0.1), x.rot?.[2] ?? 0] as Vec3 } : x)); return; }
+    const own = uses.get(g.object) === 1 ? facing(g) : null;
+    if (own !== null && Math.abs(wrapDeg(yaws[i] - own - at[i].rot[1])) > 0.1) turn.set(refObject(g.object), { ...at[i], rot: [at[i].rot[0], round(wrapDeg(yaws[i] - own), 0.1), at[i].rot[2]] });
+  });
+  return turn.size || gates !== c.gates ? patchCourse(setXforms(map, turn, ground), id, (x) => withGates(x, gates)) : map;
 }
 /** Start block behind gate 1, looking through it. */
 export function startBlock(gate: { pos: Vec3; yaw: number }, distance: number): { pos: Vec3; yaw: number; snap: true } {

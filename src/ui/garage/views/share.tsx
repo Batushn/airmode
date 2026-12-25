@@ -20,7 +20,7 @@ export function ShareDialog({ drone, onClose }: { drone: DroneConfig | null; onC
     <Dialog open onClose={onClose} title={t(L('Share {n}', '{n} paylaş'), { n: drone.name })} size="m" actions={<>
       <Button variant="primary" icon="copy" onClick={() => void copyText(code, L('Code copied', 'Kod kopyalandı'))}>{t(L('Copy code', 'Kodu kopyala'))}</Button>
       <Button icon="data" onClick={() => { download(fileName(drone), fileOf(drone)); toast(L('File saved', 'Dosya kaydedildi'), { kind: 'ok' }); }}>{t(L('Save as file', 'Dosya olarak kaydet'))}</Button></>}>
-      <p>{t(L('Parts, setup, tune and colours are all in this code. Whoever pastes it into their garage gets the same drone.', 'Parçalar, ayarlar, tune ve renkler bu kodun içinde. Garajına yapıştıran herkes aynı drone\'a sahip olur.'))}</p>
+      <p>{t(L('Parts, setup, tune and colours are all in this code. Whoever pastes it into their garage gets the same drone.', 'Parçalar, ayarlar, tune ve renkler bu kodun içinde. Garajına yapıştıran herkes aynı drone’a sahip olur.'))}</p>
       <textarea class="g-code" readOnly rows={5} value={code} aria-label={t(L('Share code', 'Paylaşım kodu'))} onFocus={(e) => e.currentTarget.select()} />
     </Dialog>
   );

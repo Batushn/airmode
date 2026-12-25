@@ -86,11 +86,18 @@ function beside(o: Offset, hit: boolean): L10n {
   return o.up > 0 ? say('You flew {n} m above the gate. Ease off the throttle earlier.', 'Kapının {n} m üstünden geçtin. Gazı daha erken al.', far, 1) : say('You flew {n} m below the gate. Hold the height with a little more throttle.', 'Kapının {n} m altından geçtin. İrtifayı biraz daha gazla koru.', far, 1);
 }
 
+function touchdown(d: Diary): L10n | null {
+  const shut = d.time(1, (r) => r('thr') < d.hover * 0.4 && r('agl') > 0.25), v = -Math.min(d.at('vy', 0.04), d.at('vy', 0.08), d.at('vy', 0.12));
+  if (shut > 0.12) return say('You closed the throttle while still in the air. Keep it a little open until the drone stands on the ground.', 'Gazı henüz havadayken kapattın. Drone yere oturana kadar biraz açık kalsın.');
+  return v > 1.5 ? say('You came down with {n} m/s. In the last metre add a little throttle until the drone almost floats.', 'Yere {n} m/s ile indin. Son metrede biraz gaz ekle, drone neredeyse süzülsün.', v, 1) : null;
+}
+
 /** Leaving the line of a path or an orbit. */
-function strayed(d: Diary): L10n | null {
-  if (d.time(2.5, (r) => Math.abs(r('wy')) > 30 && Math.abs(r('bank')) < 12 && r('hs') > 2.5) > 0.9) return say('You turned with yaw alone: the nose came around, the drone kept going straight. Roll starts the turn, yaw follows.', 'Yalnız yaw ile döndün: burun döndü, drone düz gitmeye devam etti. Virajı roll başlatır, yaw peşinden gelir.');
+function strayed(d: Diary, goal: GoalState): L10n | null {
+  if (d.time(2.5, (r) => Math.abs(r('bank')) < 10 && r('hs') > 1.5 && (Math.abs(r('wy')) > 11 || Math.abs(r('slip')) > 25)) > 1.1) return say('You turned with yaw alone: the nose came around, the drone kept going straight. Roll starts the turn, yaw follows.', 'Yalnız yaw ile döndün: burun döndü, drone düz gitmeye devam etti. Virajı roll başlatır, yaw peşinden gelir.');
   if (d.time(2.5, (r) => Math.abs(r('bank')) > 18 && Math.abs(r('yaw')) < 0.06 && Math.abs(r('slip')) > 18) > 0.9) return say('You banked without yaw, so the nose did not follow the turn. Add yaw to the same side.', 'Yaw vermeden yatırdın, burun viraja uymadı. Aynı yöne yaw da ekle.');
-  if (d.at('hs', 0.3) > 8) return say('You were flying {n} km/h, too much for this line. Raise the nose before the turn, not in it.', 'Hızın {n} km/h idi, bu çizgi için fazla. Burnu virajın içinde değil, öncesinde kaldır.', d.at('hs', 0.3) * 3.6);
+  const top = goal.gauges.find((g) => g.id === 'speed')?.max ?? Infinity;
+  if (d.at('hs', 0.3) > Math.min(top, 14)) return say('You were flying {n} km/h, too much for this line. Raise the nose before the turn, not in it.', 'Hızın {n} km/h idi, bu çizgi için fazla. Burnu virajın içinde değil, öncesinde kaldır.', d.at('hs', 0.3) * 3.6);
   return null;
 }
 
@@ -110,6 +117,7 @@ export function diagnose(id: FailId, type: GoalType, mode: number, d: Diary, goa
   switch (id) {
     case 'missed_gate': return goal.beside ? beside(goal.beside, false) : null;
     case 'crash': {
+      if (type === 'land') return touchdown(d) ?? fell(id, type, mode, d);
       // At the frame of the gate the frame is the answer, unless the drone fell out of the sky
       const o = goal.near?.();
       if (o && Math.abs(d.at('vy', 0.15)) < 5 && d.at('uy', 0.2) > -0.2) return beside(o, true);
@@ -119,16 +127,12 @@ export function diagnose(id: FailId, type: GoalType, mode: number, d: Diary, goa
       if (type === 'land') return null;
       if (type === 'recover' && d.time(1.5, (r) => r('tilt') > 60 && r('thr') > d.hover * 1.6) > 0.2) return say('You opened the throttle while the drone was still on its side. Level it first, then give throttle.', 'Drone hâlâ yan yatarken gazı açtın. Önce düzelt, sonra gaz ver.');
       return fell(id, type, mode, d);
-    case 'hard_landing': {
-      const shut = d.time(1, (r) => r('thr') < d.hover * 0.4 && r('agl') > 0.25), v = -Math.min(d.at('vy', 0.04), d.at('vy', 0.08), d.at('vy', 0.12));
-      if (shut > 0.12) return say('You closed the throttle while still in the air. Keep it a little open until the drone stands on the ground.', 'Gazı henüz havadayken kapattın. Drone yere oturana kadar biraz açık kalsın.');
-      return v > 0.5 ? say('You came down with {n} m/s. In the last metre add a little throttle until the drone almost floats.', 'Yere {n} m/s ile indin. Son metrede biraz gaz ekle, drone neredeyse süzülsün.', v, 1) : null;
-    }
+    case 'hard_landing': return touchdown(d);
     case 'ceiling': case 'bounds': {
       const up = d.time(5, (r) => r('thr') > d.hover * 1.15 && r('vy') > 0.8);
       return up > 0.8 ? say('You kept climbing because the throttle stayed above the hover point. Here that is about {n} percent: go back to it before you are high enough.', 'Gaz hover noktasının üstünde kaldığı için tırmanmaya devam ettin. Bu nokta burada yaklaşık %{n}: yeterince yükselmeden oraya dön.', d.hover * 100) : null;
     }
-    case 'lost_path': return strayed(d);
+    case 'lost_path': return strayed(d, goal);
     case 'time': { const w = Object.entries(d.wrong).sort((a, b) => b[1] - a[1])[0]; return w && w[1] > 3 ? LOST[w[0] as ViolationId] ?? null : null; }
     default: return null;
   }

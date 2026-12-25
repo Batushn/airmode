@@ -45,13 +45,13 @@ function Styles({ drone }: { drone: DroneConfig }) {
   const [rates, setRates] = useState(true);
   return (
     <div class="g-styles">
-      <p class="g-intro">{t(L('Pick how you want to fly. The gains fit the size and weight of this drone.', 'Nasıl uçmak istediğini seç. Kazançlar bu drone\'un boyuna ve ağırlığına uyar.'))}</p>
+      <p class="g-intro">{t(L('Pick how you want to fly. The gains fit the size and weight of this drone.', 'Nasıl uçmak istediğini seç. Kazançlar bu drone’un boyuna ve ağırlığına uyar.'))}</p>
       <div role="radiogroup" aria-label={t(L('Flying style', 'Uçuş stili'))}>
         {STYLES.map((s) => { const tune = applyStyle(drone, s, rates), on = sameTune(drone, tune, drone.tune); return (
-          <button key={s.id} type="button" role="radio" aria-checked={on} class="g-style" onPointerEnter={hoverSound} onClick={() => { clickSound(); if (!on) { edit((d) => ({ ...d, tune, sliders: undefined })); toast(L(`${s.name.en} tune is on ${draft.peek()?.name}`, `${draft.peek()?.name} artık ${s.name.tr} tune'unda`), { action: { label: L('Undo', 'Geri al'), run: undo } }); } }}>
+          <button key={s.id} type="button" role="radio" aria-checked={on} class="g-style" onPointerEnter={hoverSound} onClick={() => { clickSound(); if (!on) { edit((d) => ({ ...d, tune, sliders: undefined })); toast(L(`${s.name.en} tune is on ${draft.peek()?.name}`, `${draft.peek()?.name} artık ${s.name.tr} tune’unda`), { action: { label: L('Undo', 'Geri al'), run: undo } }); } }}>
             <Curve s={s} /><span><b>{t(s.name)}</b><small>{t(s.text)}</small></span></button>); })}
       </div>
-      <Toggle label={t(L('Also set the rates of this style', 'Bu stilin rate\'lerini de ayarla'))} hint={t(L('Off keeps the stick feel you are used to.', 'Kapalıyken alıştığın stik hissi kalır.'))} value={rates} onChange={setRates} />
+      <Toggle label={t(L('Also set the rates of this style', 'Bu stilin rate’lerini de ayarla'))} hint={t(L('Off keeps the stick feel you are used to.', 'Kapalıyken alıştığın stick hissi kalır.'))} value={rates} onChange={setRates} />
     </div>
   );
 }
@@ -61,18 +61,18 @@ function Styles({ drone }: { drone: DroneConfig }) {
 const SLIDERS: { title: L10n; items: { id: SliderId; label: L10n; help: L10n; min?: number }[] }[] = [
   { title: L('Main sliders', 'Ana kaydırıcılar'), items: [
     { id: 'master', label: L('Master', 'Master'), help: L('All gains together. Try this first when the drone feels loose or nervous.', 'Bütün kazançlar birlikte. Drone gevşek ya da gergin hissettiriyorsa önce bunu dene.'), min: 20 },
-    { id: 'pi', label: L('Tracking', 'Takip'), help: L('P and I. More follows the stick tighter, too much shakes.', 'P ve I. Fazlası stiki daha sıkı takip eder, çok fazlası titretir.'), min: 20 },
-    { id: 'd', label: L('Damping', 'Sönümleme'), help: L('D. The brake against bounce and propwash. Too much heats the motors.', 'D. Sekmeye ve propwash\'a karşı fren. Çok fazlası motorları ısıtır.') },
-    { id: 'ff', label: L('Stick response', 'Stik tepkisi'), help: L('Feedforward. More feels direct, less feels smooth.', 'Feedforward. Fazlası doğrudan, azı yumuşak hissettirir.') },
+    { id: 'pi', label: L('Tracking', 'Takip'), help: L('P and I. More follows the stick tighter, too much shakes.', 'P ve I. Fazlası sticki daha sıkı takip eder, çok fazlası titretir.'), min: 20 },
+    { id: 'd', label: L('Damping', 'Sönümleme'), help: L('D. The brake against bounce and propwash. Too much heats the motors.', 'D. Sekmeye ve propwash’a karşı fren. Çok fazlası motorları ısıtır.') },
+    { id: 'ff', label: L('Stick response', 'Stick tepkisi'), help: L('Feedforward. More feels direct, less feels smooth.', 'Feedforward. Fazlası doğrudan, azı yumuşak hissettirir.') },
   ] },
   { title: L('Fine balance', 'İnce denge'), items: [
     { id: 'i', label: L('Drift and wobble', 'Kayma ve salınım'), help: L('I alone. More holds the angle in wind, too much wobbles after a flip.', 'Sadece I. Fazlası rüzgârda açıyı tutar, çok fazlası flip sonunda salınır.') },
-    { id: 'd_max', label: L('Extra damping in fast moves', 'Hızlı harekette ek fren'), help: L('How far D rises while the drone moves fast. 0 keeps D constant.', 'Drone hızlı hareket ederken D\'nin ne kadar yükseldiği. 0\'da D sabit kalır.') },
-    { id: 'pitch_pi', label: L('Pitch tracking', 'Pitch takibi'), help: L('Long frames with the battery along them are heavier on pitch and like more.', 'Bataryası boyuna duran uzun gövdeler pitch\'te ağırdır, daha fazlasını sever.') },
+    { id: 'd_max', label: L('Extra damping in fast moves', 'Hızlı harekette ek fren'), help: L('How far D rises while the drone moves fast. 0 keeps D constant.', 'Drone hızlı hareket ederken D’nin ne kadar yükseldiği. 0’da D sabit kalır.') },
+    { id: 'pitch_pi', label: L('Pitch tracking', 'Pitch takibi'), help: L('Long frames with the battery along them are heavier on pitch and like more.', 'Bataryası boyuna duran uzun gövdeler pitch’te ağırdır, daha fazlasını sever.') },
     { id: 'pitch_d', label: L('Pitch damping', 'Pitch sönümlemesi'), help: L('Raise it when only the end of a flip bounces.', 'Sadece flip sonu sekiyorsa yükselt.') },
   ] },
   { title: L('Filters', 'Filtreler'), items: [
-    { id: 'gyro_filter', label: L('Gyro filters', 'Jiro filtreleri'), help: L('To the right: less filtering, less delay, more motor noise.', 'Sağa doğru: daha az filtre, daha az gecikme, daha çok motor gürültüsü.'), min: 10 },
+    { id: 'gyro_filter', label: L('Gyro filters', 'Gyro filtreleri'), help: L('To the right: less filtering, less delay, more motor noise.', 'Sağa doğru: daha az filtre, daha az gecikme, daha çok motor gürültüsü.'), min: 10 },
     { id: 'dterm_filter', label: L('D filters', 'D filtreleri'), help: L('To the right: a sharper D, but warmer motors.', 'Sağa doğru: daha keskin D, ama daha sıcak motorlar.'), min: 10 },
   ] },
 ];
@@ -88,7 +88,7 @@ function Sliders({ drone }: { drone: DroneConfig }) {
   };
   return (
     <div class="g-sliders">
-      <p class="g-intro">{t(L('The sliders of Betaflight with the same steps behind them. 100 is the default of a 5 inch quad.', 'Betaflight kaydırıcıları, arkasında aynı hesap var. 100, 5 inç bir drone\'un varsayılanıdır.'))}</p>
+      <p class="g-intro">{t(L('The sliders of Betaflight with the same steps behind them. 100 is the default of a 5 inch quad.', 'Betaflight kaydırıcıları, arkasında aynı hesap var. 100, 5 inç bir drone’un varsayılanıdır.'))}</p>
       {n > 0 && <div class="g-hand"><p>{t(n === 1 ? L('One gain was set by hand. It keeps its ratio when you move a slider.', 'Bir kazanç elle ayarlanmış. Kaydırıcıyı oynatınca oranını korur.') : L('{n} gains were set by hand. They keep their ratio when you move a slider.', '{n} kazanç elle ayarlanmış. Kaydırıcıyı oynatınca oranlarını korurlar.'), { n })}</p><Button size="s" onClick={() => setTune(pidsOf(s), { sliders: s })}>{t(L('Use slider values', 'Kaydırıcı değerlerini kullan'))}</Button></div>}
       {SLIDERS.map((g) => <section key={g.title.en}><h3>{t(g.title)}</h3>{g.items.map((i) => <Slider key={i.id} label={t(i.label)} hint={t(i.help)} value={s[i.id]} min={i.min ?? 0} max={200} step={5} default={NEUTRAL[i.id]} unit="%" onChange={(v) => set(i.id, v)} />)}</section>)}
     </div>
@@ -125,7 +125,7 @@ function Bench({ drone }: { drone: DroneConfig }) {
     <div class={`g-tune ${simple ? 'simple' : 'expert'}`}>
       <section class="g-panel g-tune-edit" data-hit>
         {simple
-          ? <Tabs shoulder class="g-tune-tabs" label={t(L('What to tune', 'Ne ayarlanacak'))} value={simpleTab.value} onChange={(v) => { simpleTab.value = v; }} tabs={[{ id: 'style', label: t(L('Style', 'Stil')) }, { id: 'sliders', label: t(L('Sliders', 'Kaydırıcılar')) }, { id: 'rates', label: t(L('Rates', 'Rate\'ler')) }]} />
+          ? <Tabs shoulder class="g-tune-tabs" label={t(L('What to tune', 'Ne ayarlanacak'))} value={simpleTab.value} onChange={(v) => { simpleTab.value = v; }} tabs={[{ id: 'style', label: t(L('Style', 'Stil')) }, { id: 'sliders', label: t(L('Sliders', 'Kaydırıcılar')) }, { id: 'rates', label: t(L('Rates', 'Rate’ler')) }]} />
           : <div class="g-tune-nav">
               <TextField hideLabel icon="search" label={t(L('Find a setting', 'Ayar bul'))} placeholder={t(L('Find a setting', 'Ayar bul'))} value={query.value} onChange={(v) => { query.value = v; }} maxLength={40} />
               <Tabs shoulder vertical size="s" label={t(L('Groups', 'Gruplar'))} value={q ? ('' as Expert) : expertTab.value} onChange={(v) => { query.value = ''; expertTab.value = v; }} tabs={[...TABS.map((x) => ({ id: x.id as Expert, label: t(x.label), ...(counts.get(x.id) ? { badge: counts.get(x.id) } : {}) })), { id: 'changed' as Expert, label: t(L('Changed values', 'Değişen değerler')), ...(changedKeys.value.size ? { badge: changedKeys.value.size } : {}) }]} />
@@ -174,5 +174,5 @@ export function TunePanel() {
   useEffect(() => { if (ready) { const id = (app as { session?: { drone?: DroneConfig } | null }).session?.drone?.id; open(allDrones.peek().some((x) => x.id === id) ? id : settings.peek().drone_id); } live.value = true; return () => { live.value = false; flush(); }; }, [ready]);
   useUndoKeys();
   if (!d) return null;
-  return <div class="g-tuning g-inflight"><div class="g-inflight-bar"><p><Icon name="drone" size={1.2} /><b>{d.name}</b><span>{t(L('Changes are on the drone as soon as you make them.', 'Değişiklikler yaptığın anda drone\'da.'))}</span></p><Tools drone={d} /></div><Bench drone={d} /></div>;
+  return <div class="g-tuning g-inflight"><div class="g-inflight-bar"><p><Icon name="drone" size={1.2} /><b>{d.name}</b><span>{t(L('Changes are on the drone as soon as you make them.', 'Değişiklikler yaptığın anda drone’da.'))}</span></p><Tools drone={d} /></div><Bench drone={d} /></div>;
 }

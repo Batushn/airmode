@@ -18,7 +18,7 @@ export const chapters = signal<Chapter[]>([]);
 export const droneStats = signal<((d: DroneConfig) => DroneStats | null) | null>(null);
 export const contentReady = signal(false);
 
-export const infoOf = (m: MapDef, user = false): MapInfo => ({ id: m.id, name: m.name, blurb: m.blurb, category: m.category, scale: m.scale, difficulty: m.difficulty, tags: m.tags, size_m: m.terrain?.size ?? m.bounds.radius * 2, drone: m.drone, courses: m.courses, user, load: async () => m });
+export const infoOf = (m: MapDef, user = false): MapInfo => ({ id: m.id, name: m.name, blurb: m.blurb, category: m.category, scale: m.scale, difficulty: m.difficulty, tags: m.tags, size_m: m.terrain?.size ?? m.bounds.radius * 2, drone: m.drone, courses: user ? m.courses.filter((c) => c.gates.length > 0) : m.courses, user, load: async () => m });
 export const allMaps = computed<MapInfo[]>(() => [...builtinMaps.value, ...userMaps.value.map((m) => infoOf(m, true))]);
 export const mapInfo = (id: string | undefined) => allMaps.value.find((m) => m.id === id);
 export const allDrones = computed<DroneConfig[]>(() => [...presets.value, ...userDrones.value]);
@@ -51,7 +51,7 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     const full: SessionRequest = { ...req, map };
     hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };
     await app.start(full);
-    if (req.autopilot) return; // a demonstration is nothing to continue
+    if (req.autopilot || req.mode === 'editor_test') return; // a demonstration is nothing to continue, a test flight belongs to the designer
     lastSession.value = { map: map.id, course: req.course, mode: req.mode };
     try { localStorage.setItem(LAST, JSON.stringify(lastSession.value)); } catch { /* private window: forgotten after this visit */ }
   } catch (e) {

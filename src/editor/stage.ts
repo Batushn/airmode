@@ -46,6 +46,8 @@ const LABEL = {
   bake: L('Baking bounce light', 'Yansıyan ışık hesaplanıyor'),
 };
 
+/** What the bounce light was calculated from, besides the geometry. */
+const LIT_BY = ['sky', 'sky_rotation', 'sun_intensity', 'ambient_intensity', 'floodlight'] as const;
 /** Work that waits until the user pauses. */
 const IDLE = { terrain: false, scatter: false, water: false, layers: false, grass: false };
 
@@ -85,7 +87,7 @@ export class Stage {
     const d = diffMaps(this.applied, map);
     const hideChanged = hidden !== this.hidden;
     if (nothingChanged(d) && !hideChanged) { this.applied = map; return; }
-    const was = this.hidden;
+    const was = this.hidden, before = this.applied;
     this.hidden = hidden;
     this.applied = map;
     this.applyObjects(map, d, was);
@@ -99,6 +101,7 @@ export class Stage {
     if (d.terrain) this.applyTerrain(map, d.terrain);
     // Trees keep clear of gates and buildings, so they are placed again once the hand rests
     if (map.scatter.length && (d.added.length || d.updated.length || d.removed.length || d.courses || d.spawns)) this.slow.scatter = true;
+    if (d.env && LIT_BY.some((k) => JSON.stringify(before.env[k]) !== JSON.stringify(map.env[k]))) this.lightStale = true;
     if (d.added.length || d.updated.length || d.removed.length || d.terrain) { this.lightStale = true; this.engine.invalidateShadows(); }
     if (Object.values(this.slow).some(Boolean)) this.later();
   }
@@ -135,7 +138,7 @@ export class Stage {
     if (!show.length && !hide.length) return;
     this.world.batch(() => {
       for (const id of hide) this.world.removeObject(id);
-      for (const o of show) void this.world.updateObject(o).then(() => this.onCourses());
+      if (show.length) void Promise.all(show.map((o) => this.world.updateObject(o))).then(() => this.onCourses());
     });
   }
   private setEnv(env: MapDef['env']): void {

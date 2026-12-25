@@ -4,7 +4,7 @@ import { L, t } from '../../core/i18n';
 import type { SkyInfo } from '../../core/assets';
 import type { EnvDef, L10n } from '../../core/types';
 import { Button, clickSound, ColorField, Select, Slider, Toggle } from '../../ui/kit';
-import { MOODS, skyName } from '../presets';
+import { FLOODLIT, MOODS, skyName } from '../presets';
 import { Glyph, Section, useEditor } from './context';
 
 type Ambience = NonNullable<EnvDef['ambience']>[number];
@@ -33,16 +33,27 @@ export function EnvironmentPanel() {
   // Direction is where the wind comes from, like in a weather report; 0 is the far side of the map (-Z)
   const setWind = (s: number, deg: number, rest: Partial<typeof wind> = {}): void => { const a = (deg * Math.PI) / 180; set({ wind: { ...wind, ...rest, x: Math.round(-Math.sin(a) * s * 100) / 100, z: Math.round(Math.cos(a) * s * 100) / 100 } }); };
   const skies = Object.entries(ed.host.engine.assets.manifest.skies).sort((a, b) => KINDS.indexOf(a[1].kind) - KINDS.indexOf(b[1].kind));
+  const isNight = (sky: string): boolean => ed.host.engine.assets.manifest.skies[sky]?.kind === 'night';
+  const flood = env.floodlight, night = isNight(env.sky);
+  const NO_FLOOD = { floodlight: undefined, exposure: undefined, ambient_intensity: undefined };
+  const FLOOD = (): Partial<EnvDef> => ({ ...FLOODLIT, floodlight: { ...FLOODLIT.floodlight, radius: Math.min(Math.round(ed.map.bounds.radius), 400) } });
+  const setFlood = (patch: Partial<NonNullable<EnvDef['floodlight']>>): void => set({ floodlight: { ...flood!, ...patch } });
   const setGrade = (k: keyof typeof grade, v: number, n: number): void => set({ grade: put<NonNullable<EnvDef['grade']>, keyof typeof grade>(env.grade, k, v, n) });
   return (
     <div class="ed-scroll">
-      <Section title={t(L('Mood', 'Hava'))}><div class="ed-chips">{MOODS.filter((m) => !!m.room === !ed.map.terrain && ed.host.engine.assets.has('sky', m.env.sky)).map((m) => <button key={m.id} type="button" class="ed-chip" onClick={() => { clickSound(); ed.edit(L('Mood', 'Hava'), (map) => ({ ...map, env: structuredClone(m.env) })); }}>{t(m.name)}</button>)}</div></Section>
+      <Section title={t(L('Mood', 'Hava'))}><div class="ed-chips">{MOODS.filter((m) => !!m.room === !ed.map.terrain && ed.host.engine.assets.has('sky', m.env.sky)).map((m) => <button key={m.id} type="button" class="ed-chip" onClick={() => { clickSound(); ed.edit(L('Mood', 'Hava'), (map) => ({ ...map, env: { ...structuredClone(m.env), ...(m.env.floodlight ? FLOOD() : {}) } })); }}>{t(m.name)}</button>)}</div></Section>
       <Section title={t(L('Sky', 'Gökyüzü'))}>
-        <div class="ed-skies">{skies.map(([id, s]) => <button key={id} type="button" aria-pressed={env.sky === id} onClick={() => { clickSound(); set({ sky: id }, L('Sky', 'Gökyüzü')); }}><SkyPicture sky={s} /><span>{t(skyName(id))}</span></button>)}</div>
+        <div class="ed-skies">{skies.map(([id, s]) => <button key={id} type="button" aria-pressed={env.sky === id} onClick={() => { clickSound(); set({ sky: id, ...(flood && !isNight(id) ? NO_FLOOD : {}) }, L('Sky', 'Gökyüzü')); }}><SkyPicture sky={s} /><span>{t(skyName(id))}</span></button>)}</div>
         <Slider compact label={t(L('Turn the sun', 'Güneşi çevir'))} unit="°" min={0} max={360} step={1} default={0} value={env.sky_rotation ?? 0} onChange={(v) => set({ sky_rotation: v || undefined })} />
-        <Slider compact label={t(L('Brightness', 'Parlaklık'))} unit="EV" min={-3} max={3} step={0.1} default={0} value={env.exposure ?? 0} onChange={(v) => set({ exposure: v || undefined })} />
-        <Slider compact label={t(L('Sun', 'Güneş'))} min={0} max={3} step={0.05} default={1} value={env.sun_intensity ?? 1} onChange={(v) => set({ sun_intensity: v === 1 ? undefined : v })} />
-        <Slider compact label={t(L('Sky light', 'Gök ışığı'))} min={0} max={3} step={0.05} default={1} value={env.ambient_intensity ?? 1} onChange={(v) => set({ ambient_intensity: v === 1 ? undefined : v })} />
+        <Slider compact label={t(L('Brightness', 'Parlaklık'))} unit="EV" min={flood ? -6 : -3} max={flood ? 0 : 3} step={0.1} default={flood ? FLOODLIT.exposure : 0} value={env.exposure ?? 0} onChange={(v) => set({ exposure: v || undefined })} />
+        {!flood && <Slider compact label={t(L('Sun', 'Güneş'))} min={0} max={3} step={0.05} default={1} value={env.sun_intensity ?? 1} onChange={(v) => set({ sun_intensity: v === 1 ? undefined : v })} />}
+        <Slider compact label={t(L('Sky light', 'Gök ışığı'))} min={0} max={flood ? 6 : 3} step={0.05} default={flood ? FLOODLIT.ambient_intensity : 1} value={env.ambient_intensity ?? 1} onChange={(v) => set({ ambient_intensity: v === 1 ? undefined : v })} />
+        {(night || flood) && <Toggle label={night ? t(L('Floodlights', 'Projektörler')) : t(L('Key light', 'Ana ışık'))} value={!!flood} onChange={(on) => set(on ? FLOOD() : NO_FLOOD, L('Floodlights', 'Projektörler'))} />}
+        {night && flood && <>
+          <Slider compact label={t(L('Strength (lux)', 'Güç (lüks)'))} min={5} max={150} step={5} default={FLOODLIT.floodlight.lux} value={flood.lux} onChange={(lux) => setFlood({ lux })} />
+          <Slider compact label={t(L('Height of the light', 'Işığın yüksekliği'))} unit="°" min={15} max={85} step={1} default={FLOODLIT.floodlight.elevation} value={flood.elevation} onChange={(elevation) => setFlood({ elevation })} />
+          <Slider compact label={t(L('Reach (m)', 'Menzil (m)'))} min={20} max={400} step={5} value={flood.radius} onChange={(radius) => setFlood({ radius })} />
+        </>}
       </Section>
       <Section title={t(L('Bounced light', 'Yansıyan ışık'))}>
         <p class="ed-note">{t(stale ? L('You changed the map since the light was calculated. Shadows are correct, indirect light is old.', 'Işık hesaplandıktan sonra haritayı değiştirdin. Gölgeler doğru, dolaylı ışık eski.') : L('Indirect light matches the map.', 'Dolaylı ışık haritayla uyumlu.'))}</p>

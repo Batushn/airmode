@@ -314,8 +314,8 @@ describe('advice', () => {
   });
   it('raises D against overshoot, on both D gains', () => {
     const a = of({ axes: [{ ...axis, step: stepOf({ overshoot: 17.6 }) }, axis, good.axes[2]] });
-    expect(a[0].title).toEqual({ en: 'Roll D up 10 %', tr: 'Roll D %10 yukarı' });
-    expect(a[0].text.en).toContain('18 %');
+    expect(a[0].title).toEqual({ en: 'Roll D up 10%', tr: 'Roll D %10 yukarı' });
+    expect(a[0].text.en).toContain('18%');
     expect(a[0].changes).toEqual([{ key: 'fc.d_roll', from: 30, to: 33 }, { key: 'fc.d_max_roll', from: 40, to: 44 }]);
   });
   it('takes P instead when D is noisy, and filters more', () => {

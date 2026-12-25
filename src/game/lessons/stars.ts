@@ -12,28 +12,32 @@ export const METRICS: Record<MetricId, MetricInfo> = {
   alt_error: { name: L('Average height error', 'Ortalama irtifa hatası'), unit: ' m', digits: 2 },
   box_error: { name: L('Average distance from the centre', 'Merkeze ortalama uzaklık'), unit: ' m', digits: 2 },
   slip: { name: L('Average skid', 'Ortalama kayma'), unit: '°', digits: 0 },
-  centring: { name: L('Gate centring', 'Kapı ortalama'), unit: ' %', digits: 0 },
+  centring: { name: L('Gate centring', 'Kapının ortasından geçme'), unit: '%', digits: 0 },
   touch: { name: L('Touchdown speed', 'İniş hızı'), unit: ' m/s', digits: 1 },
-  pad: { name: L('Distance from the pad centre', 'Pist merkezine uzaklık'), unit: ' m', digits: 2 },
+  pad: { name: L('Distance from the pad centre', 'İniş pedinin ortasına uzaklık'), unit: ' m', digits: 2 },
   drop: { name: L('Height lost', 'Kaybedilen irtifa'), unit: ' m', digits: 1 },
   over_rotation: { name: L('Rotation error', 'Dönüş hatası'), unit: '°', digits: 0 },
   min_speed: { name: L('Lowest speed', 'En düşük hız'), unit: ' m/s', digits: 1 },
   avg_speed: { name: L('Average speed', 'Ortalama hız'), unit: ' m/s', digits: 1 },
   path_error: { name: L('Average distance from the line', 'Çizgiye ortalama uzaklık'), unit: ' m', digits: 2 },
-  spread: { name: L('Difference between laps', 'Turlar arası fark'), unit: ' %', digits: 1 },
-  propwash: { name: L('Prop wash', 'Propwash'), unit: ' %', digits: 0 },
+  spread: { name: L('Difference between laps', 'Turlar arası fark'), unit: '%', digits: 1 },
+  propwash: { name: L('Prop wash', 'Propwash'), unit: '%', digits: 0 },
   frame_error: { name: L('Average aim error', 'Ortalama nişan hatası'), unit: '°', digits: 0 },
   yaw_jerk: { name: L('Yaw jerkiness', 'Yaw sarsıntısı'), unit: '', digits: 0 },
   recovery: { name: L('Recovery time', 'Toparlanma süresi'), unit: ' s', digits: 1 },
-  accuracy: { name: L('Time inside the limits', 'Sınırlar içinde geçen süre'), unit: ' %', digits: 0 },
+  accuracy: { name: L('Time inside the limits', 'Sınırlar içinde geçen süre'), unit: '%', digits: 0 },
   best_split: { name: L('Best lap', 'En iyi tur'), unit: ' s', digits: 1 },
 };
-export const formatMetric = (m: MetricId, v: number, l: Lang = lang.peek()): string => { const s = v.toFixed(METRICS[m].digits); return (l === 'tr' ? s.replace('.', ',') : s) + METRICS[m].unit; };
+export function formatMetric(m: MetricId, v: number, l: Lang = lang.peek()): string {
+  const s = v.toFixed(METRICS[m].digits), u = METRICS[m].unit;
+  if (l !== 'tr') return s + u;
+  return u === '%' ? `%${s.replace('.', ',')}` : s.replace('.', ',') + (u === ' s' ? ' sn' : u);
+}
 
 export function criterionText(c: Criterion): L10n {
   const i = METRICS[c.m];
   if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : L(`At most ${c.max} restart${c.max === 1 ? '' : 's'}`, `En fazla ${c.max} yeniden başlama`);
-  if (c.m === 'assist') return L('Without the assist', 'Yardım açılmadan');
+  if (c.m === 'assist') return L('Without wider limits', 'Sınırlar genişletilmeden');
   const x = c.max ?? c.min ?? 0, v = formatMetric(c.m, x, 'en'), w = formatMetric(c.m, x, 'tr');
   return c.max !== undefined ? L(`${i.name.en} ${v} or less`, `${i.name.tr} en fazla ${w}`) : L(`${i.name.en} ${v} or more`, `${i.name.tr} en az ${w}`);
 }

@@ -8,7 +8,7 @@ import { S, STATE_COUNT } from '../src/sim/gen';
 
 export interface Skill {
   /** Seconds between the picture and the hand, and the share of it that is made up by thinking ahead. */ delay: number; ahead: number;
-  /** Firmness of the corrections, 1 = bot. */ firm: number;
+  /** Firmness of the corrections, and speed through gates, 1 = bot. */ firm: number; pace: number;
   /** Tremble of the sticks (share of full travel) and of the throttle. */ shake: number; pump: number;
   /** Misjudged distance in metres, slowly wandering. */ eye: number;
   /** Time constant of the fingers. */ hand: number;
@@ -16,9 +16,9 @@ export interface Skill {
 }
 /** First evening, after a few hours, after some weeks. */
 export const SKILLS = {
-  first: { delay: 0.3, ahead: 0.7, firm: 0.32, shake: 0.03, pump: 0.022, eye: 0.35, hand: 0.075, stop: 32 },
-  hours: { delay: 0.22, ahead: 0.8, firm: 0.45, shake: 0.018, pump: 0.013, eye: 0.22, hand: 0.055, stop: 20 },
-  weeks: { delay: 0.17, ahead: 0.88, firm: 0.62, shake: 0.01, pump: 0.007, eye: 0.12, hand: 0.04, stop: 11 },
+  first: { delay: 0.3, ahead: 0.7, firm: 0.32, pace: 0.4, shake: 0.03, pump: 0.022, eye: 0.35, hand: 0.075, stop: 32 },
+  hours: { delay: 0.22, ahead: 0.8, firm: 0.45, pace: 0.55, shake: 0.018, pump: 0.013, eye: 0.22, hand: 0.055, stop: 20 },
+  weeks: { delay: 0.17, ahead: 0.88, firm: 0.62, pace: 0.75, shake: 0.01, pump: 0.007, eye: 0.12, hand: 0.04, stop: 11 },
 } satisfies Record<string, Skill>;
 /** Changes what the fingers do, for typical mistakes. */
 export type Habit = (o: PilotOut, f: Flight, op: DemoOp | undefined, t: number) => void;
@@ -37,7 +37,7 @@ export function human(k: Skill, seed = 1, habit?: Habit): Pick<DemoOptions, 'hum
   const RAD = Math.PI / 180, zero = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
   let turning: DemoOp | undefined, extra = 0, turned = 0, miss = 0, angle = 0, blind = 0;
   return {
-    pilot: { firm: k.firm },
+    pilot: { firm: k.firm, pace: k.pace },
     human: {
       see(f, dt) {
         const w = ring[n % HZ];

@@ -48,6 +48,12 @@ const DEG = Math.PI / 180, FOV = 28;
 /** A little brighter than the engine would meter: the bench is the subject, the dark room is not. */
 const ENV: EnvDef = { sky: '', sun_intensity: 0, exposure: 0, fog: { density: 0 }, bloom: 0.55, grade: { contrast: 1.06, saturation: 1.04 } };
 
+/** Screens with panels on both sides mark the space between them with data-showroom. */
+function freeSpace(): { x: number; half: number } | null {
+  const b = document.querySelector('[data-showroom]')?.getBoundingClientRect(), w = innerWidth;
+  return b && b.width > w * 0.15 ? { x: (b.left + b.right) / w - 1, half: b.width / w } : null;
+}
+
 const v = new THREE.Vector3(), box = new THREE.Box3();
 const mix = (dt: number, halfLife: number): number => 1 - 2 ** (-dt / halfLife);
 const turnTo = (from: number, to: number): number => { const d = (to - from) % (2 * Math.PI); return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d; };
@@ -73,6 +79,9 @@ export class Showroom {
   private time = 0;
   /** Seconds since a part was pointed out: it flashes up and then settles, so that the picture stays true to the material. */
   private lit = 0;
+  /** Middle and half width of what the panels leave free, -1..1 across the picture. */
+  private gap: { x: number; half: number } | null = null;
+  private lookAt = 0;
   private readonly stop = new Float32Array(4);
   private readonly whole = new Float32Array([1, 1, 1, 1]);
   private readonly off: (() => void)[] = [];
@@ -148,6 +157,7 @@ export class Showroom {
     this.view = view;
     if (view === 'hidden') { this.hand.drag = null; return; }
     this.shot = SHOTS[view];
+    this.lookAt = 0;
     // The camera continues from where it is; the hand starts at zero again.
     const h = this.hand; h.yaw = h.pitch = h.vYaw = h.vPitch = 0; h.zoom = 1; h.idle = 99;
     this.mark();
@@ -200,8 +210,11 @@ export class Showroom {
     cur.pitch += (pitch - cur.pitch) * k;
     const size = l && shot.size ? shot.size(l) * 0.001 : r;
     const portrait = engine.size.x > 2 && engine.size.x < engine.size.y;
-    cur.dist += (shot.dist * size * hand.zoom * spread * (portrait ? 1.5 : 1) - cur.dist) * k;
-    cur.x += ((portrait ? 0 : shot.x) - cur.x) * k; cur.y += (shot.y + (portrait ? 0.25 : 0) - cur.y) * k;
+    if (this.time >= this.lookAt || this.snap) { this.lookAt = this.time + 0.2; this.gap = freeSpace(); }
+    // The whole drone has to fit between the panels, a close-up only stands in the middle of the gap.
+    const gap = portrait ? null : this.gap, wide = l?.duct ? 1.08 : 1, fit = gap && !shot.at ? wide / (Math.tan(FOV * DEG / 2) * (engine.size.x / Math.max(1, engine.size.y)) * gap.half * 0.97) : 0;
+    cur.dist += (Math.max(shot.dist, fit) * size * hand.zoom * spread * (portrait ? 1.5 : 1) - cur.dist) * k;
+    cur.x += ((portrait ? 0 : gap ? gap.x : shot.x) - cur.x) * k; cur.y += (shot.y + (portrait ? 0.25 : 0) - cur.y) * k;
     if (l && shot.at) { const [x, y, z] = shot.at(l); v.set((x - l.cg[0]) * 0.001, this.foot + (y - l.cg[1]) * 0.001, (z - l.cg[2]) * 0.001); v.y += this.lift(shot.part, r); } else v.set(0, this.foot * 0.9 + r * 0.62 * this.explode, 0);
     cur.at.lerp(v, k);
     this.snap = false;

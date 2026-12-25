@@ -271,9 +271,9 @@ function impostorMaterial(ctx: PrefabContext, target: THREE.WebGLRenderTarget, a
       #ifdef LEAF_SNOW
       {
         float up = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-        vec4 grain = texture2D(amNoise, fract(vCardUv.xy * cardGrid * vec2(${VIEWS.toFixed(1)}, ${ROWS.toFixed(1)})) * vec2(1.1, 2.4) + vTree * 3.1);
+        vec4 grain = texture2D(amNoise, fract(vCardUv.xy * cardGrid * vec2(${VIEWS.toFixed(1)}, ${ROWS.toFixed(1)})) * vec2(1.7, 3.9) + vTree * 3.1);
         float snow = leafK.z * smoothstep(-0.3, 0.9, up) * (0.42 + 0.42 * leafSky) + (grain.r - 0.5) * 0.9 + (grain.g - 0.5) * 0.4;
-        snow = smoothstep(0.26, 0.74, snow) * 0.84 * smoothstep(0.0, 0.3, leafD.a) * smoothstep(0.02, 0.09, dot(leafC, vec3(0.6)) + 0.03);
+        snow = smoothstep(0.28, 0.76, snow) * 0.82 * smoothstep(0.0, 0.3, leafD.a) * smoothstep(0.02, 0.09, dot(leafC, vec3(0.6)) + 0.03);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.76, 1.0), vec3(0.74, 0.78, 0.84), snow);
         leafC *= 0.6 * (1.0 - snow);
       }

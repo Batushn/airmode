@@ -57,6 +57,8 @@ export interface LessonView {
   timeLeft?: number;
   /** Continue after reading, skip the step, show the ghost of the autopilot. Buttons appear for the ones that exist. */
   next?: () => void; skip?: () => void; demo?: () => void; stop?: () => void;
+  /** Half speed for practice, offered where everything is over in a second. */
+  slow?: boolean; slowmo?: () => void;
 }
 
 export interface FreestyleView { score: number; /** Points of the running combo, not banked yet */ combo: number; multiplier: number; /** 0..1 time left to continue the combo */ hold: number; /** Seconds left in a timed run */ timeLeft?: number; /** Challenges of this run, at most three. */ tasks?: { label: L10n; done: boolean; /** e.g. "2 / 4" */ value?: string }[]; /** The tasks are the challenge of the day. */ daily?: boolean }

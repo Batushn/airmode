@@ -2,6 +2,7 @@
 // walls in shell.ts, what stands in the rooms in rooms.ts. The garden around it is real, so the windows look at something.
 import { L } from '../core/i18n';
 import type { GateDef, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
+import light from './whoop-house/data/light.txt?raw';
 import { GAP, LAWN, STAIRS, UP } from './whoop-house/plan';
 import './whoop-house/prefabs';
 import { ROOMS, type RoomId } from './whoop-house/rooms';
@@ -45,46 +46,46 @@ const door = (g: { a: readonly [number, number]; y: readonly [number, number] },
   const size: [number, number] = [g.a[1] - g.a[0] - 0.12, 2], up = g.y[0] >= UP ? UP : 0;
   return gap(heading % 180 ? [at, up + y, mid(g.a)] : [mid(g.a), up + y, at], heading, size);
 };
-const TUNNEL = gap([3.5, 0.45, 1.45], 270, [0.9, 0.7]), KITCHEN = gap([0, 1.2, mid(GAP.kitchen.a)], 270, [2.1, 2.2]);
+const TUNNEL = gap([3.5, 0.45, 1.45], 270, [0.9, 0.7]), KITCHEN = gap([0, 1.2, mid(GAP.kitchen.a)], 270, [2.1, 2.2]), HATCH = gap([mid(GAP.hatch.a), 1.44, -1], 0, [1.36, 0.76]);
 
 const map: MapDef = {
   version: 1, id: 'whoop-house', name: L('Whoop House', 'Whoop Evi'), author: 'AIRMODE',
   blurb: L('Nobody is home and the batteries are full. Two floors, eight rooms and a garden door left open: through the bookshelf, up the stairs, out of the bedroom window.', 'Evde kimse yok, piller dolu. İki kat, sekiz oda ve açık kalmış bir bahçe kapısı: kitaplığın içinden geç, merdivenden tırman, yatak odasının penceresinden salona dal.'),
   category: 'indoor', scale: 'whoop', difficulty: 2, tags: ['whoop', 'indoor', 'house', 'gaps', 'autumn'],
   env: {
-    sky: 'autumn', sky_rotation: -89, exposure: 1.2, fog: { density: 0.0012, height_falloff: 0.02 }, grade: { saturation: 1.05, contrast: 1.03, temperature: 0.04 }, bloom: 0.35,
+    sky: 'autumn', sky_rotation: -89, exposure: 1.35, fog: { density: 0.0012, height_falloff: 0.02 }, grade: { saturation: 1.05, contrast: 1.03, temperature: 0.04 }, bloom: 0.35,
     wind: { x: 0.5, z: 0.3, turbulence: 0.05, gust: 0.1 }, ambience: ['indoor', 'meadow'],
   },
   terrain: {
-    size: 160, resolution: 257, horizon: 'forest', grass: { density: 0.9, height: 0.06 },
+    size: 160, resolution: 257, horizon: 'forest', grass: { density: 0.5, height: 0.06 },
     ops: [{ op: 'flat', height: LAWN }, { op: 'path', points: [[-80, -13.6], [-30, -13.6], [30, -13.6], [80, -13.6]], width: 5, falloff: 1.2, smooth: 4, lower: 0.03 }],
     layers: [{ texture: 'leafy_grass', grass: 1, cover: 'lawn' }, { texture: 'leafy_grass', mask: 'noise', noise: 0.5, grass: 1, cover: 'lawn', tint: '#d8c98a' }, { texture: 'clean_asphalt', mask: 'path', noise: 0.1 }],
   },
   objects: [...house, ...gates, ...garden],
   scatter: [
-    { items: [{ prefab: 'tree_birch', weight: 2, params: { season: 'autumn' } }, { prefab: 'tree_oak', weight: 2, params: { season: 'autumn' } }, { prefab: 'tree_spruce', weight: 2 }], count: 90, seed: 7, area: { shape: 'circle', x: 0, z: 0, r: 76 }, exclude: [{ x: 0, z: 2, r: 19 }, { x: -5, z: -23, r: 11 }, { x: 11, z: -24, r: 10 }, { x: -26, z: 4, r: 9 }, { x: 15, z: 23, r: 9 }, ...[-60, -45, -30, 30, 45, 60].map((x) => ({ x, z: -13.6, r: 9 }))], cluster: 0.35, scale: [0.8, 1.15], min_distance: 4 },
+    { items: [{ prefab: 'tree_birch', weight: 2, params: { season: 'autumn' } }, { prefab: 'tree_oak', weight: 2, params: { season: 'autumn' } }, { prefab: 'tree_spruce', weight: 2 }], count: 66, seed: 7, area: { shape: 'circle', x: 0, z: 0, r: 76 }, exclude: [{ x: 0, z: 2, r: 19 }, { x: -5, z: -23, r: 11 }, { x: 11, z: -24, r: 10 }, { x: -26, z: 4, r: 9 }, { x: 15, z: 23, r: 9 }, ...[-60, -45, -30, 30, 45, 60].map((x) => ({ x, z: -13.6, r: 9 }))], cluster: 0.35, scale: [0.8, 1.15], min_distance: 4 },
   ],
   spawns: [
     { pos: [-1.15, 0.45, 3.72], yaw: 52 }, { pos: [2.9, 0.03, -0.35], yaw: 200 }, { pos: [-0.6, UP + 0.03, -2.2], yaw: 90 }, { pos: [0.6, 0, 6.6], yaw: 0 },
   ],
   courses: [
     {
-      id: 'ground', name: L('Ground Floor GP', 'Zemin Kat GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 52, silver: 39, gold: 32.4, author: 29 },
-      gates: [gap([mid(GAP.hatch.a), 1.44, -1], 0, [1.36, 0.76]), door(GAP.denDoor, -3, 90), { object: 'box-hall' }, door(GAP.workshopHall, 2.8, 90), door(GAP.workshopKitchen, -1, 180), gap([5.38, 1.15, 4.45], 180, [1, 2.1]), { object: 'arch-deck' }, gap([-3.94, 1.3, 4.45], 0, [1.1, 2.3])],
+      id: 'ground', name: L('Ground Floor GP', 'Zemin Kat GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 52.5, silver: 39.5, gold: 32.7, author: 29.2 },
+      gates: [HATCH, door(GAP.denDoor, -3, 90), { object: 'box-hall' }, door(GAP.workshopHall, 2.8, 90), door(GAP.workshopKitchen, -1, 180), gap([5.38, 1.15, 4.45], 180, [1, 2.1]), { object: 'arch-deck' }, gap([-3.94, 1.3, 4.45], 0, [1.1, 2.3])],
       line: [[-4.6, 1.3, -2.1], [4.7, 1.1, -2.1], [4.7, 0.9, 6.3], [-3.6, 0.8, 6.6], [-4.6, 1.5, 1.5]],
     },
     {
-      id: 'stairs', name: L('Up the stairs', 'Merdiven turu'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 52, silver: 39, gold: 32.4, author: 29 },
+      id: 'stairs', name: L('Up the stairs', 'Merdiven turu'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 53, silver: 39.5, gold: 32.8, author: 29.3 },
       gates: [door(GAP.arch, -1, 0), gap([0, 2.35, STAIRS.z], 90, [0.84, 1.1]), door(GAP.bedroomDoor, -1, 180), gap([0, 4.56, mid(GAP.bedroomWindow.a)], 270, [1.9, 1.2]), { object: 'hoop-window' }],
       line: [[-2.35, 1.1, -3.1], [2.15, 3.95, -3.1], [1.3, 4.3, 1.4], [-2.9, 3.9, 1.5], [-4.6, 3.2, 1.6], [-5.0, 2.4, 2.7], [-4.1, 1.8, 3.6], [-1.0, 1.3, 2.4]],
     },
     {
-      id: 'house', name: L('Round the house', 'Bütün ev'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 20.5, silver: 15.4, gold: 12.8, author: 11.4 },
+      id: 'house', name: L('Round the house', 'Bütün ev'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 26, silver: 19.5, gold: 16.1, author: 14.4 },
       gates: [
         gap([mid(GAP.kidsWindow.a), 4.2, -1], 0, [1.5, 1.2]), door(GAP.kidsDoor, -3, 90), door(GAP.bathDoor, 2.8, 90), door(GAP.bathBedroom, -1, 180), gap([2.63, 4.12, 4.45], 180, [0.68, 1.8]), { object: 'hoop-garden' },
-        gap([5.38, 1.15, 4.45], 0, [1, 2.1]), TUNNEL, KITCHEN, { object: 'hoop-living' },
+        gap([5.38, 1.15, 4.45], 0, [1, 2.1]), TUNNEL, KITCHEN, { object: 'hoop-living' }, HATCH, door(GAP.denDoor, -3, 90), { object: 'box-hall' },
       ],
-      line: [[-3.2, 1.8, 2.7], [-5.0, 3.2, 1.6], [-4.6, 4.1, -2.3], [4.2, 4.1, -2.1], [3.6, 4.1, 2.2], [2.63, 4.3, 6.1], [2.75, 2.5, 8.2], [5.3, 1.1, 8.0], [5.1, 0.9, 2.6], [-1.6, 1.4, 1.5]],
+      line: [[-3.2, 1.8, 2.7], [-5.0, 3.2, 1.6], [-4.6, 4.1, -2.3], [4.2, 4.1, -2.1], [3.6, 4.1, 2.2], [2.63, 4.3, 6.1], [2.75, 2.5, 8.2], [5.3, 1.1, 8.0], [5.1, 0.9, 2.6], [-1.6, 1.4, 1.5], [-5.45, 1.5, 1.2], [-4.6, 1.3, -2.1]],
     },
   ],
   spots: [
@@ -93,7 +94,7 @@ const map: MapDef = {
     { name: L('Children’s window', 'Çocuk odası penceresi'), pos: [-4.4, 4.35, -2.6], yaw: 168, pitch: -14 }, { name: L('Gallery', 'Galeri'), pos: [1.7, 4.4, -2.1], yaw: 104, pitch: -8 },
     { name: L('Balcony', 'Balkon'), pos: [3.4, 4.5, 5.5], yaw: 196, pitch: -16 }, { name: L('Swings', 'Salıncak'), pos: [-4.2, 1.4, 9.2], yaw: 120, pitch: -2 },
   ],
-  bounds: { radius: 18, ceiling: 9.5 }, probe: { min: [-6.9, -0.3, -4.9], max: [6.9, 5.9, 4.9], cell: 0.25 }, drone: 'whoop-65',
-  thumb: { pos: [-0.7, 2.0, 3.9], yaw: 48, pitch: 3, fov: 78 },
+  bounds: { radius: 18, ceiling: 9.5 }, probe: { min: [-6.9, -0.3, -4.9], max: [6.9, 5.9, 4.9], cell: 0.25, baked: light }, drone: 'whoop-65',
+  thumb: { pos: [-6.05, 2.3, -0.6], yaw: 223, pitch: 1.7, fov: 80 },
 };
 export default map;

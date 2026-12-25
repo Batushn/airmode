@@ -100,14 +100,14 @@ if (what === 'pack') {
   }
   // The eye opens in a dark place, the camera less so: lift the deepest shade and keep its colour, like a film with a soft toe. More in the slot, where
   // photographs always show the glow of the walls, less in the drift with its lamps.
-  const LIFT = Number(a4 ?? 0.055), lum = (q: number, k: number): number => 0.2126 * out[q * 12 + k]! + 0.7152 * out[q * 12 + 4 + k]! + 0.0722 * out[q * 12 + 8 + k]!, GLOW = [1.75, 0.82, 0.5];
+  const LIFT = Number(a4 ?? 0.046), lum = (q: number, k: number): number => 0.2126 * out[q * 12 + k]! + 0.7152 * out[q * 12 + 4 + k]! + 0.0722 * out[q * 12 + 8 + k]!, GLOW = [1.75, 0.82, 0.5];
   const nearDrift = (x: number, y: number, z: number): boolean => { const dx = DRIFT.b[0] - DRIFT.a[0], dz = DRIFT.b[2] - DRIFT.a[2], t = ((x - DRIFT.a[0]) * dx + (z - DRIFT.a[2]) * dz) / (dx * dx + dz * dz); return y < 12 && t > 0.06 && t < 0.86 && Math.hypot(x - DRIFT.a[0] - t * dx, z - DRIFT.a[2] - t * dz) < 7; };
   const show = (name: string, p: readonly number[]): void => { const i = p.map((v, c) => Math.round((v - lo[c]!) / wideStep[c]!)) as Vec3, q = (i[2] * wide[1] + i[1]) * wide[0] + i[0]; console.log(name.padEnd(12), [0, 4, 8].map((k) => out[q * 12 + k]!.toFixed(3)).join(' ')); };
   const places = (): void => { SLOT_LINE.forEach((p, i) => { if (i % 3 === 0) show(`slot ${i}`, p); }); show('hall', [HALL.x, 8, HALL.z]); show('drift', [(DRIFT.a[0] + DRIFT.b[0]) / 2, 6, (DRIFT.a[2] + DRIFT.b[2]) / 2]); show('basin', [0, 6, 40]); show('needle', [NEEDLE.x + 20, 30, NEEDLE.z]); show('spawn', [SPAWN[0], 4, SPAWN[2]]); show('mesa', [120, 46, -90]); show('trestle', [60, 8, -176]); };
   places();
   for (let q = 0; q < n; q++) {
     const x = lo[0] + (q % wide[0]) * wideStep[0], y = lo[1] + (Math.floor(q / wide[0]) % wide[1]) * wideStep[1], z = lo[2] + Math.floor(q / wide[0] / wide[1]) * wideStep[2], o = open(x, z);
-    const lift = nearDrift(x, y, z) ? LIFT * 0.6 : o.slot < 8 && o.main > 0 ? LIFT * 1.7 : Math.hypot(x - HALL.x, z - HALL.z) < HALL.r + 8 ? LIFT * 1.4 : LIFT;
+    const lift = nearDrift(x, y, z) ? LIFT * 0.6 : o.slot < 8 && o.main > 0 ? LIFT * 1.25 : Math.hypot(x - HALL.x, z - HALL.z) < HALL.r + 8 ? LIFT * 0.6 : LIFT;
     const l = lum(q, 0), want = l + lift * Math.exp(-l / (1.4 * lift)), m = Math.min(want / Math.max(l, 1e-6), 7), warm = Math.min(1, (m - 1) * 0.4), rest = Math.max(0, want - l * m);
     for (let c = 0; c < 3; c++) { for (let k = 0; k < 4; k++) out[q * 12 + c * 4 + k]! *= m * (1 + warm * [0.12, -0.02, -0.18][c]!); out[q * 12 + c * 4]! += rest * GLOW[c]!; }
   }

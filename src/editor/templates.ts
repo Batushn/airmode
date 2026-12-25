@@ -3,6 +3,7 @@ import { L } from '../core/i18n';
 import type { L10n, MapDef, ObjectDef, PrefabParams, ScatterDef, TerrainDef, TerrainLayer, Vec3 } from '../core/types';
 import { getPrefab } from '../world/prefabs/registry';
 import { newMapId } from './ops';
+import { MOODS } from './presets';
 
 export type TemplateId = 'field' | 'hall' | 'canyon' | 'forest' | 'city' | 'stadium' | 'whoop';
 export interface Template { id: TemplateId; name: L10n; text: L10n; category: MapDef['category']; make(author: string): MapDef }
@@ -129,7 +130,7 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: 'stadium', name: L('Night stadium', 'Gece stadyumu'), text: L('Dark sky, floodlights and LED gates.', 'Karanlık gökyüzü, projektörler ve LED kapılar.'), category: 'race',
+    id: 'stadium', name: L('Night stadium', 'Gece stadyumu'), text: L('Dark sky, floodlights and stands. LED gates look best here.', 'Karanlık gökyüzü, projektörler ve tribünler. LED kapılar en çok buraya yakışır.'), category: 'race',
     make: (author) => {
       const k = new Kit();
       // Masts shine along their -Z side, stands look to their +Z side
@@ -138,7 +139,7 @@ export const TEMPLATES: Template[] = [
       k.put('scoreboard', [-34, 0, -39], 35, { width: 8, height: 4 }, { snap: true });
       return base(author, {
         name: L('Night race', 'Gece yarışı'), category: 'race', difficulty: 3, tags: ['night', 'led'], objects: k.objects,
-        env: { sky: 'night', exposure: 0.9, fog: { density: 0.0022, height_falloff: 0.02 }, bloom: 1.2, wind: { x: 0.5, z: 0, turbulence: 0.1, gust: 0.4 }, ambience: ['night', 'crowd'] },
+        env: structuredClone(MOODS.find((m) => m.id === 'floodlit')!.env),
         terrain: {
           size: 200, resolution: 129, horizon: 'city', ops: [{ op: 'flat', height: 0 }], grass: { density: 0.5, height: 0.05 },
           layers: [{ texture: 'leafy_grass', material: 'grass', grass: 0.7 }, { texture: 'rubberized_track', mask: 'paint0', material: 'asphalt' }, ...PAINT.slice(1)],
@@ -148,7 +149,7 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: 'whoop', name: L('Whoop house', 'Whoop evi'), text: L('A living room for tiny drones. Every gap counts.', 'Minik dronlar için bir oturma odası. Her aralık önemli.'), category: 'indoor',
+    id: 'whoop', name: L('Living room', 'Oturma odası'), text: L('Two rooms for tiny drones. Every gap counts.', 'Minik dronlar için iki oda. Her aralık önemli.'), category: 'indoor',
     make: (author) => {
       const k = new Kit();
       // Two rooms with an arch between them. The kitchen is turned around: its open side meets the wall of the living room.

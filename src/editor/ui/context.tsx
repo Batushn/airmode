@@ -2,9 +2,10 @@
 import type { ComponentChildren } from 'preact';
 import { createContext } from 'preact';
 import { useContext, useState } from 'preact/hooks';
-import { t } from '../../core/i18n';
+import { L, t } from '../../core/i18n';
 import type { L10n, Vec3 } from '../../core/types';
 import { clickSound, hoverSound, Icon, NumberField, type IconName } from '../../ui/kit';
+import { int } from '../../ui/lib/format';
 import type { Designer } from '../index';
 import type { Editor } from '../editor';
 import { EdIcon, type EdIconName } from './icons';
@@ -17,10 +18,10 @@ export type AnyIcon = IconName | { ed: EdIconName };
 export function Glyph({ icon, size }: { icon: AnyIcon; size?: number }) { return typeof icon === 'string' ? <Icon name={icon} size={size} /> : <EdIcon name={icon.ed} size={size} />; }
 
 /** Square tool button. A white plate means "on". */
-export function ToolButton({ icon, label, keys, on, onClick, disabled, text }: { icon: AnyIcon; label: L10n; keys?: string; on?: boolean; onClick: () => void; disabled?: boolean; /** Shown next to the icon. */ text?: string }) {
+export function ToolButton({ icon, label, keys, on, onClick, disabled, text, class: cls = '' }: { icon: AnyIcon; class?: string; label: L10n; keys?: string; on?: boolean; onClick: () => void; disabled?: boolean; /** Shown next to the icon. */ text?: string }) {
   const name = t(label);
   return (
-    <button type="button" class={`ed-tool ${on ? 'on' : ''} ${text ? 'ed-tool-text' : ''}`} aria-pressed={on} aria-label={name} title={keys ? `${name}  (${keys})` : name} disabled={disabled}
+    <button type="button" class={`ed-tool ${on ? 'on' : ''} ${text ? 'ed-tool-text' : ''} ${cls}`} aria-pressed={on} aria-label={name} title={keys ? `${name}  (${keys})` : name} disabled={disabled}
       onPointerEnter={hoverSound} onClick={() => { clickSound(); onClick(); }}><Glyph icon={icon} />{text && <span>{text}</span>}</button>
   );
 }
@@ -52,6 +53,8 @@ export function VecField({ label, value, mixed, step, unit, onChange, disabled }
     </div>
   );
 }
-export const fmt = (n: number, d = 0): string => n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
-export const seconds = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} s`);
+/** Whole numbers are grouped in the language of the interface, broken ones carry a point like every other number in the game. */
+export const fmt = (n: number, d = 0): string => (d ? n.toFixed(d) : int(n));
+export const SECOND = L('s', 'sn');
+export const seconds = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} ${t(SECOND)}`);
 export { t };

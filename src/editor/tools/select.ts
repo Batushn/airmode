@@ -62,6 +62,12 @@ export class SelectTool implements Tool {
     this.hovered = this.ed.inside && !this.ed.gizmo.hover && !this.press ? this.find(this.ed.pointer) : null;
     if (was !== this.hovered) this.ed.refreshHints();
   }
+  /** Would a drag from here move something? If not, a finger turns the view instead. */
+  grabs(p: Pointer): boolean {
+    this.refreshGizmo();
+    const ref = this.ed.gizmo.pick(this.ed.overlay, p.x, p.y) ? '' : this.find(p);
+    return ref === '' || (ref !== null && this.ed.sel.includes(ref));
+  }
   down(p: Pointer): boolean {
     this.refreshGizmo();
     const g = this.ed.gizmo;
@@ -310,7 +316,7 @@ export class SelectTool implements Tool {
       const q = o.project(...s.pos);
       if (!q) return;
       const ref = X.refSpot(i);
-      this.plates.push({ ref, ...o.plate(q.x, q.y, s.name.en, { bg: sel.has(ref) ? ACCENT : '#1c5fa8', ink: sel.has(ref) ? INK : '#fff', size: 11 }) });
+      this.plates.push({ ref, ...o.plate(q.x, q.y, ed.text(s.name), { bg: sel.has(ref) ? ACCENT : '#1c5fa8', ink: sel.has(ref) ? INK : '#fff', size: 11 }) });
     });
     if (tab === 'map' || tab === 'course') {
       const r = map.bounds.radius;

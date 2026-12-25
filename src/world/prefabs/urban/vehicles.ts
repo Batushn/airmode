@@ -4,6 +4,7 @@ import { arcPts, flag, num, rounded, str, type Build, type P2, type P3, type Sur
 import { cabinArt, grilleArt, headArt, pocketArt, screenArt, tailArt } from './lib/carart';
 import { ARCH, bend, CarBody, hull, inflate, soft, strokes, type CarSpec, type Cut } from './lib/carbody';
 import { def, pBool, pColor, pSeed, pSel } from './lib/def';
+import { Windows } from './lib/glass';
 
 const PAINTS: Record<string, { c: string; m: number; r: number; n: [string, string] }> = {
   white: { c: '#dfe1e0', m: 0, r: 0.42, n: ['White', 'Beyaz'] }, silver: { c: '#9ea3a8', m: 0.55, r: 0.34, n: ['Silver', 'Gümüş'] }, graphite: { c: '#3b4046', m: 0.5, r: 0.34, n: ['Graphite', 'Füme'] },
@@ -39,20 +40,33 @@ export function wheel(b: Build, m: Mats, r: number, w: number, style: number, lo
   b.lathe(face, [[rr * 0.26, h * 0.5], [rr * 0.24, h * 0.66], [rr * 0.15, h * 0.7], [rr * 0.13, h * 0.66], [0, h * 0.68]], [0, 0, 0], { rot: [90, 0, 0], seg: 20, sharp: 40 });
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.31; b.cyl(m.cavity, 0.0095, 0.012, [Math.cos(a) * rr * 0.195, Math.sin(a) * rr * 0.195, h * 0.66], { rot: [90, 0, 0], seg: 6 }); }
 }
-const steelWheel = (b: Build, m: Mats, r: number, w: number, lod: 0 | 1): void => {
-  const seg = lod ? 14 : 28, rr = r * 0.62, h = w / 2;
+/** `flush`: how far out the disc has to stay so that a body without wheel wells does not cover it. */
+const steelWheel = (b: Build, m: Mats, r: number, w: number, lod: 0 | 1, flush = 0): void => {
+  const seg = lod ? 14 : 28, rr = r * 0.62, h = w / 2, q = (v: number): number => Math.max(flush, v);
   b.lathe(m.tyre, lod ? [[rr, -h], [r, -h], [r, h], [rr, h]] : [[rr, -h * 0.86], [r * 0.9, -h], [r * 0.98, -h * 0.8], [r, -h * 0.5], [r, h * 0.5], [r * 0.98, h * 0.8], [r * 0.9, h], [rr, h * 0.86]], [0, 0, 0], { rot: [90, 0, 0], seg, sharp: 50 });
-  b.lathe(m.rim, [[rr, h * 0.8], [rr * 0.94, h * 0.86], [rr * 0.86, h * 0.2], [rr * 0.45, h * 0.1], [rr * 0.4, h * 0.62], [rr * 0.2, h * 0.7], [0, h * 0.7]], [0, 0, 0], { rot: [90, 0, 0], seg, sharp: 30 });
-  if (!lod) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.cyl(m.chrome, 0.014, 0.03, [Math.cos(a) * rr * 0.56, Math.sin(a) * rr * 0.56, h * 0.16], { rot: [90, 0, 0], seg: 6 }); b.cyl(m.cavity, 0.034, 0.01, [Math.cos(a + 0.39) * rr * 0.72, Math.sin(a + 0.39) * rr * 0.72, h * 0.17], { rot: [90, 0, 0], seg: 8 }); }
+  b.lathe(m.rim, [[rr, h * 0.8], [rr * 0.94, h * 0.86], [rr * 0.86, q(h * 0.2)], [rr * 0.45, q(h * 0.1)], [rr * 0.4, q(h * 0.62) + flush * 0.3], [rr * 0.2, q(h * 0.7) + flush * 0.3], [0, q(h * 0.7) + flush * 0.3]], [0, 0, 0], { rot: [90, 0, 0], seg, sharp: 30 });
+  if (!lod) for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.cyl(m.chrome, 0.014, 0.03, [Math.cos(a) * rr * 0.56, Math.sin(a) * rr * 0.56, q(h * 0.16)], { rot: [90, 0, 0], seg: 6 }); b.cyl(m.cavity, 0.034, 0.01, [Math.cos(a + 0.39) * rr * 0.72, Math.sin(a + 0.39) * rr * 0.72, q(h * 0.17)], { rot: [90, 0, 0], seg: 8 }); }
 };
 
 function plate(b: Build, key: number, pos: P3, rot: P3): void {
   const letters = 'ABCDEFGHJKLMNPRSTVYZ', q = (n: number): string => letters[(key * n * 7 + n * 13) % 20];
   b.plane(b.art(`plate${key % 6}`, 260, 58, (g, w, h) => {
     g.fillStyle = '#e8e8e2'; g.fillRect(0, 0, w, h); g.strokeStyle = '#222'; g.lineWidth = 3; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = '#1f4fa0'; g.fillRect(5, 5, 22, h - 10);
-    g.fillStyle = '#17181a'; g.font = '700 42px "Arial Narrow", Arial, sans-serif'; g.fillText(`${10 + (key % 6) * 13} ${q(1)}${q(2)}${q(3)} ${100 + (key % 6) * 137}`, w / 2 + 10, h / 2 + 2);
+    g.fillStyle = '#17181a'; g.font = '700 38px "Arial Narrow", Arial, sans-serif'; g.fillText(`${10 + (key % 6) * 13} ${q(1)}${q(2)}${q(3)} ${100 + (key % 6) * 137}`, w / 2 + 11, h / 2 + 2, w - 44);
   }), 0.52, 0.115, pos, rot);
 }
+
+/** Rectangular lamp of buses and trucks: `n` reflectors side by side behind fluted glass. */
+const lampArt = (b: Build, n: number, on: boolean): Surf => b.art(`lamp${n}${on ? 'on' : ''}`, 128 * n, 112, (g, w, h) => {
+  g.fillStyle = '#1b1d20'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const x = 128 * (i + 0.5), y = h / 2, v = g.createRadialGradient(x, y, 4, x, y, 50);
+    for (const [k, c] of (on ? [[0, '#ffffff'], [0.45, '#fff6e2'], [1, '#d8c7a0']] : [[0, '#f2f4f5'], [0.16, '#8d959c'], [0.3, '#e3e7ea'], [0.62, '#9aa2a9'], [0.8, '#d5dade'], [1, '#6d747b']]) as [number, string][]) v.addColorStop(k, c);
+    g.fillStyle = v; g.beginPath(); g.roundRect(x - 56, y - 48, 112, 96, 14); g.fill();
+    if (!on) { g.fillStyle = 'rgba(30,36,42,0.35)'; g.fillRect(x - 56, y + 6, 112, 4); g.strokeStyle = 'rgba(40,46,52,0.8)'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 12, 0, 7); g.stroke(); }
+    g.strokeStyle = on ? 'rgba(160,130,80,0.25)' : 'rgba(50,56,62,0.28)'; g.lineWidth = 1.5; for (let q = -48; q <= 48; q += 8) { g.beginPath(); g.moveTo(x + q, y - 47); g.lineTo(x + q, y + 47); g.stroke(); }
+  }
+}, on ? 'glow' : 'lens');
 
 interface CarLook { spec: CarSpec; windows: { lo: P2[]; hi: P2[] }[]; doors: P2[][]; shield: { y: [number, number]; z: [number, number] }; rear: { y: [number, number]; z: [number, number] }; hood: number; light: [number, number]; tail: { y: [number, number]; z: [number, number] }; bumperY: number; van?: boolean; seatX: number; /** Lamp outlines: along the corner view, height within `light` or `tail.y`; middles of the projectors; grille style. */ lampF: P2[]; lens: number[]; lampT: P2[]; grille: number }
 const CARS: Record<string, CarLook> = {
@@ -201,41 +215,40 @@ export function car(b: Build, kind: string, color: string, seed: number, lit: bo
 const rrect = (w: number, h: number, r: number, n = 4, y0 = 0): P2[] => [...arcPts(w / 2 - r, y0 + r, r, -90, 0, n), ...arcPts(w / 2 - r, y0 + h - r, r, 0, 90, n), ...arcPts(-w / 2 + r, y0 + h - r, r, 90, 180, n), ...arcPts(-w / 2 + r, y0 + r, r, 180, 270, n)];
 
 function bus(b: Build, color: string, seed: number, lit: boolean): void {
-  const m = COMMON(b), P = paint(b, color), W = 2.55, H = 2.75, L = 11.9, y0 = 0.34, zf = -L / 2, base = b.pal('#d9dad6', 0.4), inner = lit ? b.pal('#6b6a62', 0.8, 0, { color: '#ffe9c4', k: 0.55 }) : b.pal('#101214', 0.9);
-  const head = lit ? b.pal('#ffffff', 0.1, 0, { color: '#fff1d6', k: 9 }) : m.lens;
+  const m = COMMON(b), P = paint(b, color), W = 2.55, H = 2.75, L = 11.9, y0 = 0.34, zf = -L / 2, base = b.pal('#d9dad6', 0.4), saloon: P3 = [L - 0.2, 2.2, W - 0.1], glazed = { frame: '#0c0d0e', lit, tint: '#8f9a98', f0: 0.07, wobble: 0.12 };
   const gy0 = 1.18, gy1 = 2.46, doorZ = [zf + 0.75, zf + 6.0], doorW = 1.3, ax = [zf + 2.75, zf + 8.6];
   const lodPart = (lod: 0 | 1): void => {
-    const n = lod ? 2 : 5;
+    const n = lod ? 2 : 5, win = new Windows(b), pane = (w: number, h: number, sg: number, x: number, y: number, z: number, panes: [number, number]): void => win.add(w, h, [x, y, z], sg * 90, { ...glazed, kind: 'cabin', panes, room: { size: saloon, at: [saloon[0] / 2 - sg * z, y - 0.4] } });
     b.extrude(base, rrect(W, H, 0.16, n, y0), L, [0, 0, 0], { bevel: 0.07, smooth: 50 });
     b.shadow(false, () => {
       for (const sg of [1, -1]) {
         const x = sg * (W / 2 + 0.004), ry: P3 = [0, sg * 90, 0];
         b.plane(P, L - 0.2, 0.52, [x, 0.68, 0], ry); // lower livery band
-        b.plane(m.seal, L - 0.5, gy1 - gy0 + 0.1, [x + sg * 0.002, (gy0 + gy1) / 2, 0.05], ry);
-        const n1 = 7, w1 = (L - 0.7) / n1;
-        for (let i = 0; i < n1; i++) { const z = zf + 0.4 + w1 * (i + 0.5); b.plane(lit ? inner : m.glass, w1 - 0.07, gy1 - gy0, [x + sg * 0.005, (gy0 + gy1) / 2, z], ry); if (!lod && i % 2) b.plane(m.black, w1 - 0.1, 0.03, [x + sg * 0.007, gy1 - 0.34, z], ry); }
+        b.plane(m.seal, L - 0.5, gy1 - gy0 + 0.1, [x + sg * 0.002, (gy0 + gy1) / 2, 0.05], ry); pane(L - 0.6, gy1 - gy0, sg, x + sg * 0.005, (gy0 + gy1) / 2, 0.05, [7, 1]);
+        if (!lod) for (let i = 1; i < 7; i += 2) b.plane(m.black, (L - 0.7) / 7 - 0.1, 0.03, [x + sg * 0.007, gy1 - 0.34, zf + 0.4 + ((L - 0.7) / 7) * (i + 0.5)], ry);
         if (!lod) for (let i = 1; i < 10; i++) b.plane(m.cavity, 0.008, 0.78, [x + sg * 0.002, 0.8, zf + i * 1.19], ry);
         if (sg > 0) for (const z of doorZ) { // kerb side doors
           b.plane(m.black, doorW + 0.12, 2.12, [x + 0.006, 1.42, z + doorW / 2], ry);
-          for (const k of [0.25, 0.75]) { b.plane(lit ? inner : m.glass, doorW / 2 - 0.1, 1.82, [x + 0.009, 1.46, z + doorW * k], ry); if (!lod) b.box(b.pal('#d8a21c', 0.4), [0.03, 1.1, 0.03], [x + 0.03, 1.3, z + doorW * (k < 0.5 ? 0.42 : 0.58)], { bevel: 0.012 }); }
+          pane(doorW - 0.06, 1.88, sg, x + 0.01, 1.46, z + doorW / 2, [2, 1]);
+          if (!lod) for (const k of [0.42, 0.58]) b.box(b.pal('#d8a21c', 0.4), [0.03, 1.1, 0.03], [x + 0.03, 1.3, z + doorW * k], { bevel: 0.012 });
         } else if (!lod) b.plane(b.art(`busad${seed % 3}`, 620, 130, (g, w, h) => {
           const c = [['#0f5d63', '#f3d9a4', 'NORDVIK COFFEE', 'roasted at sea level'], ['#d8432b', '#fff4e2', 'pelto', 'the slow lunch'], ['#20304f', '#9fd0ff', 'HALDEN RADIO', '96.4 all night']][seed % 3];
           g.fillStyle = c[0]; g.fillRect(0, 0, w, h); g.fillStyle = c[1]; g.globalAlpha = 0.16; g.beginPath(); g.arc(w * 0.88, h * 0.5, h * 0.9, 0, 7); g.fill(); g.globalAlpha = 1; g.textAlign = 'left'; g.font = '800 58px Georgia, serif'; g.fillText(c[2], 28, h * 0.42); g.font = '400 26px Arial, sans-serif'; g.fillText(c[3], 30, h * 0.78);
         }), 3.7, 0.52, [x - 0.004, 0.82, zf + 6.1], ry);
-        for (const z of ax) { b.extrude(m.cavity, arcPts(0, 0, 0.57, -13, 193, lod ? 8 : 16), 0.012, [x + sg * 0.001, 0.48, z], { rot: [0, 90, 0] }); }
+        for (const z of ax) { b.extrude(m.cavity, arcPts(0, 0, 0.57, -13, 193, lod ? 8 : 16), 0.012, [x + sg * 0.001, 0.48, z], { rot: [0, 90, 0] }); b.tube(m.black, arcPts(0, 0, 0.565, -13, 193, lod ? 8 : 16).map(([u, v]): P3 => [x + sg * 0.012, 0.48 + v, z + u]), 0.028, { seg: lod ? 4 : 6 }); }
       }
       // front: one curved pane, destination display above it
-      b.plane(m.seal, W - 0.22, 1.92, [0, 2.0, zf - 0.006], [0, 180, 0]); b.plane(m.glass, W - 0.32, 1.42, [0, 1.8, zf - 0.01], [0, 180, 0]);
+      b.plane(m.seal, W - 0.22, 1.92, [0, 2.0, zf - 0.006], [0, 180, 0]); win.add(W - 0.3, 1.5, [0, 1.78, zf - 0.01], 180, { ...glazed, tint: '#c4ccca', kind: 'cockpit', room: { size: [W - 0.1, 2.2, L - 0.3], at: [(W - 0.1) / 2, 1.38] } });
       b.plane(b.art(`busdest${seed % 4}`, 420, 64, (g, w, h) => { g.fillStyle = '#050505'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffb52e'; g.font = '700 46px "Courier New", monospace'; g.fillText(`${[14, 27, 3, 61][seed % 4]} ${['HARBOUR', 'NORTH PARK', 'OLD TOWN', 'STADIUM'][seed % 4]}`, w / 2, h / 2 + 3); }, 'glow'), 1.7, 0.26, [0, 2.68, zf - 0.012], [0, 180, 0]);
       b.plane(P, W - 0.3, 0.5, [0, 0.68, zf - 0.008], [0, 180, 0]);
-      for (const sg of [1, -1]) { b.box(m.black, [0.46, 0.2, 0.03], [sg * 0.92, 0.72, zf - 0.012], { bevel: 0.01 }); b.box(head, [0.17, 0.14, 0.03], [sg * 1.0, 0.72, zf - 0.022], { bevel: 0.012 }); b.box(m.lens, [0.17, 0.12, 0.03], [sg * 0.8, 0.72, zf - 0.02], { bevel: 0.012 }); b.box(m.red, [0.13, 0.42, 0.03], [sg * 1.08, 1.0, -zf + 0.008], { bevel: 0.01 }); b.box(m.amber, [0.13, 0.12, 0.03], [sg * 1.08, 1.32, -zf + 0.008], { bevel: 0.01 }); }
-      b.plane(m.glass, 1.9, 0.8, [0, 2.1, -zf + 0.006], [0, 0, 0]);
+      for (const sg of [1, -1]) { b.box(m.black, [0.46, 0.2, 0.03], [sg * 0.92, 0.72, zf - 0.012], { bevel: 0.01 }); b.plane(lampArt(b, 1, lit), 0.18, 0.15, [sg * 1.02, 0.72, zf - 0.0285], [0, 180, 0]); b.plane(lampArt(b, 1, false), 0.18, 0.15, [sg * 0.82, 0.72, zf - 0.0285], [0, 180, 0]); b.box(m.red, [0.13, 0.42, 0.03], [sg * 1.08, 1.0, -zf + 0.008], { bevel: 0.01 }); b.box(m.amber, [0.13, 0.12, 0.03], [sg * 1.08, 1.32, -zf + 0.008], { bevel: 0.01 }); }
+      win.add(1.9, 0.8, [0, 2.1, -zf + 0.006], 0, { ...glazed, kind: 'cabin', room: { size: [W - 0.1, 2.2, L - 0.3], at: [(W - 0.1) / 2, 1.7] } });
       if (!lod) for (let i = 0; i < 9; i++) b.box(m.black, [1.7, 0.03, 0.025], [0, 0.72 + i * 0.075, -zf + 0.006]);
     });
     for (const sg of [1, -1]) { const mir: P3 = [sg * 1.36, 2.05, zf - 0.28]; b.tube(m.black, rounded([[sg * 1.12, 2.86, zf + 0.05], [sg * 1.3, 2.86, zf - 0.28], [mir[0], 2.3, mir[2]]], 0.14), 0.018, { seg: lod ? 4 : 7 }); b.box(m.black, [0.2, 0.42, 0.1], mir, { bevel: 0.035 }); }
     b.box(base, [1.7, 0.22, 2.2], [0, y0 + H + 0.1, 1.8], { bevel: 0.07 }); if (!lod) for (const z of [-3.2, -0.6, 4.2]) b.box(m.plate, [0.75, 0.05, 0.6], [0, y0 + H + 0.02, z], { bevel: 0.02 });
-    for (const z of ax) for (const sg of [1, -1]) b.at([sg * (W / 2 - 0.13), 0.48, z], () => steelWheel(b, m, 0.48, 0.3, lod), [0, sg * 90, 0]);
-    b.box(m.cavity, [W - 0.3, 0.12, L - 0.4], [0, 0.34, 0]);
+    for (const z of ax) for (const sg of [1, -1]) b.at([sg * (W / 2 - 0.095), 0.48, z], () => steelWheel(b, m, 0.48, 0.3, lod, 0.105), [0, sg * 90, 0]);
+    b.box(m.cavity, [W - 0.3, 0.12, L - 0.4], [0, 0.34, 0]); win.flush();
   };
   b.lod(0, 45, () => lodPart(0)); b.lod(45, 1e9, () => lodPart(1));
   b.cbox('metal', [W, H, L], [0, y0 + H / 2, 0]);
@@ -245,6 +258,7 @@ function truck(b: Build, color: string, seed: number, kind: string): void {
   const m = COMMON(b), P = paint(b, color), W = 2.4, L = 7.6, zf = -L / 2, body = b.pal('#d6d7d4', 0.5), steel = b.pal('#5d6164', 0.5, 0.7), wr = 0.42;
   const cab: P2[] = [[0.1, 0.52], [0.02, 0.62], [0, 1.18], [0.05, 1.32], [0.42, 2.34], [0.56, 2.46], [1.72, 2.5], [1.8, 2.42], [1.82, 0.6], [1.7, 0.52]];
   const part = (lod: 0 | 1): void => {
+    const win = new Windows(b);
     b.at([0, 0, zf], () => {
       b.extrude(P, cab, W - 0.1, [0, 0, 0], { rot: [0, -90, 0], bevel: 0.07, smooth: 35 });
       b.shadow(false, () => {
@@ -253,10 +267,10 @@ function truck(b: Build, color: string, seed: number, kind: string): void {
           b.quad(m.glass, ...(sg > 0 ? [[x, 1.42, 1.3], [x, 1.42, 0.24], [x, 2.18, 0.52], [x, 2.18, 1.3]] : [[x, 1.42, 0.24], [x, 1.42, 1.3], [x, 2.18, 1.3], [x, 2.18, 0.52]]) as [P3, P3, P3, P3]);
           if (!lod) { b.tube(m.cavity, [[x, 0.62, 0.95], [x, 1.34, 0.2], [x, 1.42, 0.17], [x, 2.24, 0.48], [x, 2.24, 1.36], [x, 0.62, 1.36]], 0.007, { seg: 4 }); b.box(m.black, [0.03, 0.04, 0.2], [x + sg * 0.012, 1.24, 1.18], { bevel: 0.01 }); }
           b.box(m.black, [0.1, 0.38, 0.2], [sg * 1.36, 1.86, 0.18], { bevel: 0.03 }); b.tube(m.black, [[sg * 1.14, 2.16, 0.5], [sg * 1.33, 2.14, 0.24], [sg * 1.36, 1.9, 0.2]], 0.014, { seg: 5 });
-          b.box(m.lens, [0.34, 0.16, 0.05], [sg * 0.9, 0.86, 0.0], { bevel: 0.015 }); b.box(m.amber, [0.1, 0.16, 0.06], [sg * 1.1, 0.86, 0.02], { bevel: 0.015 });
+          b.box(m.black, [0.36, 0.18, 0.05], [sg * 0.9, 0.86, 0.0], { bevel: 0.012 }); b.plane(lampArt(b, 2, false), 0.33, 0.15, [sg * 0.9, 0.86, -0.0265], [0, 180, 0]); b.box(m.amber, [0.1, 0.16, 0.06], [sg * 1.1, 0.86, 0.02], { bevel: 0.015 });
           b.extrude(m.cavity, arcPts(0, 0, 0.52, 11, 169, lod ? 8 : 14), 0.012, [x + sg * 0.001, wr, 1.12], { rot: [0, 90, 0] });
         }
-        const s = Math.atan2(1.02, 0.37), cy = 1.83, cz = 0.232; b.at([0, cy, cz], () => { b.plane(m.seal, 2.16, 1.04, [0, 0, 0.006]); b.plane(m.glass, 2.04, 0.92, [0, 0, 0.01]); }, [(-(Math.PI / 2 - s) * 180) / Math.PI, 180, 0]);
+        const s = Math.atan2(1.02, 0.37), cy = 1.83, cz = 0.232; b.at([0, cy, cz], () => { b.plane(m.seal, 2.16, 1.04, [0, 0, 0.006]); win.add(2.06, 0.94, [0, 0, 0.01], 0, { frame: '#0c0d0e', tint: '#c4ccca', f0: 0.07, wobble: 0.1, kind: 'cockpit', room: { size: [2.2, 1.7, 1.75], at: [1.1, 1.15] } }); }, [(-(Math.PI / 2 - s) * 180) / Math.PI, 180, 0]);
         b.box(m.black, [1.5, 0.26, 0.03], [0, 1.02, -0.005], { bevel: 0.01 }); for (let i = 0; i < 3; i++) b.box(m.chrome, [1.42, 0.02, 0.03], [0, 0.95 + i * 0.07, -0.014]);
         b.box(steel, [W - 0.12, 0.24, 0.16], [0, 0.6, 0.02], { bevel: 0.05 }); if (!lod) plate(b, seed + 1, [0, 0.62, -0.066], [0, 180, 0]);
       });
@@ -284,7 +298,7 @@ function truck(b: Build, color: string, seed: number, kind: string): void {
       if (!lod) { b.box(steel, [0.03, 0.09, 2.2], [sg * 1.1, 0.72, -0.1]); b.box(steel, [0.03, 0.09, 2.2], [sg * 1.1, 0.48, -0.1]); }
       b.at([sg * (W / 2 - 0.16), wr, zf + 1.12], () => steelWheel(b, m, wr, 0.26, lod), [0, sg * 90, 0]); b.at([sg * (W / 2 - 0.16), wr, 1.85], () => steelWheel(b, m, wr, 0.26, lod), [0, sg * 90, 0]); b.at([sg * (W / 2 - 0.46), wr, 1.85], () => steelWheel(b, m, wr, 0.26, 1), [0, sg * 90, 0]);
     }
-    b.cyl(steel, 0.28, 0.85, [0.86, 0.68, -0.62], { rot: [90, 0, 0], seg: lod ? 10 : 18, bevel: 0.03 }); b.box(m.black, [0.4, 0.4, 0.6], [-0.86, 0.7, -0.6], { bevel: 0.03 });
+    b.cyl(steel, 0.28, 0.85, [0.86, 0.68, -0.62], { rot: [90, 0, 0], seg: lod ? 10 : 18, bevel: 0.03 }); b.box(m.black, [0.4, 0.4, 0.6], [-0.86, 0.7, -0.6], { bevel: 0.03 }); win.flush();
   };
   b.lod(0, 40, () => part(0)); b.lod(40, 1e9, () => part(1));
   b.cbox('metal', [W, 2.0, 1.8], [0, 1.5, zf + 0.92]); b.cbox('metal', [W, kind === 'flatbed' ? 0.5 : 2.6, L - 1.9], [0, kind === 'flatbed' ? 1.1 : 2.12, 0.95]); b.cbox('metal', [2.2, 0.7, L - 0.6], [0, 0.6, 0]);
@@ -293,22 +307,23 @@ function truck(b: Build, color: string, seed: number, kind: string): void {
 function caravan(b: Build, color: string): void {
   const m = COMMON(b), shell = b.pal('#e6e3da', 0.38), stripe = b.pal(color, 0.4), L = 4.6, W = 2.05, y0 = 0.42, alu = b.pal('#b9bcbe', 0.35, 0.85);
   const prof: P2[] = [...arcPts(0.34, y0 + 0.3, 0.3, 270, 180, 5), ...arcPts(0.62, 2.0, 0.62, 176, 98, 7), ...arcPts(L - 0.5, 2.1, 0.5, 82, 4, 7), ...arcPts(L - 0.28, y0 + 0.28, 0.28, 0, -90, 5)];
-  const part = (lod: 0 | 1): void => b.at([0, 0, -L / 2], () => {
+  const glazed = { frame: '#0c0d0e', tint: '#b9c0bd', f0: 0.07, wobble: 0.2 };
+  const part = (lod: 0 | 1): void => b.at([0, 0, -L / 2], () => { const win = new Windows(b);
     b.extrude(shell, lod ? prof.filter((_, i) => i % 2 === 0) : prof, W, [0, 0, 0], { rot: [0, -90, 0], bevel: 0.045, smooth: 40 });
     b.shadow(false, () => {
       for (const sg of [1, -1]) {
         const x = sg * (W / 2 + 0.003), ry: P3 = [0, sg * 90, 0];
         b.plane(stripe, L - 0.3, 0.2, [x, 0.98, L / 2], ry); b.plane(b.pal('#8c8a82', 0.4), L - 0.24, 0.045, [x, 1.13, L / 2], ry);
-        for (const [z, w] of sg > 0 ? [[0.95, 0.8], [3.6, 1.0]] : [[1.1, 1.0], [2.45, 0.7], [3.7, 0.9]]) { b.box(m.black, [0.03, 0.62, w + 0.06], [x, 1.62, z], { bevel: 0.012 }); b.box(m.glass, [0.034, 0.55, w], [x + sg * 0.004, 1.62, z], { bevel: 0.015 }); if (!lod) b.box(alu, [0.04, 0.012, w + 0.1], [x + sg * 0.01, 1.945, z]); }
+        for (const [z, w] of sg > 0 ? [[0.95, 0.8], [3.6, 1.0]] : [[1.1, 1.0], [2.45, 0.7], [3.7, 0.9]]) { b.box(m.black, [0.03, 0.62, w + 0.06], [x, 1.62, z], { bevel: 0.012 }); win.add(w, 0.55, [x + sg * 0.017, 1.62, z], sg * 90, { ...glazed, room: { size: [L - 0.2, 1.95, W - 0.1], at: [L / 2 - 0.1 - sg * (z - L / 2), 1.12] }, curtain: 0.35 + 0.3 * ((z * 7) % 1) }); if (!lod) b.box(alu, [0.04, 0.012, w + 0.1], [x + sg * 0.01, 1.945, z]); }
         if (sg > 0) { b.box(alu, [0.02, 1.86, 0.72], [x, 1.42, 2.3], { bevel: 0.006 }); b.box(shell, [0.03, 1.8, 0.66], [x + 0.002, 1.42, 2.3], { bevel: 0.012 }); b.box(m.glass, [0.036, 0.42, 0.42], [x + 0.004, 1.85, 2.3], { bevel: 0.012 }); b.box(m.black, [0.03, 0.05, 0.12], [x + 0.03, 1.3, 2.54], { bevel: 0.01 }); if (!lod) b.box(b.pal('#5a5d60', 0.7, 0.5), [0.4, 0.05, 0.5], [x + 0.22, 0.24, 2.3], { bevel: 0.01 }); }
         b.extrude(m.cavity, arcPts(0, 0, 0.4, 13, 167, lod ? 8 : 14), 0.012, [x, 0.34, L * 0.54], { rot: [0, 90, 0] }); b.box(m.red, [0.1, 0.3, 0.05], [sg * 0.86, 0.92, L - 0.02], { bevel: 0.012 });
         if (!lod) b.tube(alu, prof.map(([q, y]): P3 => [x, y, q]), 0.012, { seg: 5 });
       }
-      b.at([0, 1.7, 0.02], () => { b.box(m.black, [1.62, 0.62, 0.04], [0, 0, 0], { bevel: 0.015 }); b.box(m.glass, [1.52, 0.54, 0.05], [0, 0, 0], { bevel: 0.02 }); }, [2, 0, 0]); b.box(m.glass, [1.3, 0.5, 0.05], [0, 1.72, L - 0.015], { bevel: 0.02 });
+      b.at([0, 1.7, 0.02], () => { b.box(m.black, [1.62, 0.62, 0.04], [0, 0, 0], { bevel: 0.015 }); win.add(1.52, 0.54, [0, 0, -0.021], 180, { ...glazed, room: { size: [W - 0.1, 1.95, L - 0.2], at: [(W - 0.1) / 2, 1.2] }, curtain: 0.4 }); }, [-1.7, 0, 0]); b.box(m.black, [1.36, 0.56, 0.04], [0, 1.72, L - 0.012], { bevel: 0.015 }); win.add(1.3, 0.5, [0, 1.72, L + 0.01], 0, { ...glazed, room: { size: [W - 0.1, 1.95, L - 0.2], at: [(W - 0.1) / 2, 1.22] }, curtain: 0.7 });
     });
     for (const sg of [1, -1]) { b.at([sg * (W / 2 - 0.08), 0.33, L * 0.54], () => steelWheel(b, m, 0.33, 0.19, lod), [0, sg * 90, 0]); b.tube(m.disc, [[sg * 0.62, 0.42, 0.2], [0, 0.42, -0.95]], 0.03, { seg: 6 }); for (const z of [0.35, L - 0.35]) b.box(m.disc, [0.05, 0.42, 0.05], [sg * 0.75, 0.21, z]); }
     b.box(shell, [0.9, 0.5, 0.42], [0, 0.72, -0.28], { bevel: 0.05 }); b.cyl(m.disc, 0.035, 0.6, [0.12, 0.42, -0.72], { seg: 8 }); b.cyl(m.tyre, 0.1, 0.06, [0.12, 0.1, -0.72], { rot: [0, 0, 90], seg: 12 }); b.sphere(m.disc, 0.06, [0, 0.45, -1.0], { seg: 8 });
-    b.box(b.pal('#cfcfca', 0.5), [0.5, 0.08, 0.5], [0, 2.63, 1.6], { bevel: 0.03 }); b.box(b.pal('#cfcfca', 0.5), [0.6, 0.18, 0.8], [0, 2.66, 3.1], { bevel: 0.06 }); b.box(m.cavity, [W - 0.2, 0.08, L - 0.5], [0, 0.42, L / 2]);
+    b.box(b.pal('#cfcfca', 0.5), [0.5, 0.08, 0.5], [0, 2.63, 1.6], { bevel: 0.03 }); b.box(b.pal('#cfcfca', 0.5), [0.6, 0.18, 0.8], [0, 2.66, 3.1], { bevel: 0.06 }); b.box(m.cavity, [W - 0.2, 0.08, L - 0.5], [0, 0.42, L / 2]); win.flush();
   });
   b.lod(0, 35, () => part(0)); b.lod(35, 1e9, () => part(1));
   b.cbox('metal', [W, 2.2, L - 0.3], [0, 1.5, 0]); b.cbar('metal', [0, 0.45, -L / 2 - 1], [0, 0.45, -L / 2], 0.05);

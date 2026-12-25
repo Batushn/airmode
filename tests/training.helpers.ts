@@ -29,7 +29,7 @@ export function demoSites(def: LessonDef): Pick<DemoOptions, 'courses' | 'spots'
   if (!def.map) return { raycast: wallRay };
   const whoop = def.map === 'whoop-house';
   const course: GateSpec[] = whoop ? Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * 360; return { at: [Math.sin((a * Math.PI) / 180) * 5, 1.2, -Math.cos((a * Math.PI) / 180) * 5] as Vec3, heading: a + 90, size: [0.9, 0.9] as const }; }) : CIRCUIT;
-  return { courses: { '#0': course }, spots: [[0, 8, -60], [40, 14, -120], [90, 20, -160], [140, 16, -90], [60, 9, 0]], spawns: [whoop ? { at: [-5, 0, 3], heading: 0 } : { at: [32, 0, 58], heading: 0 }] };
+  return { courses: { '#0': course, '#1': course, dive: course }, spots: [[0, 8, -60], [40, 14, -120], [90, 20, -160], [140, 16, -90], [60, 9, 0], [120, 18, -200], [180, 12, -220]], spawns: [whoop ? { at: [-5, 0, 3], heading: 0 } : { at: [32, 0, 58], heading: 0 }] };
 }
 
 // ───────── the real physics

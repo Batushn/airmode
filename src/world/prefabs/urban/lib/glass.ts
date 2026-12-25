@@ -39,6 +39,28 @@ flat varying vec4 vRoom; flat varying vec4 vOpt; flat varying vec2 vPaneSz; flat
 float wh(float n) { return fract(sin(n * 127.13 + vRoom.w * 311.7) * 43758.5453); }
 float wbox(vec3 ro, vec3 rd, vec3 c, vec3 h, out vec3 n) { vec3 m = 1.0 / rd, k = abs(m) * h, a = -m * (ro - c) - k, b = -m * (ro - c) + k; float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z); if (tn > tf || tn < 0.0) return -1.0; n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz); return tn; }
 vec3 wpal(float h) { return h < 0.2 ? vec3(0.62, 0.57, 0.49) : h < 0.4 ? vec3(0.55, 0.58, 0.6) : h < 0.55 ? vec3(0.45, 0.5, 0.42) : h < 0.7 ? vec3(0.64, 0.5, 0.4) : h < 0.85 ? vec3(0.66, 0.63, 0.58) : vec3(0.38, 0.42, 0.5); }
+/** A bus or a cab: rows of seats, poles, light strips and windows on the far side. With front it is seen through the windscreen, along the rows. */
+void windowCabin(bool front, float lit, vec3 R, vec3 p, vec3 rd, inout float t, inout vec3 h, inout vec3 n, out vec3 alb, out vec3 glow, out float day) {
+  glow = vec3(0.0); alb = vec3(0.3, 0.31, 0.32); day = 0.2;
+  if (n.y > 0.5) alb = vec3(0.07, 0.075, 0.08) * (0.8 + 0.4 * step(0.5, fract(h.x * 1.3)));
+  else if (n.y < -0.5) { alb = vec3(0.5); if (abs(abs(front ? h.x - R.x * 0.5 : h.z + R.z * 0.5) - 0.55) < 0.07) glow = vec3(4.6, 4.4, 4.0) * lit; }
+  else if (h.y > 0.8 && h.y < 2.02 && (!front || n.z < 0.5) && abs(fract((front ? -h.z : h.x) / 1.6) - 0.5) < 0.46) { alb = vec3(0.6, 0.65, 0.7); day = 0.62; }
+  vec3 bn; float way = rd.x > 0.0 ? 1.0 : -1.0, first = floor(p.x / 0.82);
+  for (int j = 0; j < 2; j++) for (int k = 0; k < 5; k++) {
+    float side = float(j), f = float(k); vec3 c = front ? vec3(mix(0.55, R.x - 0.55, side), 0.72, -(1.75 + 0.82 * f)) : vec3((first + way * f + 0.5) * 0.82, 0.72, -mix(0.5, R.z - 0.5, side)), e = front ? vec3(0.42, 0.4, 0.05) : vec3(0.05, 0.4, 0.42);
+    float q = wbox(p, rd, c, e, bn); if (q > 0.0 && q < t) { t = q; h = p + rd * t; n = bn; glow = vec3(0.0); day = 0.2; float top = h.y - c.y; alb = top > 0.33 ? vec3(0.4, 0.29, 0.03) : vec3(0.05, 0.09, 0.2) * (0.8 + 0.7 * step(0.5, fract(top * 9.0 + (front ? h.x : h.z) * 5.0))); }
+  }
+  if (front) { // dashboard and the seat of the driver
+    float q = wbox(p, rd, vec3(R.x * 0.5, 0.42, -0.35), vec3(R.x * 0.5, 0.36, 0.33), bn); if (q > 0.0 && q < t) { t = q; h = p + rd * t; n = bn; glow = vec3(0.0); alb = vec3(0.045); day = 0.3; }
+    q = wbox(p, rd, vec3(R.x * 0.7, 0.85, -1.3), vec3(0.24, 0.5, 0.06), bn); if (q > 0.0 && q < t) { t = q; h = p + rd * t; n = bn; glow = vec3(0.0); alb = vec3(0.05, 0.055, 0.065); day = 0.3; }
+    vec3 w = p + rd * ((0.8 + p.z) / -rd.z); float ring = abs(length((w.xy - vec2(R.x * 0.7, 0.86)) * vec2(1.0, 1.25)) - 0.22); if (ring < 0.018) { alb = vec3(0.02); glow = vec3(0.0); day = 0.3; }
+  }
+  for (int k = 0; k < 4; k++) { // poles
+    vec2 c = front ? vec2(R.x * (k < 2 ? 0.36 : 0.64), -(2.6 + 2.4 * float(k & 1))) : vec2((floor(p.x / 2.46) + way * float(k) + 0.5) * 2.46, -R.z * 0.5), o = p.xz - c; float s = -dot(o, rd.xz) / dot(rd.xz, rd.xz);
+    if (s > 0.0 && s < t && length(o + rd.xz * s) < 0.018) { alb = vec3(0.42, 0.3, 0.03); glow = vec3(0.0); day = 0.3; }
+  }
+  glow += alb * vec3(1.0, 0.95, 0.86) * 0.85 * lit;
+}
 /** Colour of the room (rgb) and how much of the outside light reaches it (a). */
 void windowRoom(out vec3 alb, out vec3 glow, out float day) {
   vec3 R = vRoom.xyz; vec3 rd = -normalize(vEye); rd.z = min(rd.z, -0.02); rd += vec3(1e-4, 1.3e-4, 0.0);
@@ -46,6 +68,7 @@ void windowRoom(out vec3 alb, out vec3 glow, out float day) {
   float kind = floor(vOpt.w + 0.5), lit = vOpt.x;
   float tx = ((rd.x > 0.0 ? R.x : 0.0) - p.x) / rd.x, ty = ((rd.y > 0.0 ? R.y : 0.0) - p.y) / rd.y, tz = -R.z / rd.z;
   float t = min(min(tx, ty), tz); vec3 h = p + rd * t, n = t == tz ? vec3(0, 0, 1) : t == tx ? vec3(-sign(rd.x), 0, 0) : vec3(0, -sign(rd.y), 0);
+  if (kind > 2.5) { windowCabin(kind > 3.5, lit, R, p, rd, t, h, n, alb, glow, day); return; }
   vec3 wall = wpal(wh(1.0)); bool office = kind > 0.5 && kind < 1.5, shop = kind > 1.5;
   if (office) wall = vec3(0.6, 0.61, 0.6);
   vec3 lampPos = vec3(R.x * 0.5, R.y - 0.45, -R.z * 0.5); vec3 lampC = office || shop ? vec3(1.0, 0.95, 0.86) : mix(vec3(1.0, 0.66, 0.36), vec3(1.0, 0.86, 0.7), wh(2.0));
@@ -122,7 +145,8 @@ export interface WindowOpts {
   /** 0 open .. 1 closed */
   curtain?: number;
   blind?: number;
-  kind?: 'home' | 'office' | 'shop';
+  /** cabin: side window of a bus; cockpit: its windscreen. */
+  kind?: 'home' | 'office' | 'shop' | 'cabin' | 'cockpit';
   room?: { size: P3; /** window centre inside the room, from the left and from the floor */ at: [number, number] };
   seed?: number;
   tint?: string;
@@ -144,7 +168,7 @@ export class Windows {
   add(w: number, h: number, pos: P3, rotY = 0, o: WindowOpts = {}): void {
     if (this.b.dry) return;
     const r = this.b.rng, seed = o.seed ?? r(), size = o.room?.size ?? [Math.max(3.2, w * 1.7), 2.6, 4.2], at = o.room?.at ?? [size[0] / 2, Math.min(size[1] - h / 2 - 0.12, 0.9 + h / 2)];
-    const [px, py] = o.panes ?? [1, 1], code = (px & 7) + 8 * py, kind = o.kind === 'office' ? 1 : o.kind === 'shop' ? 2 : 0;
+    const [px, py] = o.panes ?? [1, 1], code = (px & 7) + 8 * py, kind = ['home', 'office', 'shop', 'cabin', 'cockpit'].indexOf(o.kind ?? 'home');
     const wob = (o.wobble ?? 0.7) * (Math.PI / 180), sx = o.split ? px : 1, sy = o.split ? py : 1;
     const c = Math.cos((rotY * Math.PI) / 180), s = Math.sin((rotY * Math.PI) / 180), M = this.b.matrix, v = new THREE.Vector3(), nv = new THREE.Vector3();
     _c.set(o.frame ?? '#e8e6e0'); const fr = [_c.r, _c.g, _c.b]; _c.set(o.tint ?? '#ffffff'); const gt = [_c.r, _c.g, _c.b];

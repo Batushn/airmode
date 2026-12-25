@@ -1,4 +1,5 @@
-// Short form of PrefabDef for kits built with Build. The list of needed assets comes from a dry run of the same code, so it cannot drift.
+// Short form of PrefabDef for kits built with Build. The list of needed assets comes from a dry run of the same code. Its random numbers
+// fall differently, so what only chance would ask for is named with `if (b.dry)`; the tests compare both lists over several seeds.
 import * as THREE from 'three';
 import type { ParamSpec, PrefabCategory, PrefabContext, PrefabDef, PrefabParams } from '../../../../core/types';
 import { Build } from './build';

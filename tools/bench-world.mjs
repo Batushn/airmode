@@ -92,7 +92,7 @@ console.log(`${file}, ${(readFileSync(file).byteLength / 1024).toFixed(0)} KiB`)
   console.log(`world of ${sim.f.am_world_triangles()} triangles and 1025 x 1025 terrain: ${t.toFixed(0)} ms, module grew by ${MB(sim.bytes - empty)}`);
 }
 {
-  // the whole craft against a wall it could skip: 40 m/s, 4 mm panel, sheet without thickness, bars of 25 mm
+  // the whole craft against a wall it could skip: 40 m/s, 4 mm panel, sheet without thickness, a grating narrower than the craft is thick
   const panel = { p: [], i: [] }, bars = { p: [], i: [] };
   box(panel, -10, -10, -0.002, 10, 10, 0.002);
   for (let k = -200; k <= 200; k++) box(bars, k * 0.05 - 0.01, -10, -0.01, k * 0.05 + 0.01, 10, 0.01);

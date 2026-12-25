@@ -16,21 +16,28 @@ let tiles: Tile[] | undefined, far: Tile[] | undefined;
 export const rockTiles = (): Tile[] => (tiles ??= decode(rockText));
 export const farRocks = (): Tile[] => (far ??= decode(farText));
 /** Edge of a tile, and per level the depth of its skirt and how close to the border an edge has to be to get one. */
-const TILE = 48, RANGES = [42, 140], SKIRTS = [0.5, 0.9, 2.2], REACH = [0.6, 1, 1.8];
+const TILE = 48, RANGES = [46, 155], SLIM = [0.1, 0.3, 0.7], SKIRTS = [0.5, 0.9, 2.2], REACH = [0.6, 1, 1.8];
 /** Tiles stand this much below zero, so that nothing of them counts as a floor that keeps the grass away. */
 export const SINK = 60;
 
 function geometry(c: Chunk, sink: number, dx = 0, dz = 0): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), n = c.position.length / 3, p = new Float32Array(c.position), wear = new Uint8Array(n * 4), color = new Uint8Array(c.color);
-  for (let i = 0; i < n; i++) { p[i * 3 + 1]! += sink; wear[i * 4] = c.color[i * 4 + 3]!; wear[i * 4 + 2] = 128; wear[i * 4 + 3] = 255; color[i * 4 + 3] = 255; p[i * 3]! += dx; p[i * 3 + 2]! += dz; }
+  for (let i = 0; i < n; i++) { p[i * 3 + 1]! += sink; wear[i * 4] = c.color[i * 4 + 3]! * (1 - 0.8 * Math.min(1, Math.max(0, (c.normal[i * 3 + 1]! / 127 - 0.6) * 4))); wear[i * 4 + 2] = 128; wear[i * 4 + 3] = 255; color[i * 4 + 3] = 255; p[i * 3]! += dx; p[i * 3 + 2]! += dz; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(c.normal, 3, true));
   g.setAttribute('color', new THREE.BufferAttribute(color, 4, true)); g.setAttribute('aWear', new THREE.BufferAttribute(wear, 4, true));
   g.setIndex(new THREE.BufferAttribute(c.index, 1)); g.computeBoundingBox(); g.computeBoundingSphere();
   return g;
 }
+/** The same a little thinner, for the shadow map: levels of detail differ by decimetres and would throw shadows on each other. */
+function slimmer(g: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
+  const o = new THREE.BufferGeometry(), p = (g.getAttribute('position').array as Float32Array).slice(), n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) { p[i * 3]! -= n.getX(i) * by; p[i * 3 + 1]! -= n.getY(i) * by; p[i * 3 + 2]! -= n.getZ(i) * by; }
+  o.setAttribute('position', new THREE.BufferAttribute(p, 3)); o.setIndex(g.index); o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere;
+  return o;
+}
 /** The scan is a dark, saturated cliff. The colour in the vertices is at most one, so the brightness comes from here. Sand (the overlay) lies on what is flat. */
 function stone(ctx: PrefabContext): THREE.Material {
-  const m = ctx.material('cliff_side', { scale: 9.6, vertexColors: true, variation: 0.4, normalScale: 1.2, overlay: { texture: 'dirt_floor', amount: 0.3, scale: 3, level: 1 } }) as THREE.MeshStandardMaterial;
+  const m = ctx.material('cliff_side', { scale: 9.6, vertexColors: true, variation: 0.4, normalScale: 0.9, overlay: { texture: 'dirt_floor', amount: 0.52, scale: 3, level: 1 } }) as THREE.MeshStandardMaterial;
   m.color.setRGB(2.1, 2, 2.3);
   return m;
 }
@@ -38,11 +45,11 @@ const rock: PrefabDef = {
   id: 'canyon_rock', name: { en: 'Canyon stone', tr: 'Kanyon kayası' }, category: 'nature', tags: ['rock', 'canyon'], params: [num('tile', 'Tile', 'Parça', 0, 0, 999)],
   needs: () => ({ textures: ['cliff_side', 'dirt_floor'] }),
   build(ctx, p) {
-    // Tiles out of reach come without the finest level
+    // Tiles out of reach come without the finest level. All stand at the origin: the texture is laid out in the space of the object and shall run on from tile to tile
     const t = rockTiles()[Number(p.tile)] ?? rockTiles()[0]!, material = stone(ctx), n = t.levels.length, off = 3 - n, far = (i: number): number => RANGES[i + off]!;
-    const geo = t.levels.map((l, i) => geometry(skirt(l, TILE, SKIRTS[i + off]!, REACH[i + off]!), SINK));
-    const parts: PrefabPart[] = geo.map((g, i) => ({ geometry: g, material, castShadow: true, receiveShadow: true, range: [i ? far(i - 1) : 0, i === n - 1 ? 1e5 : far(i)] }));
-    return { parts, colliders: [{ shape: 'mesh', geometry: geometry(t.levels[0]!, SINK), material: 'rock' }], bounds: geo[0]!.boundingBox!.clone() };
+    const geo = t.levels.map((l, i) => geometry(skirt(l, TILE, SKIRTS[i + off]!, REACH[i + off]!), SINK, t.x, t.z));
+    const parts: PrefabPart[] = geo.map((g, i) => ({ geometry: g, material, castShadow: true, caster: slimmer(g, SLIM[i + off]!), receiveShadow: true, range: [i ? far(i - 1) : 0, i === n - 1 ? 1e5 : far(i)] }));
+    return { parts, colliders: [{ shape: 'mesh', geometry: geometry(t.levels[0]!, SINK, t.x, t.z), material: 'rock' }], bounds: geo[0]!.boundingBox!.clone() };
   },
 };
 /** Heading, distance, which one, turned by, size, height of the foot: low mesas just outside the flying area, the big ones on the horizon. The first one takes the railway in. */
@@ -250,7 +257,7 @@ const mine = prefab({
 const huts = prefab({
   id: 'canyon_huts', en: 'Adobe huts', tr: 'Kerpiç kulübeler', cat: 'structure', tags: ['ruin', 'canyon'], params: [seed(5)], tex: ['mud_cracked_dry_03', 'wood_planks_grey'],
   build(k) {
-    const wall = (s = 1): Kit => k.tex('mud_cracked_dry_03', { variation: 0.6, scale: 2.2, normalScale: 0.6 }, [0.62 * s, 0.52 * s, 0.46 * s]);
+    const wall = (s = 1): Kit => k.tex('mud_cracked_dry_03', { variation: 0.9, scale: 3.4, normalScale: 0.7 }, [0.62 * s, 0.46 * s, 0.38 * s]);
     /** One wall of a room as a plate with holes, the crown broken. Local x along the wall, front towards +z. */
     const plate = (w: number, h: number, holes: [number, number, number, number][], ruin: number): void => {
       const n = Math.max(3, Math.round(w / 0.7)), topEdge: [number, number][] = [];
@@ -263,7 +270,7 @@ const huts = prefab({
         k.solid = 'rock'; k.at(0, 0, d / 2, () => plate(w, h, front, ruin)); k.at(0, 0, -d / 2, () => plate(w, h + 0.2, back, ruin * 0.6));
         for (const s of [-1, 1]) k.at(s * (w / 2 - 0.02), 0, 0, () => plate(d, h + 0.1, side, ruin * 0.8), 90);
         k.solid = 'wood'; for (let q = -w / 2 + 0.5; q < w / 2 - 0.2; q += 0.75) if (k.chance(roof)) timber(k, k.r(0.8, 1.1)).cyl([q, h - 0.3, -d / 2 - 0.35], [q + k.r(-0.1, 0.1), h - 0.32, d / 2 + k.r(0.3, 0.6)], 0.09, 0.08, 8, { caps: true });
-        if (roof > 0.9) { k.solid = 'rock'; k.tex('mud_cracked_dry_03', { variation: 0.6, scale: 2.2 }, [0.55, 0.44, 0.38]).box(0, h - 0.12, 0, w - 0.4, 0.2, d - 0.4); }
+        if (roof > 0.9) { k.solid = 'rock'; k.tex('mud_cracked_dry_03', { variation: 0.9, scale: 3.4 }, [0.54, 0.4, 0.33]).box(0, h - 0.12, 0, w - 0.4, 0.2, d - 0.4); }
       }, yaw);
     };
     room(-12.5, -3.2, 6.4, 4.2, 3.2, 6, [[-1.4, 1.35, 1.5, 2.7], [1.6, 1.7, 1.3, 1.3]], [], [[0, 1.7, 1.3, 1.3]], 0.9, 0.5);

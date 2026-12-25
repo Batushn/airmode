@@ -16,7 +16,7 @@ export const RACING: LessonDef[] = [
   {
     id: 'racing-line', category: 'racing', minutes: 6, level: 3, drone: 'race-5', gameplay: race, after: ['first-gates', 'slalom'],
     title: L('The racing line', 'Yarış çizgisi'),
-    blurb: L('One lap of the club circuit, wide in and tight out.', 'Kulüp pistinde bir tur: geniş gir, dar çık.'),
+    blurb: L('One lap of the club circuit on the fastest line.', 'Kulüp pistinde en hızlı çizgiyle bir tur.'),
     brief: L('The shortest way is rarely the fastest. Enter wide, touch the inside of the corner and let the drone run out towards the next gate.', 'En kısa yol nadiren en hızlısıdır. Virajı geniş aç, iç noktaya değ ve drone\'u sonraki kapıya doğru bırak.'),
     start: grid, steps: [
       { id: 'learn', title: L('Learn the track', 'Pisti öğren'), text: L('One slow lap through all eleven gates. Remember what comes next.', 'On bir kapının hepsinden yavaş bir tur. Sırada ne olduğunu aklında tut.'), sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
@@ -96,7 +96,7 @@ export const CINEMATIC: LessonDef[] = [
       { id: 'rise', title: L('Rising', 'Yükselerek'), text: L('The other way round, and climb a little all the time from fifteen to twenty-five metres.', 'Ters yönde ve sürekli hafif yükselerek, on beş metreden yirmi beşe.'), start: { at: [TOWER.at[0], 16, TOWER.at[2] + 24], heading: 0, air: true }, sticks: ANIM.orbit, goal: { type: 'orbit', at: [TOWER.at[0], 20, TOWER.at[2]], radius: [18, 30], alt: [14, 27], degrees: 300, facing: 16, dir: 'left' },
         demo: [{ do: 'fly', path: { kind: 'points', points: Array.from({ length: 20 }, (_, i) => { const a = Math.PI - (i / 18) * Math.PI * 1.9; return [TOWER.at[0] + Math.sin(a) * 24, 16 + (i / 18) * 8, TOWER.at[2] - Math.cos(a) * 24] as [number, number, number]; }) }, speed: 6, look: [TOWER.at[0], 20, TOWER.at[2]] }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'frame_error', max: 9 }, { m: 'accuracy', min: 70 }], three: [{ m: 'frame_error', max: 5 }, { m: 'path_error', max: 2.2 }, { m: 'smooth', min: 60 }],
+    two: [{ m: 'frame_error', max: 9 }, { m: 'accuracy', min: 70 }], three: [{ m: 'frame_error', max: 5 }, { m: 'path_error', max: 2.2 }, { m: 'smooth', min: 50 }],
   },
   {
     id: 'tracking', category: 'cinematic', minutes: 5, level: 4, drone: 'cine-35', gameplay: calm, after: ['smooth-orbit', 'figure-eight'],
@@ -121,24 +121,24 @@ export const CINEMATIC: LessonDef[] = [
     two: [{ m: 'path_error', max: 1.3 }, { m: 'accuracy', min: 65 }], three: [{ m: 'path_error', max: 0.8 }, { m: 'accuracy', min: 85 }, { m: 'resets', max: 0 }],
   },
   {
-    id: 'out-and-back', category: 'cinematic', minutes: 7, level: 3, map: 'wind-farm', drone: 'longrange-7', gameplay: { damage: 1, wind: 1, battery: 2 }, after: ['smooth-orbit'],
+    id: 'out-and-back', category: 'cinematic', minutes: 7, level: 3, map: 'red-canyon', drone: 'longrange-7', gameplay: { damage: 1, wind: 1, battery: 2 }, after: ['smooth-orbit'],
     title: L('Out and back', 'Git ve dön'),
-    blurb: L('A long trip over the wind farm with a real battery.', 'Gerçek bataryayla rüzgâr çiftliği üzerinde uzun bir tur.'),
-    brief: L('Fly out against the wind and come home with it. Turn around at half of the pack, not at half of the way.', 'Giderken rüzgâra karşı uç, dönerken onu arkana al. Yolun yarısında değil, bataryanın yarısında dön.'),
+    blurb: L('Up a long canyon and home again, with a real battery.', 'Uzun bir kanyonun sonuna kadar git ve eve dön, gerçek bataryayla.'),
+    brief: L('Distance costs current, not time: lean a little, keep the throttle calm and let it glide. Turn around at half of the pack, not at half of the way.', 'Mesafeyi akım belirler: az yatır, gazı sakin tut ve bırak süzülsün. Yolun yarısında değil, bataryanın yarısında dön.'),
     start: { at: [0, 0, 0], heading: 0, spawn: 0 }, steps: [
-      { id: 'out', title: L('Out', 'Gidiş'), text: L('Fly to the marked places one after the other. Cruise gently, gusts are stronger up high.', 'İşaretli yerlere sırayla uç. Sakin seyret, yukarıda rüzgâr daha sert eser.'), sticks: ANIM.forward, goal: { type: 'spots', spots: [1, 2, 3], r: 14 } },
-      { id: 'back', title: L('Home', 'Dönüş'), text: L('And back to the first place near the start.', 'Şimdi başlangıca yakın ilk noktaya geri dön.'), sticks: ANIM.forward, goal: { type: 'spots', spots: [2, 0], r: 14 } },
+      { id: 'out', title: L('Out', 'Gidiş'), text: L('Past the Needle, the rust trestle and the Rainbow bridge to the Twins. Seven hundred metres, cruise gently.', 'İğne, Pas Köprü ve Gökkuşağı Köprüsü üzerinden İkizler\'e. Yedi yüz metre, sakin seyret.'), sticks: ANIM.forward, goal: { type: 'spots', spots: [0, 1, 5, 6], r: 14 } },
+      { id: 'back', title: L('Home', 'Dönüş'), text: L('The same way home to the Fin Arch, with what is left in the pack.', 'Aynı yoldan Yüzgeç Kemeri\'ne dön, bataryada kalanla.'), sticks: ANIM.forward, goal: { type: 'spots', spots: [5, 1, 0, 4], r: 14 } },
     ],
-    two: [{ m: 'resets', max: 2 }, { m: 'time', max: 260 }], three: [{ m: 'resets', max: 0 }, { m: 'smooth', min: 60 }],
+    two: [{ m: 'resets', max: 2 }, { m: 'time', max: 260 }], three: [{ m: 'resets', max: 0 }, { m: 'smooth', min: 50 }],
   },
   {
     id: 'mountain-surf', category: 'cinematic', minutes: 6, level: 5, map: 'alpine-dive', gameplay: { damage: 1, wind: 1, battery: 1 }, after: ['terrain-follow', 'dive-recovery'],
     title: L('Mountain surfing', 'Dağ sörfü'),
-    blurb: L('Down the ridge, close to the rock, five hundred metres of it.', 'Sırt boyunca, kayaya yakın, beş yüz metre aşağı.'),
+    blurb: L('Four hundred metres of snow and rock, close to the slope, down to the frozen lake.', 'Dört yüz metre kar ve kaya, yamaca yakın, buz gölüne kadar.'),
     brief: L('On a slope your horizon lies. Watch how fast the ground comes closer, not how flat the picture looks, and always keep a way out into the valley.', 'Yamaçta ufuk yanıltır. Görüntünün düzlüğüne değil, yerin ne hızla yaklaştığına bak ve vadiye doğru hep bir çıkış yolu bırak.'),
     start: { at: [0, 0, 0], heading: 0, spawn: 0 }, steps: [
-      { id: 'down', title: L('Follow the places', 'Noktaları takip et'), text: L('Fly from place to place down the mountain. Use the slope for speed, not the throttle.', 'Dağdan aşağı noktadan noktaya uç. Hız için gazı değil eğimi kullan.'), sticks: ANIM.dive, goal: { type: 'spots', spots: [0, 1, 2, 3], r: 18 } },
+      { id: 'down', title: L('Down to the ice', 'Buza kadar'), text: L('From gate to gate down the mountain, past the hut and under the footbridge. Use the slope for speed, not the throttle.', 'Dağdan aşağı kapıdan kapıya, kulübenin yanından ve asma köprünün altından. Hız için gazı değil eğimi kullan.'), sticks: ANIM.dive, goal: { type: 'course', course: 'dive' } },
     ],
-    two: [{ m: 'resets', max: 3 }], three: [{ m: 'resets', max: 0 }, { m: 'smooth', min: 50 }],
+    two: [{ m: 'resets', max: 3 }], three: [{ m: 'resets', max: 0 }, { m: 'smooth', min: 45 }],
   },
 ];

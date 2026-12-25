@@ -139,7 +139,7 @@ const circuit: GateDef[] = [
   bayGate('S', 9, 0, false), { pos: at(12, H + 1.5, -3), rot: [0, 90, 0], size: [3.5, 3] }, bayGate('S', 6, 0, true), { object: 'g13' },
 ];
 /** Wide around the chimney and clear of the corner of the boiler house. The short way is there for those who dare. */
-const lap: Vec3[] = [[-64.8, 1.7, 10.4], [-67.8, 2.1, 2.6], [-65, 2.5, -5], [-50, 2.8, -11], [-44.4, 3.1, -17.6], [-34.4, 2.8, -39.4], [-17.6, 1.9, -46.6]];
+const lap: Vec3[] = [[-64.8, 1.7, 10.4], [-67.8, 2.1, 2.6], [-65, 2.5, -5], [-50, 2.8, -11], [-44.4, 3.1, -17.6], [-34.4, 2.8, -39.4], [-17.6, 1.9, -46.6], [49.8, 2, -31]];
 const inside: GateDef[] = [
   bayGate('S', 3, 0, false), bayGate('W', 2, 1, true),
   // Over the roof of the boiler house, back down into the mouth of the pipe bridge
@@ -149,6 +149,7 @@ const inside: GateDef[] = [
 /** Up through the fallen corner between the last column and the edge of the slab, wide over the boiler house, out of the light well clear of its corner column. */
 const climb: Vec3[] = [[-15.4, 3.4, -20.8], [-20.2, 5.4, -23], [-45, 11.2, -18.6], [-56, 14.8, -17], [-57.4, 13.9, -28.6], [-0.6, 11.6, -27.7]];
 const line9: GateDef[] = [
+  { pos: [-37, 37, -16.4], rot: [0, 128, 0], size: [13, 12], kind: 'checkpoint' },
   { pos: [cx, CHIMNEY.H + 0.2, cz], rot: [-90, 0, 0], size: [3.7, 3.7], kind: 'dive' }, { pos: hole.pos, rot: [0, hole.yaw, 0], size: [4.1, 5.2] },
   { pos: [BASIN.x, 3, BASIN.z - 0.6], rot: [0, -86, 0], size: [10, 6], kind: 'checkpoint' },
   { ...missing, rot: [0, 0, 0] }, { pos: at((WELL.x0 + WELL.x1) / 2 - 0.6, Y[3] + 0.5, 1.4), rot: [-90, 0, 0], size: [5.6, 5], kind: 'dive' }, { ...bayGate('S', 6, 0, true), kind: 'finish' },
@@ -156,7 +157,7 @@ const line9: GateDef[] = [
 
 /** The two dives are too narrow for a line that only knows the gates. */
 const down: Vec3[] = [
-  line9[0].pos!, ...[38, 26, 15, 8].map((y): Vec3 => [cx, y, cz]), line9[1].pos!, [BASIN.x, 1.7, BASIN.z - 0.6], line9[3].pos!, line9[4].pos!, at(0, 8.6, 0.2), at(0.8, 3.9, 1.3), line9[5].pos!,
+  [-48, 47.4, -7.8], [cx + 3.4, 52.4, cz - 2.5], ...[38, 26, 15, 8].map((y): Vec3 => [cx, y, cz]), [BASIN.x, 1.7, BASIN.z - 0.6], at(0, 8.6, 0.2), at(0.8, 3.9, 1.3),
 ];
 
 // ───────── green
@@ -205,6 +206,8 @@ const map: MapDef = {
       { texture: 'gravel_floor', mask: 'paint2', noise: 0.6, tint: '#8f9aa8', grass: 0.08, cover: 'dry' },
       { texture: 'cracked_concrete', mask: 'paint0', noise: 0.35, tint: '#bcc5ca', material: 'concrete' },
       { texture: 'sparse_grass', mask: 'paint1', noise: 0.7, scale: 1.3, tint: '#a8c8c8', grass: 0.4, cover: 'dry' },
+      // Steep banks. Without a sixth layer the hills around would bring a rock scan of 2.7 MB along that nobody sees under the trees.
+      { texture: 'sparse_grass', slope: [30, 43, 90, 91], noise: 0.6, scale: 3.1, tint: '#d4f0ff', grass: 0.2, cover: 'forest' },
     ],
     paint: groundPaint(),
   },
@@ -216,11 +219,13 @@ const map: MapDef = {
     { pos: [6, 0.05, 8], yaw: 70, snap: true },
     { pos: at(3, Y[0] + 0.02, -9.4), yaw: 180 },
     { pos: at(17, Y[3] + 0.03, -2), yaw: 95 },
+    // Start of the line down the flue: on the roof, face to face with the chimney
+    { pos: at(-17, Y[3] + 0.03, -9.6), yaw: 128 },
   ],
   courses: [
-    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 95, silver: 71.5, gold: 59.4, author: 53 }, drone: 'race-5' },
-    { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, gates: inside, line: climb, medals: { bronze: 26, silver: 19.4, gold: 16.1, author: 14.4 }, drone: 'race-5' },
-    { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, gates: line9, line: down, medals: { bronze: 24.8, silver: 18.6, gold: 15.5, author: 13.8 }, drone: 'race-5' },
+    { id: 'yard', name: L('Works circuit', 'Fabrika turu'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 99.5, silver: 74.6, gold: 62, author: 55.3 }, drone: 'race-5' },
+    { id: 'floors', name: L('Floor by floor', 'Kat kat'), kind: 'sprint', laps: 1, gates: inside, line: climb, medals: { bronze: 28.4, silver: 21.3, gold: 17.7, author: 15.8 }, drone: 'race-5' },
+    { id: 'flue', name: L('Down the flue', 'Baca dalışı'), kind: 'freestyle_line', laps: 1, gates: line9, line: down, medals: { bronze: 27.4, silver: 20.5, gold: 17, author: 15.2 }, drone: 'race-5' },
   ],
   spots: [
     spot('Chimney', 'Baca', [-40, 9, 9], 77, 16), spot('Fallen corner', 'Çökmüş köşe', [-22, 5, 0], 0, 4), spot('Lift shaft', 'Asansör boşluğu', [shaft[0], 27, 4], 0, -38), spot('The missing R', 'Düşen R', [letterAt, 18, -2], 0, -14),
@@ -229,6 +234,6 @@ const map: MapDef = {
   bounds: { radius: 125, ceiling: 90 },
   probe: { min: [-68, -0.4, -44], max: [80, 14.4, 2], cell: 1.4 },
   drone: 'race-5',
-  thumb: { pos: [40, 7.5, 24], yaw: 52, pitch: -2, fov: 62 },
+  thumb: { pos: [41, 2.4, 27], yaw: 56, pitch: 6, fov: 62 },
 };
 export default map;

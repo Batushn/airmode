@@ -18,13 +18,13 @@ export interface Style {
 const NO_THROTTLE_CURVE: TuneParams = { 'rates.thr_mid': 50, 'rates.thr_expo': 0, 'rates.thr_hover': 50 };
 export const STYLES: Style[] = [
   {
-    id: 'race', name: L('Race', 'Yarış'), text: L('Glued to the stick. Strong feedforward, light filters, wide centre for corrections in the gate.', 'Stike yapışık. Güçlü feedforward, hafif filtre, kapıda düzeltme için canlı orta.'),
+    id: 'race', name: L('Race', 'Yarış'), text: L('Glued to the stick. Strong feedforward, light filters, wide centre for corrections in the gate.', 'Sticke yapışık. Güçlü feedforward, hafif filtre, kapıda düzeltme için canlı orta.'),
     gain: { p: 1.05, i: 0.95, d: 1, dm: 1, f: 1.3, gyro: 1.2, dterm: 1.15, relax: 1.25 },
     set: { 'fc.ff_smooth_factor': 35, 'fc.ff_boost': 18, 'fc.ff_averaging': 0, 'fc.ff_jitter_factor': 5, 'fc.ff_transition': 0, 'fc.throttle_boost': 7, 'fc.anti_gravity_gain': 80, 'rx.smoothing_auto': 25 },
     rates: [10, 60, 15, 10, 50, 10], throttle: NO_THROTTLE_CURVE,
   },
   {
-    id: 'freestyle', name: L('Freestyle', 'Freestyle'), text: L('Clean stops after flips and calm propwash. Fast at the end of the stick, relaxed in the middle.', 'Flip sonunda temiz duruş, sakin propwash. Stikin ucunda hızlı, ortasında rahat.'),
+    id: 'freestyle', name: L('Freestyle', 'Freestyle'), text: L('Clean stops after flips and calm propwash. Fast at the end of the stick, relaxed in the middle.', 'Flip sonunda temiz duruş, sakin propwash. Stickin ucunda hızlı, ortasında rahat.'),
     gain: { p: 1, i: 1, d: 1.08, dm: 1.08, f: 1, gyro: 1, dterm: 1, relax: 0.8 },
     set: { 'fc.ff_smooth_factor': 65, 'fc.ff_boost': 15, 'fc.ff_averaging': 1, 'fc.ff_jitter_factor': 7, 'fc.ff_transition': 0, 'fc.throttle_boost': 5, 'fc.anti_gravity_gain': 80, 'rx.smoothing_auto': 30 },
     rates: [7, 75, 15, 7, 62, 10], throttle: NO_THROTTLE_CURVE,
@@ -73,6 +73,6 @@ export function applyStyle(d: DroneConfig, s: Style, withRates: boolean): TunePa
     Object.assign(out, { 'rates.type': 3, 'rates.rc_roll': rc, 'rates.rc_pitch': rc, 'rates.rc_yaw': yrc, 'rates.super_roll': max, 'rates.super_pitch': max, 'rates.super_yaw': ymax, 'rates.expo_roll': expo, 'rates.expo_pitch': expo, 'rates.expo_yaw': yexpo } satisfies TuneParams, s.throttle);
   } else for (const [k, v] of Object.entries(d.tune)) if (k.startsWith('rates.') && isTuneKey(k)) out[k] = v;
   // A chosen radio link belongs to the pilot, not to the style.
-  for (const k of ['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'rx.deadband', 'rx.yaw_deadband', 'fc.looptime_khz'] as const) if (d.tune[k] !== undefined) out[k] = d.tune[k];
+  for (const k of ['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'rx.deadband', 'rx.yaw_deadband', 'fc.looptime_khz', 'fc.pid_denom'] as const) if (d.tune[k] !== undefined) out[k] = d.tune[k];
   return out;
 }

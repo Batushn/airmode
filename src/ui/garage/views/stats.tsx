@@ -5,7 +5,7 @@ import { L, lang, t } from '../../../core/i18n';
 import type { DroneConfig, L10n } from '../../../core/types';
 import type { BenchPoint } from '../../../sim/api';
 import { Graph, type GraphSeries } from '../../kit';
-import { int, speed, weight } from '../../lib/format';
+import { int, percent, speed, weight } from '../../lib/format';
 import { complete } from '../lib/fix';
 import { num } from '../lib/num';
 import { curveOf, statsOf, type Stats } from '../state';
@@ -24,10 +24,10 @@ export interface StatDef {
 export const STATS: StatDef[] = [
   { id: 'auw', label: L('Weight', 'Ağırlık'), short: L('Weight', 'Ağırlık'), hint: L('Ready to fly, with battery.', 'Bataryayla, uçuşa hazır.'), get: (s) => s.auw_g, format: weight, better: -1, eps: 0.002 },
   { id: 'twr', label: L('Thrust to weight', 'İtki/ağırlık'), short: L('Thrust', 'İtki'), hint: L('How many times its own weight it can lift. 2 hovers and cruises, 6 is agile, 10 and more is violent.', 'Kendi ağırlığının kaç katını kaldırır. 2 ile gezilir, 6 çeviktir, 10 ve üstü vahşidir.'), get: (s) => s.thrust_to_weight, format: (v) => `${num(v)} : 1`, better: 1, eps: 0.01 },
-  { id: 'hover', label: L('Hover throttle', 'Hover gazı'), short: L('Hover', 'Hover'), hint: L('Stick position that holds the altitude, on a straight throttle curve.', 'İrtifayı koruyan stik konumu, düz gaz eğrisinde.'), get: (s) => s.hover_throttle * 100, format: (v) => `${Math.round(v)} %`, better: -1, eps: 0.01 },
-  { id: 'time', label: L('Hover time', 'Hover süresi'), short: L('Hover time', 'Süre'), hint: L('Full pack down to 20 %, hovering. Freestyle takes about half of that.', 'Dolu bataryadan %20\'ye kadar hover. Freestyle bunun yaklaşık yarısını verir.'), get: (s) => s.hover_time_s, format: clock, better: 1, eps: 0.01 },
+  { id: 'hover', label: L('Hover throttle', 'Hover gazı'), short: L('Hover', 'Hover'), hint: L('Stick position that holds the altitude, on a straight throttle curve.', 'İrtifayı koruyan stick konumu, düz gaz eğrisinde.'), get: (s) => s.hover_throttle * 100, format: (v) => percent(Math.round(v)), better: -1, eps: 0.01 },
+  { id: 'time', label: L('Hover time', 'Hover süresi'), short: L('Hover time', 'Süre'), hint: L('Full pack down to 20%, hovering. Freestyle takes about half of that.', 'Dolu bataryadan %20’ye kadar hover. Freestyle bunun yaklaşık yarısını verir.'), get: (s) => s.hover_time_s, format: clock, better: 1, eps: 0.01 },
   { id: 'speed', label: L('Top speed', 'En yüksek hız'), short: L('Top speed', 'Hız'), hint: L('Level flight, full throttle, no wind.', 'Düz uçuş, tam gaz, rüzgârsız.'), get: (s) => s.max_speed_kmh, format: speed, better: 1, eps: 0.01 },
-  { id: 'roll', label: L('Roll acceleration', 'Roll ivmesi'), short: L('Roll', 'Roll'), hint: L('How hard the motors can throw it into a roll, in degrees per second squared.', 'Motorların onu ne kadar sert roll\'a atabildiği, derece/saniye kare.'), get: (s) => s.roll_accel_dps2, format: (v) => `${int(v / 1000)}k °/s²`, better: 1, eps: 0.01 },
+  { id: 'roll', label: L('Roll acceleration', 'Roll ivmesi'), short: L('Roll', 'Roll'), hint: L('How hard the motors can throw it into a roll, in degrees per second squared.', 'Motorların onu ne kadar sert roll’a atabildiği, derece/saniye kare.'), get: (s) => s.roll_accel_dps2, format: (v) => `${int(v / 1000)}k °/s²`, better: 1, eps: 0.01 },
   { id: 'price', label: L('Price', 'Fiyat'), short: L('Price', 'Fiyat'), hint: L('What the parts would cost in a shop.', 'Parçaların dükkândaki yaklaşık fiyatı.'), get: (s) => s.price_usd, format: money, better: -1, eps: 0.001 },
 ];
 
@@ -98,7 +98,7 @@ export function ThrustStand({ drone, against }: { drone: DroneConfig; against: D
         </figure>
       )) : complete(drone) ? <p class="g-wait">{t(L('The thrust stand is spinning up', 'İtki standı hızlanıyor'))}</p>
         : <p class="g-none">{t(L('Replace the unknown part first, then the stand can measure.', 'Önce bilinmeyen parçayı değiştir, sonra stand ölçebilir.'))}</p>}
-      {full && <p class="g-stand-full">{t(L('Full throttle: {g} g at {a} A and {r} rpm per motor, the pack drops to {v} V.', 'Tam gaz: motor başına {g} g, {a} A ve {r} devir/dk, batarya {v} V\'a iner.'), { g: Math.round(full.thrust_g), a: num(full.current_a), r: int(full.rpm), v: num(full.vbat) })}{fullWas && Math.abs(fullWas.thrust_g - full.thrust_g) > full.thrust_g * 0.004 ? ` ${t(L('Before: {g} g.', 'Önce: {g} g.'), { g: Math.round(fullWas.thrust_g) })}` : ''}</p>}
+      {full && <p class="g-stand-full">{t(L('Full throttle: {g} g at {a} A and {r} rpm per motor, the pack drops to {v} V.', 'Tam gaz: motor başına {g} g, {a} A ve {r} devir/dk, batarya {v} V’a iner.'), { g: Math.round(full.thrust_g), a: num(full.current_a), r: int(full.rpm), v: num(full.vbat) })}{fullWas && Math.abs(fullWas.thrust_g - full.thrust_g) > full.thrust_g * 0.004 ? ` ${t(L('Before: {g} g.', 'Önce: {g} g.'), { g: Math.round(fullWas.thrust_g) })}` : ''}</p>}
     </section>
   );
 }

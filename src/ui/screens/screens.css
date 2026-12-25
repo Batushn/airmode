@@ -187,6 +187,14 @@
   .star-goals li { display: grid; grid-template-columns: 3.5rem 1fr; gap: .75rem; color: var(--g6); }
   .star-goals li.done { color: #fff; font-weight: 600; }
   .train-before { color: var(--g6); }
+  .practice { grid-column: 2 / -1; align-self: start; max-height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(18rem, 1fr) minmax(20rem, 26rem); gap: 2rem; align-items: start; max-width: 70rem; }
+  .practice > section { display: grid; gap: 1rem; } .practice h2 { font-size: var(--fs-2xl); }
+  .plan { display: grid; gap: .5rem; } .plan li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; min-height: 4rem; padding: .5rem 1rem; background: var(--panel); border-radius: var(--r-panel); }
+  .plan li > div { display: grid; gap: .125rem; } .plan small { font-size: var(--fs-s); color: var(--g5); } .plan b { font-size: var(--fs-l); font-weight: 650; line-height: 1.2; }
+  .plan-tick { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--r-plate); background: var(--g2); } .plan .done .plan-tick { background: var(--yellow); color: var(--yellow-ink); }
+  .drill-sticks { width: 100%; height: 11rem; } .drill-bar { height: .25rem; background: var(--g3); border-radius: 1rem; overflow: hidden; } .drill-bar i { display: block; height: 100%; background: var(--yellow); transform: scaleX(0); transform-origin: left; }
+  .drill-result { display: flex; align-items: center; gap: 1rem; } .drill-result b { font-size: 2.75rem; font-weight: 780; line-height: 1; } .drill-foot { display: flex; align-items: center; gap: 1.25rem; } .drill-foot > .k-btn { flex: 1; }
+  @media (max-width: 1100px) { .practice { grid-template-columns: minmax(0, 1fr); } }
   .skills { grid-column: 2 / -1; align-self: start; max-height: 100%; overflow: auto; display: grid; gap: 1rem; max-width: 62rem; }
   .skills li { display: grid; grid-template-columns: minmax(0, 1fr) 13.75rem 8.5rem 13rem; align-items: center; gap: 1.5rem; min-height: 4.5rem; padding: .5rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--line); } .skills li:first-child { border-radius: var(--r-panel) var(--r-panel) 0 0; } .skills li:last-child { border-radius: 0 0 var(--r-panel) var(--r-panel); border-bottom: 0; }
   .skill-name { display: grid; gap: .125rem; } .skill-name b { font-size: var(--fs-l); font-weight: 650; } .skill-name span { font-size: var(--fs-s); color: var(--g5); }

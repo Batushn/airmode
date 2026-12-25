@@ -1,8 +1,8 @@
 // Texture sets: albedo + height in alpha, OpenGL normal map, occlusion/roughness/metalness.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { api, credit, download, encodeBasis, halve, hashOf, ktx, OUT, pool, readPixels, readState, srgb8, toLinear, withTemp, writeState } from './lib.mjs';
+import { api, credit, download, encodeBasis, halve, hashOf, ktx, lastState, OUT, pool, readPixels, readState, srgb8, toLinear, withTemp, writeState } from './lib.mjs';
 import { TEXTURES } from './catalog.mjs';
 
 const VERSION = 1;
@@ -13,8 +13,8 @@ const VERSION = 1;
 // than 1k (2-4 mm per texel on the grounds). Layers of a texture array share the smallest size anyway.
 const PROFILE = {
   512: { albedo: { auto: 2.5, rdo: 2 }, normal: { rdo: 2 }, arm: { rdo: 4 }, normalRes: 512, armRes: 256 },
-  1024: { albedo: { auto: 2.5, rdo: 4 }, normal: { rdo: 4 }, arm: { rdo: 6 }, armRes: 512 },
-  2048: { albedo: { etc1s: 255 }, normal: { rdo: 3 }, arm: { rdo: 6 }, normalRes: 1024, armRes: 512 },
+  1024: { albedo: { auto: 2.5, rdo: 4 }, normal: { rdo: 6 }, arm: { rdo: 6 }, armRes: 512 },
+  2048: { albedo: { etc1s: 255 }, normal: { rdo: 5 }, arm: { rdo: 6 }, normalRes: 1024, armRes: 512 },
 };
 /** Fabrics and leather repeat every 10-40 cm: 512 texels are still finer than a millimetre. */
 const FINE_M = 0.5;
@@ -35,7 +35,7 @@ async function psnr(file, original) {
   });
 }
 
-async function build({ id, group }, res, key) {
+async function build({ id, group }, res, key, force) {
   const [info, files] = await Promise.all([api('info', id), api('files', id)]);
   const [w, h] = info.dimensions;
   const size_m = Math.sqrt(w * h) / 1000;
@@ -120,8 +120,12 @@ async function build({ id, group }, res, key) {
   const paths = { albedo: `textures/${id}/albedo.ktx2`, normal: `textures/${id}/normal.ktx2`, arm: `textures/${id}/arm.ktx2` };
   const albedoOut = join(OUT, paths.albedo), encodeAlbedo = (o) => encodeBasis(albedoLevels, { channels: 4, srgb: true, ...o, out: albedoOut });
   const { auto, ...codec } = profile.albedo;
-  let albedoSize = await encodeAlbedo(codec), kind = codec.etc1s ? 'etc1s' : 'uastc';
-  if (auto) {
+  // Maps whose settings did not change stay as they are.
+  const maps = Object.fromEntries(Object.keys(paths).map((m) => [m, hashOf([VERSION, res, profile[m], profile[`${m}Res`] ?? res])])), old = force ? {} : lastState('textures', id)?.maps ?? {};
+  const kept = (m) => (old[m] === maps[m] && existsSync(join(OUT, paths[m])) ? statSync(join(OUT, paths[m])).size : 0);
+  let albedoSize = kept('albedo'), kind = albedoSize ? 'kept' : codec.etc1s ? 'etc1s' : 'uastc';
+  if (!albedoSize) albedoSize = await encodeAlbedo(codec);
+  if (auto && kind !== 'kept') {
     const good = await psnr(albedoOut, albedoLevels[0].data), uastc = readFileSync(albedoOut);
     const small = await encodeAlbedo({ etc1s: 255 });
     const close = await psnr(albedoOut, albedoLevels[0].data);
@@ -129,8 +133,8 @@ async function build({ id, group }, res, key) {
   }
   const sizes = [
     albedoSize,
-    await encodeBasis(normalLevels, { channels: 3, srgb: false, ...profile.normal, out: join(OUT, paths.normal) }),
-    await encodeBasis(armLevels, { channels: 3, srgb: false, ...profile.arm, out: join(OUT, paths.arm) }),
+    kept('normal') || await encodeBasis(normalLevels, { channels: 3, srgb: false, ...profile.normal, out: join(OUT, paths.normal) }),
+    kept('arm') || await encodeBasis(armLevels, { channels: 3, srgb: false, ...profile.arm, out: join(OUT, paths.arm) }),
   ];
   const round = (v, d = 4) => Number(v.toFixed(d));
   const entry = {
@@ -138,7 +142,7 @@ async function build({ id, group }, res, key) {
     tags: [group.replace(/\d+k$/, ''), ...new Set([...info.categories, ...info.tags].map((t) => t.toLowerCase()))].slice(0, 12),
     res, bytes: sizes.reduce((a, b) => a + b),
   };
-  writeState('textures', id, key, { entries: [[id, entry]], files: Object.values(paths), credits: [credit(id, info)] });
+  writeState('textures', id, key, { entries: [[id, entry]], files: Object.values(paths), credits: [credit(id, info)], maps });
   return { s: sizes, kind };
 }
 
@@ -151,7 +155,7 @@ export async function buildTextures(only, { force, jobs = 1 } = {}) {
     if (!force && readState('textures', job.id, key)) { done++; return; }
     const t = Date.now();
     try {
-      const { s, kind } = await build(job, res, key);
+      const { s, kind } = await build(job, res, key, force);
       console.log(`[${++done}/${list.length}] ${job.id} ${res}: albedo ${s[0] >> 10} ${kind} + normal ${s[1] >> 10} + arm ${s[2] >> 10} = ${(s.reduce((a, b) => a + b) / 1048576).toFixed(2)} MB, ${((Date.now() - t) / 1000).toFixed(0)} s`);
     } catch (e) { console.error(`${job.id}: ${e.message}`); process.exitCode = 1; }
   });

@@ -56,7 +56,7 @@ export const TIPS: TipDef[] = [
   // Turns
   { id: 'slip_out', hold: 0.8, weight: 8, goals: ['path', 'gates', 'course', 'visit', 'hold'], text: L('The nose points out of the turn. Add yaw to the same side as roll.', 'Burun virajın dışına bakıyor. Roll ile aynı yöne yaw ekle.'), when: (c) => c.r.turning > 0.5 && c.r.slip * Math.sign(c.r.bank) > 14 },
   { id: 'slip_in', hold: 0.8, weight: 7, goals: ['path', 'gates', 'course', 'visit', 'hold'], text: L('Too much yaw: the nose turns in and the drone slides. Bank more, yaw less.', 'Yaw fazla: burun içeri dönüyor, drone kayıyor. Daha çok yatır, daha az yaw ver.'), when: (c) => c.r.speed > 4 && c.r.slip * Math.sign(c.r.yawRate || 1) < -16 && Math.abs(c.r.yawRate) > 25 },
-  { id: 'flat_turn', hold: 0.8, weight: 8, goals: ['path', 'gates', 'course'], text: L('You turn with yaw alone and slide past the line. Roll starts the turn, yaw follows.', 'Sadece yaw ile dönüyorsun, çizginin dışına kayıyorsun. Virajı roll başlatır, yaw peşinden gelir.'), when: (c) => c.r.speed > 4 && Math.abs(c.r.yawRate) > 40 && Math.abs(c.r.bank) < 12 },
+  { id: 'flat_turn', hold: 0.8, weight: 8, goals: ['path', 'gates', 'course'], text: L('You turn with yaw alone and slide past the line. Roll starts the turn, yaw follows.', 'Sadece yaw ile dönüyorsun, çizginin dışına kayıyorsun. Virajı roll başlatır, yaw peşinden gelir.'), when: (c) => c.r.speed > 3 && Math.abs(c.r.bank) < 10 && (Math.abs(c.r.yawRate) > 40 || (Math.abs(c.r.yawRate) > 12 && v(c, 'off_path'))) },
   { id: 'too_fast', hold: 1, weight: 6, text: L('Take your time. Raise the nose a little to slow down before the turn, not in it.', 'Acele etme. Virajın içinde değil, girmeden önce burnu biraz kaldırıp yavaşla.'), when: (c) => v(c, 'fast') || (v(c, 'off_path') && c.r.speed > 9) },
   { id: 'too_slow', hold: 1.5, weight: 5, goals: ['path', 'gates', 'course', 'hold', 'orbit'], text: L('A bit more speed makes it easier: lean forward and keep the height with throttle.', 'Biraz daha hız işini kolaylaştırır: öne yatır, irtifayı gazla koru.'), when: (c) => v(c, 'slow') },
   // Gates
@@ -92,7 +92,7 @@ export const FAIL_TIPS: Partial<Record<FailId, L10n>> = {
   wrong_way: L('Follow the arrow: it shows the side to enter from.', 'Oku takip et: hangi taraftan gireceğini gösterir.'),
   lost_path: L('Fly slower than you think you need. Speed comes by itself.', 'Gerektiğini düşündüğünden daha yavaş uç. Hız kendiliğinden gelir.'),
   drop: L('A short punch before the trick buys the height you lose while upside down.', 'Hareketten önce kısa bir gaz, tersken kaybedeceğin irtifayı kazandırır.'),
-  landed: L('Bring the drone to a stop above the pad first, then go down.', "Önce drone'u pistin üstünde durdur, sonra alçal."),
+  landed: L('Bring the drone to a stop above the pad first, then go down.', "Önce drone'u pedin üstünde durdur, sonra alçal."),
   too_slow: L('Carry the speed through the gate: brake before, never in it.', 'Hızı kapının içinden taşı: freni önce yap, kapının içinde değil.'),
   time: L('Watch it once with “Show me”, then copy the rhythm.', 'Önce “Göster” ile bir kez izle, sonra ritmini kopyala.'),
   bounds: L('Turn back when the field gets small. Yaw towards the runway.', 'Saha küçülünce geri dön. Burnu piste çevir.'),

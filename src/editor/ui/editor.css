@@ -148,7 +148,7 @@
 
   /* ── course ── */
   .ed-gates, .ed-texs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
-  .ed-gates { padding: .625rem .75rem; max-height: 14.5rem; overflow-y: auto; border-bottom: 1px solid var(--line); }
+  .ed-gates { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .625rem .75rem; max-height: 18.25rem; overflow-y: auto; border-bottom: 1px solid var(--line); }
   .ed-texs-s { grid-template-columns: repeat(5, minmax(0, 1fr)); max-height: 13rem; overflow-y: auto; }
   .am .ed-texs-s .ed-tex { font-size: .6875rem; }
   .ed-order { display: grid; gap: .125rem; touch-action: none; }
@@ -251,5 +251,30 @@
     .ed-stats { display: none; }
     .ed-templates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
-  @media (pointer: coarse) { .ed-fav, .ed-map-tools, .ed-row-flags { opacity: 1 !important; } }
+  /* Small windows and phones held sideways: one panel at a time, above the scene */
+  @media (max-width: 899px) {
+    .ed-top { grid-template-columns: minmax(2.75rem, 1fr) minmax(0, auto) auto; gap: .375rem; }
+    .ed-top .k-tabs > button { padding: 0 .5rem; }
+    .ed-top-end .k-btn { margin-left: .125rem; padding: 0 .625rem; }
+    .ed-left { width: min(24rem, 100% - var(--gap) * 2); bottom: calc(var(--gap) * 2 + 2.625rem); }
+    .ed-bottom, .ed-hints { left: var(--gap); }
+    .ed-bottom { gap: .25rem; }
+    .ed-busy { left: calc(50% - 9rem); }
+    .ed-templates { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
+    .ed-start > header { flex-wrap: wrap; }
+  }
+  /* Phones held upright: the steps get a row of their own, the selection becomes a sheet at the bottom */
+  @media (max-width: 599px) {
+    .ed { --top: 5.75rem; }
+    .ed-top { grid-template: 'name end' 1fr 'tabs tabs' 1fr / minmax(0, 1fr) auto; }
+    .ed-top .k-tabs { grid-area: tabs; }
+    .ed-bottom { flex-wrap: wrap; }
+    .ed-snaps, .ed-hints { display: none; }
+    .ed-right { left: var(--gap); width: auto; top: auto; bottom: calc(var(--gap) * 2 + 2.625rem); max-height: 42%; }
+  }
+  @media (pointer: coarse) {
+    .ed-fav, .ed-map-tools, .ed-row-flags { opacity: 1 !important; }
+    /* Keys and mouse buttons mean nothing here */
+    .ed-hints, .ed-help { display: none !important; }
+  }
 }

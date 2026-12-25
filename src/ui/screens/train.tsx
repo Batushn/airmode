@@ -10,6 +10,7 @@ import { Button, clickSound, EmptyState, hoverSound, Icon, Stars, Tabs, Toggle }
 import { Difficulty, MapPicture } from '../lib/course';
 import { DIFFICULTY } from '../lib/format';
 import { Screen } from '../shell';
+import { Practice } from './practice';
 import { Skills } from './skills';
 
 const starsOf = (id: string) => progress.value[id]?.stars ?? 0;
@@ -26,7 +27,7 @@ export function Training() {
   const all = lessons.value, chs = chapters.value;
   const next = nextOf(all, progress.value);
   const asked = all.find((l) => l.id === route.value.arg);
-  const [ch, setCh] = useState<ChapterId | 'skills'>(asked?.category ?? next?.category ?? chs[0]?.id ?? 'basics');
+  const [ch, setCh] = useState<ChapterId | 'skills' | 'today'>(asked?.category ?? next?.category ?? chs[0]?.id ?? 'basics');
   const list = useMemo(() => all.filter((l) => l.category === ch), [all, ch]);
   const [id, setId] = useState(asked?.id ?? next?.id ?? list[0]?.id);
   const lesson = list.find((l) => l.id === id) ?? list.find((l) => !starsOf(l.id)) ?? list[0];
@@ -36,11 +37,11 @@ export function Training() {
   return (
     <Screen section="train" class="train" scrim="none" actions={<p class="train-total"><Icon name="star" /><b class="t-num">{total}</b><span class="t-num t-muted">/ {all.length * 3}</span></p>}>
       <div class="maps-photo" key={lesson?.map} aria-hidden="true">{lesson && <MapPicture id={lesson.map} />}</div>
-      <Tabs vertical shoulder class="train-chapters" label={t(L('Chapters', 'Bölümler'))} value={ch} onChange={(c) => { setCh(c); }} tabs={[...chs.map((c) => {
+      <Tabs vertical shoulder class="train-chapters" label={t(L('Chapters', 'Bölümler'))} value={ch} onChange={(c) => { setCh(c); }} tabs={[{ id: 'today' as const, label: t(L('Today', 'Bugün')) }, ...chs.map((c) => {
         const ls = all.filter((l) => l.category === c.id), n = ls.filter((l) => starsOf(l.id)).length;
         return { id: c.id, label: t(c.title), badge: n === ls.length ? '✓' : `${n}/${ls.length}` };
       }), { id: 'skills' as const, label: t(L('Your skills', 'Becerilerin')) }]} />
-      {ch === 'skills' ? <Skills /> : <section class="train-lessons" aria-label={chapter ? t(chapter.title) : ''}>
+      {ch === 'today' ? <Practice /> : ch === 'skills' ? <Skills /> : <section class="train-lessons" aria-label={chapter ? t(chapter.title) : ''}>
         {chapter && <p class="train-blurb">{t(chapter.blurb)}</p>}
         {total === 0 && <div class="train-level" data-hit><span>{t(L('Flown before? Start with', 'Daha önce uçtun mu? Buradan başla:'))}</span>{EXPERIENCE.map(([e, name]) => { const l = all.find((x) => x.id === startingPoint(e)); return l && <Button key={e} size="s" onClick={() => { setCh(l.category); setId(l.id); }}>{t(name)}</Button>; })}</div>}
         <ol class="route" data-hit>
@@ -53,7 +54,7 @@ export function Training() {
           ))}
         </ol>
       </section>}
-      {ch !== 'skills' && lesson && <LessonCard lesson={lesson} />}
+      {ch !== 'skills' && ch !== 'today' && lesson && <LessonCard lesson={lesson} />}
     </Screen>
   );
 }

@@ -5,7 +5,7 @@ Bug reports, maps, drone presets, translations and code are welcome. English or 
 **Something flies wrong?** Attach a blackbox log (Results or Pause > Blackbox > Export) and the drone code from the workshop. Say what a real quad does
 in the same situation. A link to a measurement beats an opinion.
 
-**Maps.** Build it in the map designer, export the file and open a pull request or an issue with it. A map in the game needs a strong first view,
+**Maps.** Build it in the map designer and choose “Put it into the game”: it saves the map and its pictures and tells you where they go (`src/maps/community/`, then `npm run gen`). Open a pull request, or an issue with the file. A map in the game needs a strong first view,
 one landmark that is visible from everywhere, and at least one course that the bot can finish.
 
 **Code.**

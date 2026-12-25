@@ -17,6 +17,7 @@ const { LAWN } = await import('../src/maps/whoop-house/plan');
 const { MAPS } = await import('../src/maps/index');
 const { getPrefab, resolveParams } = await import('../src/world/prefabs/registry');
 const { validateMap } = await import('../src/world/validate');
+const { probeStamp, unpackProbes } = await import('../src/world/baked');
 const { resolveCourse } = await import('../src/world/gates');
 const { instantiate } = await import('../src/sim/wasm');
 const { P, S } = await import('../src/sim/gen');
@@ -55,6 +56,10 @@ describe('whoop house', () => {
     const total = [...bytes.values()].reduce((a, b) => a + b, 0) / 1e6;
     expect(total).toBeLessThan(25);
   }, 60_000);
+  it('comes with the light of this state of the house', () => {
+    // After moving something: src/maps/whoop-house/bake/light.ts. With another stamp the browser would bake for minutes while loading.
+    expect(unpackProbes(map.probe!.baked!, (v) => v)?.stamp).toBe(probeStamp(map));
+  });
   it('is listed with the same data', () => {
     const entry = MAPS.find((m) => m.id === map.id)!;
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);

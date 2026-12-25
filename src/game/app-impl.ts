@@ -14,7 +14,7 @@ import { goBack } from '../ui/kit/nav';
 import { flying, hud } from '../ui/hud-state';
 import { FrameClock } from './clock';
 import { Session, type ExtensionFactory } from './session';
-import { Showroom } from './showroom';
+import { Stage } from './showroom';
 
 /** Whoever wants the whole picture for itself, e.g. the map designer. It draws with `engine.render(dt)` on its own. */
 export interface Takeover {
@@ -44,7 +44,7 @@ export class App implements AppApi {
   readonly osdCanvas: HTMLCanvasElement;
   readonly view: HTMLElement;
   session: Session | null = null;
-  readonly stage: Showroom;
+  readonly stage: Stage;
   /** Frames drawn since the start, for scripted checks. */
   frames = 0;
   private readonly hooks: AppHooks;
@@ -63,7 +63,7 @@ export class App implements AppApi {
 
   constructor(p: AppParts) {
     this.engine = p.engine; this.sim = p.sim; this.input = p.input; this.audio = p.audio; this.osd = p.osd; this.osdCanvas = p.osdCanvas; this.view = p.view; this.hooks = p.hooks;
-    this.stage = new Showroom(p.engine, p.view);
+    this.stage = new Stage(p.engine, p.view);
     const on = (t: EventTarget, type: string, fn: (e: Event) => void, o?: AddEventListenerOptions): void => { t.addEventListener(type, fn, o); this.off.push(() => t.removeEventListener(type, fn, o)); };
     on(document, 'visibilitychange', () => { this.clock.reset(); if (document.hidden) this.interrupt(); });
     on(window, 'pagehide', () => this.interrupt());
@@ -142,7 +142,7 @@ export class App implements AppApi {
     cancelAnimationFrame(this.raf);
     try {
       const again = Number(sessionStorage.getItem('airmode.lost') ?? 0);
-      if (this.session && !this.replayer) sessionStorage.setItem(LOST, JSON.stringify(this.session.req));
+      if (this.session && !this.replayer) sessionStorage.setItem(LOST, JSON.stringify({ ...this.session.req, world: undefined }));
       sessionStorage.setItem('airmode.lost', String(again + 1));
       // A driver that keeps crashing must not reload forever.
       if (again < 2) setTimeout(() => location.reload(), 400);
@@ -163,6 +163,8 @@ export class App implements AppApi {
   async start(req: SessionRequest): Promise<void> {
     const ticket = ++this.ticket;
     this.closeSession();
+    // Already now: when the test flight cannot start, the way back leads to the designer that lent its world
+    this.tested = !!req.world;
     if (req.world) this.takeover?.suspend?.(); else this.closeEditor();
     this.loading = true;
     this.stage.hide();

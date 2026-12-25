@@ -1,15 +1,17 @@
 // Bounce light of a map: picks the probe volume, gathers sun, sky and lamps, lets the simulator bake and remembers the result.
 //
 // Probe (0, 0, 0) sits exactly at `min` and the last one at `max`, the cell is the distance between neighbours.
+import { DataUtils } from 'three';
 import type { BuiltWorld, MapDef, Vec3 } from '../core/types';
 import { db } from '../core/db';
 import type { Engine } from '../render/engine';
 import type { BakeRequest, CollisionGeometry, ISimTools, ProbeVolumeData } from '../sim/api';
 import { simTools, toHalf } from '../sim/tools';
-import { probeStamp, unpackProbes } from './baked';
+import { packProbeBytes, probeStamp, unpackProbes } from './baked';
+import { LIGHT } from './light-list';
 import type { WorldLight } from './build';
 
-export type ProbeQuality = 'low' | 'medium' | 'high';
+export type ProbeQuality = 'low' | 'medium' | 'high' | 'ship';
 export interface ProbeEnv {
   /** Towards the sun. */
   sunDir: Vec3;
@@ -29,7 +31,7 @@ export interface ProbeOptions {
 export interface ProbeGrid { min: Vec3; cell: Vec3; dims: Vec3 }
 
 /** Raise when the baker or the choice of the grid changes, so that old results are not used any more. */
-const VERSION = 3;
+const VERSION = 4;
 const HARD_LIMIT = 60000;
 /**
  * Probes aimed for, rays spent on the whole volume, most rays for one probe, bounces. A hall lit through a window is 12 % too dark in its
@@ -39,6 +41,7 @@ const QUALITY: Record<ProbeQuality, { probes: number; rays: number; most: number
   low: { probes: 12000, rays: 1.5e6, most: 128, bounces: 2 },
   medium: { probes: 28000, rays: 4e6, most: 256, bounces: 3 },
   high: { probes: 56000, rays: 10e6, most: 384, bounces: 4 },
+  ship: { probes: 60000, rays: 30e6, most: 768, bounces: 5 },
 };
 /**
  * Smallest useful cell, largest volume and space around the objects per map scale. Beyond the volume light comes from the sky alone, which is
@@ -203,12 +206,37 @@ async function store(key: string, data: ProbeVolumeData): Promise<void> {
   } catch (e) { console.warn('bounce light could not be cached', e); }
 }
 
+/** Light that tools/bake-light.mjs has made for this state of the map. A failed download is not a problem, the light is baked here then. */
+async function shippedLight(def: MapDef): Promise<ProbeVolumeData | null> {
+  if (!LIGHT[def.id] || LIGHT[def.id] !== probeStamp(def)) return null;
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}assets/maps/${def.id}.light?${LIGHT[def.id]}`);
+    if (!r.ok) return null;
+    const p = unpackProbes(new Uint8Array(await r.arrayBuffer()), toHalf);
+    return p?.stamp === LIGHT[def.id] ? p.data : null;
+  } catch { return null; }
+}
+/** For tools/bake-light.mjs: the light of a map with more rays than a player should wait for, as a file. */
+export async function packLight(world: BuiltWorld, geometry: CollisionGeometry, engine: Pick<Engine, 'sun' | 'environmentSh' | 'lampScale'>, bounds?: { min: Vec3; max: Vec3 }): Promise<{ stamp: string; bytes: Uint8Array } | null> {
+  const { dir, color, visible } = engine.sun, stamp = probeStamp(world.def);
+  const plain = { def: { ...world.def, id: '', probe: world.def.probe && { ...world.def.probe, baked: undefined } }, lights: (world as Partial<{ lights: unknown }>).lights };
+  const d = await computeProbes(plain as unknown as BuiltWorld, geometry, {
+    sunDir: dir.toArray(), sunColor: visible ? (color.toArray() as Vec3) : [0, 0, 0], skySh: engine.environmentSh, lampScale: engine.lampScale,
+  }, simTools(), { quality: 'ship', bounds });
+  if (!d) return null;
+  const n = d.dims[0] * d.dims[1] * d.dims[2], values = new Float32Array(n * 12);
+  [d.r, d.g, d.b].forEach((a, c) => { for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) values[i * 12 + c * 4 + k] = DataUtils.fromHalfFloat(a[i * 4 + k]!); });
+  return { stamp, bytes: packProbeBytes(d.min, d.max, d.dims, values, stamp) };
+}
+
 /** Bakes the bounce light of a map, or takes it from the cache. Null: nothing to bake, the plain sky light is right. */
 export async function computeProbes(world: BuiltWorld, geometry: CollisionGeometry, env: ProbeEnv, tools: ISimTools, opts: ProbeOptions = {}): Promise<ProbeVolumeData | null> {
   if (world.def.probe?.baked) {
     const shipped = unpackProbes(world.def.probe.baked, toHalf);
     if (shipped?.stamp === probeStamp(world.def)) { opts.onProgress?.(1); return shipped.data; }
   }
+  const file = await shippedLight(world.def);
+  if (file) { opts.onProgress?.(1); return file; }
   const quality = opts.quality ?? 'high';
   const grid = probeGrid(world.def, geometry, quality, opts.bounds);
   if (!grid) return null;

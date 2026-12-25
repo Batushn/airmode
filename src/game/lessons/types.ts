@@ -135,6 +135,8 @@ export interface StepDef {
   markers?: MarkerDef[];
   /** Puts the drone here when the step starts and after a failed try. */
   start?: StartPose;
+  /** Where a new try begins when the step flows on from the one before. Without it, that is where the step began. */
+  retry?: StartPose;
   time_limit?: number;
   /** Leaving this height range fails the try. */
   floor?: number;

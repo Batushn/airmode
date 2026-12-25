@@ -6,7 +6,7 @@ import { registerPrefabs } from '../../world/prefabs/registry';
 import { bool, color, num, prefab, seed, select } from '../../world/prefabs/industrial/define';
 import { DEG, lerp, rect, rounded, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
 import {
-  batten, brokenEdge, catwalk, conc, concFloor, concSlab, concStair, corrRust, footing, glazing, graffiti, grit, jagged, ladder, pipe, plan, puddle, railing, rebar, redBrick,
+  batten, brokenEdge, catwalk, conc, concFloor, concSlab, concStair, footing, glazing, graffiti, grit, jagged, ladder, pipe, plan, puddle, railing, rebar, redBrick,
   roofing, rubble, slab, streaks, TEX,
 } from '../../world/prefabs/industrial/parts';
 import { BASIN, BAY, BEAM, CHIMNEY, chimneyRadius, COL, FACADE, hasSlab, HX, HZ, NX, NZ, PUNCHED, SIGN, SILL, SLAB, STAIR, TOWER, X, Y, Z, type Bay, type Side } from './plan';
@@ -29,7 +29,7 @@ const FRAME = ['#59665e', '#6b6f66', '#4f5a55'] as const;
 /** Clear height below the edge beam. */
 const clear = (f: number): number => Y[f + 1] - Y[f] - SLAB - BEAM;
 
-function facadeBay(k: Kit, kind: Bay, f: number, side: Side, i: number): void {
+function facadeBay(k: Kit, kind: Bay, f: number, side: Side): void {
   const w = BAY - COL, hw = w / 2, h = clear(f), t = 0.2, out = t / 2;
   if (kind === 'X') return;
   // Edge beam
@@ -83,7 +83,7 @@ function facadeBay(k: Kit, kind: Bay, f: number, side: Side, i: number): void {
     k.opening(0, SILL + gh / 2, 0, w - 2.9, gh);
   } else if (kind === 'G') glazing(k, -hw, SILL, w, gh, 7, 4, { broken: 0.42, css, wear: 0.65, far: 170 });
   else if (kind === 'B') k.hit('metal', () => {
-    for (let q = 0; q < 6; q++) { const x = -hw + (q + 0.5) * (w / 6); if (q % 3 === 1) k.steel('#6f7f86', 0.6); else corrRust(k, k.r(0.75, 1)); k.at(x, SILL + gh / 2, 0.06, () => k.poly(rect(-w / 12 - 0.04, -gh / 2, w / 12 + 0.04, gh / 2 - k.r(0, 0.25)), [], 0.02), 0, 0, k.r(-1.2, 1.2)); }
+    for (let q = 0; q < 6; q++) { const x = -hw + (q + 0.5) * (w / 6); if (q % 3 === 1) k.steel('#6f7f86', 0.6); else { const c = k.r(0.8, 1.05); k.tex('corrugated_iron_02', { variation: 0.7 }, [c, c * 0.3, c * 0.17]); } k.at(x, SILL + gh / 2, 0.06, () => k.poly(rect(-w / 12 - 0.04, -gh / 2, w / 12 + 0.04, gh / 2 - k.r(0, 0.25)), [], 0.02), 0, 0, k.r(-1.2, 1.2)); }
     k.cbox(0, SILL + gh / 2, 0.06, w, gh, 0.06, 'metal');
   });
   if (kind !== 'O' && side !== 'N' && k.chance(0.3)) streaks(k, -hw, hw, h, 0.8, { z: out, density: 0.5, rust: true });
@@ -112,7 +112,7 @@ function tear(k: Kit, a: P2, b: P2, y: number, depth: number): void {
 const hall = prefab({
   id: 'b9_hall', en: 'Factory no. 9, slice', tr: '9 numaralı fabrika, dilim', cat: 'structure', tags: ['bando', 'building', 'ruin'],
   params: [num('part', 'Slice', 'Dilim', 0, 0, NX / 2 - 1), bool('debris', 'Debris', 'Döküntü', true)],
-  tex: [...TEX.conc, ...TEX.floor, ...TEX.slab, ...TEX.red, ...TEX.corrRust, ...TEX.gravel, ...TEX.roofing], models: ['Barrel_01', 'old_tyre'],
+  tex: [...TEX.conc, ...TEX.floor, ...TEX.slab, ...TEX.red, ...TEX.corr, ...TEX.gravel, ...TEX.roofing], models: ['Barrel_01', 'old_tyre'],
   build(k, p) {
     const part = p.n('part'), i0 = part * 2, xa = X(i0) - (part === 0 ? 0.55 : 0), xb = X(i0 + 2) + (i0 + 2 === NX ? 0.55 : 0);
     const mine = (x: number) => x >= X(i0) && x < X(i0 + 2);
@@ -161,7 +161,7 @@ const hall = prefab({
     }
 
     // ── facades
-    const draw = (side: Side, i: number, x: number, z: number, yaw: number) => { for (let f = 0; f < 3; f++) k.at(x, Y[f], z, () => facadeBay(k, FACADE[side][f][i] as Bay, f, side, i), yaw); };
+    const draw = (side: Side, i: number, x: number, z: number, yaw: number) => { for (let f = 0; f < 3; f++) k.at(x, Y[f], z, () => facadeBay(k, FACADE[side][f][i] as Bay, f, side), yaw); };
     for (let i = i0; i < i0 + 2; i++) { draw('S', i, X(i) + 3, HZ + 0.1, 0); draw('N', i, X(i) + 3, -HZ - 0.1, 180); }
     if (part === 0) for (let j = 0; j < NZ; j++) draw('W', j, -HX - 0.1, Z(j) + 3, -90);
     if (i0 + 2 === NX) for (let j = 0; j < NZ; j++) draw('E', j, HX + 0.1, Z(j) + 3, 90);

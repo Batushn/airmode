@@ -132,7 +132,7 @@ export const SOFT_EDGE = /* glsl */ `
     if (diffuseColor.a < 0.1) discard;
   }
 #else
-  if (mix(diffuseColor.a, min(leafRaw * 1.3, 1.0), leafFine) < mix(alphaTest, grainCut(leafCell, 0.55), leafFine)) discard;
+  if (mix(diffuseColor.a, min(leafRaw * 1.12, 1.0), leafFine) < mix(alphaTest, grainCut(leafCell, 0.55), leafFine)) discard;
 #endif
 `;
 export const softUniform = (): THREE.IUniform<number> => SOFT;

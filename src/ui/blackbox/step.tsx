@@ -97,7 +97,7 @@ function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt }: { name
     g.textAlign = 'center';
     const xt = ticks(0, SHOW_MS, (r - l) / (4.5 * rem));
     xt.forEach((v, i) => { const p = crisp(X(v)); g.beginPath(); g.strokeStyle = COLOR.grid; g.moveTo(p, top); g.lineTo(p, bottom); g.stroke(); const tx = number(v, 0) + (i === xt.length - 1 ? ' ms' : ''); const half = g.measureText(tx).width / 2; g.fillText(tx, Math.min(w - half, X(v)), h - fs * 0.5); });
-    // within 5 % counts as settled
+    // within 5% counts as settled
     g.fillStyle = 'rgb(255 255 255 / .07)';
     g.fillRect(l, Y(1.05), r - l, Y(0.95) - Y(1.05));
     g.strokeStyle = COLOR.target;

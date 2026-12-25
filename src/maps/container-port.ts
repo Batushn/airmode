@@ -190,11 +190,13 @@ const gates: ObjectDef[] = [
   put('race_box', 'container', -1.6, -21, 90, { length: '6', color: 'blue', wear: 0.14, seed: 7 }),
   ...race.map(([id, x, z, h, y], i) => put(id, 'gate_champ', x, z, h, { width: 3, height: 2.1, number: i + 2 + (i > 1 ? 1 : 0), color: COLORS[i % 4][0], accent: COLORS[i % 4][1], sponsor: COLORS[i % 4][2], design: i % 3 === 1 ? 'checker' : 'chevron' }, y)),
 ];
+// All the free room under the portal crane, left of the container on its hook
+const PORTAL = pass(-3, 7.5, 122, 0, 13, 14);
 const circuit: GateDef[] = [
-  { object: 'start_arch' }, { object: 'r2' }, { object: 'r3' }, pass(CRANES.ship1 - 7.6, 4.4, CRANE_Z, 90, 14, 5), { object: 'r5' }, { object: 'r6' }, { object: 'r7' }, { object: 'r8' }, { object: 'r9' }, { object: 'r10' }, { object: 'r11' }, { object: 'r12' }, pass(-0.8, 4, 122, 0, 18, 7),
+  { object: 'start_arch' }, { object: 'r2' }, { object: 'r3' }, pass(CRANES.ship1 - 7.6, 4.4, CRANE_Z, 90, 14, 5), { object: 'r5' }, { object: 'r6' }, { object: 'r7' }, { object: 'r8' }, { object: 'r9' }, { object: 'r10' }, { object: 'r11' }, { object: 'r12' }, pass(-2, 4.6, 122, 0, 15, 8),
 ];
 const dive: GateDef[] = [
-  pass(0, 4.6, 122, 0, 20, 8), { object: 'scanner' }, { object: 'crane_hero', opening: 3 },
+  PORTAL, { object: 'scanner' }, { object: 'crane_hero', opening: 3 },
   pass(-13, 14, -89, 0, 7, 7, { rot: [-90, 0, 0], kind: 'dive' }),
   pass(-45.6, 1.8, rowZ(1) - 0.4, 180, 3.4, 2.8), pass(TUNNEL_X, TIER * 1.5, rowZ(5) - 6.2, 180, 2.08, 2.19), pass(TUNNEL_X, TIER * 1.5, rowZ(6) + 6.3, 180, 2.08, 2.19),
   pass(0, 4, CROSS[1], 90, 9, 7), pass(STREET.east - 1.9, 3.2, 118, 180, 3.1, 5), pass(HALL.x - HALL.length / 2, 4, HALL.z, 90, 14, 6), pass(HALL.x + HALL.length / 2, 4, HALL.z, 90, 14, 6, { kind: 'finish' }),
@@ -202,10 +204,10 @@ const dive: GateDef[] = [
 // Points on the way where the shortest line would cut through a stack. The maps in the menus draw the same line, so the gates are part of it
 const circuitLine: Vec3[] = [
   [-1.6, 1.5, 84], [-1.6, 1.4, 42], [-1.6, 3.7, -21], [16, 3.9, -42], [50.4, 4.4, CRANE_Z], [73, 3.5, -46.5], [75.7, 1.4, -18], [78.3, 1.4, 16], [74.7, 1.4, 52], [72, 2, 95.5], [42, 1.4, CROSS[1] - 0.4], [8, 1.4, CROSS[1] + 1], [-24, 1.4, CROSS[1] - 0.4],
-  [-37.5, 1.7, 102.5], [-42.9, 1.4, 117], [-36.5, 1.9, 142.5], [-21, 1.4, 147.5], [-4.6, 3.2, 142], [-0.8, 4, 122], [-1.5, 2.6, 102],
+  [-37.5, 1.7, 102.5], [-42.9, 1.4, 117], [-36.5, 1.9, 142.5], [-21, 1.4, 147.5], [-4.6, 3.2, 142], [-2, 4.6, 122], [-1.5, 2.6, 102],
 ];
 const diveLine: Vec3[] = [
-  [0, 4.6, 122], [3.6, 3, 92], [4, 2.8, 60], [3, 4.6, 34], [1.6, 20, -15], [0.6, 36, -36], [0, 45, -67.4], [-5.6, 43.6, -80.5], [-13, 14, -89], [-22, 4.5, -80], [-36, 3.8, -48], [-44.6, 2.6, -18], [-45.6, 1.8, rowZ(1) - 0.4], [-45.6, 2.5, 14], [-46.6, 3.2, 29.5], [-48.9, 3.85, 38.5],
+  [-3, 7.5, 122], [3.6, 3, 92], [4, 2.8, 60], [3, 4.6, 34], [2.4, 13.5, 14], [1.7, 29, -5], [1, 41.5, -18], [0.5, 48.6, -29], [0.2, 49.8, -39], [0, 48.6, -52], [0, 45, -67.4], [-5.6, 43.6, -80.5], [-13, 14, -89], [-22, 4.5, -80], [-35.2, 3.2, -48], [-44.9, 2.2, -19], [-45.6, 1.8, rowZ(1) - 0.4], [-45.6, 2.5, 14], [-46.6, 3.2, 29.5], [-48.9, 3.85, 38.5],
   [TUNNEL_X, 3.9, rowZ(5)], [TUNNEL_X, 3.9, rowZ(6) + 6.3], [-48.4, 4.1, 82], [-37, 4.2, 97.5], [0, 4, CROSS[1]], [27, 3.6, 99.9], [38.8, 3.4, 105.5], [STREET.east - 1.9, 3.2, 118], [40.6, 3.8, 145], [44, 4, 168], [HALL.x - 30, 4, HALL.z], [HALL.x + 30, 4, HALL.z],
 ];
 
@@ -255,8 +257,8 @@ const map: MapDef = {
     { pos: [40, 0.05, HALL.z], yaw: -90 },
   ],
   courses: [
-    { id: 'terminal', name: L('Terminal circuit', 'Terminal turu'), kind: 'race', laps: 2, gates: circuit, line: circuitLine, medals: { bronze: 65.7, silver: 49.3, gold: 40.9, author: 36.5 }, drone: 'race-5' },
-    { id: 'crane-dive', name: L('Crane dive', 'Vinç dalışı'), kind: 'freestyle_line', laps: 1, gates: dive, line: diveLine, medals: { bronze: 45.9, silver: 34.4, gold: 28.6, author: 25.5 }, drone: 'vanta-5-freestyle' },
+    { id: 'terminal', name: L('Terminal circuit', 'Terminal turu'), kind: 'race', laps: 2, gates: circuit, line: circuitLine, medals: { bronze: 67.7, silver: 50.8, gold: 42.1, author: 37.6 }, drone: 'race-5' },
+    { id: 'crane-dive', name: L('Crane dive', 'Vinç dalışı'), kind: 'freestyle_line', laps: 1, gates: dive, line: diveLine, medals: { bronze: 49.9, silver: 37.4, gold: 31, author: 27.7 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Red crane', 'Kırmızı vinç', [-26, 44, -20], 35, -12),

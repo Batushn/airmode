@@ -41,6 +41,7 @@ const icons = {
   ramp: () => <path d="M3 19.5h18V6z" />,
   noise: () => <path d="m2.5 16 3-5 2.5 3.5L11 6l3 9 2.5-5 2 4 3-2.5" />,
   erode: () => <><path d="M3 5c5 0 5 6 9 6s4-4 9-4" /><path d="M8 13c-1 3 1 4 0 7M13 14c-1 2.5 1 3.5 0 6M18 11c-1 3 1 5 0 8" /></>,
+  ruler: () => <><path d="m2.500 16.500 14-14 5 5-14 14z" /><path d="m6.500 12.500 2 2M10 9l3 3M13.500 5.500l2 2" /></>,
   drop_in: () => <><path d="M4 13v7.5h16V13" /><path d="M12 3v12M7.5 11l4.5 4.5 4.5-4.5" /></>,
   bake: () => <><circle cx="12" cy="12" r="3.2" {...fill} /><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.5 3" /></>,
 } satisfies Record<string, () => ComponentChildren>;

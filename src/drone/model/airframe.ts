@@ -297,7 +297,7 @@ function shell(b: Build, g: ReturnType<Build['group']>, st: [z: number, hw: numb
       }
       rows.push(r);
     }
-    for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) if (side) g.quad(rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]); else g.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]);
+    for (let i = 0; i < m; i++) for (let k = 0; k < n; k++) if (!side) g.quad(rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]); else g.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]);
   }
 }
 function whoopCanopy(b: Build): void {

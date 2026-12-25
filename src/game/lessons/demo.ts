@@ -30,8 +30,8 @@ export function trickProgram(id: string, near?: Vec3): DemoOp[] {
   }
 }
 
-/** Program for a goal without a hand written demo. */
-export function goalProgram(g: Goal, f: Flight): DemoOp[] {
+/** Program for a goal without a hand written demo. `passed` gates are behind the pilot already. */
+export function goalProgram(g: Goal, f: Flight, passed = 0): DemoOp[] {
   const here: Vec3 = [f.x, f.y, f.z];
   switch (g.type) {
     case 'ack': return [{ do: 'wait', s: 1 }];
@@ -48,7 +48,8 @@ export function goalProgram(g: Goal, f: Flight): DemoOp[] {
     case 'gates': {
       // Small openings and tight turns are flown slowly
       const w = Math.min(...g.gates.map((x) => Math.min(...x.size))), speed = w < 1.2 ? 2.6 : g.gates.length > 8 ? 15 : 9;
-      return [{ do: 'race', gates: g.gates, laps: g.laps, speed: Math.max(speed, ...g.gates.map((x) => (x.min_speed ?? 0) * 1.35)) }, { do: 'level', s: 1 }];
+      const laps = g.laps ?? 1, rest = passed ? [...Array.from({ length: laps }, () => g.gates).flat(), ...(laps > 1 ? [g.gates[0]] : [])].slice(passed) : g.gates;
+      return [{ do: 'race', gates: rest, laps: passed ? 1 : laps, speed: Math.max(speed, ...g.gates.map((x) => (x.min_speed ?? 0) * 1.35)) }, { do: 'level', s: 1 }];
     }
     case 'course': case 'spots': return [];
     case 'path': return [{ do: 'fly', path: g.path, speed: g.speed ? mid(g.speed, 7) : 7, look: g.heading?.deg ?? g.facing?.at ?? 'path' }, { do: 'level', s: 1 }];
@@ -69,9 +70,12 @@ export function goalProgram(g: Goal, f: Flight): DemoOp[] {
     case 'propwash': return Array.from({ length: g.drops + 1 }, (): DemoOp[] => [{ do: 'climb', to: g.from + 3 }, { do: 'rates', throttle: 0, s: 0.95 }, { do: 'level', s: 1.8 }]).flat();
   }
 }
-export const stepProgram = (s: StepDef, f: Flight, courses: Record<string, GateSpec[]> = {}, spots: Vec3[] = []): DemoOp[] => {
-  if (s.demo) return s.demo;
-  if (s.goal.type === 'spots') return goalProgram({ type: 'visit', zones: s.goal.spots.filter((i) => spots[i]).map((i) => ({ shape: 'sphere', at: spots[i], r: 4 })) }, f);
-  if (s.goal.type === 'course') return goalProgram({ type: 'gates', gates: courses[s.goal.course] ?? [], laps: s.goal.laps }, f);
-  return goalProgram(s.goal, f);
+/** Points of a way through the course of a real map, around its walls. */
+export type Route = (course: string, laps: number, at: Vec3, heading: number) => { points: Vec3[]; speed: number };
+export const stepProgram = (s: StepDef, f: Flight, courses: Record<string, GateSpec[]> = {}, spots: Vec3[] = [], route?: Route, passed = 0): DemoOp[] => {
+  if (s.demo && !passed) return s.demo;
+  if (s.goal.type === 'spots') return goalProgram({ type: 'visit', zones: s.goal.spots.filter((i) => spots[i]).map((i) => ({ shape: 'sphere', at: spots[i], r: 4 })), speed: [9, 13] }, f);
+  if (s.goal.type === 'course' && route && !passed) { const { points, speed } = route(s.goal.course, s.goal.laps ?? 1, [f.x, f.y, f.z], f.heading); return [{ do: 'fly', path: { kind: 'points', points }, speed, accel: 7 }, { do: 'level', s: 1 }]; }
+  if (s.goal.type === 'course') return goalProgram({ type: 'gates', gates: courses[s.goal.course] ?? [], laps: s.goal.laps }, f, passed);
+  return goalProgram(s.goal, f, passed);
 };

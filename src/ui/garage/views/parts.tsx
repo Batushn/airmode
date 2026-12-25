@@ -7,7 +7,7 @@ import { units } from '../../../core/store';
 import { Icon, List, Specs, Tag, Toggle } from '../../kit';
 import { int, weight } from '../../lib/format';
 import { issueKey } from '../lib/fix';
-import { num } from '../lib/num';
+import { num, sheet } from '../lib/num';
 import { edit, forgetPulls, pullOf } from '../state';
 import { Delta, money } from './stats';
 
@@ -31,9 +31,9 @@ export function facts(p: PartSpec): string[] {
     case 'motor': return [p.stator, `${p.kv} KV`, cells(p.cells)];
     case 'prop': return [`${inch(p.diameter_in)} x ${nf(p.pitch_in, 1)}`, t(L('{n} blades', '{n} kanat'), { n: p.blades })];
     case 'battery': return [`${p.cells}S`, `${int(p.capacity_mah)} mAh`, p.chem === 'liion' ? CHEM.liion : `${p.c_rating}C${p.chem === 'lihv' ? ' HV' : ''}`];
-    case 'esc': return [`${p.i_max_a} A`, cells(p.cells), `${p.stack_mm} mm`, `${p.pwm_khz} kHz`];
-    case 'fc': return [p.gyro, `${p.looptime_khz} kHz`, `${p.stack_mm} mm`];
-    case 'camera': return [t(SYSTEM[p.feed]), `${p.size_mm} mm`, p.aspect];
+    case 'esc': return [`${p.i_max_a} A`, cells(p.cells), `${sheet(String(p.stack_mm))} mm`, `${p.pwm_khz} kHz`];
+    case 'fc': return [p.gyro, `${sheet(String(p.looptime_khz))} kHz`, `${sheet(String(p.stack_mm))} mm`];
+    case 'camera': return [t(SYSTEM[p.feed]), `${sheet(String(p.size_mm))} mm`, p.aspect];
     case 'vtx': return [t(SYSTEM[p.system]), `${int(p.power_mw)} mW`];
     case 'antenna': return [];
     case 'receiver': return [p.protocol, `${int(p.rate_hz)} Hz`];
@@ -55,11 +55,11 @@ const FACET: Partial<Record<Kind, Facet>> = {
 interface Column { label: L10n; get: (p: PartSpec) => number; format: (v: number) => string; better: -1 | 0 | 1; hint: L10n }
 const KEY: Partial<Record<Kind, Column>> = {
   frame: { label: L('Toughness', 'Dayanım'), get: (p) => (p as FrameSpec).toughness * 100, format: (v) => `${Math.round(v)}`, better: 1, hint: L('How much crash the arms take. 100 is a normal five inch.', 'Kolların ne kadar çarpışma kaldırdığı. 100 normal bir beş inçtir.') },
-  fc: { label: L('Gyro noise', 'Jiro gürültüsü'), get: (p) => (p as FcSpec).gyro_noise_dps, format: (v) => `${nf(v, 2)}°/s`, better: -1, hint: L('Noise of the sensor itself.', 'Sensörün kendi gürültüsü.') },
+  fc: { label: L('Gyro noise', 'Gyro gürültüsü'), get: (p) => (p as FcSpec).gyro_noise_dps, format: (v) => `${nf(v, 2)}°/s`, better: -1, hint: L('Noise of the sensor itself.', 'Sensörün kendi gürültüsü.') },
   camera: { label: L('Latency', 'Gecikme'), get: (p) => (p as CameraSpec).latency_ms, format: (v) => `${Math.round(v)} ms`, better: -1, hint: L('From the lens to the transmitter.', 'Lensten vericiye.') },
   vtx: { label: L('Range', 'Menzil'), get: (p) => (p as VtxSpec).range_m, format: (v) => (v >= 1000 ? `${nf(v / 1000, 1)} km` : `${Math.round(v)} m`), better: 1, hint: L('Clear line of sight.', 'Açık görüş hattında.') },
   antenna: { label: L('Gain', 'Kazanç'), get: (p) => (p as AntennaSpec).gain_dbi, format: (v) => `${nf(v, 1)} dBi`, better: 0, hint: L('More reaches further in one plane and less when you roll.', 'Fazlası tek düzlemde daha uzağa, roll sırasında daha aza ulaşır.') },
-  receiver: { label: L('Latency', 'Gecikme'), get: (p) => (p as ReceiverSpec).latency_ms, format: (v) => `${nf(v, 1)} ms`, better: -1, hint: L('Age of your stick when it arrives.', 'Stik hareketinin ulaştığındaki yaşı.') },
+  receiver: { label: L('Latency', 'Gecikme'), get: (p) => (p as ReceiverSpec).latency_ms, format: (v) => `${nf(v, 1)} ms`, better: -1, hint: L('Age of your stick when it arrives.', 'Stick hareketinin ulaştığındaki yaşı.') },
 };
 const THRUST: Column = { label: L('Thrust', 'İtki'), get: () => NaN, format: (v) => weight(v), better: 1, hint: L('All four motors at full throttle, on this drone and its battery.', 'Dört motor tam gazda, bu setup ve bataryasıyla.') };
 const PULLS = new Set<Kind>(['motor', 'prop', 'battery', 'esc', 'frame']);
@@ -127,7 +127,7 @@ export function PartList({ drone, kind }: { drone: DroneConfig; kind: Kind }) {
                 <span class="g-cell">{base && !on ? <Delta now={costOf(p)} was={base.price} def={{ format: money, better: -1, eps: 0 }} same={same} /> : money(costOf(p))}</span>
               </div>
               {!fits && why && <p class="g-why"><Icon name="warning" size={0.95} />{t(why)}</p>}
-              {on && !extra && <div class="g-more"><p>{t(p.blurb)}</p><Specs rows={p.specs.map(([k, val]) => [t(k), val])} /></div>}
+              {on && !extra && <div class="g-more"><p>{t(p.blurb)}</p><Specs rows={p.specs.map(([k, val]) => [t(k), sheet(val)])} /></div>}
             </>
           );
         }} />

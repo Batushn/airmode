@@ -29,7 +29,7 @@ export interface RotorSpec {
   /** Loudness relative to a 5 inch quad */
   size: number;
 }
-export const DEFAULT_ROTOR: RotorSpec = { diameter: 0.1295, chord: 0.0135, blades: 3, poles: 14, duct: 0, hoverRpm: 10500, resonance: 210, size: 1 };
+export const DEFAULT_ROTOR: RotorSpec = { diameter: 0.1295, chord: 0.0090, blades: 3, poles: 14, duct: 0, hoverRpm: 10500, resonance: 210, size: 1 };
 
 /** Order of the control values, also the names of the AudioParams. */
 export const ROTOR_PARAMS = [
@@ -84,7 +84,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
   const soft = (x: number): number => { if (x > 3) return 1; if (x < -3) return -1; const q = x * x; return (x * (27 + q)) / (27 + 9 * q); };
   const pole = (hz: number): number => 1 - Math.exp((-TAU * hz) / fs);
 
-  let diameter = 0.1295, chord = 0.0135, blades = 3, poles = 14, duct = 0, hover = 10500, resonance = 210, size = 1;
+  let diameter = 0.1295, chord = 0.0090, blades = 3, poles = 14, duct = 0, hover = 10500, resonance = 210, size = 1;
 
   const motors = [0, 1, 2, 3].map((i) => ({
     turn: (i * 0.27) % 1, step: 0, rpm: 0, last: 0, accel: 0, slow: 0, fast: 0, wash: 0, washV: 0,
@@ -223,7 +223,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
       spinSum += spin * 0.25;
       noiseSum += spin * Math.pow(r, 2) * (0.62 + 0.38 * load) * (1 + wash * (0.5 * Math.abs(flutter) + 1.5 * Math.max(0, gulp))) * 0.25;
     }
-    const center = clamp(1900 * Math.pow(Math.max(tip, 4) / 72, 0.95) * Math.pow(0.0135 / chord, 0.7) * dop, 350, 9500);
+    const center = clamp(1900 * Math.pow(Math.max(tip, 4) / 72, 0.95) * Math.pow(0.0090 / chord, 0.7) * dop, 350, 9500);
     noiseL.set(center, 0.62); noiseR.set(center * 1.07, 0.62);
     airL.set(Math.min(center * 2.7, 13000), 0.8); airR.set(Math.min(center * 2.85, 13500), 0.8);
     const na = 0.095 * noiseSum * size * (1 + 0.3 * duct);

@@ -99,7 +99,7 @@ export function vent(b: Build, pos: P3, kind: 'pipe' | 'mushroom' | 'turbine' | 
 
 /** Clutter on a flat roof of w x d around the origin; `keep` leaves a free zone. */
 export function roofClutter(b: Build, w: number, d: number, y: number, n: number, lod: 0 | 1, avoid: { x: number; z: number; r: number }[] = []): void {
-  const r = b.rng, used = [...avoid];
+  const r = b.rng, used = [...avoid]; if (b.dry) acUnit(b, [0, 0, 0]);
   for (let i = 0; i < n * 3 && used.length < n + avoid.length; i++) {
     const x = (r() - 0.5) * (w - 2.4), z = (r() - 0.5) * (d - 2.4), k = r();
     if (used.some((u) => Math.hypot(u.x - x, u.z - z) < u.r + 1.1)) continue;

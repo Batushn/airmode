@@ -18,7 +18,7 @@ const flat = (r: readonly (readonly number[])[]): [number, number][] => r.map((p
 
 // ───────── stone, near and far
 
-const stone: ObjectDef[] = rockTiles().map((t, i) => ({ id: `stone_${t.key}`, prefab: 'canyon_rock', pos: [t.x, -SINK, t.z], params: { tile: i }, group: 'stone' }));
+const stone: ObjectDef[] = rockTiles().map((t, i) => ({ id: `stone_${t.key}`, prefab: 'canyon_rock', pos: [0, -SINK, 0], params: { tile: i }, group: 'stone' }));
 const horizon: ObjectDef[] = [0, 1, 2, 3].map((side) => ({ id: `horizon_${side}`, prefab: 'canyon_horizon', pos: [0, 0, 0], params: { side }, group: 'stone' }));
 
 // ───────── the old line
@@ -88,9 +88,9 @@ const [da, db] = [DRIFT.a, DRIFT.b], drift = (Math.atan2(db[0] - da[0], -(db[2] 
 /** Way points between gates for the bot and the guide line. */
 const through: Vec3[] = SLOT_LINE.map((p) => [...p] as Vec3), back: Vec3[] = [...through.slice(10)];
 const courses: CourseDef[] = [
-  { id: 'loop', name: L('Canyon loop', 'Kanyon turu'), kind: 'race', laps: 2, gates: [{ object: 'l1' }, { object: 'l2' }, { object: 'l3' }, { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, { object: 'l7' }, under, { object: 'l8' }, bay, { object: 'l9' }, { object: 'l10' }], medals: { bronze: 155, silver: 116, gold: 96.5, author: 86 }, drone: 'race-5', line: [[-60, 5.5, 57], ...through, [-122, 6, -300], [-96, 7, -304], [-20, 8, -268], [36, 7, -214], [66, 6, -196], [74, 6, -150], [62, 5.5, -105], [36, 5, -10], [20, 5.5, 62], [4, 5.5, 74]] },
-  { id: 'iron', name: L('High iron', 'Yüksek demiryolu'), kind: 'sprint', laps: 1, gates: [{ object: 'h1' }, { object: 'h2' }, { object: 'h3' }, { object: 'h4' }, hole([146, ry + 3.6, rz], 90, [4.6, 4.8]), { object: 'h6' }, { object: 'h7' }, shaft, hole([82, 9.5, 15], 268, [18, 12]), eye, fin], medals: { bronze: 76, silver: 57, gold: 47, author: 42 }, drone: 'vanta-5-freestyle', line: [[-215, 46.5, rz], [-80, 47, rz], [-30, 47, rz], [56, 47, rz], [165, 45.7, rz], [182, 45.7, rz], [208, 45.8, rz], [226, 46.3, -175], [237, 47, -164], [226, 47.4, -143], [166, 49, -44], [138, 52, -12], [112, 22, 10], [104, 11, 12], [52, 18, 6], [24, 38, -14], [4, 53, -36], [-14, 60, -40], [-24, 60.5, -20], [-38, 50, 42], [-32, 34, 74], [-2, 18, 106], [27, 11.5, 124]] },
-  { id: 'drift', name: L('Miner’s way', 'Madenci yolu'), kind: 'sprint', laps: 1, gates: [hole(inDrift(0.03, 1.7), drift, [2.9, 2.9]), hole(inDrift(0.88, 1.7), drift, [2.9, 2.9]), { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, window(1), { object: 'n7' }], medals: { bronze: 47.5, silver: 35.5, gold: 29.5, author: 26.3 }, drone: 'vanta-5-freestyle', line: [inDrift(0.2, 1.7), inDrift(0.5, 1.8), inDrift(0.75, 1.7), [-178, 7.4, -62], ...back, [-134, 6.5, -292], [-140, 7, -310], [-176, 8, -326], [-215, 9, -330], [-284, 11, -318], [-296, 10, -330], [-280, 8, -344], [-240, 6, -346]] },
+  { id: 'loop', name: L('Canyon loop', 'Kanyon turu'), kind: 'race', laps: 2, gates: [{ object: 'l1' }, { object: 'l2' }, { object: 'l3' }, { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, { object: 'l7' }, under, { object: 'l8' }, bay, { object: 'l9' }, { object: 'l10' }], medals: { bronze: 162.5, silver: 122, gold: 100.9, author: 90.1 }, drone: 'race-5', line: [[-60, 5.5, 57], ...through, [-122, 6, -300], [-96, 7, -304], [-20, 8, -268], [36, 7, -214], [66, 6, -196], [74, 6, -150], [62, 5.5, -105], [36, 5, -10], [20, 5.5, 62], [4, 5.5, 74]] },
+  { id: 'iron', name: L('High iron', 'Yüksek demiryolu'), kind: 'sprint', laps: 1, gates: [{ object: 'h1' }, { object: 'h2' }, { object: 'h3' }, { object: 'h4' }, hole([146, ry + 3.6, rz], 90, [4.6, 4.8]), { object: 'h6' }, { object: 'h7' }, shaft, hole([82, 9.5, 15], 268, [18, 12]), eye, fin], medals: { bronze: 82, silver: 61.5, gold: 51.1, author: 45.6 }, drone: 'vanta-5-freestyle', line: [[-215, 46.5, rz], [-80, 47, rz], [-30, 47, rz], [56, 47, rz], [165, 45.7, rz], [182, 45.7, rz], [208, 45.8, rz], [226, 46.3, -175], [237, 47, -164], [226, 47.4, -143], [166, 49, -44], [138, 52, -12], [112, 22, 10], [104, 11, 12], [52, 18, 6], [24, 38, -14], [4, 53, -36], [-14, 60, -40], [-24, 60.5, -20], [-38, 50, 42], [-32, 34, 74], [-2, 18, 106], [27, 11.5, 124]] },
+  { id: 'drift', name: L('Miner’s way', 'Madenci yolu'), kind: 'sprint', laps: 1, gates: [hole(inDrift(0.03, 1.7), drift, [2.9, 2.9]), hole(inDrift(0.88, 1.7), drift, [2.9, 2.9]), { object: 'l4' }, { object: 'l5' }, { object: 'l6' }, window(1), { object: 'n7' }], medals: { bronze: 50.5, silver: 38, gold: 31.4, author: 28.1 }, drone: 'vanta-5-freestyle', line: [inDrift(0.2, 1.7), inDrift(0.5, 1.8), inDrift(0.75, 1.7), [-178, 7.4, -62], ...back, [-134, 6.5, -292], [-140, 7, -310], [-176, 8, -326], [-215, 9, -330], [-284, 11, -318], [-296, 10, -330], [-280, 8, -344], [-240, 6, -346]] },
 ];
 
 // ───────── what grows and lies around
@@ -127,8 +127,8 @@ const map: MapDef = {
       { texture: 'dirt_floor', scale: 3, tint: '#ffdcc2', material: 'sand', grass: 0.1, cover: 'dune' },
       { texture: 'cliff_side', scale: 9.6, slope: [30, 42, 90, 90], tint: '#fff2e6' },
       { texture: 'gravel_floor', mask: 'paint2', noise: 0.6, tint: '#f0b48c', grass: 0.18, cover: 'dune' },
-      { texture: 'cliff_side', scale: 9.6, mask: 'paint1', noise: 0.55, tint: '#fff6ee' },
-      { texture: 'dry_riverbed_rock', mask: 'paint0', noise: 0.6, tint: '#ffdcc4' },
+      { texture: 'dry_riverbed_rock', scale: 4.4, mask: 'paint1', noise: 0.55, albedo: '#b06f49' },
+      { texture: 'dry_riverbed_rock', mask: 'paint0', noise: 0.6, albedo: '#8d5b42' },
       { texture: 'mud_cracked_dry_03', mask: 'paint3', noise: 0.5, tint: '#d8a583' },
     ],
     sculpt, paint,
@@ -150,6 +150,6 @@ const map: MapDef = {
   bounds: LIMIT,
   probe: { min: [-420, -2, -400], max: [150, 52, 400], cell: 6, baked: light },
   drone: 'vanta-5-freestyle',
-  thumb: { pos: [27, 6, 224], yaw: 12, pitch: 4, fov: 70 },
+  thumb: { pos: [14, 4, 188], yaw: -8.4, pitch: 8.3, fov: 78 },
 };
 export default map;

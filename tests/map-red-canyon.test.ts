@@ -64,7 +64,7 @@ describe('red canyon', () => {
     // the stone itself travels as text, three quarters of it with the compression of the server
     const text = ['rock', 'far', 'sculpt', 'paint', 'light'].reduce((s, f) => s + deflateSync(readFileSync(`src/maps/red-canyon/data/${f}.txt`), { level: 6 }).length, 0);
     console.log('assets', [...bytes].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => `${k} ${(v / 1e6).toFixed(2)}`).join(', '), 'text', (text / 1e6).toFixed(2));
-    expect(([...bytes.values()].reduce((a, b) => a + b, 0) + text) / 1e6).toBeLessThan(30);
+    expect(([...bytes.values()].reduce((a, b) => a + b, 0) + text) / 1e6).toBeLessThan(25);
   }, 60_000);
   it('brings its light along', () => {
     const l = unpackProbes(map.probe!.baked!, toHalf);

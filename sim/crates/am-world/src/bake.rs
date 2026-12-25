@@ -273,10 +273,13 @@ impl Baker<'_> {
 /// 12 floats per probe: R(L0, L1x, L1y, L1z), G(...), B(...), already convolved so that irradiance/pi = L0 + dot(L1, n).
 ///
 /// Contains sky, bounces and the direct light of baked lamps, but not the direct sun, which the renderer adds itself. Moving objects are
-/// ignored. A probe next to a wall is not the light at its own position: it holds what the surfaces that read it need, so that a thin wall
-/// does not glow with the light of its other side, and it is fitted to the curve the renderer puts the four numbers into (`amProbeEval` in
-/// src/render/glsl.ts), so there the plain sum is a bit off. Probes inside solid geometry are made from the surfaces around them. Those without any
-/// surface in reach are marked with L0 = -1 in all channels: run `fix_invalid` over the complete grid afterwards.
+/// ignored.
+///
+/// A probe next to a wall is not the light at its own position: it holds what the surfaces that read it need, so that a thin wall does not
+/// glow with the light of its other side. It is fitted to the curve the renderer puts the four numbers into (`amProbeEval` in
+/// src/render/glsl.ts), so there the plain sum is a bit off. Probes inside solid geometry are made from the surfaces around them. Those
+/// without any surface in reach are marked with L0 = -1 in all channels: run `fix_invalid` over the complete grid afterwards.
+///
 /// The result of a probe depends only on its index, so any split into chunks gives the same volume.
 /// `rays` is the number for an evenly lit probe, difficult ones get up to four times as many.
 #[allow(clippy::too_many_arguments)]

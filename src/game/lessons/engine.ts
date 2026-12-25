@@ -4,7 +4,7 @@ import type { L10n, Quat, Sticks, TuneParams, Vec3 } from '../../core/types';
 import { bus } from '../../core/events';
 import { L } from '../../core/i18n';
 import { setProgress } from '../../core/store';
-import { I } from '../../sim/gen';
+import { I, S } from '../../sim/gen';
 import { simProbe, TrickDetector, type TrickEvent } from '../tricks';
 import { clamp, Flight, StickMeter } from './flight';
 import { diagnose, Diary } from './diagnose';
@@ -133,7 +133,7 @@ export class LessonRunner {
   get mode(): number { return this.step.mode ?? this.def.mode ?? 0; }
 
   start(): void {
-    this.index = 0; this.time = 0; this.resets = 0; this.assist = 0; this.skipped = 0; this.result = null; this.lab.length = 0; this.airT = 0;
+    this.index = 0; this.time = 0; this.resets = 0; this.assist = 0; this.skipped = 0; this.slowed = false; this.result = null; this.lab.length = 0; this.airT = 0;
     this.meter.reset(); this.metrics.reset(); this.tips.reset(true); this.rolling.reset(); this.flight.reset();
     this.place(this.step.start ?? this.def.start);
     this.enter();
@@ -143,12 +143,14 @@ export class LessonRunner {
   /** The pilot wants to try again (reset button). */
   retry(): void {
     if (this.phase === 'done') return;
-    if (this.phase === 'fly') { this.resets++; this.failsHere++; this.attempt++; }
+    if (this.phase === 'fly') { this.resets++; this.failsHere++; this.attempt++; if (this.rejoin()) return; }
     this.restart();
   }
   /** Leaves the step behind. Nobody gets stuck, but the second and third star are for lessons that were flown completely. */
   skip(): void { if (this.phase === 'done') return; if (this.step.goal.type !== 'ack') this.skipped++; this.advance(); }
   private skipped = 0;
+  /** The pilot slowed the time down on the way. Good for learning, but the third star is for full speed. */
+  slowed = false;
 
   private get airStart(): boolean { return (this.step.start ?? this.def.start).air ?? false; }
 
@@ -161,10 +163,13 @@ export class LessonRunner {
     this.saved = this.metrics.snapshot();
     this.fresh();
     if (s.goal.type === 'arm' && s.goal.armed && !this.opts.autoNext) this.host.disarm?.();
-    // Beginners cannot read and fly at the same time. Later lessons flow on without a pause.
+    // Beginners cannot read and fly at the same time. Later lessons flow on without a pause, except on maps nobody knows yet.
     const f = this.flight;
-    this.rest = !this.opts.autoNext && this.def.level <= 2 && this.index > 0 && !this.placed && !s.tune && f.armed && !f.contact && f.agl > 0.5;
+    this.rest = !this.opts.autoNext && (this.def.level <= 2 || !!this.def.map) && this.index > 0 && !this.placed && !s.tune && f.armed && !f.contact && f.agl > 0.5;
     if (this.rest) { this.host.sim.teleport([f.x, f.y, f.z], headingQuat(f.heading), [0, 0, 0]); this.host.onPlace?.(); }
+    // A new try begins where the step began, unless the drone came in at speed: then it needs its run-up again
+    const upright = !this.placed && this.index > 0 && !f.crashed && f.tilt < 60, hanging = !f.contact && f.agl > 0.5;
+    this.entry = s.retry ?? (upright && (!hanging || this.rest || f.hspeed < 3 || this.def.map) ? { at: [f.x, f.y, f.z], heading: f.heading, air: hanging } : null);
     // The first card and cards that move the drone wait for the pilot, also when the step before was skipped without flying; the others fly on
     this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.placed || this.rest || s.start || s.tune ? 'card' : 'fly');
     if (!this.opts.silent) bus.emit('lesson:step', { index: this.index, done: false });
@@ -191,20 +196,30 @@ export class LessonRunner {
   }
   /** The same step from its beginning without counting a try, e.g. after a demonstration. */
   again(): void { if (this.phase === 'fly' || this.phase === 'fail') this.restart(); }
+  /** On a whole track a crash or a reset costs time, not the gates already flown. */
+  private rejoin(): boolean {
+    const at = (!this.fail || this.fail === 'crash') && this.goal instanceof GatesGoal ? this.goal.checkpoint() : null;
+    if (!at) return false;
+    this.place(at);
+    this.retryPose = at; this.fail = null; this.airHere = 0; this.diary.reset();
+    this.setPhase('ready');
+    return true;
+  }
   private restart(): void {
     this.metrics.restore(this.saved);
     if (this.failsHere >= 3 && this.assist < 1) { this.assist = 1; } else if (this.failsHere >= 6) this.assist = 2;
     if (this.assist) this.metrics.set('assist', this.assist);
     this.saved = this.metrics.snapshot();
-    // Go back to the last pose the lesson defined
-    let s: StartPose = this.def.start;
-    for (let i = this.index; i >= 0; i--) { const q = this.def.steps[i].start; if (q) { s = q; break; } }
+    let s: StartPose | null | undefined = this.step.start ?? this.entry;
+    for (let i = this.index; i >= 0 && !s; i--) s = this.def.steps[i].start;
+    s ??= this.def.start;
     this.retryPose = s;
     this.place(s);
     this.fresh();
     this.setPhase(s.air ? 'ready' : 'fly');
   }
   private retryPose: StartPose | null = null;
+  private entry: StartPose | null = null;
   /** The drone hangs in the air where the last step ended, so that the next task can be read in peace. */
   private rest = false;
 
@@ -225,7 +240,7 @@ export class LessonRunner {
         break;
       case 'fly': this.fly(k, dt); break;
       case 'praise': if (this.phaseT > PRAISE) this.advance(); break;
-      case 'fail': if (this.phaseT > FAIL_TIME) { this.attempt++; this.restart(); } break;
+      case 'fail': if (this.phaseT > FAIL_TIME) { this.attempt++; if (!this.rejoin()) this.restart(); } break;
       case 'done': break;
     }
     this.hudT -= dt;
@@ -250,11 +265,12 @@ export class LessonRunner {
     g.update(this.env, dt);
     if (g.done) { this.complete(); return; }
     let fail = g.fail;
-    if (f.crashed) fail = 'crash';
+    if (f.crashed || this.host.sim.state[S.in_water] > 0.5) fail = 'crash';
     else if (s.time_limit && this.stepT > s.time_limit * this.env.slack) fail = 'time';
     else if (s.ceiling && f.agl > s.ceiling * this.env.slack) fail = 'ceiling';
     else if (s.floor && this.stepT > 0.5 && f.agl < s.floor / this.env.slack) fail = 'floor';
-    else if (Math.hypot(f.x, f.z) > 420 || f.y > 420) fail = 'bounds';
+    // Other maps bring limits of their own
+    else if (!this.def.map && (Math.hypot(f.x, f.z) > 420 || f.y > 420)) fail = 'bounds';
     // Lying disarmed on the grass away from the goal is a dead end
     this.offMotor = !f.armed && f.contact && this.stepT > 2 && type !== 'arm' && type !== 'land' && type !== 'sticks' && type !== 'ack' && this.airT > 0.5 && f.tilt > 50 ? this.offMotor + dt : 0;
     if (this.offMotor > 1.2) fail ??= 'disarmed';
@@ -284,17 +300,21 @@ export class LessonRunner {
   }
   private advance(): void {
     if (this.index + 1 >= this.def.steps.length) { this.finish(); return; }
+    const toured = this.step.goal.type === 'sticks';
     this.index++;
     const s = this.step;
     this.retryPose = null;
     if (s.start) this.place(s.start);
+    // The motors ran with full sticks while the drone was held down: let go like this, it would jump and roll over
+    else if (toured) { this.place(this.def.start); this.placed = false; }
     this.enter();
   }
   private finish(): void {
     const m = this.metrics;
     m.set('time', this.time); m.set('resets', this.resets); m.set('assist', this.assist); m.set('smooth', this.meter.score);
     const { stars: earned, criteria } = judge(this.def, m), tasks = this.def.steps.filter((s) => s.goal.type !== 'ack').length, { skipped } = this;
-    const stars = skipped >= tasks ? 0 : skipped ? 1 : earned;
+    if (this.slowed) criteria.push({ star: 3, text: L('Flown at full speed', 'Tam hızda uçulan ders'), value: '', ok: false });
+    const stars = skipped >= tasks ? 0 : skipped ? 1 : this.slowed ? Math.min(earned, 2) as 0 | 1 | 2 : earned;
     const worst = Object.entries(this.tips.counts).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => tipText(id)).filter((x): x is L10n => !!x);
     const metrics: LessonResult['metrics'] = {};
     for (const c of [...this.def.two, ...this.def.three]) metrics[c.m] = m.get(c.m);

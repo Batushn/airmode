@@ -34,7 +34,7 @@ const RINGS: Record<GraphicsSettings['quality'], Ring[]> = {
   medium: [
     { cell: 1, from: 0, to: 2.2, tufts: 210, cards: 1, segments: 4, wide: 1.15, tall: 1, blades: true },
     { cell: 3, from: 0, to: 8, tufts: 12, cards: 3, segments: 1, wide: 1.05, tall: 1 },
-    { cell: 8, from: 8, to: 27, tufts: 6, cards: 1, segments: 1, wide: 1.6, tall: 1.04 },
+    { cell: 8, from: 8, to: 27, tufts: 6, cards: 2, segments: 1, wide: 1.6, tall: 1.04 },
     { cell: 24, from: 27, to: 72, tufts: 1.7, cards: 1, segments: 1, wide: 2.8, tall: 1.12 },
   ],
   high: [
@@ -271,7 +271,7 @@ do {
   // the lower edge of a picture takes the colour of the soil, a line of dark feet would give the cards away
   vGrassSoil = ground * 0.8;
   // what is open to the sky or far away has no dark roots
-  float open = lies ? 0.0 : max(0.55 * smoothstep(0.42, 0.92, toCam.y), 0.8 * far);
+  float open = lies ? 0.0 : max(0.72 * smoothstep(0.16, 0.7, toCam.y), 0.8 * far);
   vGrass = vec4(lies ? 0.3 + 0.12 * r2 + 0.3 * far : v, mix(f.z, 1.0, wide), f.w, open);
   vec3 up = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec3 nW = lies ? up : normalize(up + face * (dot(face, toCam) > 0.0 ? 0.32 : -0.32) + side * u * SIDE_BEND + vec3(push.x, 0.0, push.y) * 0.4 * v);
@@ -543,11 +543,11 @@ export class Grass {
           vec2 x = dFdx(vMapUv) * grAtlas, y = dFdy(vMapUv) * grAtlas;
           float grLod = clamp(0.5 * log2(max(dot(x, x), dot(y, y))), 0.0, 5.0);
           #ifdef ALPHA_TO_COVERAGE
-            grT.a *= 1.0 + grLod * 0.38;
+            grT.a *= 1.0 + max(grLod - 0.8, 0.0) * 0.42;
           #else
             // the grain decides, the fixed threshold behind it lets everything through
             float grFine = smoothstep(0.0, 1.2, grLod);
-            grT.a = mix(grT.a, step(mix(0.36, grainCut(vMapUv * grAtlas, 0.3), grFine), min(grT.a * mix(1.0, 1.35, grFine), 1.0)), grFine);
+            grT.a = mix(grT.a, step(mix(0.36, grainCut(vMapUv * grAtlas, 0.3), grFine), grT.a), grFine);
           #endif
         }
         float grAo = mix(smoothstep(-0.06, 0.62, vGrass.x), 1.0, vGrass.w);

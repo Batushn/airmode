@@ -18,8 +18,8 @@ use am_core::*;
 const OFFSET: [f64; 2] = [0.45, 0.75];
 /// Attempts to find a surface.
 const LOOKS: usize = 192;
-/// Steps of the 6-dimensional Kronecker sequence (powers of the root of x^7 = x + 1): place, direction and distance to the camera of a look. Every probe looks at
-/// the same places around it, so that neighbours along a wall come to the same answer.
+/// Steps of the 6-dimensional Kronecker sequence (powers of the root of x^7 = x + 1): place and direction of a look, distance to the camera.
+/// Every probe looks at the same places around it, so that neighbours along a wall come to the same answer.
 const STEP: [f64; 6] = [0.8986537126286992, 0.8075784952213447, 0.7257334129697597, 0.6521830259439715, 0.5860866975779693, 0.5266889867007357];
 /// Rooms a probe can have around it. Every helper costs as much as a probe.
 const HELPERS: usize = 4;

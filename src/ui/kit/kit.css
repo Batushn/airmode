@@ -42,6 +42,7 @@
   .k-num:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
   .k-num-s { height: 1.75rem; padding: 0 .5rem; font-size: var(--fs-s); }
   .k-num-unit { color: var(--text-muted); font-weight: 500; padding-left: .3rem; cursor: ew-resize; touch-action: none; pointer-events: auto; white-space: nowrap; }
+  .k-num-unit.first { order: -1; padding: 0 .15rem 0 0; }
 
   .k-slider-value { display: flex; align-items: center; gap: .25rem; }
   .am .k-reset { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--r-control); color: var(--yellow); }

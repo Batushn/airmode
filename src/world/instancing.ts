@@ -410,7 +410,7 @@ export class InstanceSystem {
       const cast = p.castShadow ?? !p.material.transparent;
       const own = cast && (p.material.alphaTest > 0 || p.material.userData.depthMaterial !== undefined);
       const geo = this.geo(p.material, sources, own, p.receiveShadow !== false);
-      const shadow = !cast ? null : own ? geo : this.shadowGeo(p.material, sources);
+      const shadow = !cast ? null : own ? geo : this.shadowGeo(p.material, group.some((x) => x.caster) ? sources.map((s, i) => ({ ...s, geometry: group[i]!.caster ?? s.geometry })) : sources);
       const near = p.range?.[0] ?? 0;
       const far = p.range?.[1] ?? INF;
       parts.push({ geo, shadow, slot, near, near0: near * (1 - FADE_BAND), far: Number.isFinite(far) ? far : INF, far0: Number.isFinite(far) ? far * (1 - FADE_BAND) : INF });

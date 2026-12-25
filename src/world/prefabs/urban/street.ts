@@ -1,7 +1,8 @@
 // Street furniture, petrol station, billboards and the rooftop kit.
 import type { PrefabDef, PrefabParams } from '../../../core/types';
 import { flatRoof, shopFront, stairHead } from './buildings';
-import { bloom } from './houses';
+import { nature } from './lib/nature';
+import { bloom } from './lib/plants';
 import { brand, poster } from './lib/art';
 import { arcPts, flag, num, rounded, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pColor, pLit, pNum, pSeed, pSel } from './lib/def';
@@ -170,7 +171,7 @@ function rooftop(b: Build, p: PrefabParams): void { const W = num(p, 'width', 16
 
 /** Flower boxes in a row: scanned wood, or plain planks without the scans, filled with soil, ferns and geraniums. */
 function planter(b: Build, p: PrefabParams): void {
-  const kind = str(p, 'kind', 'long'), n = Math.round(num(p, 'count', 1)), short = kind === 'short', w = short ? 0.94 : 1.28, soil = b.pal('#2b2119', 0.97), trough = (l: number): void => { b.frame(b.tuv('weathered_planks'), l - 0.1, 0.34, 0.03, 0.4, [0, 0.21, 0], { rot: [-90, 0, 0] }); b.box(b.tuv('weathered_planks'), [l - 0.04, 0.4, 0.02], [0, 0.2, 0.2], { bevel: 0.004, grain: 0, c: 'wood' }); b.box(b.tuv('weathered_planks'), [l - 0.04, 0.4, 0.02], [0, 0.2, -0.2], { bevel: 0.004, grain: 0, c: 'wood' }); };
+  const kind = str(p, 'kind', 'long'), n = Math.round(num(p, 'count', 1)), short = kind === 'short', w = short ? 0.94 : 1.28, soil = nature(b, '#4a3626', 'soil'), trough = (l: number): void => { b.frame(b.tuv('weathered_planks'), l - 0.1, 0.34, 0.03, 0.4, [0, 0.21, 0], { rot: [-90, 0, 0] }); b.box(b.tuv('weathered_planks'), [l - 0.04, 0.4, 0.02], [0, 0.2, 0.2], { bevel: 0.004, grain: 0, c: 'wood' }); b.box(b.tuv('weathered_planks'), [l - 0.04, 0.4, 0.02], [0, 0.2, -0.2], { bevel: 0.004, grain: 0, c: 'wood' }); };
   if (kind === 'gnome') { b.prop('garden_gnome', [0.34, 0, 0.1], { rot: [0, -14, 0], c: 'concrete', cullAt: 120 }); b.prop('potted_plant_01', [0, 0, 0], { c: 'concrete', fit: { axis: 1, size: 1 }, cullAt: 160 }, () => trough(0.6)); return; }
   for (let i = 0; i < n; i++) b.at([(i - (n - 1) / 2) * w, 0, 0], () => {
     b.prop(short ? 'planter_box_01' : 'planter_box_02', [0, 0, 0], { rot: [0, i % 2 ? 180 : 0, 0], c: 'wood', cullAt: 220 }, () => trough(w));

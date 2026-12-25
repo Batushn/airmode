@@ -282,16 +282,16 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   const ratio = (a: number | null, b: number | null): number => (a && b && a > 0 && b > 0 ? a / b : NaN);
 
   if (real.cells && sim.cells && real.cells !== Math.round(value('batt.cells'))) {
-    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Pil hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek pil ${real.report.battery!.start.toFixed(1)} V ile başlıyor.` } });
+    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Pil hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek pil ${real.report.battery!.start.toFixed(1).replace('.', ',')} V ile başlıyor.` } });
   }
   const rpm = ratio(real.rpmPerVolt, sim.rpmPerVolt);
-  add('motor.kv', rpm, { en: 'Motor KV', tr: 'Motor KV' }, (p, more) => ({ en: `The real motors turn ${p} % ${more ? 'faster' : 'slower'} per volt at the same output.`, tr: `Aynı çıkışta gerçek motorlar volt başına %${p} daha ${more ? 'hızlı' : 'yavaş'} dönüyor.` }));
+  add('motor.kv', rpm, { en: 'Motor KV', tr: 'Motor KV' }, (p, more) => ({ en: `The real motors turn ${p}% ${more ? 'faster' : 'slower'} per volt at the same output.`, tr: `Aynı çıkışta gerçek motorlar volt başına %${p} daha ${more ? 'hızlı' : 'yavaş'} dönüyor.` }));
   const lifting = ratio(real.lift, sim.lift);
   // The new kv already changes thrust with the square of the speed.
   const left = lifting / (Number.isFinite(rpm) && Math.abs(rpm - 1) >= 0.05 ? rpm * rpm : 1);
-  add('prop.ct_scale', left, { en: 'Prop thrust', tr: 'Pervane itkisi' }, (p, more) => ({ en: `At the same output the real quad pulls ${p} % ${more ? 'more' : 'less'} g. Correct the weight first if you know it.`, tr: `Aynı çıkışta gerçek drone %${p} daha ${more ? 'fazla' : 'az'} g çekiyor. Ağırlığı biliyorsan önce onu düzelt.` }));
+  add('prop.ct_scale', left, { en: 'Prop thrust', tr: 'Pervane itkisi' }, (p, more) => ({ en: `At the same output the real quad pulls ${p}% ${more ? 'more' : 'less'} g. Correct the weight first if you know it.`, tr: `Aynı çıkışta gerçek drone %${p} daha ${more ? 'fazla' : 'az'} g çekiyor. Ağırlığı biliyorsan önce onu düzelt.` }));
   const lag = ratio(real.lagMs, sim.lagMs);
-  const spin = { en: 'The real motors follow the command {p} % {m}.', tr: 'Gerçek motorlar komutu %{p} daha {m} takip ediyor.' };
+  const spin = { en: 'The real motors follow the command {p}% {m}.', tr: 'Gerçek motorlar komutu %{p} daha {m} takip ediyor.' };
   add('motor.j', lag, { en: 'Rotor inertia (motor)', tr: 'Rotor ataleti (motor)' }, (p, more) => ({ en: spin.en.replace('{p}', p).replace('{m}', more ? 'later' : 'sooner'), tr: spin.tr.replace('{p}', p).replace('{m}', more ? 'geç' : 'erken') }));
   add('prop.j', lag, { en: 'Rotor inertia (prop)', tr: 'Rotor ataleti (pervane)' }, () => ({ en: 'Goes together with the inertia of the motor.', tr: 'Motorun ataletiyle birlikte değişir.' }));
   const thrust = Number.isFinite(lifting) ? lifting : 1;
@@ -299,7 +299,7 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
     const auth = ratio(real.authority[a], sim.authority[a]);
     add(key, (a === 2 || fitted ? 1 : thrust) / auth, { en: `Inertia about ${en}`, tr: `${tr} ataleti` }, () => {
       const p = Math.round(Math.abs(auth - 1) * 100);
-      return { en: `The real quad turns ${p} % ${auth > 1 ? 'harder' : 'softer'} about ${en} for the same PID output.`, tr: `Aynı PID çıkışında gerçek drone ${tr} ekseninde %${p} daha ${auth > 1 ? 'sert' : 'yumuşak'} dönüyor.` };
+      return { en: `The real quad turns ${p}% ${auth > 1 ? 'harder' : 'softer'} about ${en} for the same PID output.`, tr: `Aynı PID çıkışında gerçek drone ${tr} ekseninde %${p} daha ${auth > 1 ? 'sert' : 'yumuşak'} dönüyor.` };
     });
   });
   const cells = Math.max(1, value('batt.cells'));
@@ -308,8 +308,8 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
     const from = value('batt.r_cell');
     add('batt.r_cell', (from + extra) / from, { en: 'Cell resistance', tr: 'Hücre iç direnci' }, () => ({ en: `The real pack sags like ${real.packMohm!.toFixed(0)} mΩ, the simulated one like ${sim.packMohm!.toFixed(0)} mΩ.`, tr: `Gerçek pil ${real.packMohm!.toFixed(0)} mΩ gibi çöküyor, simülasyondaki ${sim.packMohm!.toFixed(0)} mΩ gibi.` }), 4);
   }
-  if (real.floor > 0 && sim.floor > 0) add('imu.noise_dps', real.floor / sim.floor, { en: 'Gyro noise', tr: 'Gyro gürültüsü' }, (p, more) => ({ en: `The noise floor of the real gyro is ${p} % ${more ? 'higher' : 'lower'}.`, tr: `Gerçek gyronun gürültü tabanı %${p} daha ${more ? 'yüksek' : 'düşük'}.` }), 5);
-  if (real.noise > 0 && sim.noise > 0) add('imu.vibration', real.noise / sim.noise, { en: 'Vibration', tr: 'Titreşim' }, (p, more) => ({ en: `Motor noise on the raw gyro is ${p} % ${more ? 'stronger' : 'weaker'}.`, tr: `Ham gyrodaki motor gürültüsü %${p} daha ${more ? 'güçlü' : 'zayıf'}.` }), 5);
+  if (real.floor > 0 && sim.floor > 0) add('imu.noise_dps', real.floor / sim.floor, { en: 'Gyro noise', tr: 'Gyro gürültüsü' }, (p, more) => ({ en: `The noise floor of the real gyro is ${p}% ${more ? 'higher' : 'lower'}.`, tr: `Gerçek gyronun gürültü tabanı %${p} daha ${more ? 'yüksek' : 'düşük'}.` }), 5);
+  if (real.noise > 0 && sim.noise > 0) add('imu.vibration', real.noise / sim.noise, { en: 'Vibration', tr: 'Titreşim' }, (p, more) => ({ en: `Motor noise on the raw gyro is ${p}% ${more ? 'stronger' : 'weaker'}.`, tr: `Ham gyrodaki motor gürültüsü %${p} daha ${more ? 'güçlü' : 'zayıf'}.` }), 5);
   if (real.resonanceHz && sim.resonanceHz) add('imu.frame_res_hz', real.resonanceHz / sim.resonanceHz, { en: 'Frame resonance', tr: 'Gövde rezonansı' }, () => ({ en: `The strongest fixed peak of the real frame is at ${real.resonanceHz!.toFixed(0)} Hz.`, tr: `Gerçek gövdenin en güçlü sabit tepesi ${real.resonanceHz!.toFixed(0)} Hz’de.` }));
   return out;
 }

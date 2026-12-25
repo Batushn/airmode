@@ -5,7 +5,7 @@ import { L, t } from '../../core/i18n';
 import type { L10n, MapDef, ScatterDef, TerrainDef, TerrainLayer, TerrainOp } from '../../core/types';
 import { Button, clickSound, ColorField, IconButton, SegmentedControl, Select, Slider, Toggle } from '../../ui/kit';
 import { getPrefab } from '../../world/prefabs/registry';
-import { decodeSculpt, encodeSculpt, resampleSculpt, type SculptTool } from '../brush';
+import { decodePaint, decodeSculpt, encodePaint, encodeSculpt, resamplePaint, resampleSculpt, type SculptTool } from '../brush';
 import { GROUND, groundName, HORIZONS, mixes, PALETTES, SHAPES } from '../presets';
 import { templateById } from '../templates';
 import { areaSize, patchRule, type ScatterMode } from '../tools/scatter';
@@ -58,15 +58,15 @@ const height = signal(1), seedNo = signal(1), lastShape = signal('');
 function ShapePart({ terrain: d }: { terrain: TerrainDef }) {
   const ed = useEditor(), edit = useTerrain();
   const apply = (id: string, k = height.peek(), seed = seedNo.peek()): void => { lastShape.value = id; edit(L('Shape the terrain', 'Araziyi biçimlendir'), (x) => ({ ...x, ops: SHAPES.find((s) => s.id === id)!.ops(x.size, k, seed) }), 'shape'); };
-  // Sculpting stays at the same place on the ground when size or detail change
-  const resize = (size: number, resolution: TerrainDef['resolution']): void => edit(L('Size of the terrain', 'Arazi boyutu'), (x) => {
-    const sculpt = x.sculpt ? encodeSculpt(resampleSculpt(decodeSculpt(x.sculpt, x.resolution), { n: x.resolution, size: x.size }, { n: resolution, size })) : undefined;
-    return tidy({ ...x, size, resolution, sculpt });
-  });
+  // Sculpting and paint stay at the same place on the ground when size or detail change
+  const resize = (size: number, resolution: TerrainDef['resolution'], bounds?: MapDef['bounds']): void => { ed.edit(L('Size of the terrain', 'Arazi boyutu'), (m) => {
+    const x = m.terrain!, sculpt = x.sculpt ? encodeSculpt(resampleSculpt(decodeSculpt(x.sculpt, x.resolution), { n: x.resolution, size: x.size }, { n: resolution, size })) : undefined;
+    const paint = x.paint && size !== x.size ? encodePaint(resamplePaint(decodePaint(x.paint), x.size, size)) : x.paint;
+    return { ...m, terrain: tidy({ ...x, size, resolution, sculpt, paint }), ...(bounds ? { bounds } : {}) };
+  }); };
   const setSize = (size: number): void => {
     const resolution = size > 900 ? 1025 : size > 400 ? 513 : size > 120 ? 257 : 129;
-    resize(size, resolution);
-    ed.edit(L('Size of the terrain', 'Arazi boyutu'), (m) => ({ ...m, bounds: { ...m.bounds, radius: Math.round(size * 0.48) } }), { key: 'bounds' });
+    resize(size, resolution, { ...ed.map.bounds, radius: Math.round(size * 0.48) });
   };
   return (
     <>
@@ -120,13 +120,8 @@ function Ops({ ops }: { ops: TerrainOp[] }) {
   const ed = useEditor(), edit = useTerrain(), [open, setOpen] = useState(-1), size = ed.map.terrain!.size;
   const set = (i: number, o: TerrainOp | null, key?: string): void => edit(L('Change terrain step', 'Arazi adımını değiştir'), (x) => ({ ...x, ops: x.ops.flatMap((v, k) => (k === i ? (o ? [o] : []) : [v])) }), key);
   const move = (i: number, d: number): void => { edit(L('Change terrain step', 'Arazi adımını değiştir'), (x) => { const l = [...x.ops]; const [o] = l.splice(i, 1); l.splice(i + d, 0, o); return { ...x, ops: l }; }); setOpen(i + d); };
-  // Curves are drawn by clicking their points
-  const draw = (i: number, key: 'path' | 'points'): void => {
-    const pts: [number, number][] = [];
-    const next = (): void => ed.point.arm('center', (p) => { pts.push([round(p[0], 0.1), round(p[2], 0.1)]); if (pts.length >= 2) set(i, { ...ed.map.terrain!.ops[i], [key]: [...pts] } as TerrainOp, 'curve'); next(); });
-    ed.notify(L('Click the points of the curve, Esc when you are done.', 'Eğrinin noktalarına tıkla, bitince Esc.'));
-    next();
-  };
+  // The step follows the clicked points only when the curve is finished: every change shapes the whole terrain anew
+  const draw = (i: number, key: 'path' | 'points'): void => ed.path.ask(null, (_, pts) => set(i, { ...ed.map.terrain!.ops[i], [key]: pts.map((p) => [round(p[0], 0.1), round(p[2], 0.1)]) } as TerrainOp));
   return (
     <>
       <ol class="ed-ops">{ops.map((o, i) => (
@@ -158,11 +153,11 @@ const BRUSHES: { id: SculptTool; label: L10n }[] = [
   { id: 'raise', label: L('Raise', 'Yükselt') }, { id: 'lower', label: L('Lower', 'Alçalt') }, { id: 'smooth', label: L('Smooth', 'Yumuşat') }, { id: 'flatten', label: L('Flatten', 'Düzle') }, { id: 'ramp', label: L('Ramp', 'Rampa') }, { id: 'noise', label: L('Roughen', 'Pürüzle') }, { id: 'erode', label: L('Erode', 'Aşındır') },
 ];
 function BrushSliders({ which }: { which: 'sculpt' | 'paint' }) {
-  const ed = useEditor(), tool = ed[which], b = tool.brush.value;
+  const ed = useEditor(), tool = ed[which], b = tool.brush.value, ramp = which === 'sculpt' && ed.sculpt.mode.value === 'ramp';
   return (
     <>
       <Slider compact label={t(L('Size', 'Boyut'))} unit="m" min={0.5} max={Math.round(ed.stage.size / 3)} step={0.5} value={b.radius} onChange={(radius) => tool.patch({ radius })} />
-      <Slider compact label={t(L('Strength', 'Güç'))} min={0.05} max={1} step={0.05} default={0.5} value={b.strength} onChange={(strength) => tool.patch({ strength })} />
+      {!ramp && <Slider compact label={t(L('Strength', 'Güç'))} min={0.05} max={1} step={0.05} default={0.5} value={b.strength} onChange={(strength) => tool.patch({ strength })} />}
       <Slider compact label={t(L('Hard edge', 'Sert kenar'))} min={0} max={1} step={0.05} default={0.2} value={b.hardness} onChange={(hardness) => tool.patch({ hardness })} />
     </>
   );
@@ -174,7 +169,7 @@ function SculptPart({ terrain }: { terrain: TerrainDef }) {
       <Section title={t(L('Brush', 'Fırça'))}>
         <div class="ed-brushes">{BRUSHES.map((b) => <button key={b.id} type="button" aria-pressed={on && mode === b.id} onClick={() => { clickSound(); ed.sculpt.mode.value = b.id; ed.setTool('sculpt'); ed.refreshHints(); }}><Glyph icon={{ ed: b.id }} size={1.6} /><span>{t(b.label)}</span></button>)}</div>
         <BrushSliders which="sculpt" />
-        <p class="ed-note">{t(L('Hold Shift to smooth, Alt to turn the brush around.', 'Shift basılıyken yumuşatır, Alt fırçayı tersine çevirir.'))}</p>
+        <p class="ed-note">{t(mode === 'ramp' ? L('Drag from the foot of the ramp to its top. Both ends keep the height they have now.', 'Rampanın dibinden tepesine sürükle. İki uç şimdiki yüksekliğinde kalır.') : L('Hold Shift to smooth, Alt to turn the brush around.', 'Shift basılıyken yumuşatır, Alt fırçayı tersine çevirir.'))}</p>
       </Section>
       {terrain.sculpt && <Button size="s" variant="ghost" icon="reset" onClick={() => edit(L('Remove all sculpting', 'Tüm yontmayı kaldır'), (x) => tidy({ ...x, sculpt: undefined }))}>{t(L('Remove all sculpting', 'Tüm yontmayı kaldır'))}</Button>}
     </>

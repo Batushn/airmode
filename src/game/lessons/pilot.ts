@@ -53,6 +53,8 @@ export interface AutoPilotOptions {
   mode?: number; angle_limit?: number; ground?: GroundFn;
   /** Firmness of the hands, 1 = machine. Around 0.4 it corrects as softly as a person has to who sees everything a quarter of a second late. */
   firm?: number;
+  /** Share of the usual speed through gates. */
+  pace?: number;
 }
 
 export class AutoPilot {
@@ -66,6 +68,7 @@ export class AutoPilot {
   private rates: RateInverse = defaultRateInverse;
   private limit = 60;
   private firm = 1;
+  private pace = 1;
   private readonly ground: GroundFn;
   private lift: (a: number) => number = (a) => this.hover * Math.pow(a / G, 1 / 1.6);
   // op state
@@ -98,6 +101,7 @@ export class AutoPilot {
     if (o.thrust) this.lift = o.thrust;
     if (o.angle_limit) this.limit = o.angle_limit;
     if (o.firm) this.firm = o.firm;
+    if (o.pace) this.pace = o.pace;
   }
   get hoverThrottle(): number { return this.hover; }
   get done(): boolean { return this.index >= this.ops.length; }
@@ -146,7 +150,9 @@ export class AutoPilot {
       const t = (this.track = op.do === 'race' ? new Track(gateLine(op.gates, op.laps ?? 1, [f.x, f.y, f.z])) : makeTrack(op.path, this.ground));
       const lead = t.at(0, this.q), d = Math.hypot(lead[0] - f.x, lead[1] - f.y, lead[2] - f.z);
       this.phase = d < 1.2 || f.hspeed > 3 ? 1 : 0;
-      this.profile = speedProfile(t, op.speed, Math.max(5, op.speed * 1.35), (op.do === 'fly' ? op.accel : 9) ?? 5, this.phase ? f.speed : 1.5, op.do === 'fly' && (op.stop ?? false));
+      // Indoors there is no room to drift wide
+      const speed = op.do === 'race' ? Math.min(op.speed, Math.max(op.speed * this.pace, ...op.gates.map((g) => (g.min_speed ?? 0) * 1.2))) : op.speed;
+      this.profile = speedProfile(t, speed, speed < 3 ? 1.6 : Math.max(5, speed * 1.35), (op.do === 'fly' ? op.accel : 9) ?? 5, this.phase ? f.speed : 1.5, op.do === 'fly' && (op.stop ?? false));
     }
     if (op.do === 'follow') this.track = makeTrack(op.path, this.ground);
     if (op.do === 'loop') { const [x, z] = headingDir(op.heading); this.plane[0] = -z; this.plane[1] = 0; this.plane[2] = x; this.heading = op.heading; }

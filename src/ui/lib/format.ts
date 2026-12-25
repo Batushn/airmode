@@ -1,6 +1,7 @@
 import { L, lang, t } from '../../core/i18n';
 import { units } from '../../core/store';
 import type { L10n, MapDef } from '../../core/types';
+import { decimal } from '../kit/units';
 
 /** 27.342 -> "27.342", 67.342 -> "1:07.342" */
 export function time(s: number | undefined | null, digits = 3): string {
@@ -27,9 +28,9 @@ export function date(iso: string): string {
   return d.toLocaleDateString(lang.value === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 }
 export const speed = (kmh: number) => (units.value === 'imperial' ? `${Math.round(kmh / 1.609)} mph` : `${Math.round(kmh)} km/h`);
-export const size = (m: number) => (units.value === 'imperial' ? `${Math.round(m * 3.281 / 10) * 10} ft` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
-export const weight = (g: number) => (units.value === 'imperial' ? `${(g / 28.35).toFixed(1)} oz` : `${Math.round(g)} g`);
-export const bytes = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+export const size = (m: number) => (units.value === 'imperial' ? `${Math.round(m * 3.281 / 10) * 10} ft` : m >= 1000 ? `${decimal((m / 1000).toFixed(1))} km` : `${Math.round(m)} m`);
+export const weight = (g: number) => (units.value === 'imperial' ? `${decimal((g / 28.35).toFixed(1))} oz` : `${Math.round(g)} g`);
+export const bytes = (n: number) => (n > 1e6 ? `${decimal((n / 1e6).toFixed(1))} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 export const CATEGORY: Record<MapDef['category'], L10n> = {
   training: L('Training', 'Eğitim'), race: L('Race', 'Yarış'), freestyle: L('Freestyle', 'Freestyle'), cinematic: L('Cinematic', 'Sinematik'), indoor: L('Indoor', 'Kapalı alan'),

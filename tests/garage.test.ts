@@ -6,7 +6,7 @@ import { instantiate, type Wasm } from '../src/sim/wasm';
 import { PARAM_DEFS, P, type ParamKey } from '../src/sim/gen';
 import { convertRate, maxOf, rateAt, type RawRate } from '../src/ui/garage/lib/rates';
 import { applySliders, handOf, inferSliders, NEUTRAL, pidsOf } from '../src/ui/garage/lib/sliders';
-import { parseCli, printCli } from '../src/ui/garage/lib/cli';
+import { applyCli, parseCli, printCli } from '../src/ui/garage/lib/cli';
 import { readShared, sanitize, shareCode } from '../src/ui/garage/lib/share';
 import { findFix, issueKey, presentable } from '../src/ui/garage/lib/fix';
 import { chain, delayOf, response } from '../src/ui/garage/lib/filters';
@@ -73,6 +73,55 @@ describe('command line', () => {
       const r = parseCli(printCli(getter(d), d.name, NEUTRAL)); expect(r.ignored).toEqual([]);
       for (const k of PARAMS.keys()) if (!['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'fc.looptime_khz', 'fc.iterm_limit'].includes(k)) expect(r.tune[k] ?? PARAM_DEFS[P[k]].def, `${d.id} ${k}`).toBeCloseTo(k.startsWith('rates.') ? Math.round(getter(d)(k)) : getter(d)(k), 2);
     }
+  });
+  test('writes for 4.5 and reads that back, short and long', () => {
+    for (const d of PRESETS) for (const all of [false, true]) {
+      const text = printCli(getter(d), d.name, NEUTRAL, all, '4.5'); expect(text).not.toMatch(/d_max_(roll|pitch|yaw)|motor_idle|thr_hover/);
+      const r = parseCli(text), t = applyCli(r, getter(d), d, r.complete).tune; expect(r.ignored).toEqual([]); expect(r.complete).toBe(true);
+      for (const k of PARAMS.keys()) if (!['rx.rate_hz', 'rx.latency_ms', 'rx.jitter_ms', 'fc.looptime_khz', 'fc.iterm_limit', 'rates.thr_hover'].includes(k)) {
+        const g = getter(d), axis = /^fc\.d_max_(roll|pitch|yaw)$/.exec(k)?.[1], want = axis ? Math.max(g(k), g(`fc.d_${axis}` as ParamKey)) : g(k);
+        expect(t[k] ?? PARAM_DEFS[P[k]].def, `${d.id} ${k} ${all}`).toBeCloseTo(k.startsWith('rates.') ? Math.round(want) : want, 2);
+      }
+    }
+  });
+
+  const file = (v: string) => readFileSync(new URL(`./fixtures/cli/diff-${v}.txt`, import.meta.url), 'utf8');
+  /** The tune a pilot ends up with who pastes the text over a drone that was tuned before. */
+  const after = (text: string) => { const r = parseCli(text), t = applyCli(r, getter(vanta), vanta, r.complete); return { r, sliders: t.sliders, v: (k: ParamKey) => t.tune[k] ?? PARAM_DEFS[P[k]].def }; };
+  const has = (v: (k: ParamKey) => number, want: Partial<Record<ParamKey, number>>) => expect(Object.fromEntries(Object.keys(want).map((k) => [k, +v(k as ParamKey).toFixed(2)]))).toEqual(want);
+  test('diff all of a 5 inch with 4.3', () => {
+    const { r, v, sliders } = after(file('4.3'));
+    expect(r).toMatchObject({ complete: true, firmware: '4.3', version: '4.3.1', craft: 'Kestrel5', profile: 1, rateprofile: 1, noRpm: false, clamped: [] });
+    // D and d_min swapped names, anti gravity has a new scale, the TPA comes from the rate profile in use.
+    has(v, { 'fc.d_roll': 38, 'fc.d_max_roll': 52, 'fc.d_pitch': 44, 'fc.d_max_pitch': 60, 'fc.d_yaw': 0, 'fc.p_roll': 54, 'fc.i_yaw': 80, 'fc.anti_gravity_gain': 114, 'fc.tpa_rate': 75, 'fc.tpa_breakpoint': 1300, 'fc.motor_idle': 6, 'fc.dyn_idle_min_rpm': 35, 'fc.rpm_harmonics': 3, 'fc.rpm_q': 700 });
+    // Not in the text, so where 4.3 had them.
+    has(v, { 'fc.dyn_notch_min': 150, 'fc.d_max_gain': 37, 'fc.d_max_advance': 0, 'fc.iterm_windup': 85, 'fc.ff_smooth_factor': 25, 'fc.ff_averaging': 1, 'fc.tpa_low_rate': 0, 'fc.angle_limit': 55 });
+    has(v, { 'rates.type': 3, 'rates.rc_roll': 12, 'rates.super_roll': 95, 'rates.expo_yaw': 38, 'rates.thr_mid': 35, 'rx.deadband': 2, 'fc.gyro_lpf1_type': 1, 'fc.gyro_lpf1_dyn_max': 600, 'fc.dterm_lpf2_hz': 180 });
+    expect(sliders).toMatchObject({ master: 110, dterm_filter: 120, gyro_filter: 120 });
+    expect(r.ignored).toContain('map TAER1234'); expect(r.ignored).toContain('set osd_vbat_pos = 2433'); expect(r.ignored.some((l) => /^set (p|i|d|f)_|_srate|_expo|lpf|notch/.test(l))).toBe(false);
+  });
+  test('diff all with 4.2', () => {
+    const { r, v } = after(file('4.2'));
+    expect(r).toMatchObject({ firmware: '4.2', version: '4.2.9', noRpm: true, clamped: [] });
+    has(v, { 'fc.p_roll': 42, 'fc.d_roll': 23, 'fc.d_max_roll': 35, 'fc.d_pitch': 40, 'fc.d_max_pitch': 40, 'fc.d_max_gain': 30, 'fc.f_yaw': 90, 'fc.anti_gravity_gain': 0, 'fc.ff_averaging': 2, 'fc.ff_boost': 0, 'fc.ff_smooth_factor': 60, 'fc.iterm_relax_type': 0, 'fc.angle_limit': 45 });
+    has(v, { 'fc.gyro_lpf1_dyn_min': 0, 'fc.gyro_lpf1_static_hz': 150, 'fc.gyro_lpf1_type': 1, 'fc.gyro_lpf2_hz': 0, 'fc.dterm_lpf1_dyn_min': 0, 'fc.dterm_lpf1_static_hz': 100, 'fc.dterm_lpf2_hz': 0, 'fc.dyn_notch_count': 1, 'fc.dyn_notch_min': 90, 'fc.dyn_notch_max': 350, 'fc.rpm_harmonics': 0, 'fc.dyn_idle_min_rpm': 0, 'fc.motor_idle': 4.5 });
+    has(v, { 'rates.type': 0, 'rates.rc_roll': 118, 'rates.super_roll': 74, 'rates.expo_roll': 12, 'rates.rc_yaw': 100, 'fc.tpa_breakpoint': 1500, 'rates.thr_limit_type': 1, 'rates.thr_limit_pct': 80 });
+  });
+  test('diff all with 2025.12', () => {
+    const { r, v } = after(file('2025.12'));
+    expect(r).toMatchObject({ firmware: '2025.12', version: '2025.12.1', craft: 'seven', profile: undefined, clamped: [] });
+    has(v, { 'fc.p_roll': 62, 'fc.d_roll': 41, 'fc.d_max_roll': 55, 'fc.d_pitch': 34, 'fc.d_max_pitch': 0, 'fc.d_max_gain': 37, 'fc.d_max_advance': 20, 'fc.motor_idle': 4, 'fc.rpm_weight2': 0, 'fc.rpm_weight3': 60, 'fc.tpa_mode': 0, 'fc.tpa_low_rate': 10, 'fc.mixer_type': 1, 'fc.gyro_lpf1_dyn_min': 0, 'rates.type': 4, 'rates.super_roll': 85, 'rates.thr_hover': 28 });
+  });
+  test('a few lines change only what they name', () => {
+    const now = (k: ParamKey) => getter(vanta)(k), d = after('set d_roll = 50\nset d_min_roll = 35'); expect(d.r.complete).toBe(false);
+    has(d.v, { 'fc.d_roll': 35, 'fc.d_max_roll': 50, 'fc.p_roll': now('fc.p_roll'), 'fc.d_pitch': now('fc.d_pitch') });
+    for (const [i, n] of ['BETAFLIGHT', 'raceflight', 'KISS', 'ACTUAL', 'QUICK'].entries()) expect(after(`set rates_type = ${n}`).v('rates.type')).toBe(i);
+  });
+  test('slider lines move what they belong to', () => {
+    const now = getter(vanta), f = after('set simplified_gyro_filter_multiplier = 60'); expect(f.r.used).toBe(1);
+    for (const k of ['fc.p_roll', 'fc.d_max_pitch', 'fc.f_yaw', 'fc.dterm_lpf1_dyn_min'] as const) expect(f.v(k), k).toBe(now(k));
+    expect(f.v('fc.gyro_lpf2_hz')).toBe(now('fc.gyro_lpf2_hz') > 0 ? 300 : 0);
+    const p = after('set simplified_master_multiplier = 50'); expect(p.v('fc.p_roll')).toBeLessThan(now('fc.p_roll') * 0.75); expect(p.v('fc.gyro_lpf2_hz')).toBe(now('fc.gyro_lpf2_hz'));
   });
 });
 

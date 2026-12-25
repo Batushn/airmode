@@ -58,6 +58,8 @@ export const PALETTES: { id: string; name: L10n; layers: TerrainLayer[]; grass?:
 export const HORIZONS: Record<NonNullable<TerrainDef['horizon']>, L10n> = {
   none: N('Nothing', 'Boş'), plains: N('Plains', 'Ova'), hills: N('Hills', 'Tepeler'), mountains: N('Mountains', 'Dağlar'), sea: N('Sea', 'Deniz'), city: N('City', 'Şehir'), forest: N('Forest', 'Orman'),
 };
+/** Floodlights light a night track like a sun of its own, with shadows. The eye closes for them, so exposure and the light of the sky belong to it. */
+export const FLOODLIT = { exposure: -4, ambient_intensity: 3.2, floodlight: { elevation: 48, lux: 50, radius: 95, color: '#eef3ff' } } satisfies Partial<EnvDef>;
 /** Whole moods for the environment panel: sky, air and picture in one click. */
 export const MOODS: { id: string; name: L10n; /** For maps that are a room without land around it. */ room?: true; env: EnvDef }[] = [
   { id: 'summer', name: N('Summer day', 'Yaz günü'), env: { sky: 'noon_clouds', fog: { density: 0.0005, height_falloff: 0.015 }, wind: { x: 2, z: 1, turbulence: 0.25, gust: 1.5 }, ambience: ['meadow', 'wind'] } },
@@ -66,6 +68,7 @@ export const MOODS: { id: string; name: L10n; /** For maps that are a room witho
   { id: 'storm', name: N('Rain and wind', 'Yağmur ve rüzgâr'), env: { sky: 'overcast', fog: { density: 0.0022, height_falloff: 0.008 }, wetness: 0.85, weather: { type: 'rain', amount: 0.6 }, wind: { x: 6, z: 3, turbulence: 0.8, gust: 3 }, ambience: ['wind', 'rain'], grade: { saturation: 0.9 } } },
   { id: 'winter', name: N('Snowfall', 'Kar yağışı'), env: { sky: 'snow', fog: { density: 0.0025, height_falloff: 0.006 }, weather: { type: 'snow', amount: 0.5 }, wind: { x: 2, z: 1, turbulence: 0.3, gust: 1.5 }, ambience: ['wind'], temperature_c: -6 } },
   { id: 'night', name: N('Night race', 'Gece yarışı'), env: { sky: 'night', exposure: 0.4, bloom: 1.2, fog: { density: 0.002, height_falloff: 0.02 }, wind: { x: 0.5, z: 0, turbulence: 0.1, gust: 0.4 }, ambience: ['night', 'crowd'] } },
+  { id: 'floodlit', name: N('Under floodlights', 'Projektör altında'), env: { sky: 'night', ...FLOODLIT, bloom: 1.1, fog: { density: 0.0022, height_falloff: 0.03 }, wind: { x: 0.5, z: 0, turbulence: 0.1, gust: 0.4 }, ambience: ['city', 'crowd'], grade: { contrast: 1.05, saturation: 1.08 } } },
   { id: 'room', name: N('Room by day', 'Gündüz oda'), room: true, env: { sky: 'indoor_day', wind: { x: 0, z: 0, turbulence: 0, gust: 0 }, ambience: ['indoor'] } },
   { id: 'lamps', name: N('Lamps in the evening', 'Akşam, lambalar açık'), room: true, env: { sky: 'indoor_warm', bloom: 1.1, wind: { x: 0, z: 0, turbulence: 0, gust: 0 }, ambience: ['indoor'], grade: { temperature: 0.05 } } },
   { id: 'dark', name: N('Dark room', 'Karanlık oda'), room: true, env: { sky: 'indoor_night', exposure: -0.4, bloom: 1.4, wind: { x: 0, z: 0, turbulence: 0, gust: 0 }, ambience: ['indoor'] } },

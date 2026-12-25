@@ -21,14 +21,17 @@ function ferris(b: Build, p: PrefabParams): void {
   for (let i = 0; i < 6; i++) b.box(dark, [1, 0.04, 2.4], [3.5 + 0.28 * (i + 0.6), 0.9 - i * 0.165, 0]);
   // wheel
   b.node((t, out) => { out.makeRotationZ(-w * t); out.setPosition(0, H, 0); }, () => {
-    const m = n * 3, ring = (r: number, z: number): P3[] => circle([0, 0, z], r, m); for (const z of [-half, half]) { b.tube(white, ring(R, z), 0.085, { seg: 8, closed: true }); b.tube(white, ring(R - 1.15, z), 0.055, { seg: 7, closed: true }); }
+    for (let i = 0; i < n; i++) { const at = (r: number, a: number): P3 => [Math.cos(a) * r, Math.sin(a) * r, 0], a = (i / n) * Math.PI * 2, da = (Math.PI * 2) / n; b.cbar('metal', at(R - 0.5, a), at(R - 0.5, a + da), half * 0.95); b.cbar('metal', at(0.6, a), at(R - 1.2, a), 0.03); }
+    const wheel = (far: boolean): void => {
+    const s = (k: number): number => (far ? Math.max(3, Math.round(k / 2)) : k), m = n * 3, ring = (r: number, z: number): P3[] => circle([0, 0, z], r, m); for (const z of [-half, half]) { b.tube(white, ring(R, z), 0.085, { seg: s(8), closed: true }); b.tube(white, ring(R - 1.15, z), 0.055, { seg: s(7), closed: true }); }
     const at = (r: number, a: number, z: number): P3 => [Math.cos(a) * r, Math.sin(a) * r, z];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, da = (Math.PI * 2) / n; b.tube(white, [at(R, a, -half), at(R, a, half)], 0.05, { seg: 7 }); b.tube(white, [at(R - 1.15, a + da / 2, -half), at(R - 1.15, a + da / 2, half)], 0.035, { seg: 6 });
-      for (const z of [-half, half]) { b.tube(white, [at(R - 1.15, a - da / 2, z), at(R, a, z), at(R - 1.15, a + da / 2, z)], 0.035, { seg: 6 }); b.tube(cable, [at(0.6, a, z * 0.9), at(R - 1.1, a, z)], 0.018, { seg: 5, caps: false }); b.tube(cable, [at(0.6, a + 0.5, z * 0.9), at(R - 1.1, a, z)], 0.012, { seg: 4, caps: false }); }
-      b.cbar('metal', at(R - 0.5, a, 0), at(R - 0.5, a + da, 0), half * 0.95); b.cbar('metal', at(0.6, a, 0), at(R - 1.2, a, 0), 0.03);
-      b.shadow(false, () => { for (const z of [-half - 0.1, half + 0.1]) { const q = Math.max(4, Math.round((R - 2) / 1.1)); for (let k = 0; k < q; k++) b.sphere(bulbs[(i + k) % 3], 0.055, at(1.6 + (k * (R - 2.6)) / (q - 1), a, z), { seg: 6 }); for (let k = 0; k < 4; k++) b.sphere(bulbs[k % 3], 0.05, at(R + 0.04, a + (k / 4) * da, z), { seg: 6 }); } });
+      const a = (i / n) * Math.PI * 2, da = (Math.PI * 2) / n; b.tube(white, [at(R, a, -half), at(R, a, half)], 0.05, { seg: s(7) }); b.tube(white, [at(R - 1.15, a + da / 2, -half), at(R - 1.15, a + da / 2, half)], 0.035, { seg: s(6) });
+      for (const z of [-half, half]) { b.tube(white, [at(R - 1.15, a - da / 2, z), at(R, a, z), at(R - 1.15, a + da / 2, z)], 0.035, { seg: s(6) }); b.tube(cable, [at(0.6, a, z * 0.9), at(R - 1.1, a, z)], 0.018, { seg: s(5), caps: false }); b.tube(cable, [at(0.6, a + 0.5, z * 0.9), at(R - 1.1, a, z)], 0.012, { seg: s(4), caps: false }); }
+      if (!far || on) b.shadow(false, () => { for (const z of [-half - 0.1, half + 0.1]) { const q = Math.max(4, Math.round((R - 2) / 1.1)); for (let k = 0; k < q; k++) b.sphere(bulbs[(i + k) % 3], 0.055, at(1.6 + (k * (R - 2.6)) / (q - 1), a, z), { seg: s(6) }); for (let k = 0; k < 4; k++) b.sphere(bulbs[k % 3], 0.05, at(R + 0.04, a + (k / 4) * da, z), { seg: s(6) }); } });
     }
+    };
+    b.lod(0, 80, () => wheel(false)); b.lod(80, 1e9, () => wheel(true));
     for (const z of [-half, half]) b.cyl(frame, [0.75, 0.75], 0.18, [0, 0, z * 0.9], { rot: [90, 0, 0], seg: 24, bevel: 0.03 });
   });
   // cabins keep upright
@@ -61,8 +64,12 @@ function track(b: Build, knots: Knot[], closed: boolean, color: string, o: { tra
   for (let i = 0; i <= N; i++) fr.push(frame(Math.min(1, i / N)));
   const off = (f: (typeof fr)[number], x: number, y: number): P3 => [f.p.x + f.r.x * x + f.u.x * y, f.p.y + f.r.y * x + f.u.y * y, f.p.z + f.r.z * x + f.u.z * y];
   const paint = b.pal(color, 0.38, 0.2), rail = b.pal('#c9cccd', 0.35, 0.7), tie = b.pal(color, 0.45, 0.2), leg = b.pal('#d9dad6', 0.45, 0.2), con = b.tex('concrete_wall_008'), pts = closed ? fr.slice(0, N) : fr;
-  b.tube(paint, pts.map((f) => off(f, 0, -0.62)), 0.19, { seg: 12, closed }); for (const x of [-0.55, 0.55]) b.tube(rail, pts.map((f) => off(f, x, 0)), 0.06, { seg: 8, closed });
-  for (let i = 0; i < N; i++) { const f = fr[i]; for (const x of [-0.55, 0.55]) b.tube(tie, [off(f, x, 0), off(f, x * 0.2, -0.5)], 0.045, { seg: 6, caps: false }); if (i % 2 === 0) b.tube(tie, [off(f, -0.55, -0.02), off(f, 0.55, -0.02)], 0.035, { seg: 6, caps: false }); }
+  const steelwork = (far: boolean): void => {
+    const line = far ? pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1) : pts;
+    b.tube(paint, line.map((f) => off(f, 0, -0.62)), 0.19, { seg: far ? 6 : 12, closed }); for (const x of [-0.55, 0.55]) b.tube(rail, line.map((f) => off(f, x, 0)), 0.06, { seg: far ? 4 : 8, closed });
+    for (let i = 0; i < N; i++) { const f = fr[i], n = far ? 3 : 6; for (const x of [-0.55, 0.55]) b.tube(tie, [off(f, x, 0), off(f, x * 0.2, -0.5)], 0.045, { seg: n, caps: false }); if (i % 2 === 0) b.tube(tie, [off(f, -0.55, -0.02), off(f, 0.55, -0.02)], 0.035, { seg: n, caps: false }); }
+  };
+  b.lod(0, 90, () => steelwork(false)); b.lod(90, 1e9, () => steelwork(true));
   for (let i = 0; i < N; i += 2) { const a = fr[i], c = fr[Math.min(N, i + 2)], q = a.p.clone().add(c.p).multiplyScalar(0.5).addScaledVector(a.u, -0.35), M = new THREE.Matrix4().makeBasis(a.r, a.u, a.t.clone().negate()).setPosition(q); b.push(M); b.cbox('metal', [1.25, 0.85, a.p.distanceTo(c.p) + 0.05], [0, 0, 0]); b.pop(); }
   for (let i = 3, last = -9; i < N; i++) {
     const f = fr[i], a = off(f, 0, -0.8); if ((i - last) * (L / N) < 8 || f.u.y < 0.45 || a[1] < 1.3) continue;

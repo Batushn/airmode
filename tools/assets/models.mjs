@@ -13,7 +13,7 @@ import { bounds, collider, join, mirror, openness, outline, outlineError, rebake
 import { GROUPS, SPECS } from './model-specs.mjs';
 import { fetchModel } from './source-model.mjs';
 
-const VERSION = 4;
+const VERSION = 5;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
 export const modelJobs = () => Object.entries(MODELS).flatMap(([group, ids]) => ids.map((id) => {
@@ -221,7 +221,7 @@ function textureBuilder(id, dir, spec, doc) {
       if (s === 4) break;
       img = halve(img, s, s, 3); slopes = halve(slopes, s, s, 3, { box: true });
     }
-    return { texture: await texture('normal', levels, { channels: 3, srgb: false, ...(spec.normal ?? { rdo: 3 }) }), moments };
+    return { texture: await texture('normal', levels, { channels: 3, srgb: false, ...(spec.normal ?? { rdo: 5 }) }), moments };
   });
 
   const arm = (uri, key, moments) => once(`o|${uri}|${key}`, async () => {
@@ -305,7 +305,8 @@ async function build({ id, group, spec }, key) {
     const uriOf = (t) => t?.getURI();
     const diffuse = spec.map?.[name] ? await tex.uri(spec.map[name]) : uriOf(from.getBaseColorTexture()), factor = from.getBaseColorFactor();
     if (diffuse) mat.setBaseColorTexture(await tex.albedo(diffuse, cut ?? veil, !!veil, spec.paint?.[name]));
-    if (glass === 'opaque') mat.setBaseColorFactor([0.4 * factor[0], 0.42 * factor[1], 0.44 * factor[2], 1]);
+    const pane = glass === 'opaque' ? [0.4, 0.42, 0.44] : Array.isArray(glass) ? glass : null; // in front of a dark room
+    if (pane) mat.setBaseColorFactor([...pane.map((v, k) => v * factor[k]), 1]);
     else if (glass) mat.setBaseColorFactor([factor[0], factor[1], factor[2], glass]).setAlphaMode('BLEND');
     else mat.setBaseColorFactor([factor[0], factor[1], factor[2], 1]);
     if (cut) mat.setAlphaMode('MASK').setAlphaCutoff(0.5);

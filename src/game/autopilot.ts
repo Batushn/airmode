@@ -12,6 +12,10 @@ const G = 9.80665;
 /** Feedback across the line: 1/s2 and 1/s. */
 const KP = 22;
 const KD = 8.5;
+/** Feedback along the line, 1/s. */
+const SPEED_GAIN = 3.2;
+/** Fastest change of the commanded rate, rad/s2. */
+const SLEW = 160;
 const UP = new Vector3(0, 1, 0);
 const TABLE = 48;
 
@@ -25,6 +29,18 @@ export class CraftModel {
   readonly maxSpeed: number;
   readonly maxRate: number;
   readonly radius: number;
+  /** Body drag at racing tilt, 1/m. */
+  private readonly drag: number;
+  /** Drag along the thrust axis, 1/m. It hides in the reading of the accelerometer. */
+  readonly topDrag: number;
+  private readonly sideDrag: number;
+  /** Air that passes the discs per m/s, relative to the mass of the craft, 1/m. Ducts turn all of it into their direction. */
+  private readonly flow: number;
+  private readonly duct: number;
+  /** Drag of the open rotors: deceleration = rotorDrag * v * sqrt(thrust) */
+  private readonly rotorDrag: number;
+  /** Thrust lost per m/s of air through the discs from below, relative to sqrt(static thrust). */
+  private readonly unload: number;
 
   constructor(sim: Pick<ISim, 'rateCurve' | 'throttleCurve' | 'bench' | 'performance'>, params: Float32Array) {
     for (let a = 0; a < 3; a++) {
@@ -45,13 +61,76 @@ export class CraftModel {
       this.thrust[i] = ((bench[k] + (bench[k + 1] - bench[k]) * (duty - k)) / bench[TABLE]) * this.maxThrust;
     }
     for (let i = 1; i <= TABLE; i++) this.thrust[i] = Math.max(this.thrust[i], this.thrust[i - 1] + 1e-3);
-    this.maxSpeed = perf.max_speed_ms > 2 ? perf.max_speed_ms : 25;
     this.maxRate = Math.min(this.rates[0][TABLE], this.rates[1][TABLE]);
     this.radius = Math.hypot(params[P['col.half_x']], params[P['col.half_z']]) * 0.8 || 0.12;
+
+    const mass = params[P['veh.mass']];
+    if (mass > 0) {
+      const disc = Math.PI * params[P['prop.diameter']] ** 2; // four rotors
+      this.sideDrag = (0.6125 / mass) * params[P['aero.cda_z']];
+      this.topDrag = (0.6125 / mass) * params[P['aero.cda_y']];
+      this.drag = (0.6125 / mass) * (0.75 * params[P['aero.cda_y']] + 0.25 * params[P['aero.cda_z']]);
+      this.rotorDrag = Math.sqrt((1.225 * disc) / (2 * mass)) * 0.18;
+      this.flow = (1.225 * disc) / mass;
+      this.duct = params[P['prop.duct']];
+      const duct = this.duct > 0.3;
+      // A propeller stops pulling somewhat above its pitch speed. The factors come from flights at constant speed in the simulator.
+      const pitchSpeed = (sim.bench(params, 1, true).rpm / 60) * params[P['prop.pitch']];
+      this.unload = Math.sqrt(this.maxThrust) / Math.max(5, pitchSpeed * (duct ? 1.03 : 1.5));
+      // Level flight: thrust carries weight and drag. Bisection for the speed where nothing is left.
+      let lo = 2;
+      let hi = 120;
+      for (let i = 0; i < 24; i++) {
+        const v = (lo + hi) / 2;
+        const need = this.dragAt(v, this.maxThrust);
+        if (this.thrustAt(this.maxThrust, (v * need) / Math.hypot(need, G)) > Math.hypot(need, G)) lo = v; else hi = v;
+      }
+      this.maxSpeed = lo;
+    } else {
+      this.maxSpeed = perf.max_speed_ms > 2 ? perf.max_speed_ms : 25;
+      this.drag = Math.sqrt(Math.max(1, this.maxThrust ** 2 - G * G)) / this.maxSpeed ** 2;
+      this.rotorDrag = this.topDrag = this.sideDrag = this.unload = this.duct = 0;
+      this.flow = 1;
+    }
   }
   stickForRate(axis: 0 | 1 | 2, dps: number): number { return Math.sign(dps) * invert(this.rates[axis], Math.abs(dps)); }
   /** Stick position for a thrust in m/s2. */
   stickForThrust(a: number): number { return invert(this.thrust, a); }
+  /** Static thrust that leaves `a` while the craft moves with `axial` m/s along its thrust axis. */
+  staticThrust(a: number, axial: number): number {
+    const k = this.unload * Math.max(0, axial);
+    return ((k + Math.sqrt(k * k + 4 * Math.max(0, a))) / 2) ** 2;
+  }
+  /** Thrust that is left of a static thrust at an axial speed. */
+  thrustAt(a: number, axial: number): number { return Math.max(0, a - this.unload * Math.max(0, axial) * Math.sqrt(a)); }
+  /**
+   * Thrust vector that produces the specific force `want` (acceleration + g) at velocity `v`: the rest comes from the air. Its drag depends on the
+   * attitude, because rotors and ducts only resist movement across their axis, and there it also carries weight when the craft leans into the wind.
+   */
+  solveThrust(want: Vector3, v: Vector3, axis: Vector3): Vector3 {
+    const speed = v.length();
+    let size = want.length();
+    if (speed < 0.5 || this.topDrag === 0) return axis.copy(want).normalize();
+    for (let i = 0; i < 6; i++) {
+      const along = v.dot(axis);
+      const across = this.rotorResistance(size, along) + this.sideDrag * speed;
+      // axis part: topDrag * speed * along, across the axis: across * (v - along * axis)
+      solved.copy(want).addScaledVector(v, across).addScaledVector(axis, along * (this.topDrag * speed - across));
+      size = Math.max(1, solved.length());
+      axis.lerp(solved.multiplyScalar(1 / size), 0.6).normalize();
+    }
+    want.copy(axis).multiplyScalar(size);
+    return axis;
+  }
+  /** Resistance of the rotors against movement across their axis, 1/s. */
+  private rotorResistance(thrust: number, axial: number): number {
+    const open = this.rotorDrag * Math.sqrt(Math.max(0, thrust));
+    if (this.duct === 0) return open;
+    const half = Math.max(0, axial) / 2;
+    return open + this.duct * this.flow * (half + Math.sqrt(half * half + Math.max(0, thrust) / (2 * this.flow)));
+  }
+  /** Deceleration by the air in level flight at speed v, m/s2, with the lean that belongs to it. */
+  dragAt(v: number, thrust: number): number { return v * (this.drag * v + 0.55 * this.rotorResistance(thrust, 0.8 * v)); }
   thrustForStick(u: number): number {
     const x = clamp(u, 0, 1) * TABLE;
     const i = Math.min(TABLE - 1, Math.floor(x));
@@ -61,10 +140,12 @@ export class CraftModel {
   limits(level: number): CraftLimits {
     const l = clamp(level, 0, 1);
     const thrust = Math.max(1.35 * G, this.maxThrust * (0.24 + 0.5 * l));
-    const vmax = Math.min(this.maxSpeed * (0.32 + 0.56 * l), 45);
-    // drag from the balance at top speed: thrust^2 = weight^2 + drag^2
-    const drag = Math.sqrt(Math.max(1, this.maxThrust ** 2 - G * G)) / this.maxSpeed ** 2;
-    return { thrust, vmax, drag, turn: Math.min(this.maxRate * 0.6 * DEG, (2.6 + 5.4 * l)) };
+    const vmax = Math.min(this.maxSpeed * (0.4 + 0.5 * l), 45);
+    return {
+      thrust, vmax, turn: Math.min(this.maxRate * 0.6 * DEG, 2.6 + 5.4 * l), brake: 0.36 + 0.16 * l,
+      drag: this.drag, rotorDrag: 0.55 * this.rotorResistance(0.5 * thrust, 0.6 * vmax),
+      full: 0.93 * this.maxThrust, unload: 0.85 * this.unload * Math.sqrt(this.maxThrust),
+    };
   }
 }
 function invert(t: Float32Array, y: number): number {
@@ -76,6 +157,7 @@ function invert(t: Float32Array, y: number): number {
   return (lo + (y - t[lo]) / Math.max(1e-6, t[hi] - t[lo])) / TABLE;
 }
 
+const solved = new Vector3();
 const q = new Quaternion();
 const qi = new Quaternion();
 const bodyUp = new Vector3();
@@ -91,8 +173,12 @@ export class StickPilot {
   /** Real thrust relative to the table. Learned in flight: sag, damage, air density and inflow all end up here. */
   gain = 1;
   private lastThrust = 0;
-  constructor(readonly craft: CraftModel, public stiffness = 9) {}
-  reset(): void { this.gain = 1; this.lastThrust = 0; const s = this.sticks; s.roll = s.pitch = s.yaw = s.throttle = 0; }
+  /** Seconds without a hard rotation. */
+  private calm = 0;
+  /** Commanded body rates, rad/s. */
+  private readonly rate = new Vector3();
+  constructor(readonly craft: CraftModel, public stiffness = 12) {}
+  reset(): void { this.gain = 1; this.lastThrust = this.calm = 0; this.rate.set(0, 0, 0); const s = this.sticks; s.roll = s.pitch = s.yaw = s.throttle = 0; }
 
   /**
    * @param force wanted specific force without gravity, i.e. acceleration + g upwards, world frame, m/s2
@@ -112,7 +198,7 @@ export class StickPilot {
     const angle = Math.atan2(sin, bodyUp.dot(want));
     if (sin > 1e-4) spin.multiplyScalar(1 / sin); else spin.copy(bodyFwd); // upside down: roll over
     // Far away the turn is limited so that the craft can stop it again.
-    spin.multiplyScalar(angle < 0.6 ? this.stiffness * angle : Math.sqrt(2 * this.stiffness * 5.4 * (angle - 0.3)) );
+    spin.multiplyScalar(angle < 0.6 ? this.stiffness * angle : Math.sqrt(1.2 * this.stiffness * this.stiffness * (angle - 0.3)) );
 
     // Then the nose, measured around the thrust axis
     nose.copy(heading).addScaledVector(want, -heading.dot(want));
@@ -122,25 +208,35 @@ export class StickPilot {
       if (tmp.lengthSq() > 0.02) {
         tmp.normalize();
         const err = Math.atan2(spinDot(tmp, nose, want), tmp.dot(nose));
-        spin.addScaledVector(want, clamp(err * this.stiffness * 0.55, -4.5, 4.5));
+        spin.addScaledVector(want, clamp(err * 5, -4.5, 4.5));
       }
     }
     if (ff) spin.add(ff);
+    spin.clampLength(0, this.craft.maxRate * 0.9 * DEG);
+    this.calm = spin.lengthSq() < 7 ? this.calm + dt : 0;
 
     // World rate -> body rate -> pilot axes (+ roll right, + nose down, + yaw right)
     spin.applyQuaternion(qi.copy(q).conjugate());
+    // Sudden stick movements make the mixer raise all motors for the torque, which throws the craft upwards. Thumbs need time as well.
+    const k = tmp.copy(spin).sub(this.rate).length();
+    if (k > SLEW * dt) this.rate.addScaledVector(tmp, (SLEW * dt) / k); else this.rate.copy(spin);
+    const r = this.rate;
     const s = this.sticks;
-    s.roll = this.craft.stickForRate(0, -spin.z / DEG);
-    s.pitch = this.craft.stickForRate(1, -spin.x / DEG);
-    s.yaw = this.craft.stickForRate(2, -spin.y / DEG);
+    s.roll = this.craft.stickForRate(0, -r.z / DEG);
+    s.pitch = this.craft.stickForRate(1, -r.x / DEG);
+    s.yaw = this.craft.stickForRate(2, -r.y / DEG);
 
-    // Learn how much thrust really comes out while the rotors have settled
-    const measured = state[S.acc_y] * G;
-    if (this.lastThrust > 2 && measured > 1 && !state[S.in_contact]) this.gain += (clamp(measured / this.lastThrust, 0.4, 1.8) - this.gain) * ease(dt, 0.35);
+    const axial = state[S.vx] * bodyUp.x + state[S.vy] * bodyUp.y + state[S.vz] * bodyUp.z;
+    // Learn how much thrust really comes out. Not while turning hard, then the mixer adds thrust by itself, and hardly at low thrust,
+    // where the drag of the body is larger than what is to be measured.
+    const speed = Math.hypot(state[S.vx], state[S.vy], state[S.vz]);
+    const measured = state[S.acc_y] * G + this.craft.topDrag * axial * speed;
+    const sure = clamp(this.lastThrust / (0.25 * this.craft.maxThrust + 0.5 * G), 0, 1);
+    if (this.lastThrust > 2 && measured > 1 && !state[S.in_contact] && this.calm > 0.08) this.gain += (clamp(measured / this.lastThrust, 0.6, 1.5) - this.gain) * ease(dt, 0.35) * sure * sure;
     const aligned = clamp(bodyUp.dot(want), 0, 1);
     const thrust = size * aligned;
-    s.throttle = clamp(this.craft.stickForThrust(thrust / clamp(this.gain, 0.45, 1.7)), 0, 1);
-    this.lastThrust += (this.craft.thrustForStick(s.throttle) - this.lastThrust) * ease(dt, 0.05);
+    s.throttle = clamp(this.craft.stickForThrust(this.craft.staticThrust(thrust / this.gain, axial)), 0, 1);
+    this.lastThrust += (this.craft.thrustAt(this.craft.thrustForStick(s.throttle), axial) - this.lastThrust) * ease(dt, 0.05);
     return s;
   }
 }
@@ -192,16 +288,19 @@ export class Autopilot {
   worst = 0;
   private readonly lag: number;
   private airborne = false;
+  /** Seconds in the air. */
+  private flying = 0;
   private readonly hold = new Vector3();
   private holding = false;
   private readonly bias = new Vector3();
+  private readonly axis = new Vector3(0, 1, 0);
 
   constructor(readonly craft: CraftModel, public plan: FlightPlan | null, params?: Float32Array) {
     // rotating a large craft takes longer, so it looks further ahead
-    this.lag = 0.045 + (params ? params[P['rx.latency_ms']] * 1e-3 : 0.007) + clamp(craft.radius - 0.1, 0, 0.3) * 0.15;
+    this.lag = 0.055 + (params ? params[P['rx.latency_ms']] * 1e-3 : 0.007) + clamp(craft.radius - 0.1, 0, 0.3) * 0.15;
     this.pilot = new StickPilot(craft);
   }
-  reset(): void { this.s = 0; this.error = this.worst = 0; this.airborne = this.holding = false; this.bias.set(0, 0, 0); this.pilot.reset(); }
+  reset(): void { this.s = 0; this.error = this.worst = 0; this.airborne = this.holding = false; this.flying = 0; this.bias.set(0, 0, 0); this.axis.set(0, 1, 0); this.pilot.reset(); }
   get sticks(): Sticks { return this.pilot.sticks; }
   /** End of the line reached. */
   get done(): boolean { return this.holding; }
@@ -210,6 +309,7 @@ export class Autopilot {
     if (!this.plan) return;
     this.s = nearestOn(this.plan.line, pos.set(state[S.px], state[S.py], state[S.pz]), 0, this.plan.line.length);
     this.airborne = true;
+    this.flying = 1;
     this.holding = false;
   }
   /** Stay at a point, nose in the direction of `dir`. */
@@ -224,12 +324,13 @@ export class Autopilot {
 
     if (!this.airborne) {
       // Lift off straight up, then tilt: the arms are still touching the ground.
-      if (state[S.agl] < this.craft.radius * 0.8 + 0.05 && vel.y < 1.2) {
+      if (state[S.agl] < this.craft.radius * 0.8 + 0.05 && vel.y < 0.7) {
         lineAt(line.tan, line, 0, head);
-        return this.pilot.update(dt, state, force.set(0, Math.min(limits.thrust, 2.2 * G), 0), head);
+        return this.pilot.update(dt, state, force.set(0, Math.min(limits.thrust, 1.7 * G), 0), head);
       }
       this.airborne = true;
     }
+    this.flying += dt;
     if (plan.loopFrom && this.s >= plan.loopFrom) this.s -= plan.loopBy;
     const v = vel.length();
     this.s = Math.max(this.s, nearestOn(line, pos, this.s - 0.5, this.s + Math.max(1, v * dt * 3 + 0.02 * v + line.ds * 3)));
@@ -251,7 +352,9 @@ export class Autopilot {
     const v2 = Math.min(along * along, 1.3 * refSpeed * refSpeed + 1);
     force.copy(curv).multiplyScalar(v2);
     lineAt(line.tan, line, ahead, f0);
-    force.addScaledVector(f0, clamp(valueAt(profile.accel, line, ahead) + 2.2 * (refSpeed - along), -0.8 * limits.thrust, 0.9 * limits.thrust));
+    // The planned braking belongs to the planned speed. A craft that is already slower needs less of it, or it would stop in front of the corner.
+    const share = clamp(along / Math.max(1, refSpeed), 0, 1.25);
+    force.addScaledVector(f0, clamp(valueAt(profile.accel, line, ahead) * share + SPEED_GAIN * (refSpeed - along), -0.8 * limits.thrust, 0.9 * limits.thrust));
 
     // Feedback across the line. The gains scale with what the craft can do.
     ref.sub(pos);
@@ -260,19 +363,26 @@ export class Autopilot {
     const cross = tmpA.copy(ref).addScaledVector(tan, -ref.dot(tan));
     const slip = tmpB.copy(vel).addScaledVector(tan, -along);
     this.bias.addScaledVector(cross, dt * 3).clampLength(0, 3);
+    // Right after lifting off the line is still below the craft, pulling down to it would put the nose into the ground.
+    if (this.flying < 1) cross.multiplyScalar(this.flying * this.flying);
     force.addScaledVector(clampLen(cross, 1.6), KP).addScaledVector(clampLen(slip, 5), -KD).add(this.bias);
 
-    // Air resistance and gravity. The drag is that of the planned speed: compensating the real one would feed back on itself.
-    force.addScaledVector(tan, limits.drag * refSpeed * Math.min(refSpeed, v)).addScaledVector(UP, G);
-    const max = this.craft.maxThrust * 0.95;
-    if (force.lengthSq() > max * max) force.setLength(max);
-    if (force.lengthSq() < 4) force.addScaledVector(UP, 2);
-
+    force.addScaledVector(UP, G);
     // Turn rate of the thrust direction along the line
     const step = Math.max(line.ds, along * 0.04);
     lineAt(profile.thrust, line, ahead, f0).normalize();
     lineAt(profile.thrust, line, ahead + step, f1).normalize();
-    turn.crossVectors(f0, f1).multiplyScalar(Math.max(0, along) / step).clampLength(0, 9);
+    turn.crossVectors(f0, f1).multiplyScalar(Math.max(0, along) / step).clampLength(0, limits.turn * 1.3);
+    // Too high: let it fall, but do not turn over for it. Only a line that is flown inverted by plan may do that.
+    if (f0.y > 0.15) force.y = Math.max(force.y, 0.35 * G);
+    // What the air does by itself is taken off, at most for the planned speed: a craft that is too fast may well be slowed down by it.
+    if (this.craft.topDrag > 0) this.craft.solveThrust(force, tmpA.copy(vel).clampLength(0, refSpeed + 1), this.axis);
+    else force.addScaledVector(tan, this.craft.dragAt(Math.min(refSpeed, v), 0));
+
+    const max = this.craft.maxThrust * 0.95;
+    if (force.lengthSq() > max * max) force.setLength(max);
+    if (this.flying < 1) force.y = Math.max(force.y, 0.7 * G);
+    if (force.lengthSq() < 4) force.addScaledVector(UP, 2);
 
     // Look where the line goes
     lineAt(line.tan, line, this.s + Math.max(0.6, along * 0.35), head);

@@ -1,6 +1,6 @@
 // Everything the analyser knows about one log, in numbers.
 import { AXES, axisChannel, flyingMask, type Axis, type FlightLog, type Marker } from './log';
-import { bandRms, eachSegment, lagTime, orders, peaks, phaseDelay, welch, type OrderAnalysis, type Peak, type Spectrum } from './spectrum';
+import { bandRms, eachSegment, lagTime, drivenPeaks, orders, peaks, phaseDelay, toDb, welch, type OrderAnalysis, type Peak, type Spectrum } from './spectrum';
 import { stepResponse, type StepResponse } from './step';
 import { nearPow2 } from './fft';
 
@@ -119,6 +119,16 @@ function lowpass(x: Float32Array, hz: number, f: number): Float32Array {
   return out;
 }
 
+/** Fixed frequencies of the frame: those that ring by themselves, and those that ring when the motors pass them. */
+function resonances(o: OrderAnalysis, raw: Spectrum, f1: number): Peak[] {
+  const out = peaks(o.residual, NOISE_HZ, f1, 6, 3);
+  for (const d of drivenPeaks(o, NOISE_HZ, f1).slice(0, 2)) {
+    if (out.some((p) => Math.abs(p.hz / d.hz - 1) < 0.08)) continue;
+    out.push({ hz: d.hz, prominence: d.prominence, db: toDb(raw.psd[Math.round(d.hz / raw.df)]), rms: bandRms(raw, d.hz * 0.9, d.hz * 1.1) });
+  }
+  return out.sort((a, b) => b.rms - a.rms);
+}
+
 export function analyse(log: FlightLog): Report {
   const mask = analysisMask(log);
   const { hz, n } = log;
@@ -174,7 +184,7 @@ export function analyse(log: FlightLog): Report {
       tracking: fly ? Math.sqrt(sq / fly) : 0,
       drift: dn > hz * 0.5 ? Math.sqrt(ds / dn) : 0,
       propwash: { rms: washRms, calm: bandRms(welch(err, hz, 4, calm), f0, f1), score: washN ? washScore(washRms) : 100 },
-      resonances: order ? peaks(order.residual, NOISE_HZ, Math.min(600, top * 0.95), 6, 3) : [],
+      resonances: order && rawS ? resonances(order, rawS, Math.min(600, top * 0.95)) : [],
       orders: order,
     };
   };

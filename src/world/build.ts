@@ -5,7 +5,7 @@ import type { BuiltWorld, L10n, MapDef, ObjectDef, PrefabLight, PrefabOpening, P
 import type { Engine } from '../render/engine';
 import type { CollisionGeometry, ISim } from '../sim/api';
 import { simTools } from '../sim/tools';
-import { CollisionBuilder, localColliders, type LocalCollider } from './collision';
+import { CollisionBuilder, floorsOf, localColliders, type Floor, type LocalCollider } from './collision';
 import { composeMatrix, resolveCourse, type GateSource } from './gates';
 import { InstanceSystem, type Proto } from './instancing';
 import { bakeProbes } from './probes';
@@ -14,11 +14,12 @@ import { getPrefab, loadPrefabModules, protoKey, resolveParams } from './prefabs
 import { keepOutOf, scatter, type Ground, type ScatterItemInfo } from './scatter';
 import type { Terrain } from './terrain/terrain';
 import { validateMap, type MapProblem } from './validate';
+import type { Grass, GrassGap } from './vegetation/index';
 import type { Water } from './water/water';
-import type { Grass } from './vegetation/index';
+import type { Weather } from './weather/weather';
 
 /** Prefab + params that are in use, shared by all their objects. */
-interface Kind { key: string; category: string; result: PrefabResult; proto: Proto; colliders: LocalCollider[] }
+interface Kind { key: string; category: string; result: PrefabResult; proto: Proto; colliders: LocalCollider[]; floors: Floor[] }
 interface Entry { def: ObjectDef; kind: Kind; handle: number; dynamic: number }
 interface Mover { id: number; node: number; pos: THREE.Vector3; quat: THREE.Quaternion; fresh: boolean }
 
@@ -28,6 +29,8 @@ export interface WorldLight { pos: THREE.Vector3; dir: THREE.Vector3; def: Prefa
 export interface LiveWorld extends BuiltWorld {
   readonly terrain: Terrain | null;
   readonly water: Water | null;
+  /** Rain, snow, dust, leaves. `weather.lens` is the amount of drops on the lens. */
+  readonly weather: Weather | null;
   readonly instances: InstanceSystem;
   readonly lights: readonly WorldLight[];
   /** Resolves when the object is visible: its models may have to be loaded first. */
@@ -44,6 +47,8 @@ export interface LiveWorld extends BuiltWorld {
   /** After def.terrain (or def.water) was replaced. */
   rebuildTerrain(): Promise<void>;
   rebuildWater(): Promise<void>;
+  /** Changes sky, sun, haze and weather of the running world. */
+  setEnvironment(env: MapDef['env']): Promise<void>;
   /** After grass settings, layers, paint or heights changed. */
   rebuildGrass(): Promise<void>;
   /** World-space bounds, or null for unknown ids. */
@@ -71,6 +76,7 @@ const LABEL = {
   assets: L('Loading models and textures', 'Modeller ve kaplamalar yükleniyor'),
   objects: L('Placing objects', 'Nesneler yerleştiriliyor'),
   nature: L('Growing plants', 'Bitkiler büyüyor'),
+  shaders: L('Preparing shaders', 'Gölgelendiriciler hazırlanıyor'),
   physics: L('Preparing collisions', 'Çarpışmalar hazırlanıyor'),
   probes: L('Baking bounce light', 'Yansıyan ışık hesaplanıyor'),
   ready: L('Ready to fly', 'Uçuşa hazır'),
@@ -86,6 +92,7 @@ export async function buildWorld(def: MapDef, engine: Engine, sim: ISim | null, 
 }
 
 const breathe = () => new Promise<void>((r) => { setTimeout(r, 0); });
+const IDLE_KINDS = 8;
 const NATURE = new Set(['nature', 'rock', 'tree']);
 
 class World implements LiveWorld {
@@ -96,6 +103,7 @@ class World implements LiveWorld {
   spawns: BuiltWorld['spawns'] = [];
   terrain: Terrain | null = null;
   water: Water | null = null;
+  weather: Weather | null = null;
   private grass: Grass | null = null;
   private readonly context;
   private readonly kinds = new Map<string, Kind>();
@@ -139,17 +147,23 @@ class World implements LiveWorld {
     await breathe();
     this.placeScatter();
     await this.rebuildGrass();
-    await this.rebuildWater();
+    await Promise.all([this.rebuildWater(), this.makeWeather()]);
+    if (this.disposed) return;
     this.instances.flush();
     engine.scene.add(this.root);
+    engine.invalidateShadows();
 
-    report(0.7, LABEL.physics);
+    report(0.68, LABEL.shaders);
+    await engine.precompile(this.root);
+    if (this.disposed) return;
+
+    report(0.72, LABEL.physics);
     await breathe();
     this.syncPhysics();
 
     if (engine.settings.probes) {
-      report(0.74, LABEL.probes);
-      await this.rebake((p) => report(0.74 + p * 0.25, LABEL.probes));
+      report(0.76, LABEL.probes);
+      await this.rebake((p) => report(0.76 + p * 0.23, LABEL.probes));
     } else engine.setProbes(null);
   }
 
@@ -160,6 +174,22 @@ class World implements LiveWorld {
     const { Terrain: T } = await import('./terrain/terrain');
     this.terrain = await T.create(def.terrain, engine, def.env, simTools());
     this.root.add(this.terrain.root);
+    engine.setGround(this.terrain.albedo);
+  }
+  private async makeWeather(): Promise<void> {
+    const { Weather: W } = await import('./weather/weather');
+    if (this.disposed) return;
+    this.weather?.root.removeFromParent();
+    this.weather?.dispose();
+    this.weather = new W(this.engine, this.def.env, this.terrain ?? undefined);
+    this.root.add(this.weather.root);
+  }
+  async setEnvironment(env: MapDef['env']): Promise<void> {
+    this.def.env = env;
+    await this.engine.setEnvironment(env);
+    if (this.disposed || this.def.env !== env) return;
+    if (this.terrain) this.engine.setGround(this.terrain.albedo);
+    this.weather?.setEnvironment(env);
   }
 
   async rebuildGrass(): Promise<void> {
@@ -172,6 +202,7 @@ class World implements LiveWorld {
     if (this.disposed) return;
     this.grass = new G(this.terrain, def.terrain.grass, engine);
     this.root.add(this.grass.root);
+    this.placeGaps();
   }
   async rebuildWater(): Promise<void> {
     const { def, engine } = this;
@@ -193,8 +224,9 @@ class World implements LiveWorld {
     this.terrain?.root.removeFromParent();
     this.terrain?.dispose();
     this.terrain = next;
-    if (next) this.root.add(next.root);
-    await this.rebuildGrass();
+    if (next) { this.root.add(next.root); engine.setGround(next.albedo); }
+    // They read heights and colours of the ground
+    await Promise.all([this.rebuildGrass(), this.rebuildWater(), this.makeWeather()]);
     if (!this.disposed) this.resnap();
   }
 
@@ -219,7 +251,7 @@ class World implements LiveWorld {
     if (!k) {
       let result: PrefabResult;
       try { result = d.build(this.context, params); } catch (e) { console.error(`prefab ${key} failed to build`, e); return null; }
-      k = { key, category: d.category, result, proto: this.instances.addProto(result), colliders: localColliders(result.colliders) };
+      k = { key, category: d.category, result, proto: this.instances.addProto(result), colliders: localColliders(result.colliders), floors: floorsOf(result.colliders) };
       this.kinds.set(key, k);
     }
     return k;
@@ -292,13 +324,23 @@ class World implements LiveWorld {
     this.holding++;
     try { edits(); } finally { if (--this.holding === 0 && this.waiting) { this.waiting = false; this.edited(); } }
   }
+  /** Forgets shapes that no object uses any more, except the newest ones: undo and sliders come back to them. */
+  private purge(): void {
+    const idle = [...this.kinds.values()].filter((k) => k.proto.uses === 0);
+    if (idle.length <= IDLE_KINDS * 2) return;
+    for (const k of idle.slice(0, -IDLE_KINDS)) { this.instances.removeProto(k.proto); this.kinds.delete(k.key); }
+  }
   private edited(): void {
     if (this.holding) { this.waiting = true; return; }
+    this.purge();
     this.instances.flush();
+    this.engine.invalidateShadows();
     this.refreshCourses();
+    this.gapsDue = 0.35;
   }
   resnap(): void {
     for (const e of this.entries.values()) if (e.def.snap) this.instances.move(e.handle, this.matrixFor(e.def));
+    this.engine.invalidateShadows();
     this.refreshCourses();
   }
 
@@ -365,7 +407,9 @@ class World implements LiveWorld {
     for (const h of this.scattered.keys()) { this.instances.remove(h); this.movers.delete(h); }
     this.scattered.clear();
     this.placeScatter();
+    this.purge();
     this.instances.flush();
+    this.engine.invalidateShadows();
   }
 
   private collectLights(): void {
@@ -432,6 +476,27 @@ class World implements LiveWorld {
     this.terrain?.update(dt, t, camera);
     this.grass?.update(dt, t, camera);
     this.water?.update(dt, t, camera);
+    this.weather?.update(dt, t, camera);
+    if (this.gapsDue > 0 && (this.gapsDue -= Math.max(dt, 0.004)) <= 0) this.placeGaps();
+  }
+  /** Seconds until the grass under moved objects is cut, 0 = nothing to do. */
+  private gapsDue = 0;
+  /** Nothing grows through floors, mats and foundations. */
+  private placeGaps(): void {
+    this.gapsDue = 0;
+    if (!this.grass) return;
+    const out: GrassGap[] = [];
+    for (const e of this.entries.values()) {
+      if (!e.kind.floors.length || NATURE.has(e.kind.category)) continue;
+      const m = this.instances.matrixOf(e.handle);
+      for (const f of e.kind.floors) {
+        P.set(f.x, f.y, f.z).applyMatrix4(m);
+        if (Math.abs(P.y - this.groundHeight(P.x, P.z)) > 0.7) continue;
+        const a = m.elements;
+        out.push({ x: P.x, z: P.z, hx: f.hx * Math.hypot(a[0]!, a[2]!), hz: f.hz * Math.hypot(a[8]!, a[10]!), yaw: Math.atan2(-a[2]!, a[0]!) + f.yaw });
+      }
+    }
+    this.grass.setGaps(out);
   }
   private dt = 0;
   private readonly moveBodies = (handle: number, proto: Proto): void => {
@@ -460,10 +525,13 @@ class World implements LiveWorld {
     this.terrain?.dispose();
     this.grass?.dispose();
     this.water?.dispose();
+    this.weather?.dispose();
     for (const k of this.kinds.values()) for (const p of k.result.parts) p.geometry.dispose();
     this.engine.setLights([]);
     this.engine.setProbes(null);
     this.sim?.setWorld(null);
+    this.context.dispose();
+    this.engine.materials.trim(this.engine.scene);
     this.kinds.clear();
     this.entries.clear();
     this.scattered.clear();

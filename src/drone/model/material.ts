@@ -5,24 +5,29 @@ import * as THREE from 'three';
 export interface DroneUniforms {
   /** Printed labels and circuit boards. */
   dAtlas: THREE.IUniform<THREE.Texture | null>;
-  /** 0 disables the baked occlusion (exploded view). */
-  dAo: THREE.IUniform<number>;
+  /** Visibility field of the airframe: rgb = 2 * L1, a = L0 of the open directions, over the box dBox0 .. 1 / dBox1 in mm. */
+  dField: THREE.IUniform<THREE.Data3DTexture | null>;
+  dBox0: THREE.IUniform<THREE.Vector4>; // w: how far to step away from the surface, mm
+  dBox1: THREE.IUniform<THREE.Vector4>; // w: strength, 0 in the exploded view
   dLed: THREE.IUniform<THREE.Vector4>; // rgb and mode: 0 solid, 1 rainbow
   dTime: THREE.IUniform<number>;
 }
-export const makeUniforms = (): DroneUniforms => ({ dAtlas: { value: null }, dAo: { value: 1 }, dLed: { value: new THREE.Vector4() }, dTime: { value: 0 } });
+export const makeUniforms = (): DroneUniforms => ({
+  dAtlas: { value: null }, dField: { value: null }, dBox0: { value: new THREE.Vector4(0, 0, 0, 3) }, dBox1: { value: new THREE.Vector4(1, 1, 1, 0) },
+  dLed: { value: new THREE.Vector4() }, dTime: { value: 0 },
+});
 
 const VERT_PARS = /* glsl */ `
 attribute vec4 aCol; attribute vec4 aSrf;
-varying vec4 vDCol; varying vec4 vDSrf; varying highp vec2 vDUv; varying vec3 vDObj;
+varying vec4 vDCol; varying vec4 vDSrf; varying highp vec2 vDUv; varying vec3 vDObj; varying vec3 vDNor;
 `;
 const VERT = /* glsl */ `
-vDCol = aCol; vDSrf = aSrf; vDUv = uv; vDObj = position * 1000.0;
+vDCol = aCol; vDSrf = aSrf; vDUv = uv; vDObj = position * 1000.0; vDNor = normal;
 `;
 
 const FRAG_PARS = /* glsl */ `
-varying vec4 vDCol; varying vec4 vDSrf; varying highp vec2 vDUv; varying vec3 vDObj;
-uniform sampler2D dAtlas; uniform float dAo; uniform vec4 dLed; uniform float dTime; uniform vec4 dMark;
+varying vec4 vDCol; varying vec4 vDSrf; varying highp vec2 vDUv; varying vec3 vDObj; varying vec3 vDNor;
+uniform sampler2D dAtlas; uniform highp sampler3D dField; uniform vec4 dBox0; uniform vec4 dBox1; uniform vec4 dLed; uniform float dTime; uniform vec4 dMark; uniform mat3 normalMatrix;
 float dRough = 0.5, dMetal = 0.0, dCoat = 0.0, dAniso = 0.0, dCoatR = 0.08; vec2 dSlope = vec2(0.0), dFib = vec2(1.0, 0.0); vec3 dGlow = vec3(0.0);
 float dHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float dNoise(vec3 p) {
@@ -49,18 +54,20 @@ void dSurface(inout vec3 alb) {
     // Position along the visible float, -1..1 over its two crossings.
     float along = warp ? (mod(c.y + c.x, 4.0) + f.y - 0.5) : (mod(c.x + c.y - 2.0, 4.0) + f.x - 0.5);
     float across = warp ? f.x : f.y;
-    float fade = 1.0 - smoothstep(0.35, 0.9, px / 1.9);
+    float fade = 1.0 - smoothstep(0.16, 0.5, px / 1.9);
     float crown = across * 2.0;
-    vec2 sl = warp ? vec2(crown * 0.34, along * along * along * 0.30) : vec2(along * along * along * 0.30, crown * 0.34);
+    // Pressed flat under the resin: the tows hardly stand out, they catch the light because their fibres run in different directions.
+    vec2 sl = warp ? vec2(crown * 0.13, along * along * along * 0.13) : vec2(along * along * along * 0.13, crown * 0.13);
     dSlope = sl * fade;
     dFib = warp ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
     // Filaments inside the tow.
     float fil = dHash(vec2(floor((across + 0.5) * 26.0), warp ? c.x : c.y + 71.0));
-    float gap = smoothstep(0.38, 0.5, abs(across));
-    alb *= mix(1.0, (0.82 + 0.36 * fil) * (1.0 - 0.75 * gap), fade);
+    float gap = smoothstep(0.40, 0.5, abs(across)), under = smoothstep(0.55, 1.0, abs(along));
+    alb *= 1.75 * mix(0.95, (0.78 + 0.44 * fil) * (1.0 - 0.38 * gap) * (1.0 - 0.30 * under) * (warp ? 1.16 : 0.84), fade);
     dAniso = 0.86 * mix(0.35, 1.0, fade);
-    dRough = clamp(dRough + (fil - 0.5) * 0.06 * fade, 0.05, 1.0);
-    dMetal = 0.0;
+    dRough = clamp(dRough + (fil - 0.5) * 0.08 * fade, 0.05, 1.0);
+    // Graphite reflects more than plastic, but less than metal.
+    dMetal = 0.55;
   } else if (pat == 2) {
     // Cut edge: plies of 0.25 mm, dusty from the router.
     float fade = 1.0 - smoothstep(0.08, 0.2, fw.y);
@@ -79,9 +86,9 @@ void dSurface(inout vec3 alb) {
     float s = pat == 4 ? uv.y : uv.y;
     float fade = 1.0 - smoothstep(0.03, 0.12, fw.y);
     float g = dHash(vec2(floor(s * 16.0), 3.0)) + dHash(vec2(floor(s * 41.0), 9.0)) - 1.0;
-    dSlope = vec2(0.0, g * 0.05 * fade);
-    dFib = vec2(1.0, 0.0); dAniso = pat == 4 ? 0.55 : 0.7;
-    dRough = clamp(dRough * (1.0 + g * 0.12), 0.04, 1.0);
+    dSlope = vec2(0.0, g * (pat == 4 ? 0.012 : 0.03) * fade);
+    dFib = vec2(1.0, 0.0); dAniso = pat == 4 ? 0.45 : 0.7;
+    dRough = clamp(dRough * (1.0 + g * 0.08), 0.04, 1.0);
   } else if (pat == 5) {
     vec4 t = texture2D(dAtlas, uv);
     // Alpha 1 is ink or solder mask, one half is bare gold or tin.
@@ -111,12 +118,12 @@ void dSurface(inout vec3 alb) {
       if (m < 1.0 && r > best) { best = r; ang = a; edge = m; }
     }
     float fade = 1.0 - smoothstep(0.6, 2.0, px);
-    dFib = vec2(cos(ang), sin(ang)); dAniso = 0.86; alb *= mix(1.0, 0.45 + 1.1 * max(best, 0.0) * (1.0 - 0.35 * smoothstep(0.8, 1.0, edge)), fade);
+    dFib = vec2(cos(ang), sin(ang)); dAniso = 0.86; dMetal = 0.5; alb *= 2.0 * mix(0.8, 0.45 + 1.1 * max(best, 0.0) * (1.0 - 0.35 * smoothstep(0.8, 1.0, edge)), fade);
     dSlope = vec2(cos(ang * 3.0), sin(ang * 5.0)) * 0.05 * fade;
   } else if (pat == 9) {
     // Moulded plastic with an eroded tool finish.
     float fade = 1.0 - smoothstep(0.08, 0.25, px); vec3 o = vDObj * 5.0;
-    float n = dNoise(o); dSlope = vec2(dNoise(o + vec3(0.3, 0.0, 0.2)) - n, dNoise(o + vec3(0.0, 0.3, 0.2)) - n) * 0.5 * fade;
+    float n = dNoise(o); dSlope = vec2(dNoise(o + vec3(0.3, 0.0, 0.2)) - n, dNoise(o + vec3(0.0, 0.3, 0.2)) - n) * 0.26 * fade;
   } else if (pat == 10) {
     float n = dNoise(vDObj * 2.2); alb *= 0.7 + 0.5 * n;
   } else if (pat == 11) {
@@ -124,6 +131,8 @@ void dSurface(inout vec3 alb) {
     vec3 own = uv.x < 0.0 ? alb * 5.0 : (dLed.w > 0.5 ? dHue(uv.x * 0.9 + dTime * 0.35) * 0.9 + 0.03 : dLed.rgb);
     dGlow = own * (uv.x < 0.0 ? 1.0 : 9.0); alb = vec3(0.6);
   }
+  // Black anodising is a thin dyed layer over bright metal, it never gets as dark as paint.
+  if (dMetal > 0.8) alb = alb * 0.93 + 0.05;
   dRough = clamp(dRough * (0.86 + 0.28 * smudge), 0.035, 1.0);
   dCoatR = 0.05 + 0.10 * smudge * smudge;
 }
@@ -152,13 +161,35 @@ const FRAG_MATERIAL = /* glsl */ `
 #endif
 `;
 const FRAG_AO = /* glsl */ `
-{
-  float ao = mix(1.0, vDCol.a, dAo);
-  reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1.0, ao, 0.35); reflectedLight.directSpecular *= mix(1.0, ao, 0.5);
-  float so = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + ao, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
-  reflectedLight.indirectSpecular *= so;
+#ifdef DRONE_POOL
+{ float pool = 1.0 / pow(1.0 + dot(vAmPos.xz, vAmPos.xz) * DRONE_POOL, 1.6); reflectedLight.indirectDiffuse *= pool; reflectedLight.indirectSpecular *= mix(pool, 1.0, 0.3);
   #ifdef USE_CLEARCOAT
-    clearcoatSpecularIndirect *= mix(ao, 1.0, 0.25);
+    clearcoatSpecularIndirect *= mix(pool, 1.0, 0.3);
+  #endif
+}
+#endif
+{
+  // Open directions around this point of the airframe as first order harmonics: one fetch gives occlusion for any normal and any reflection.
+  vec3 dN = normalize(vDNor);
+  float ao = vDCol.a, so = vDCol.a, sv = 1.0;
+  if (dBox1.w > 0.0) {
+    vec4 f = texture(dField, (vDObj + dN * dBox0.w - dBox0.xyz) * dBox1.xyz);
+    vec3 l1 = f.rgb * 2.0 - 1.0;
+    float open = clamp(f.a + dot(l1, dN), 0.0, 1.0);
+    // View space directions back to the drone.
+    vec3 r = reflect(-geometryViewDir, geometryNormal) * normalMatrix;
+    float refl = clamp(f.a + 1.5 * dot(l1, r), 0.0, 1.0);
+    ao *= mix(1.0, open, dBox1.w); so *= mix(1.0, mix(refl, open, 0.35), dBox1.w);
+    #if NUM_DIR_LIGHTS > 0
+      sv = mix(1.0, clamp((f.a + 1.5 * dot(l1, directionalLights[0].direction * normalMatrix)) * 2.2, 0.0, 1.0), dBox1.w);
+    #endif
+  }
+  // Multiple bounces between bright parts keep the cavities from going black.
+  vec3 bounce = max(vec3(ao), ((ao * (2.0404 * material.diffuseContribution - 0.3324) - 4.7951 * material.diffuseContribution + 0.6417) * ao + 2.7552 * material.diffuseContribution + 0.6903) * ao);
+  reflectedLight.indirectDiffuse *= bounce; reflectedLight.indirectSpecular *= so;
+  reflectedLight.directDiffuse *= sv; reflectedLight.directSpecular *= sv;
+  #ifdef USE_CLEARCOAT
+    clearcoatSpecularIndirect *= so; clearcoatSpecularDirect *= sv;
   #endif
 }
 `;
@@ -173,7 +204,7 @@ export function injectSurface(s: Shader, u: DroneUniforms, mark: THREE.IUniform<
     .replace('#include <roughnessmap_fragment>', () => '#include <roughnessmap_fragment>\nroughnessFactor = dRough;')
     .replace('#include <metalnessmap_fragment>', () => '#include <metalnessmap_fragment>\nmetalnessFactor = dMetal;')
     .replace('#include <normal_fragment_maps>', () => `#include <normal_fragment_maps>\n${FRAG_NORMAL}`)
-    .replace('#include <emissivemap_fragment>', () => '#include <emissivemap_fragment>\ntotalEmissiveRadiance += dGlow + dMark.rgb * (0.12 + pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5));')
+    .replace('#include <emissivemap_fragment>', () => '#include <emissivemap_fragment>\ntotalEmissiveRadiance += dGlow + dMark.rgb * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);')
     .replace('#include <lights_physical_fragment>', () => `#include <lights_physical_fragment>\n${FRAG_MATERIAL}`)
     .replace('#include <aomap_fragment>', () => `#include <aomap_fragment>\n${FRAG_AO}`);
 }
@@ -190,7 +221,7 @@ export function airframeMaterial(u: DroneUniforms, hero: boolean, mark = new THR
 
 /** Tinted polycarbonate: thin parts let light through, highlights stay on top. Per pixel opacity in vDCol.a. */
 export function propMaterial(u: DroneUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshPhysicalMaterial({ roughness: 1, transparent: true, premultipliedAlpha: true, ior: 1.58, clearcoat: 0 });
+  const m = new THREE.MeshPhysicalMaterial({ roughness: 1, transparent: true, ior: 1.58, clearcoat: 0 });
   const mark = { value: new THREE.Vector4(0, 0, 0, 1) }, fade = { value: 1 };
   m.userData.fade = fade; m.userData.mark = mark;
   m.onBeforeCompile = (s) => {
@@ -215,7 +246,7 @@ export function propMaterial(u: DroneUniforms): THREE.MeshStandardMaterial {
       .replace('#include <opaque_fragment>', () => `#include <opaque_fragment>\n${GLASS_OUT}`);
   };
   m.customProgramCacheKey = () => 'drone-prop';
-  m.defines = { ...m.defines, DRONE_SUN: '1.0' };
+  m.defines = { ...m.defines, DRONE_SUN: 'amSunVis' };
   m.name = 'drone-prop';
   return m;
 }
@@ -225,11 +256,9 @@ const GLASS_OUT = /* glsl */ `
   gl_FragColor = vec4(totalDiffuse * opacity + totalSpecular * dFade + totalEmissiveRadiance, clamp(opacity + hi * (1.0 - opacity) * dFade, 0.0, 1.0)); }
 `;
 
-/** Front glass of the camera and of the action camera. */
+/** Front glass of the camera and of the action camera. Goes through the glass path of the engine. */
 export function lensMaterial(): THREE.MeshPhysicalMaterial {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0x050608, roughness: 0.03, transparent: true, premultipliedAlpha: true, opacity: 0.18, ior: 1.6, iridescence: 0.7, iridescenceIOR: 1.9, iridescenceThicknessRange: [260, 420] });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', () => `#include <opaque_fragment>\n${GLASS_OUT.replaceAll(' * dFade', '')}`); };
-  m.customProgramCacheKey = () => 'drone-lens';
+  const m = new THREE.MeshPhysicalMaterial({ color: 0x050608, roughness: 0.03, transparent: true, opacity: 0.18, ior: 1.6, iridescence: 0.7, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 420 });
   m.name = 'drone-lens';
   return m;
 }
@@ -241,7 +270,7 @@ export function lensMaterial(): THREE.MeshPhysicalMaterial {
 export interface DiscUniforms { dSweep: THREE.IUniform<number>; dAngle: THREE.IUniform<number>; dBlades: THREE.IUniform<number>; dGain: THREE.IUniform<number>; dTip: THREE.IUniform<number>; dTint: THREE.IUniform<THREE.Color>; dDir: THREE.IUniform<number> }
 export function discMaterial(): { material: THREE.MeshStandardMaterial; u: DiscUniforms } {
   const u: DiscUniforms = { dSweep: { value: 0 }, dAngle: { value: 0 }, dBlades: { value: 3 }, dGain: { value: 0 }, dTip: { value: 1 }, dTint: { value: new THREE.Color(1, 1, 1) }, dDir: { value: 1 } };
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.38, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.38, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aDisc; varying vec2 vDisc; varying vec3 vPlane; varying vec3 vTan;')
@@ -267,7 +296,7 @@ export function discMaterial(): { material: THREE.MeshStandardMaterial; u: DiscU
         diffuseColor.rgb = dTint;
         // Two walls of the swept volume share the coverage. Grazing rays cross more blades.
         float nvD = max(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.10);
-        dOp = clamp(1.0 - pow(1.0 - clamp(cov, 0.0, 0.98) * 0.42, 1.0 / (0.35 + 0.65 * nvD)), 0.0, 0.9) * dGain;
+        dOp = clamp(1.0 - pow(1.0 - clamp(cov, 0.0, 0.98) * 0.27, 1.0 / (0.35 + 0.65 * nvD)), 0.0, 0.9) * dGain;
         dOp *= smoothstep(dTip, dTip - 0.035, dR) * 0.85 + 0.15 * step(dR, dTip);`)
       .replace('#include <normal_fragment_maps>', () => /* glsl */ `#include <normal_fragment_maps>
         // Blades are pitched, so their mean normal leans against the direction of rotation: that makes the two bright fans opposite each other.

@@ -94,6 +94,11 @@ fn near_anything_is_conservative_and_useful() {
             }
             _ => far += 1,
         }
+        // small questions around the craft right after the big one
+        let part = c + vec3(0.1, -0.05, 0.08);
+        let near = tris.iter().map(|t| dist_tri(part, *t).0).chain(cube.iter().map(|t| dist_tri(part, [q(&t[0]), q(&t[1]), q(&t[2])]).0)).fold(f64::MAX, f64::min);
+        assert!(w.near_anything(part, 0.03) || near >= 0.03 - 1e-6);
+        w.near_anything(c, 1.5);
         // a contact query after a cached "far" answer must agree
         let mut out = Vec::new();
         w.sphere_contacts(c, 0.2, &mut out);

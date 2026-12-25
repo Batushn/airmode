@@ -59,7 +59,7 @@ export function FeedPreview({ feed }: { feed: FeedSettings }) {
     function paint() {
       if (!src) return;
       const f = live.current, d = out.data, analog = f.style === 'analog', digital = f.style === 'digital';
-      const cx = W / 2, cy = H / 2, rr = 1 / (cx * cx + cy * cy), bend = f.lens * .55, zoom = 1 / (1 + bend * .55);
+      const cx = W / 2, cy = H / 2, rr = 1 / (cx * cx + cy * cy), bend = f.lens * .55, zoom = 1 / (1 + bend);
       const loss = f.signal_loss, grain = (f.grain * 34 + (analog ? 12 + loss * 26 : 0)), sharp = f.sharpen * (analog ? .4 : 1.1), tear = analog ? loss * 7 : 0;
       const block = digital && loss > .3 ? Math.round(rnd() * 5 * loss) : 0, bx = Math.floor(rnd() * (W / 32)) * 32, by = Math.floor(rnd() * (H / 16)) * 16;
       const bar = f.aspect === '4:3' ? (W - H * 4 / 3) / 2 : 0;

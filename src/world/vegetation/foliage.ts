@@ -73,6 +73,18 @@ vLeaf = aLeaf;
   vTree = treeHash(floor(leafO.xz * 8.0));
 }
 `;
+/** Up close the texels of thin leaves would show as beads along their edges: a smooth filter takes over as soon as the picture is magnified. */
+export const SMOOTH_TAP = /* glsl */ `
+vec4 smoothTap(sampler2D t, vec2 uv, vec2 size, float bias) {
+  vec2 x = dFdx(uv) * size, y = dFdy(uv) * size;
+  if (max(dot(x, x), dot(y, y)) > 0.5) return texture2D(t, uv, bias);
+  vec2 p = uv * size - 0.5, i = floor(p), f = p - i, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 a = w0 + w1, b = w2 + w3;
+  vec2 u0 = (i - 0.5 + w1 / a) / size, u1 = (i + 1.5 + w3 / b) / size;
+  return (textureLod(t, u0, 0.0) * a.x + textureLod(t, vec2(u1.x, u0.y), 0.0) * b.x) * a.y + (textureLod(t, vec2(u0.x, u1.y), 0.0) * a.x + textureLod(t, u1, 0.0) * b.x) * b.y;
+}
+`;
 /** Alpha that keeps its coverage when the texture gets small, and cards that dissolve before they turn into a line. */
 const CUTOUT = /* glsl */ `
 float leafAlpha(float a, vec2 uv, vec2 size) {
@@ -101,9 +113,9 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
     f = swap(f, '#include <common>', `#include <common>
       varying vec4 vLeaf; varying float vTree;
       uniform sampler2D leafData; uniform vec2 leafSize; uniform vec3 leafThroughK; uniform vec4 leafK;
-      ${CUTOUT}`);
+      ${CUTOUT}${SMOOTH_TAP}`);
     f = swap(f, '#include <map_fragment>', /* glsl */ `
-      vec4 leafTex = texture2D(map, vMapUv);
+      vec4 leafTex = smoothTap(map, vMapUv, leafSize, 0.0);
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       vec3 cardV = normalize(vViewPosition);
       if (dot(cardN, cardV) < 0.0) cardN = -cardN;

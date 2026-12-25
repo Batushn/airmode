@@ -12,6 +12,8 @@ const SOFTWARE: [name: string, licence: string, url: string, use: L10n][] = [
   ['three.js', 'MIT', 'https://threejs.org', L('Rendering', 'Görüntüleme')],
   ['postprocessing', 'Zlib', 'https://github.com/pmndrs/postprocessing', L('Picture effects', 'Görüntü efektleri')],
   ['n8ao', 'CC0', 'https://github.com/N8python/n8ao', L('Contact shadows', 'Köşe gölgeleri')],
+  ['Basis Universal', 'Apache-2.0', 'https://github.com/BinomialLLC/basis_universal', L('Texture compression', 'Doku sıkıştırma')],
+  ['meshoptimizer', 'MIT', 'https://github.com/zeux/meshoptimizer', L('Model compression', 'Model sıkıştırma')],
   ['Preact and signals', 'MIT', 'https://preactjs.com', L('Interface', 'Arayüz')],
   ['fflate', 'MIT', 'https://github.com/101arrowz/fflate', L('Compression', 'Sıkıştırma')],
   ['Archivo', 'OFL 1.1', 'https://github.com/Omnibus-Type/Archivo', L('Typeface, Omnibus-Type', 'Yazı tipi, Omnibus-Type')],

@@ -18,9 +18,9 @@ pub struct Airfoil {
     /// sin(alpha - alpha0) where half of the attached lift is lost, positive and negative side.
     pub stall_pos: f32,
     pub stall_neg: f32,
-    /// Profile drag at Re = 1e5 and its Reynolds exponent.
-    pub cd0: f32,
-    pub re_exp: f32,
+    /// Profile drag: pressure part, and laminar friction that goes with 1 / sqrt(Re).
+    pub cd_p: f32,
+    pub cd_f: f32,
     /// Drag rise with the distance from the ideal lift coefficient.
     pub cd_lift: f32,
     pub cl_ideal: f32,
@@ -40,8 +40,8 @@ pub const AIRFOIL: Airfoil = Airfoil {
     alpha0: -0.069,
     stall_pos: 0.253,
     stall_neg: 0.18,
-    cd0: 0.0215,
-    re_exp: 0.12,
+    cd_p: 0.0131,
+    cd_f: 2.66,
     cd_lift: 0.029,
     cl_ideal: 0.32,
     cn_sep: 2.1,
@@ -105,7 +105,7 @@ pub struct Blade {
     /// 1 / stall limit of both directions.
     st_fwd: Ring,
     st_rev: Ring,
-    /// Reynolds number per unit relative speed (needs rho/mu), relative to 1e5, to the power -re_exp.
+    /// 1 / sqrt(r c): friction drag over the square root of rho omega / mu.
     re_shape: Ring,
     /// Prandtl tip loss: B/2 (1 - x) / x
     tip: Ring,
@@ -210,7 +210,7 @@ impl Blade {
             o.st_fwd[i] = 1.0 / (af.stall_pos * delay);
             // sharp trailing edge first: the reversed section stalls early
             o.st_rev[i] = 1.0 / (af.stall_neg * 0.9 * delay);
-            o.re_shape[i] = (r * c * 1e-5).max(1e-12).powf(-af.re_exp);
+            o.re_shape[i] = 1.0 / (r * c).max(1e-9).sqrt();
             // the shroud suppresses the tip vortex, with a gap that never closes completely
             o.tip[i] = 0.5 * b * (1.0 - x) / x + 3.0 * o.duct;
             o.twist_load[i] = -af.washout * x / s.stiffness.max(0.05) / (200.0 * 200.0) * radius * radius;
@@ -237,8 +237,8 @@ pub struct Flow {
     /// Axial speed of the blade tip from tilting of the disc, `dc cos(psi) + ds sin(psi)`. psi starts at the direction of motion and grows with the spin.
     pub dc: f32,
     pub ds: f32,
-    /// Multiplier on the induced velocity: ground and ceiling effect.
-    pub induced: f32,
+    /// Thrust gain at the same power: ground and ceiling effect.
+    pub boost: f32,
     /// Remaining share of the blade area and lift, 1 healthy.
     pub health: f32,
     /// Reversed rotation (turtle mode): the section flies trailing edge first.
@@ -309,9 +309,9 @@ impl Rotor {
         let mut sb = [0.0f32; NR];
         let mut cb = [0.0f32; NR];
         let mut cd0 = [0.0f32; NR];
-        // one power function per rotor: the ring dependence is precomputed
-        let re = (air.rho / air.mu * om.max(1.0 / b.radius)).powf(-af.re_exp);
-        let cd_base = af.cd0 * re * if f.reversed { 1.8 } else { 1.0 } + 0.06 * (1.0 - f.health);
+        let rough = if f.reversed { 1.8 } else { 1.0 };
+        let cd_p = af.cd_p * rough + 0.06 * (1.0 - f.health);
+        let cd_f = af.cd_f * rough / (air.rho / air.mu * om.max(1.0 / b.radius)).sqrt();
         for i in 0..NR {
             let ur = om * b.r[i];
             // swirl of the slipstream, from the energy balance u_t * omega r = v (Vc + v)
@@ -324,7 +324,7 @@ impl Rotor {
             let tw = b.twist_load[i] * om * om;
             sb[i] = s0[i] + c0[i] * tw;
             cb[i] = c0[i] - s0[i] * tw;
-            cd0[i] = cd_base * b.re_shape[i];
+            cd0[i] = cd_p + cd_f * b.re_shape[i];
         }
         // ---- blade element loop
         let hc = f.dc + self.vc1 - self.skew;
@@ -360,7 +360,9 @@ impl Rotor {
                 let m2 = if m2 > 0.72 { 0.72 } else { m2 };
                 // Prandtl-Glauert, 1/sqrt(1 - M^2) as a series that stays finite
                 let pg = 1.0 + m2 * (0.5 + m2 * (0.375 + m2 * 0.45));
-                let ts1 = if sl > 0.0 { sl * st[i] } else { sl * st_neg };
+                // loads stay outside of the conditions, or LLVM gives up on vectorising the loop
+                let st_pos = st[i];
+                let ts1 = sl * if sl > 0.0 { st_pos } else { st_neg };
                 let t2 = ts1 * ts1;
                 let att = 1.0 / (1.0 + t2 * t2 * t2);
                 let cla = af.lift_slope * sl * cl * pg;
@@ -416,7 +418,7 @@ impl Rotor {
         let vh2 = thrust.abs() / (2.0 * rho * b.disc_area());
         self.vh = vh2.sqrt();
         for i in 0..NR {
-            let target = table.velocity(tr[i], f.vc, f.vt) * f.induced;
+            let target = table.velocity(tr[i], f.vc, f.vt);
             // apparent mass of the annulus (Carpenter and Fridovich), solved implicitly including the blade's own damping
             let flow = (tr[i].abs() + base).sqrt() + 0.05;
             let kr = dt * flow / r_app;
@@ -455,13 +457,14 @@ impl Rotor {
         let ram = b.duct * rho * b.disc_area() * vz.abs() * f.vt;
         let vrs_x = if self.vh > 0.1 { f.vc * thrust.signum() / self.vh } else { 0.0 };
         self.vrs = vrs_intensity(vrs_x as f64, (f.vt / (self.vh + 0.1)) as f64) as f32;
+        let lift = b.ct * f.boost;
         self.loads = Loads {
-            thrust: (thrust + extra) * b.ct,
+            thrust: (thrust + extra) * lift,
             torque: torque * b.cq,
             f1: (f1 - thrust * bc) * b.ct - ram,
             f2: (f2 - thrust * bs) * b.ct,
-            mc: hub * bc * b.ct + 0.45 * b.radius * ram,
-            ms: hub * bs * b.ct,
+            mc: hub * bc * lift + 0.45 * b.radius * ram,
+            ms: hub * bs * lift,
         };
         self.loads
     }

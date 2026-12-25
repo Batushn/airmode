@@ -1,6 +1,6 @@
 // What a real log says about the quad behind it: Betaflight settings from the header, and physical parameters found by measuring
 // the real log and a simulated log of the same flying with the same estimators. The bias of an estimator cancels in the ratio.
-import { PARAM_DEFS, type ParamKey } from '../../sim/gen';
+import { P, PARAM_DEFS, type ParamKey } from '../../sim/gen';
 import type { L10n, TuneParams } from '../types';
 import type { Change } from './advice';
 import { AXES, flyingMask, type Channel, type FlightLog } from './log';
@@ -174,14 +174,99 @@ function lift(log: FlightLog): number | null {
 
 export interface PhysicalSuggestion extends Change { label: L10n; reason: L10n; /** real / simulated */ ratio: number }
 
+/** One thing that can be measured, the parameters that set it, and the place it has in a fingerprint. */
+interface Knob { keys: ParamKey[]; of: (f: Fingerprint) => number | null }
+const KNOBS: Knob[] = [
+  { keys: ['motor.kv'], of: (f) => f.rpmPerVolt }, { keys: ['prop.ct_scale'], of: (f) => f.lift }, { keys: ['motor.j', 'prop.j'], of: (f) => f.lagMs },
+  { keys: ['veh.i_roll'], of: (f) => f.authority[0] }, { keys: ['veh.i_pitch'], of: (f) => f.authority[1] }, { keys: ['veh.i_yaw'], of: (f) => f.authority[2] },
+  { keys: ['batt.r_cell'], of: (f) => f.packMohm }, { keys: ['imu.noise_dps'], of: (f) => f.floor || null }, { keys: ['imu.vibration'], of: (f) => f.noise || null },
+  { keys: ['imu.frame_res_hz'], of: (f) => f.resonanceHz },
+];
+/** How the logarithm of every measurement (row) follows the logarithm of every knob (column), measured on a 5 inch quad in the simulator. */
+const SLOPES = [
+  [0.53, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0.66, 0.85, 0, 0, 0, 0, -0.07, 0, 0, 0],
+  [1.2, 0, 0.97, 0, 0, 0, 0, 0, 0, 0],
+  [0.47, 0.25, 0.19, -0.65, 0, 0, 0, 0, 0, 0],
+  [0.5, 0.55, 0.19, 0, -0.65, 0, 0, 0, 0, 0],
+  [0.1, 0.05, 0.95, 0, 0, -0.85, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0.96, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0.95, 0, 0],
+  [0.6, 0.3, 0, 0, 0, 0, 0, 0, 1, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+];
+
+export interface PhysicalFit { list: PhysicalSuggestion[]; /** mean difference of the measurements before and after, in percent */ before: number; after: number; sim: Fingerprint }
 /**
- * Compares two fingerprints of the same flying. `value` reads the parameters the simulated log was flown with.
+ * Finds the physical parameters that make the simulated quad behave like the real one. `fly` flies the sticks of the real log with a
+ * parameter block. All measurements depend on several parameters, so the fit flies, measures, corrects and flies again; what the
+ * simulator answers also corrects the table of slopes on the way (Broyden).
+ */
+export function fitPhysics(real: Fingerprint, fly: (params: Float32Array, round: number) => Fingerprint, start: Float32Array, rounds = 3): PhysicalFit {
+  const DEF = new Map(PARAM_DEFS.map((d) => [d.key as string, d]));
+  const first = fly(start, 0);
+  const base = start.slice();
+  // The number of cells is read directly and not fitted.
+  if (real.cells) base[P['batt.cells']] = real.cells;
+  const cellsDiffer = base[P['batt.cells']] !== start[P['batt.cells']];
+  const flown0 = cellsDiffer ? fly(base, 0) : first;
+  const use = KNOBS.map((k, i) => i).filter((i) => KNOBS[i].of(real) && KNOBS[i].of(flown0) && KNOBS[i].keys.every((k) => base[P[k]] > 0));
+  const n = use.length;
+  const J = use.map((r) => use.map((c) => SLOPES[r][c]));
+  const error = (f: Fingerprint): number[] => use.map((i) => { const v = KNOBS[i].of(f); return v && v > 0 ? Math.log(v / KNOBS[i].of(real)!) : 0; });
+  // A noise floor that is off by half matters less than thrust that is off by half.
+  const size = (y: number[]): number => Math.sqrt(y.reduce((s, v, i) => s + (v * (use[i] >= 7 ? 0.3 : 1)) ** 2, 0) / Math.max(1, n));
+  let x = new Array<number>(n).fill(0);
+  let y = error(flown0);
+  let best = { x, y, f: flown0 };
+  const block = (v: number[]): Float32Array => {
+    const p = base.slice();
+    use.forEach((i, q) => { for (const k of KNOBS[i].keys) { const d = DEF.get(k)!; p[P[k]] = Math.max(d.min, Math.min(d.max, base[P[k]] * Math.exp(v[q]))); } });
+    return p;
+  };
+  for (let round = 1; round <= rounds && size(y) > 0.01; round++) {
+    const dx = linear(J.map((r) => r.slice()), y.map((v) => -v)).map((v) => Math.max(-0.7, Math.min(0.7, v)));
+    const nx = x.map((v, i) => Math.max(-1.6, Math.min(1.6, v + dx[i])));
+    const f = fly(block(nx), round);
+    const ny = error(f);
+    const step = nx.map((v, i) => v - x[i]);
+    const len = step.reduce((s, v) => s + v * v, 0);
+    if (len > 1e-6) for (let r = 0; r < n; r++) { const miss = ny[r] - y[r] - J[r].reduce((s, v, c) => s + v * step[c], 0); for (let c = 0; c < n; c++) J[r][c] += (miss * step[c]) / len; }
+    x = nx;
+    y = ny;
+    if (size(y) < size(best.y)) best = { x, y, f };
+  }
+  const factors: Partial<Record<ParamKey, number>> = {};
+  // Noise that does not follow its knob comes from somewhere else, so turning the knob would be a guess.
+  use.forEach((i, q) => { if (i < 7 || Math.abs(best.y[q]) < 0.12) for (const k of KNOBS[i].keys) factors[k] = Math.exp(best.x[q]); });
+  return { list: suggestPhysics(real, first, (k) => start[P[k]], factors), before: 100 * size(error(flown0)), after: 100 * size(best.y), sim: best.f };
+}
+/** Gauss elimination with pivoting. */
+function linear(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    [b[c], b[p]] = [b[p], b[c]];
+    const d = Math.abs(A[c][c]) > 0.05 ? A[c][c] : 0.05 * (Math.sign(A[c][c]) || 1);
+    for (let r = c + 1; r < n; r++) { const f = A[r][c] / d; if (f) { for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+    A[c][c] = d;
+  }
+  for (let r = n - 1; r >= 0; r--) { for (let k = r + 1; k < n; k++) b[r] -= A[r][k] * b[k]; b[r] /= A[r][r]; }
+  return b;
+}
+
+/**
+ * Compares two fingerprints of the same flying. `value` reads the parameters the simulated log was flown with, `fitted` holds the
+ * corrections of fitPhysics; without them every parameter is scaled by the one measurement it dominates.
  * Differences below 5 % are within the scatter of the method and are left alone.
  */
-export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: ParamKey) => number): PhysicalSuggestion[] {
+export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: ParamKey) => number, fitted?: Partial<Record<ParamKey, number>>): PhysicalSuggestion[] {
   const out: PhysicalSuggestion[] = [];
   const DEF = new Map(PARAM_DEFS.map((d) => [d.key as string, d]));
-  const add = (key: ParamKey, factor: number, label: L10n, reason: (pct: string, more: boolean) => L10n, limit = 2.5): void => {
+  const add = (key: ParamKey, simple: number, label: L10n, reason: (pct: string, more: boolean) => L10n, limit = 2.5): void => {
+    const factor = fitted ? fitted[key] ?? NaN : simple;
     if (!Number.isFinite(factor) || Math.abs(factor - 1) < 0.05) return;
     const d = DEF.get(key)!;
     const from = value(key);
@@ -189,7 +274,10 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
     const digits = Math.max(0, Math.ceil(-Math.log10(Math.max(Math.abs(from) * 0.01, 1e-12))));
     const to = Math.max(d.min, Math.min(d.max, Number((from * f).toFixed(digits))));
     if (to === from) return;
-    out.push({ key, from, to, label, ratio: factor, reason: reason(String(Math.round(Math.abs(factor - 1) * 100)), factor > 1) });
+    const measured = Number.isFinite(simple) ? simple : factor;
+    // The other corrections can pull a measurement past its target, then this parameter brings it back.
+    const back = measured > 1 !== factor > 1 || Math.abs(measured - 1) < 0.03;
+    out.push({ key, from, to, label, ratio: factor, reason: back ? { en: 'Brings the measurement back in line after the other changes.', tr: 'Diğer değişikliklerden sonra ölçümü yerine oturtur.' } : reason(String(Math.round(Math.abs(measured - 1) * 100)), measured > 1) });
   };
   const ratio = (a: number | null, b: number | null): number => (a && b && a > 0 && b > 0 ? a / b : NaN);
 
@@ -209,7 +297,7 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   const thrust = Number.isFinite(lifting) ? lifting : 1;
   ([['veh.i_roll', 0, 'roll', 'Roll'], ['veh.i_pitch', 1, 'pitch', 'Pitch'], ['veh.i_yaw', 2, 'yaw', 'Yaw']] as const).forEach(([key, a, en, tr]) => {
     const auth = ratio(real.authority[a], sim.authority[a]);
-    add(key, (a === 2 ? 1 : thrust) / auth, { en: `Inertia about ${en}`, tr: `${tr} ataleti` }, () => {
+    add(key, (a === 2 || fitted ? 1 : thrust) / auth, { en: `Inertia about ${en}`, tr: `${tr} ataleti` }, () => {
       const p = Math.round(Math.abs(auth - 1) * 100);
       return { en: `The real quad turns ${p} % ${auth > 1 ? 'harder' : 'softer'} about ${en} for the same PID output.`, tr: `Aynı PID çıkışında gerçek drone ${tr} ekseninde %${p} daha ${auth > 1 ? 'sert' : 'yumuşak'} dönüyor.` };
     });
@@ -222,6 +310,6 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   }
   if (real.floor > 0 && sim.floor > 0) add('imu.noise_dps', real.floor / sim.floor, { en: 'Gyro noise', tr: 'Gyro gürültüsü' }, (p, more) => ({ en: `The noise floor of the real gyro is ${p} % ${more ? 'higher' : 'lower'}.`, tr: `Gerçek gyronun gürültü tabanı %${p} daha ${more ? 'yüksek' : 'düşük'}.` }), 5);
   if (real.noise > 0 && sim.noise > 0) add('imu.vibration', real.noise / sim.noise, { en: 'Vibration', tr: 'Titreşim' }, (p, more) => ({ en: `Motor noise on the raw gyro is ${p} % ${more ? 'stronger' : 'weaker'}.`, tr: `Ham gyrodaki motor gürültüsü %${p} daha ${more ? 'güçlü' : 'zayıf'}.` }), 5);
-  if (real.resonanceHz && sim.resonanceHz) add('imu.frame_res_hz', real.resonanceHz / value('imu.frame_res_hz'), { en: 'Frame resonance', tr: 'Gövde rezonansı' }, () => ({ en: `The strongest fixed peak of the real frame is at ${real.resonanceHz!.toFixed(0)} Hz.`, tr: `Gerçek gövdenin en güçlü sabit tepesi ${real.resonanceHz!.toFixed(0)} Hz’de.` }));
+  if (real.resonanceHz && sim.resonanceHz) add('imu.frame_res_hz', real.resonanceHz / sim.resonanceHz, { en: 'Frame resonance', tr: 'Gövde rezonansı' }, () => ({ en: `The strongest fixed peak of the real frame is at ${real.resonanceHz!.toFixed(0)} Hz.`, tr: `Gerçek gövdenin en güçlü sabit tepesi ${real.resonanceHz!.toFixed(0)} Hz’de.` }));
   return out;
 }

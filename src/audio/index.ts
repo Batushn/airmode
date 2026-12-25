@@ -24,7 +24,9 @@ export interface AudioListenerLike { matrixWorld: { elements: ArrayLike<number> 
 type Bus = 'motors' | 'wind' | 'ambience' | 'ui' | 'crash';
 const BUSES: Bus[] = ['motors', 'wind', 'ambience', 'ui', 'crash'];
 /** Balance of the buses at full volume. */
-const TRIM: Record<Bus, number> = { motors: 0.85, wind: 0.8, ambience: 1.5, ui: 0.6, crash: 0.95 };
+const TRIM: Record<Bus, number> = { motors: 0.85, wind: 0.8, ambience: 2.3, ui: 0.6, crash: 0.95 };
+/** Cues of a race have to come through four motors at full throttle; interface sounds play in silence. */
+const CUE = 2.3;
 /** Sliders feel linear when the amplitude grows faster than the slider. */
 const fader = (v: number): number => Math.pow(Math.min(1.5, Math.max(0, v)), 1.5);
 
@@ -163,9 +165,8 @@ export class GameAudio {
     for (const b of BUSES) set(this.bus[b]!, fader(this.a[b]) * TRIM[b] * (b === 'ambience' ? this.duck : 1));
   }
   /** The microphone on the drone hears its own motors, not the birds. */
-  private get duck(): number { return this.beat > 0 && this.now - this.lastUpdate < 0.5 ? 1 - 0.6 * this.onboardMix : 1; }
-  private lastUpdate = -1;
-  private lastDuck = 1;
+  private duck = 1;
+  private appliedDuck = 1;
 
   /** Motor and propeller sound of this drone. */
   setDrone(c: DroneConfig): void { this.setParams(toSimParams(c)); }
@@ -205,7 +206,6 @@ export class GameAudio {
   update(state: Float32Array, listener: AudioListenerLike | null, dt: number): void {
     const v = this.values;
     this.now += dt;
-    this.lastUpdate = this.now;
     this.beat = (this.beat + 1) % 65536;
     const x = state[S.px], y = state[S.py], z = state[S.pz];
     const qx = state[S.qx], qy = state[S.qy], qz = state[S.qz], qw = state[S.qw];
@@ -235,8 +235,9 @@ export class GameAudio {
     v[K.beat] = this.beat;
     this.nodes?.setRotor(v);
 
-    const duck = this.duck;
-    if (Math.abs(duck - this.lastDuck) > 0.02) { this.lastDuck = duck; this.levels(0.15); }
+    const spin = Math.min(1, (v[0] + v[1] + v[2] + v[3]) / (2 * this.spec.hoverRpm));
+    this.duck = 1 - 0.6 * this.onboardMix * spin;
+    if (Math.abs(this.duck - this.appliedDuck) > 0.05) { this.appliedDuck = this.duck; this.levels(0.15); }
     this.watchContact(state, dt);
     this.watchBattery(state, dt);
   }
@@ -405,7 +406,7 @@ export class GameAudio {
     on('ui:confirm', () => this.shot('confirm', 'ui', 0.6));
     on('ui:error', () => this.shot('error', 'ui', 0.6));
 
-    on('session:start', () => { this.pilot = null; this.now = 0; this.lastHit = this.lastTick = -1; this.nextBeep = 0; this.lostTimer = -1; this.cellAverage = 4.2; this.wasWet = false; this.shot('esc_start', 'motors', 0.16, { delay: 0.5 }); });
+    on('session:start', () => { this.pilot = null; this.now = 0; this.lastHit = this.lastTick = -1; this.nextBeep = 0; this.lostTimer = -1; this.cellAverage = 4.2; this.wasWet = false; this.duck = this.appliedDuck = 1; this.levels(0.05); this.shot('esc_start', 'motors', 0.16, { delay: 0.5 }); });
     on('session:end', () => { this.endScrape(); this.setAmbience([]); hush(); });
     on('drone:contact', (e) => { this.material = MATERIAL_NAMES[e.material] ?? 'default'; this.hit(e.impulse / this.mass, this.material, e.pos); });
     on('drone:crash', (e) => this.hit(Math.max(3, e.impulse / this.mass), this.material, e.pos));
@@ -415,15 +416,15 @@ export class GameAudio {
     on('drone:disarm', () => this.shot('disarm', 'motors', 0.2, { pos: this.here() }));
     on('drone:reset', () => { this.lostTimer = -1; this.wasWet = false; this.endScrape(); this.shot('reset', 'ui', 0.4); });
 
-    on('race:gate', (e) => this.shot(e.delta === undefined ? 'gate' : e.delta <= 0 ? 'gate_fast' : 'gate_slow', 'ui', 0.7, { rate: semitones(GATE_SCALE[e.index % GATE_SCALE.length]) }));
-    on('race:miss', () => this.shot('miss', 'ui', 0.7));
-    on('race:countdown', (e) => this.shot(e.n > 0 ? 'countdown' : 'go', 'ui', 0.95));
+    on('race:gate', (e) => this.shot(e.delta === undefined ? 'gate' : e.delta <= 0 ? 'gate_fast' : 'gate_slow', 'ui', 0.7 * CUE, { rate: semitones(GATE_SCALE[e.index % GATE_SCALE.length]) }));
+    on('race:miss', () => this.shot('miss', 'ui', 0.7 * CUE));
+    on('race:countdown', (e) => this.shot(e.n > 0 ? 'countdown' : 'go', 'ui', 0.8 * CUE));
     // The last lap and the finish arrive together: the finish wins.
-    on('race:lap', (e) => { this.lapTimer = setTimeout(() => { this.shot(e.best ? 'lap_best' : 'lap', 'ui', 0.85); say(lapText(e.lap, e.time, e.best, lang.value)); }, 0); });
-    on('race:finish', (e) => { clearTimeout(this.lapTimer); this.shot(`medal_${e.medal ?? 'none'}`, 'ui', 0.95, { delay: 0.12 }); say(finishText(e.time, e.best, lang.value)); });
-    on('trick', (e) => this.shot('trick', 'ui', 0.55, { rate: semitones(Math.min(12, Math.max(0, e.combo - 1) * 2)) }));
-    on('lesson:step', (e) => { if (e.done) this.shot('step', 'ui', 0.75); });
-    on('lesson:done', (e) => this.shot(e.stars > 0 ? 'lesson' : 'fail', 'ui', 0.9));
+    on('race:lap', (e) => { this.lapTimer = setTimeout(() => { this.shot(e.best ? 'lap_best' : 'lap', 'ui', 0.75 * CUE); say(lapText(e.lap, e.time, e.best, lang.value)); }, 0); });
+    on('race:finish', (e) => { clearTimeout(this.lapTimer); this.shot(`medal_${e.medal ?? 'none'}`, 'ui', 0.75 * CUE, { delay: 0.12 }); say(finishText(e.time, e.best, lang.value)); });
+    on('trick', (e) => this.shot('trick', 'ui', 0.55 * CUE, { rate: semitones(Math.min(12, Math.max(0, e.combo - 1) * 2)) }));
+    on('lesson:step', (e) => { if (e.done) this.shot('step', 'ui', 0.65 * CUE); });
+    on('lesson:done', (e) => this.shot(e.stars > 0 ? 'lesson' : 'fail', 'ui', 0.75 * CUE));
     on('settings', (s) => this.applySettings(s.audio));
 
     this.off.push(effect(() => { const p = paused.value; this.levels(0.03); this.sendAmbience(); if (p) hush(); }));

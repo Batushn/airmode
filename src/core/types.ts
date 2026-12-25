@@ -95,6 +95,9 @@ export interface DroneAppearance {
 
 export type TuneParams = Partial<Record<ParamKey, number>>;
 
+/** Positions of the simplified tuning sliders in percent, 100 is the Betaflight default. Only a memory for the tuning screen: the gains in `tune` are what flies. */
+export interface TuneSliders { master: number; pi: number; i: number; d: number; d_max: number; ff: number; pitch_pi: number; pitch_d: number; gyro_filter: number; dterm_filter: number }
+
 export interface DroneConfig {
   version: 1;
   id: string;
@@ -115,7 +118,9 @@ export interface DroneConfig {
   /** fc.*, rates.* and rx.* overrides over the schema defaults. */
   tune: TuneParams;
   /** Up to 3 rate/PID profiles besides the active tune. */
-  profiles?: { name: string; tune: TuneParams }[];
+  profiles?: { name: string; tune: TuneParams; sliders?: TuneSliders }[];
+  /** Slider positions that belong to `tune`. */
+  sliders?: TuneSliders;
   /** Expert overrides of physical parameters (veh.*, motor.*, prop.*, batt.*, aero.*). */
   overrides?: TuneParams;
   appearance: DroneAppearance;
@@ -237,7 +242,8 @@ export interface TerrainDef {
   grass?: { density: number; height: number; color?: string; dry?: number };
 }
 
-export interface WaterDef { y: number; color?: string; clarity?: number; wave: number; flow?: [number, number]; kind?: 'lake' | 'sea' | 'river' | 'pool'; bounds?: { x: number; z: number; hx: number; hz: number } }
+/** clarity: metres one can see into the water. wave: 0 mirror, 0.3 breeze, 1 rough. flow: m/s along x and z. frozen: ice that carries a drone, waves and flow are ignored. */
+export interface WaterDef { y: number; color?: string; clarity?: number; wave: number; flow?: [number, number]; kind?: 'lake' | 'sea' | 'river' | 'pool'; bounds?: { x: number; z: number; hx: number; hz: number }; frozen?: boolean }
 
 export interface ScatterDef {
   /** Prefab ids with weights. */

@@ -1,6 +1,6 @@
 // Builds a glyph atlas for one font at one cell size.
 import type { OsdSettings } from '../core/types';
-import { MICRO, PIXELS, STROKES, SYMBOLS, UNITS, type Stroke } from './glyphs';
+import { MICRO, MINI, PIXELS, STROKES, SYMBOLS, UNITS, type Stroke } from './glyphs';
 
 export type FontName = OsdSettings['font'];
 /** 0 white, 1 amber, 2 red. Only the digital font uses colours, analog video has none. */
@@ -35,14 +35,28 @@ function double(m: Mask): Mask {
   }
   return o;
 }
+/**
+ * Pixel art at 2 or 4 times its size. Scale2x also rounds the corner between a stem and a bar, and then D reads as O:
+ * those corners are found in the original and stay square.
+ */
+function enlarge(m: Mask, times: 1 | 2, square = true): Mask {
+  let o = m;
+  for (let i = 0; i < times; i++) o = double(o);
+  if (!square) return o;
+  const k = 2 ** times;
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    if (at(m, x, y) && at(m, x - 1, y) !== at(m, x + 1, y) && at(m, x, y - 1) !== at(m, x, y + 1)) for (let j = 0; j < k; j++) o.on.fill(1, (y * k + j) * o.w + x * k, (y * k + j) * o.w + (x + 1) * k);
+  }
+  return o;
+}
 function bits(hex: string, digits: number, w: number): Mask {
   const m = mask(w, hex.length / digits);
   for (let y = 0; y < m.h; y++) { const v = parseInt(hex.slice(y * digits, (y + 1) * digits), 16); for (let x = 0; x < w; x++) m.on[y * w + x] = (v >> (w - 1 - x)) & 1; }
   return m;
 }
-function blit(to: Mask, from: Mask, x0: number, y0: number, k = 1): void {
-  for (let y = 0; y < from.h * k; y++) for (let x = 0; x < from.w * k; x++) {
-    if (!at(from, Math.floor(x / k), Math.floor(y / k))) continue;
+function blit(to: Mask, from: Mask, x0: number, y0: number): void {
+  for (let y = 0; y < from.h; y++) for (let x = 0; x < from.w; x++) {
+    if (!at(from, x, y)) continue;
     const X = x0 + x, Y = y0 + y;
     if (X >= 0 && Y >= 0 && X < to.w && Y < to.h) to.on[Y * to.w + X] = 1;
   }
@@ -61,14 +75,21 @@ function grow(m: Mask, round: boolean): Mask {
 function pixelGlyph(name: string, scale: 1 | 2): Mask {
   const m = mask(12 * scale, 18 * scale);
   if (PIXELS[name]) {
-    let g = double(bits(PIXELS[name], 2, 5));
-    if (scale === 2) { g = double(g); const b = mask(24, 36); blit(b, g, 2, 4); return grow(b, true); }
-    blit(m, g, 1, 2);
-    return m;
+    const g = enlarge(bits(PIXELS[name], 2, 5), scale, !'.,:'.includes(name)), above = PIXELS[name].length > 14 && !'ÇŞ'.includes(name);
+    blit(m, g, scale, above ? 0 : 2 * scale);
+    return scale === 2 ? grow(m, true) : m;
   }
   if (UNITS[name]) {
-    const rows = UNITS[name], single = rows.length === 1 && rows[0].length === 1, k = (single ? 2 : 1) * scale;
-    rows.forEach((r, j) => [...r].forEach((c, i) => blit(m, bits(MICRO[c], 1, 3), scale + i * 4 * k, scale * (single ? 6 : rows.length === 1 ? 11 : 5 + j * 6), k)));
+    const rows = UNITS[name];
+    if (rows.length === 1 && rows[0].length === 1) { blit(m, enlarge(bits(MINI[rows[0]], 2, 5), scale), scale, 6 * scale); return scale === 2 ? grow(m, true) : m; }
+    rows.forEach((r, j) => {
+      let x = 1;
+      for (const c of r) {
+        const wide = MICRO[c].length > 5, b = wide ? bits(MICRO[c], 2, 5) : bits(MICRO[c], 1, 3);
+        blit(m, scale === 2 ? enlarge(b, 1) : b, x * scale, scale * (rows.length === 1 ? 11 : 5 + j * 6));
+        x += b.w + 1;
+      }
+    });
     return m;
   }
   const draw = SYMBOLS[name];
@@ -128,7 +149,7 @@ export class Font {
     // Whole pixels first, then an exact area resize: at 720p, 1080p, 1440p and 4K nothing has to be resized at all.
     const k = Math.max(1, Math.ceil(cw / m.w)), [c, b] = canvas(m.w * k, m.h * k);
     b.fillStyle = 'rgba(0,0,0,0.92)';
-    paint(b, grow(m, scale === 2), k);
+    paint(b, scale === 2 ? grow(grow(m, true), false) : grow(m, false), k);
     b.globalCompositeOperation = 'source-over';
     b.fillStyle = '#fff';
     paint(b, m, k);
@@ -148,7 +169,7 @@ export class Font {
         g.save();
         const u = (cw * 0.62) / 4, v = (ch * 0.55) / 6;
         g.translate(cw * 0.19, ch * 0.235);
-        g.lineWidth = cw * 0.125 + extra;
+        g.lineWidth = cw * 0.14 + extra;
         for (const s of STROKES[name]) strokePath(g, s, u, v);
         g.restore();
       } else if (UNITS[name]) {
@@ -158,7 +179,7 @@ export class Font {
           g.save();
           const bottom = ch * 0.785;
           g.translate(cw * 0.14 + i * (w + cw * 0.15), rows.length === 1 ? bottom - h : bottom - h * 2 - ch * 0.12 + j * (h + ch * 0.12));
-          g.lineWidth = cw * (single ? 0.105 : 0.085) + extra * 0.8;
+          g.lineWidth = cw * (single ? 0.12 : 0.085) + extra * 0.8;
           for (const s of STROKES[c] ?? []) strokePath(g, s, w / 4, h / 6);
           g.restore();
         }));

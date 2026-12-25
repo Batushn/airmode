@@ -105,7 +105,7 @@ export function installKeys(ed: Editor, actions: EditorActions, active: () => bo
     const key = `key:${e.key.toLowerCase()}`;
     for (const s of SHORTCUTS) {
       if (!s.run || !s.on || !!s.ctrl !== ctrl || !!s.shift !== e.shiftKey) continue;
-      if (s.on.includes(e.code) || s.on.includes(key)) { take(); if (!e.repeat || ['nudge', 'BracketLeft', 'BracketRight', 'PageUp', 'PageDown', 'KeyR'].includes(e.code) || s.on[0] === 'key:z') s.run(ed, actions); return; }
+      if (s.on.includes(e.code) || s.on.includes(key)) { take(); if (!e.repeat || ['BracketLeft', 'BracketRight', 'PageUp', 'PageDown', 'KeyR'].includes(e.code) || s.on[0] === 'key:z') s.run(ed, actions); return; }
     }
   };
   const up = (e: KeyboardEvent): void => {

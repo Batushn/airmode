@@ -46,13 +46,20 @@ export class GateTool implements Tool {
     const { ed } = this;
     this.use = null; this.closing = false;
     const hit = ed.inside ? ed.hit() : null;
+    // Whoever clicks a gate that stands already means that gate, also when the ray goes through its opening
+    const again = ed.inside ? ed.gateAt(ed.pointer, hit?.distance) : -1, course = ed.course.peek();
+    if (again >= 0 && course) {
+      const g = course.gates[again];
+      this.closing = again === 0 && course.gates.length > 2;
+      // The same gate twice in a row cannot be flown
+      this.use = !this.closing && g.object && again !== course.gates.length - 1 && again !== 0 ? { id: g.object, opening: g.opening ?? 0 } : null;
+      ed.stage.setGhost(null); this.spot = null;
+      return;
+    }
     if (!hit) { ed.stage.setGhost(null); this.spot = null; return; }
     if (hit.object) {
-      const c = ed.course.peek();
-      const at = c ? c.gates.findIndex((g) => g.object === hit.object) : -1;
-      this.closing = at === 0 && c!.gates.length > 2;
-      const open = ed.stage.info(hit.object)?.openings ?? [];
-      if (open.length && !this.closing) {
+      const c = ed.course.peek(), open = ed.stage.info(hit.object)?.openings ?? [];
+      if (open.length) {
         // Tower and cube gates: the opening closest to the cursor
         const m = ed.stage.matrix(hit.object)!;
         let best = 0, d = Infinity;
@@ -60,7 +67,6 @@ export class GateTool implements Tool {
         const taken = c?.gates.some((g) => g.object === hit.object && (g.opening ?? 0) === best);
         if (!taken || open.length > 1) { this.use = { id: hit.object, opening: best }; ed.stage.setGhost(null); this.spot = null; return; }
       }
-      if (this.closing) { ed.stage.setGhost(null); this.spot = null; return; }
     }
     const pr = ed.prefs.peek();
     const p: Vec3 = [hit.point.x, hit.point.y, hit.point.z];

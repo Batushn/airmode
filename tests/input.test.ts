@@ -594,6 +594,21 @@ describe('calibration', () => {
     rig.step(0.05);
     expect(cal.state.value.step).toBe('cancelled');
   });
+  it('previews the new profile while the result is checked, and a second start replaces the first', () => {
+    const p = radio();
+    const rig = new Rig([p]);
+    const first = rig.input.startCalibration();
+    const cal = rig.input.startCalibration();
+    expect(first.state.value.step).toBe('cancelled');
+    // Roll on channel 5 instead of 1, the guess would not know that.
+    const profile = cal.state.value.profile;
+    p.axes[0] = 0; p.axes[4] = 1;
+    rig.step(0.05);
+    expect(rig.input.preview()!.roll).toBeCloseTo(0, 1);
+    const wizard = cal as CalibrationWizard;
+    Object.assign(wizard.state as { value: unknown }, { value: { ...cal.state.value, step: 'check', profile: { ...profile, axes: { ...profile.axes, roll: { ...profile.axes.roll, index: 4 } } } } });
+    expect(rig.input.preview()!.roll).toBeCloseTo(1, 1);
+  });
   it('throws without a controller', () => { expect(() => new Rig().input.startCalibration()).toThrow(); });
 });
 

@@ -84,7 +84,9 @@ impl Light {
         let window = 1.0 - (d / self.range).powi(4);
         let mut k = window * window / (d * d).max(min_dist * min_dist);
         if let Some((axis, outer, inner)) = self.cone {
-            k *= smoothstep(outer, inner, -axis.dot(dir));
+            // same edge as the light loop of the renderer
+            let q = clamp((-axis.dot(dir) - outer) / (inner - outer), 0.0, 1.0);
+            k *= q * q;
         }
         (k > 0.0).then_some((dir, d, k))
     }
@@ -203,7 +205,7 @@ impl<'a> Tracer<'a> {
         }
         let mesh = &self.world.fixed.bvh;
         let mut through = 1.0;
-        let blocked = mesh.any(&RayQ::new(o, d), dist as f32, |tri| {
+        let blocked = mesh.any(&RayQ::new(o, d), dist, |tri| {
             through *= transmission(mesh.material(tri));
             through == 0.0
         });

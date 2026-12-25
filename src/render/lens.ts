@@ -73,12 +73,11 @@ export class Lens {
     this.thetaMax = THREE.MathUtils.degToRad(clampFov(def!.fovDeg, def!.fisheye)) / 2;
     this.rMax = lensRadius(this.thetaMax, this.k);
     const single = this.fit(0, 1, width, height);
-    if (single.pixels <= budget * 1.15) { this.views = [this.view(0, single, budget, width, height, near, far)]; return; }
+    if (single.pixels <= budget * 1.15) { this.views = [this.view(0, single, budget, near, far)]; return; }
     // Turn at which the two views need the fewest pixels.
     let best = this.fit(0.2, 2, width, height), yaw = 0.2;
     for (let a = 0.24; a < 0.95; a += 0.04) { const f = this.fit(a, 2, width, height); if (f.pixels < best.pixels) { best = f; yaw = a; } }
-    if (best.pixels * 1.25 > single.pixels) { this.views = [this.view(0, single, budget, width, height, near, far)]; return; }
-    this.views = [this.view(yaw, best, budget, width, height, near, far), this.view(-yaw, best, budget, width, height, near, far)];
+    this.views = best.pixels * 1.25 > single.pixels ? [this.view(0, single, budget, near, far)] : [this.view(yaw, best, budget, near, far), this.view(-yaw, best, budget, near, far)];
   }
 
   /** Extent of a view and the pixels it needs so that the picture is sharp in the centre and acceptable at the edges. */
@@ -116,14 +115,13 @@ export class Lens {
     return { ext: new THREE.Vector4(l, r, -t, t), w, h, pixels: (w * h * views) / (width * height) };
   }
 
-  private view(yaw: number, f: { ext: THREE.Vector4; w: number; h: number; pixels: number }, budget: number, width: number, height: number, near: number, far: number): LensView {
+  private view(yaw: number, f: { ext: THREE.Vector4; w: number; h: number; pixels: number }, budget: number, near: number, far: number): LensView {
     const scale = Math.min(1, Math.sqrt(budget / f.pixels));
     const camera = this.cameras[yaw < 0 ? 1 : 0]!;
     // The extent was measured for the right half; the left view is its mirror image.
     if (yaw > 0) camera.extent.set(-f.ext.y, -f.ext.x, f.ext.z, f.ext.w); else camera.extent.copy(f.ext);
     camera.near = near; camera.far = far;
     camera.updateProjectionMatrix();
-    void width; void height;
     return { camera, yaw, width: Math.max(16, Math.round(f.w * scale)), height: Math.max(16, Math.round(f.h * scale)) };
   }
 

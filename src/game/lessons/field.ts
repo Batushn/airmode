@@ -27,8 +27,8 @@ export const EIGHT = { a: [-92, 0, 8] as Vec3, b: [-56, 0, 8] as Vec3, r: 9 };
 export const MOUNDS: { x: number; z: number; h: number; r: number }[] = [
   { x: -124, z: 62, h: 3.2, r: 13 }, { x: -120, z: 34, h: 4.6, r: 14 }, { x: -126, z: 4, h: 3.6, r: 13 }, { x: -121, z: -26, h: 5.4, r: 15 }, { x: -125, z: -56, h: 4, r: 13 },
 ];
-/** Dive tower. */
-export const TOWER = { at: [-62, 0, -104] as Vec3, h: 36, half: 3 };
+/** Dive tower: the old water tower of the airfield, visible from everywhere. `half` is the reach of its legs at the ground. */
+export const TOWER = { at: [-62, 0, -104] as Vec3, h: 36, half: 5.2 };
 
 /** Gate lane: five gates one behind the other, every one a little smaller. */
 export const LANE: { x: number; z: number; size: number }[] = [
@@ -47,18 +47,18 @@ export const ringGates = (): GateSpec[] => RINGS.map((r) => ({ at: r.at, heading
 
 /** Slot between two containers, flown north. */
 export const SLOT = { at: [64, 0, 0] as Vec3, width: 1.6, height: 2.6, depth: 2.44 };
-/** Ladder: three openings above each other, flown north then south. */
-export const LADDER = { at: [66, 0, -30] as Vec3, size: 2.1, levels: 3 };
-export const ladderGate = (level: number, heading: number): GateSpec => ({ at: [LADDER.at[0], GATE_SILL + LADDER.size / 2 + level * (LADDER.size + 0.12), LADDER.at[2]], heading, size: [LADDER.size, LADDER.size] });
+/** Ladder: three openings above each other, flown north then south. A race ladder of 5 ft openings, enlarged for training. */
+export const LADDER = { at: [66, 0, -30] as Vec3, size: 2.1, pitch: 2.407, scale: 1.38, levels: 3 };
+export const ladderGate = (level: number, heading: number): GateSpec => ({ at: [LADDER.at[0], LADDER.size / 2 + level * LADDER.pitch, LADDER.at[2]], heading, size: [LADDER.size, LADDER.size] });
 /** Horizontal opening on legs, flown from above. */
 export const DIVE = { at: [92, 6, -8] as Vec3, size: 2.6 };
-/** Platforms to land on: centre of the top face and side length. */
-export const BOXES: { at: Vec3; side: number }[] = [{ at: [108, 1.2, 12], side: 2.4 }, { at: [112, 2.4, 2], side: 1.8 }];
+/** Platforms to land on: centre of the top face and side length. A concrete block and the roof of a container. */
+export const BOXES: { at: Vec3; side: number }[] = [{ at: [108, 1.2, 12], side: 2.4 }, { at: [112, 2.6, 1], side: 2.2 }];
 
 /** Bar for power loops at the end of the runway: 10 m wide, flown under to the north. */
 export const BAR = { at: [0, 5, -106] as Vec3, width: 10 };
 /** Long wall for wall rides, runs north-south, ridden on its west face. */
-export const WALL = { x: 98, from: -46, to: -90, h: 8, thick: 2.44 };
+export const WALL = { x: 98, from: -43, to: -93, h: 7.77, thick: 2.44 };
 
 /** Club circuit, counter clockwise: north through the lane, around the back and home between the runway and the slalom. */
 export const CIRCUIT: GateSpec[] = [
@@ -79,3 +79,9 @@ export const GRID: Vec3 = [32, 0, 58];
 /** Flag on the inside of the hairpin at the north end of the circuit. */
 export const HAIRPIN = { flag: [17, 0, -107] as Vec3 };
 export const FIELD_RADIUS = 175;
+/** Height of the ground as the terrain generator builds it: flat, with the row of mounds. */
+export function fieldHeight(x: number, z: number): number {
+  let h = 0;
+  for (const m of MOUNDS) { const q = 1 - ((x - m.x) ** 2 + (z - m.z) ** 2) / (m.r * m.r); if (q > 0) h += m.h * q * q; }
+  return h;
+}

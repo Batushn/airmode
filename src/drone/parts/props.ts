@@ -4,11 +4,13 @@ import { IN, L, S } from './util';
 
 type Design = PropSpec['design'];
 interface Row { id: string; brand: string; name: string; d: number; p: number; b: number; chord: number; mass: number; price: number; ct?: number; cq?: number; stiff?: number; look?: Partial<Design>; blurb: L10n }
+/** Small blades work at low Reynolds numbers where the blade element model is too kind; measured against static thrust tables. */
+const lift = (d: number) => 0.93 - 0.21 * Math.min(1, Math.max(0, (2.9 - d) / 1.2));
 function prop(r: Row): PropSpec {
   const mm = r.d * IN;
   return {
     id: r.id, kind: 'prop', brand: r.brand, name: r.name, mass_g: r.mass, price_usd: r.price, blurb: r.blurb, diameter_in: r.d, pitch_in: r.p, blades: r.b, chord_mm: r.chord,
-    ct_scale: r.ct ?? 1, cq_scale: r.cq ?? 1, stiffness: r.stiff ?? 1,
+    ct_scale: +(lift(r.d) * (r.ct ?? 1)).toFixed(3), cq_scale: r.cq ?? 1, stiffness: r.stiff ?? 1,
     design: { tip: 'round', hub_mm: r.d < 1.9 ? 4.4 : r.d < 2.9 ? 7 : r.d < 3.7 ? 9 : r.d < 5.5 ? 13 : r.d < 8.5 ? 14.5 : 17, ...r.look },
     specs: [[S.size, r.d < 2 ? `${Math.round(mm)} mm` : `${r.d}"`], [S.pitch, `${r.p}"`], [S.blades, `${r.b}`], [S.chord, `${r.chord} mm`]],
   };

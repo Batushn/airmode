@@ -1,5 +1,6 @@
 // Edits of a MapDef as pure functions: (map, ...) -> new map. The editor wraps them in undo steps.
-import type { CourseDef, GateDef, MapDef, ObjectDef, Vec3 } from '../core/types';
+import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabDef, PrefabParams, Vec3 } from '../core/types';
+import { resolveParams } from '../world/prefabs/registry';
 import type { Clip } from './codec';
 import { parseRef, refObject, round, scaleVec, type EntityRef } from './xform';
 
@@ -115,4 +116,11 @@ export const multiplyScale = (o: ObjectDef, k: number): ObjectDef => { const s =
 /** Weight of the exported file, for the budget meter. */
 export function mapWeight(map: MapDef): { objects: number; scatter: number; sculptKb: number } {
   return { objects: map.objects.length, scatter: map.scatter.reduce((s, x) => s + x.count, 0), sculptKb: ((map.terrain?.sculpt?.length ?? 0) + (map.terrain?.paint?.length ?? 0)) / 1024 };
+}
+/** Only what differs from the defaults is stored, so maps stay small and get better defaults for free. */
+export function withParams(o: ObjectDef, def: PrefabDef, patch: PrefabParams): ObjectDef {
+  const all = resolveParams(def, { ...o.params, ...patch }), out: PrefabParams = {};
+  for (const s of def.params ?? []) if (all[s.key] !== s.default) out[s.key] = all[s.key];
+  const { params: _, ...rest } = o;
+  return Object.keys(out).length ? { ...rest, params: out } : rest;
 }

@@ -12,6 +12,8 @@ export interface FeedOpts {
   vignette: number;
   grain: number;
   sharpen: number;
+  /** 0..1 water on the lens, see Weather.lens. */
+  drops?: number;
   /** 0..1 echoes from walls and metal nearby (analog). Default follows the signal. */
   multipath?: number;
   standard?: 'ntsc' | 'pal';
@@ -115,7 +117,7 @@ void main() {
   float l = vUv.y * uSize.y - 0.5, i = floor(l), f = l - i;
   f = smoothstep(0.12, 0.88, f);
   vec3 c = textureLod(tSrc, vec2(vUv.x, (i + 0.5 + f) * uSize.w), 0.0).rgb;
-  gl_FragColor = vec4(c * (0.955 + 0.045 * cos(6.2831853 * (l - i))), 1.0);
+  gl_FragColor = vec4(c * (0.985 + 0.015 * cos(6.2831853 * (l - i))), 1.0);
 }`;
 
 const DIGITAL = /* glsl */ `
@@ -137,10 +139,11 @@ void main() {
     c = clamp(c + clamp((c - n * 0.25) * uSharp * 1.4, -0.12, 0.12), 0.0, 1.0);
   }
   // Low frequencies of the 8x8 block: four samples joined linearly inside the block only, so neighbours do not match when little else is sent.
-  vec2 o = bl * 8.0; vec2 s = 1.0 / size;
-  vec3 a00 = textureLod(tSrc, (o + vec2(1.5, 1.5)) * s, 0.0).rgb, a10 = textureLod(tSrc, (o + vec2(6.5, 1.5)) * s, 0.0).rgb;
-  vec3 a01 = textureLod(tSrc, (o + vec2(1.5, 6.5)) * s, 0.0).rgb, a11 = textureLod(tSrc, (o + vec2(6.5, 6.5)) * s, 0.0).rgb;
-  vec2 f = clamp((in8 * 8.0 - 1.5) / 5.0, 0.0, 1.0);
+  // The worse the rate, the further inside the samples sit and the less a deblocking filter could hide the grid.
+  vec2 o = bl * 8.0; vec2 s = 1.0 / size; float i0 = mix(0.55, 1.5, smoothstep(0.02, 0.11, uRate.x)), i1 = 8.0 - i0;
+  vec3 a00 = textureLod(tSrc, (o + vec2(i0, i0)) * s, 0.0).rgb, a10 = textureLod(tSrc, (o + vec2(i1, i0)) * s, 0.0).rgb;
+  vec3 a01 = textureLod(tSrc, (o + vec2(i0, i1)) * s, 0.0).rgb, a11 = textureLod(tSrc, (o + vec2(i1, i1)) * s, 0.0).rgb;
+  vec2 f = clamp((in8 * 8.0 - i0) / (i1 - i0), 0.0, 1.0);
   vec3 low = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
   float busy = dot(abs(a00 - a11) + abs(a10 - a01), vec3(0.6));
   float T = uRate.x * (0.55 + 1.5 * clamp(busy, 0.0, 1.0)) * (0.8 + 0.4 * h12(mb + 3.0));
@@ -183,7 +186,7 @@ export class Feed {
   private colourGoal = 1;
   private colourFor = 0;
   private freeze = 0;
-  private flash = 0;
+  private flash = 1;
   private seed = 0;
   private wobble = 0;
   private sig: THREE.WebGLRenderTarget | null = null;
@@ -270,7 +273,7 @@ export class Feed {
     const d = this.mDecode.uniforms;
     d.tSig!.value = this.sig.texture;
     d.uSize!.value.copy(e.uSize!.value);
-    d.uColor!.value.set(0.92 * this.colour, 0.05 * Math.sin(time * 0.6) + weak * 0.25 * Math.sin(time * 5.3), 0.25 * weak, 1.06 - 0.22 * cliff);
+    d.uColor!.value.set(0.92 * this.colour, 0.05 * Math.sin(time * 0.6) + weak * 0.12 * Math.sin(time * 2.1), 0.25 * weak, 1.06 - 0.22 * cliff);
     d.uParity!.value = this.frame & 1;
     this.screen.draw(this.mDecode, this.dec);
     this.mGoggle.uniforms.tSrc!.value = this.dec!.texture;

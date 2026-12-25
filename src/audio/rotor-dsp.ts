@@ -116,6 +116,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
   let lpL = 0, lpR = 0, hpL = 0, hpR = 0, hpxL = 0, hpxR = 0;
   let windLowL = 0, windLowR = 0, windMid = 0, windHpL = 0, windHpR = 0, buffet = 0, buffet2 = 0, gust = 0, gust2 = 0, whistleWander = 0;
   let ext1 = 0, ext2 = 0, echoLp = 0, scint = 0, scint2 = 0;
+  let gulp = 0, gulpV = 0;
   let noiseAmp = 0, noiseStep = 0, chop = 0, thudAmp = 0, extNoise = 0, extNoiseStep = 0;
   let windLow = 0, windRoar = 0, windHiss = 0, windWhistle = 0;
   let env = 0, open = 0, lastBeat = -1, sinceBeat = 1e9, interval = fs / 60;
@@ -158,6 +159,11 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
 
     const wash = clamp(cur[WASH], 0, 1), air = Math.max(0, cur[AIR]), on = clamp(cur[ON], 0, 1);
     const dop = clamp(cur[DOPPLER], 0.5, 2);
+    // Dirty air arrives in lumps that hit all four rotors together; without this shared part the flutter of the single motors
+    // drowns in the ordinary beating between them.
+    const gf = TAU * (11 + 5 * wash);
+    gulpV = clamp(gulpV + (-gulp * gf * gf - 2 * 0.3 * gf * gulpV) * dt + white() * gf * Math.sqrt(dt) * 17, -600, 600);
+    gulp = clamp(gulp + gulpV * dt, -2, 2);
     let tip = 0, spinSum = 0, noiseSum = 0;
     for (let i = 0; i < 4; i++) {
       const m = motors[i];
@@ -177,7 +183,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
       m.washV += (-m.wash * wf * wf - 2 * 0.22 * wf * m.washV) * dt + white() * wf * Math.sqrt(dt) * 16;
       m.wash += m.washV * dt;
       const flutter = clamp(m.wash, -1.6, 1.6);
-      const jitter = 0.09 * m.slow + (0.05 + 0.08 * damage + 0.0012 * Math.min(air, 40)) * m.fast + 0.055 * wash * flutter;
+      const jitter = 0.09 * m.slow + (0.05 + 0.08 * damage + 0.0012 * Math.min(air, 40)) * m.fast + wash * (0.05 * flutter + 0.045 * gulp);
 
       const f = (m.rpm / 60) * dop * (1 + jitter);
       m.k = f > 1 ? Math.min(KMAX, Math.floor((fs * 0.44) / f)) : 0;
@@ -187,7 +193,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
       const spin = clamp(r * 7 - 0.35, 0, 1);
       const bright = clamp(0.2 + 0.3 * (r - 1) + 0.22 * (load - 1) + 0.3 * up + 0.14 * duct - 0.14 * down, 0, 1);
       const p = 2.15 - 1.3 * bright;
-      const level = spin * Math.pow(r, 1.35) * (0.45 + 0.55 * load) * (1 + 0.35 * up) * (1 + wash * 0.55 * flutter);
+      const level = spin * Math.pow(r, 1.35) * (0.45 + 0.55 * load) * (1 + 0.35 * up) * Math.max(0.12, 1 + wash * (0.45 * flutter + 0.75 * gulp));
       // Neighbour multiples of the shaft frequency: blade differences, torque ripple under acceleration, damage.
       const uneven = 0.05 + 0.08 * up + 0.04 * wash + 0.55 * Math.sqrt(damage);
       const whole = 1 - 0.45 * damage;
@@ -215,7 +221,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
       const v = (m.rpm / 60) * Math.PI * diameter;
       tip += v * 0.25;
       spinSum += spin * 0.25;
-      noiseSum += spin * Math.pow(r, 2) * (0.62 + 0.38 * load) * (1 + 0.5 * wash * Math.abs(flutter)) * 0.25;
+      noiseSum += spin * Math.pow(r, 2) * (0.62 + 0.38 * load) * (1 + wash * (0.5 * Math.abs(flutter) + 1.5 * Math.max(0, gulp))) * 0.25;
     }
     const center = clamp(1900 * Math.pow(Math.max(tip, 4) / 72, 0.95) * Math.pow(0.0135 / chord, 0.7) * dop, 350, 9500);
     noiseL.set(center, 0.62); noiseR.set(center * 1.07, 0.62);
@@ -224,7 +230,7 @@ export function makeRotorSynth(fs: number, seed = 1): RotorSynth {
     noiseStep = (na - noiseAmp) / SUB;
     extNoiseStep = (na * (0.55 + 0.7 * clamp(cur[AXIAL], 0, 1)) - extNoise) / SUB;
     chop = 0.42 * spinSum;
-    thudAmp += (0.5 * wash * wash * spinSum * size - thudAmp) * 0.1;
+    thudAmp += (0.9 * wash * wash * spinSum * size * Math.max(0, 0.4 + gulp) - thudAmp) * 0.12;
 
     // Wind on the microphone. Pressure follows the square of the speed; the foam and the preamp tame the extremes.
     const u = air / (1 + air / 95);

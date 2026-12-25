@@ -14,20 +14,34 @@ vec3 amGrade(sampler3D lut, vec3 c) {
 const mul = (m: readonly number[], v: number[]): number[] => [
   m[0]! * v[0]! + m[1]! * v[1]! + m[2]! * v[2]!, m[3]! * v[0]! + m[4]! * v[1]! + m[5]! * v[2]!, m[6]! * v[0]! + m[7]! * v[1]! + m[8]! * v[2]!,
 ];
-// Row major. AgX after Troy Sobotka, with the Rec.2020 working space used by Blender and Filament.
-const TO_2020 = [0.6274, 0.3293, 0.0433, 0.0691, 0.9195, 0.0113, 0.0164, 0.088, 0.8956];
-const FROM_2020 = [1.6605, -0.5876, -0.0728, -0.1246, 1.1329, -0.0083, -0.0182, -0.1006, 1.1187];
-const INSET = [0.856627153315983, 0.0951212405381588, 0.0482516061458583, 0.137318972929847, 0.761241990602591, 0.101439036467562, 0.11189821299995, 0.0767994186031903, 0.811302368396859];
-const OUTSET = [1.1271005818144368, -0.11060664309660323, -0.016493938717834573, -0.1413297634984383, 1.157823702216272, -0.016493938717834257, -0.14132976349843826, -0.11060664309660294, 1.2519364065950405];
+// Row major. The channels are mixed a little before the curve and unmixed afterwards (the idea of AgX by Troy Sobotka): bright saturated
+// light then burns out towards white like on film, without the hue shifts of a curve per channel. The mix is weaker than in AgX,
+// so that LEDs and painted gates keep their colour.
+const MIX = [0.90, 0.066, 0.034, 0.092, 0.838, 0.07, 0.074, 0.053, 0.873];
+const UNMIX = new THREE.Matrix3().set(...(MIX as [number, number, number, number, number, number, number, number, number])).invert().transpose().elements;
 
-/** Filmic curve on the log encoded value: slope and shoulder of a camera profile, black slightly lifted like a real sensor. */
-function curve(x: number): number {
-  const x2 = x * x, x4 = x2 * x2;
-  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+/** Camera curve after Timothy Lottes: slope around middle grey, soft shoulder. Middle grey -> 0.215, white paper -> 0.77, clips at 5. */
+const CONTRAST = 1.3, SHOULDER = 1.03, PEAK = 5, MID_IN = 0.18, MID_OUT = 0.215;
+const pm = PEAK ** (CONTRAST * SHOULDER), mm = MID_IN ** (CONTRAST * SHOULDER);
+const CB = (PEAK ** CONTRAST * MID_OUT - MID_IN ** CONTRAST) / ((pm - mm) * MID_OUT);
+const CC = (pm * MID_IN ** CONTRAST - PEAK ** CONTRAST * mm * MID_OUT) / ((pm - mm) * MID_OUT);
+function curve(x: number, contrast: number): number {
+  // The contrast of a map turns around middle grey.
+  const v = Math.min(PEAK, contrast === 1 ? x : MID_IN * (x / MID_IN) ** contrast);
+  return v ** CONTRAST / (v ** (CONTRAST * SHOULDER) * CB + CC);
+}
+const lum = (c: number[]): number => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+/** Pulls colours outside of the display gamut towards grey instead of clipping single channels. */
+function intoGamut(c: number[]): number[] {
+  const l = Math.min(1, Math.max(0, lum(c))), lo = Math.min(...c), hi = Math.max(...c);
+  let k = 1;
+  if (lo < 0) k = Math.min(k, l / Math.max(l - lo, 1e-9));
+  if (hi > 1) k = Math.min(k, (1 - l) / Math.max(hi - l, 1e-9));
+  return k === 1 ? c : c.map((v) => l + (v - l) * k);
 }
 
 export function gradeLut(grade: EnvDef['grade'] = {}, into?: THREE.Data3DTexture): THREE.Data3DTexture {
-  const contrast = 1.16 * (grade.contrast ?? 1), saturation = 1.22 * (grade.saturation ?? 1);
+  const contrast = grade.contrast ?? 1, saturation = 1.06 * (grade.saturation ?? 1);
   const temperature = grade.temperature ?? 0, tint = grade.tint ?? 0, lift = grade.lift ?? 0, gain = grade.gain ?? 1;
   // Von Kries style white balance on linear light, temperature and tint in -1..1.
   const wb = [1 + 0.16 * temperature + 0.04 * tint, 1 - 0.06 * tint + 0.01 * temperature, 1 - 0.22 * temperature + 0.04 * tint];
@@ -37,18 +51,15 @@ export function gradeLut(grade: EnvDef['grade'] = {}, into?: THREE.Data3DTexture
   let o = 0;
   for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
     let c = [axis[r]! * wb[0]! * gain / wl, axis[g]! * wb[1]! * gain / wl, axis[b]! * wb[2]! * gain / wl];
-    c = mul(INSET, mul(TO_2020, c)).map((v) => curve(Math.min(1, Math.max(0, (Math.log2(Math.max(v, 1e-10)) + 12.47393) / 16.5))));
-    // Look: more contrast around middle grey and more colour than the neutral base, as cameras do it.
-    const l = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
-    c = c.map((v) => {
-      const s = Math.max(0, l + (v - l) * saturation);
-      const p = 0.46;
-      return s < p ? p * (s / p) ** contrast : 1 - (1 - p) * (Math.max(0, 1 - s) / (1 - p)) ** contrast;
-    });
-    c = mul(OUTSET, c).map((v) => Math.max(0, v) ** 2.2);
-    c = mul(FROM_2020, c);
+    // Part of the picture keeps the ratio of the channels, so a low sun stays golden and a blue LED blue when they are far too bright.
+    const peak = Math.max(...c, 1e-9), kept = curve(peak, contrast) / peak, plain = c;
+    c = mul(UNMIX, mul(MIX, c).map((v) => curve(v, contrast) ** (1 / 2.2)));
+    c = intoGamut(c).map((v, i) => (0.65 * Math.max(0, v) ** 2.2 + 0.35 * plain[i]! * kept) ** (1 / 2.2));
+    const l = lum(c);
+    c = c.map((v) => l + (v - l) * saturation);
+    c = intoGamut(c).map((v) => Math.max(0, v) ** 2.2);
     for (let k = 0; k < 3; k++) {
-      let v = Math.min(1, Math.max(0, c[k]!));
+      let v = Math.min(1, c[k]! * 0.998 + 0.002);
       v = v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
       v = lift * 0.2 * (1 - v) + v;
       data[o++] = THREE.DataUtils.toHalfFloat(Math.min(1, Math.max(0, v)));

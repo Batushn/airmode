@@ -7,7 +7,8 @@ import { AXES, fromSim, slice, type Channel, type FlightLog } from './log';
 /** Longest stretch in seconds: the blackbox ring of the simulator holds one minute. */
 export const REFLY_MAX_S = 55;
 const STEP = 0.002;
-const LEAD = 0.6;
+/** Seconds with running motors before the log starts */
+const LEAD = 0.4;
 
 /** @param params full parameter block of the simulated drone */
 export function refly(sim: ISim, source: FlightLog, params: Float32Array, name: string, onProgress?: (p: number) => void): FlightLog {
@@ -41,7 +42,11 @@ export function refly(sim: ISim, source: FlightLog, params: Float32Array, name: 
   input.fill(0);
   input[I.link] = 1;
   input[I.frozen] = 1;
-  for (let t = 0; t < LEAD; t += STEP) { input[I.arm] = t > 0.1 ? 1 : 0; sim.step(STEP); }
+  // The receiver of a fresh simulator needs a moment to find its link, only then does the switch arm.
+  let lead = 0;
+  for (let on = 0; lead < 5 && on < LEAD; lead += STEP) { sim.input[I.arm] = lead > 0.1 ? 1 : 0; sim.step(STEP); if (sim.state[S.armed] > 0.5) on += STEP; }
+  if (sim.state[S.armed] < 0.5) throw new Error('the simulated quad did not arm');
+  const begin = sim.state[S.time];
   const steps = Math.floor(log.n / log.hz / STEP);
   const acc = [new Float32Array(steps), new Float32Array(steps), new Float32Array(steps)];
   const at = (x: Float32Array, t: number): number => { const p = t * log.hz; const i = Math.min(log.n - 2, Math.floor(p)); return x[i] + (x[i + 1] - x[i]) * Math.min(1, p - i); };
@@ -61,7 +66,7 @@ export function refly(sim: ISim, source: FlightLog, params: Float32Array, name: 
   const records = sim.blackbox(steps * STEP);
   // Records of the lead-in may still be in front, the times are counted from the reset.
   let first = 0;
-  while (first < records.length && records[first + L.time] < LEAD) first += LOG_STRIDE;
+  while (first < records.length && records[first + L.time] < begin) first += LOG_STRIDE;
   const out = fromSim(records.subarray(first), name);
   (['acc_x', 'acc_y', 'acc_z'] as const).forEach((c, a) => {
     const x = new Float32Array(out.n);

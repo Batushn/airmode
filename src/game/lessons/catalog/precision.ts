@@ -86,7 +86,7 @@ export const PRECISION: LessonDef[] = [
       { id: 'drop', title: L('Hover and drop', 'Dur ve bırak'), text: L('Stop above the opening, then sink straight through it.', 'Açıklığın üstünde dur, sonra düz aşağı içinden geç.'), sticks: ANIM.cut, goal: { type: 'gates', gates: [dive] }, markers: [mark(dive)],
         demo: [{ do: 'hover', at: [DIVE.at[0], 9, DIVE.at[2]], heading: 0, s: 0.8 }, { do: 'hover', at: [DIVE.at[0], 3.2, DIVE.at[2]], heading: 0, s: 0.5 }] },
       { id: 'dive', title: L('Nose first', 'Burun önde'), text: L('Come from the south, push the nose down over the opening and dive through it at six metres per second or more.', 'Güneyden gel, açıklığın üstünde burnu bas ve en az saniyede altı metreyle içinden dal.'), start: { at: [DIVE.at[0], 13, DIVE.at[2] + 18], heading: 0, air: true }, sticks: ANIM.dive, goal: { type: 'gates', gates: [{ ...dive, min_speed: 6 }] }, markers: [mark(dive)],
-        demo: [{ do: 'hover', at: [DIVE.at[0], 14, DIVE.at[2] + 0.2], heading: 0, s: 0.6 }, { do: 'rates', throttle: 0, s: 1.08 }, { do: 'level', s: 2 }] },
+        demo: [{ do: 'hover', at: [DIVE.at[0], 10.8, DIVE.at[2] + 0.3], heading: 0, s: 0.3 }, { do: 'rotate', axis: 'pitch', deg: 82, rate: 380, throttle: 0.05 }, { do: 'rates', throttle: 0, s: 0.42 }, { do: 'rotate', axis: 'pitch', deg: -80, rate: 330, throttle: 0.03 }, { do: 'recover', s: 1.6 }] },
     ],
     two: [{ m: 'resets', max: 3 }, { m: 'centring', min: 45 }], three: [{ m: 'resets', max: 0 }, { m: 'centring', min: 60 }],
   },

@@ -13,6 +13,7 @@ export class GpuTimer {
   private totals: number[] = [];
   private current = false;
   private frame = 0;
+  private median = 0;
 
   constructor(private gl: WebGL2RenderingContext) { this.restore(); }
   get available(): boolean { return !!this.ext; }
@@ -63,17 +64,18 @@ export class GpuTimer {
       push(s, ms);
     }
     if (n) this.pending.splice(0, n);
+    if (this.frame % 12 === 0 || !this.median) this.median = median(this.totals);
   }
 
   /** Median time of a whole frame in ms, 0 while unknown. */
-  get total(): number { return median(this.totals); }
+  get total(): number { return this.median; }
   /** Medians of the passes in ms. */
   get passes(): Record<string, number> {
     const o: Record<string, number> = {};
     for (const [k, v] of this.samples) o[k] = Math.round(median(v) * 1000) / 1000;
     return o;
   }
-  reset(): void { this.samples.clear(); this.totals.length = 0; }
+  reset(): void { this.samples.clear(); this.totals.length = 0; this.median = 0; }
   dispose(): void { this.end(); for (const p of this.pending) this.gl.deleteQuery(p.q); for (const q of this.free) this.gl.deleteQuery(q); this.pending = []; this.free = []; }
 }
 

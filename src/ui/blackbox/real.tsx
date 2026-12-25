@@ -3,7 +3,7 @@
 import { signal } from '@preact/signals';
 import { useMemo, useState } from 'preact/hooks';
 import type { Change } from '../../core/analysis/advice';
-import { tuneFromHeaders, type PhysicalSuggestion } from '../../core/analysis/fit';
+import { tuneFromHeaders, type PhysicalFit } from '../../core/analysis/fit';
 import { duration } from '../../core/analysis/log';
 import { REFLY_MAX_S } from '../../core/analysis/refly';
 import { L, t } from '../../core/i18n';
@@ -17,22 +17,27 @@ import { job } from './jobs';
 import { number } from './plot';
 import { addLog, applyToDrone, bId, busy, entries, entry, fail, part, select, tab, targetDrone, type Entry } from './state';
 import { Chip, droneReader } from './tuning';
+import { percent } from './words';
 
 /** Results of flying a log again, by the id of the real log. */
-const flown = signal<Readonly<Record<string, { sim: string; drone: string; list: PhysicalSuggestion[] }>>>({});
+const flown = signal<Readonly<Record<string, PhysicalFit & { log: string }>>>({});
 
 async function fly(e: Entry, d: DroneConfig, tune: TuneParams): Promise<void> {
-  const label = t(L('Flying your sticks in the simulator', 'Sticklerin simülatörde uçuyor'));
-  busy.value = { label, progress: 0 };
+  const show = (label: string) => (progress: number): void => { busy.value = { label, progress }; };
+  const flying = show(t(L('Flying your sticks in the simulator', 'Sticklerin simülatörde uçuyor')));
+  const fitting = show(t(L('Looking for the physical numbers that fit', 'Uyan fiziksel değerler aranıyor')));
+  flying(0);
   try {
     // The controller of the real quad with the parts of the simulated one: what is left between the two logs is physics.
     const params = toSimParams({ ...d, tune: { ...d.tune, ...tune } });
     const [t0, t1] = part.peek();
-    const { log, markers } = await job('refly', { id: e.log.id, t0, t1, params, module: await simModule(), name: t(L('Simulator, {name}', 'Simülatör, {name}'), { name: d.name }) }, { progress: (progress) => { busy.value = { label, progress }; } });
+    const module = await simModule();
+    const { log, markers } = await job('refly', { id: e.log.id, t0, t1, params, module, name: t(L('Simulator, {name}', 'Simülatör, {name}'), { name: d.name }) }, { progress: flying });
     addLog(log, markers, { ...d, tune: { ...d.tune, ...tune } });
-    const list = await job('physics', { real: e.log.id, sim: log.id, params });
     bId.value = log.id;
-    flown.value = { ...flown.peek(), [e.log.id]: { sim: log.id, drone: d.id, list } };
+    fitting(0);
+    const fit = await job('physics', { id: e.log.id, t0, t1, params, module }, { progress: fitting });
+    flown.value = { ...flown.peek(), [e.log.id]: { ...fit, log: log.id } };
   } catch (x) { fail(x); }
   busy.value = null;
 }
@@ -64,7 +69,7 @@ function RealLog({ a }: { a: Entry }) {
   const drones = allDrones.value;
   const target = drones.find((d) => d.id === chosen) ?? targetDrone(a);
   const result = flown.value[a.log.id];
-  const sim = result && entry(result.sim);
+  const sim = result && entry(result.log);
   const now = useMemo(() => droneReader(target), [target]);
   const copyList: Change[] = Object.entries(tune).map(([k, to]) => ({ key: k as ParamKey, from: now(k as ParamKey), to: to as number })).filter((c) => Math.abs(c.from - c.to) > 1e-6);
   const seconds = Math.min(REFLY_MAX_S, part.value[1] - part.value[0]);
@@ -105,12 +110,12 @@ function RealLog({ a }: { a: Entry }) {
           {rest.length > 1 && <Button size="s" variant="primary" icon="check" onClick={() => void use(rest, t(L('Physical numbers', 'Fiziksel değerler')))}>{t(L('Apply all', 'Hepsini uygula'))}</Button>}</header>
         {!result ? <p class="t-muted">{t(L('After the flight the measured differences stand here: motor speed per volt, thrust, inertia, battery sag, noise.', 'Uçuştan sonra ölçülen farklar burada durur: volt başına devir, itki, atalet, pil çökmesi, gürültü.'))}</p>
           : !result.list.length ? <p><span class="bb-done"><Icon name="check" size={1} />{t(L('Nothing differs by more than 5 percent.', 'Yüzde 5’ten fazla fark yok.'))}</span></p>
-            : <ul>{result.list.map((c) => (
+            : <><p class="t-muted">{t(L('The measured numbers differ by {a} on average. With all of these changes {b} would be left.', 'Ölçülen değerler ortalama {a} farklı. Bütün bu değişikliklerle {b} kalır.'), { a: percent(result.before), b: percent(result.after, 1) })}</p><ul>{result.list.map((c) => (
               <li key={c.key}>
                 <span class="bb-change"><span>{t(c.label)}</span><Chip c={c} bare /></span>
                 <p class="t-small t-muted">{t(c.reason)}</p>
                 {applied(c) ? <span class="bb-done"><Icon name="check" size={1} />{t(L('Applied', 'Uygulandı'))}</span> : <Button size="s" onClick={() => void use([c], t(c.label))}>{t(L('Apply', 'Uygula'))}</Button>}
-              </li>))}</ul>}
+              </li>))}</ul></>}
         {result && rest.length < result.list.length && <p class="t-small t-muted">{t(L('Fly again to see what is left.', 'Ne kaldığını görmek için tekrar uçur.'))}</p>}
       </section>
       {busy.value?.progress !== undefined && <div class="bb-wait"><Progress label={busy.value.label} value={busy.value.progress} /></div>}

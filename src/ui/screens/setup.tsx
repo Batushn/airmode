@@ -38,7 +38,7 @@ export function Setup() {
 function Language() {
   const v = settings.value.language;
   return <>
-    <h2 class="t-title">{t(L('Your language', 'Dilin'))}</h2>
+    <h2 class="t-title">{t(L('Your language', 'Dil'))}</h2>
     <div class="setup-langs" role="radiogroup" aria-label={t(L('Language', 'Dil'))}>{([['en', 'English'], ['tr', 'Türkçe']] as const).map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={v === id} class="t-wide" lang={id} onClick={() => setSetting('language', id)}>{name}</button>)}</div>
     <SegmentedControl label={t(L('Units', 'Birimler'))} value={settings.value.osd.units} onChange={(u) => setSetting('osd', { units: u })} options={[{ value: 'metric', label: 'km/h, m, g' }, { value: 'imperial', label: 'mph, ft, oz' }]} />
   </>;

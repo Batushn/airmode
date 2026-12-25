@@ -66,27 +66,11 @@ float amShadowTap(vec2 uv, float z) {
     return texture(amShadowMap, vec3(uv, 1.0 - z));
   #endif
 }
-float amSunShadow(vec3 wp, vec3 n) {
+float amCascade(int c, vec3 wp, vec3 n, float slope) {
   vec2 ls = vec2(dot(amShX.xyz, wp), dot(amShY.xyz, wp));
-  int count = int(amShMisc.x);
-  int c = count;
-  vec2 t = vec2(0.0);
-  float edge = 0.0;
-  for (int i = 0; i < ${MAX_CASCADES}; i++) {
-    if (i >= count) break;
-    t = ls * amShC[i].x + amShC[i].yz;
-    vec2 e = abs(t - 0.5);
-    edge = (0.485 - max(e.x, e.y)) * 14.0;
-    // Dithered hand-over to the next cascade, cheaper than sampling both.
-    if (edge > 0.0 && (i == count - 1 || edge > amIgn(gl_FragCoord.xy))) { c = i; break; }
-  }
-  if (c >= count) return 1.0;
-  float fade = c == count - 1 ? clamp(edge, 0.0, 1.0) : 1.0;
   float texel = amShC[c].w;
-  float ndl = clamp(dot(n, amSun.xyz), 0.0, 1.0);
-  float slope = sqrt(1.0 - ndl * ndl);
   #if AM_SHADOW > 2
-    float top = texture(amBlockerMap, t * amShT[c].zw + amShT[c].xy).r;
+    float top = texture(amBlockerMap, (ls * amShC[c].x + amShC[c].yz) * amShT[c].zw + amShT[c].xy).r;
     float here = dot(amShZ.xyz, wp) * amShD[c].x + amShD[c].y;
     float gap = (top - here) / amShD[c].x;
     // Nothing between this point and the sun: most of a sunlit map ends here after one fetch.
@@ -121,7 +105,23 @@ float amSunShadow(vec3 wp, vec3 n) {
        + amShadowTap(uv + px * vec2(0.9511, -0.3090), z);
     s *= 1.0 / 16.0;
   #endif
-  return mix(1.0, s, fade);
+  return s;
+}
+float amSunShadow(vec3 wp, vec3 n) {
+  vec2 ls = vec2(dot(amShX.xyz, wp), dot(amShY.xyz, wp));
+  int count = int(amShMisc.x);
+  float ndl = clamp(dot(n, amSun.xyz), 0.0, 1.0);
+  float slope = sqrt(1.0 - ndl * ndl);
+  for (int i = 0; i < ${MAX_CASCADES}; i++) {
+    if (i >= count) break;
+    vec2 e = abs(ls * amShC[i].x + amShC[i].yz - 0.5);
+    float edge = (0.485 - max(e.x, e.y)) * 24.0;
+    if (edge <= 0.0) continue;
+    float s = amCascade(i, wp, n, slope);
+    // Cross-fade to the next cascade in a narrow frame, the last one ends in full light.
+    return edge >= 1.0 ? s : mix(i == count - 1 ? 1.0 : amCascade(i + 1, wp, n, slope), s, edge);
+  }
+  return 1.0;
 }
 #else
 float amSunShadow(vec3 wp, vec3 n) { return 1.0; }
@@ -137,9 +137,11 @@ AmProbe amProbeAt(vec3 wp, vec3 n) {
   if (amPrMin.w < 0.5) return o;
   // Half a cell along the surface normal keeps the light of the other side of a wall out.
   vec3 p = (wp + n * (0.45 * amPrInv.w) - amPrMin.xyz) * amPrInv.xyz;
+  // Full strength up to the last sample, then one cell to fade: walls that close a tightly fitted volume keep the baked light.
   vec3 e = (0.5 - abs(p - 0.5)) * amPrDim.xyz;
-  o.w = clamp(min(min(e.x, e.y), e.z), 0.0, 1.0);
+  o.w = clamp(1.0 + min(min(e.x, e.y), e.z), 0.0, 1.0);
   if (o.w <= 0.0) return o;
+  p = clamp(p, 0.0, 1.0);
   vec3 uvw = (p * (amPrDim.xyz - 1.0) + 0.5) / amPrDim.xyz;
   float slab = 1.0 / 3.0;
   uvw.z = clamp(uvw.z, 0.5 / amPrDim.z, 1.0 - 0.5 / amPrDim.z) * slab;

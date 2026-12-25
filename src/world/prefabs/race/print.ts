@@ -1,5 +1,6 @@
 // Printed graphics of the race equipment. Sponsors are invented. Lettering is drawn from strokes so that it looks the same on every computer.
 import * as THREE from 'three';
+import type { WorldPrefabContext } from '../context';
 import type { PrefabContext } from '../../../core/types';
 
 type C = CanvasRenderingContext2D;
@@ -207,11 +208,11 @@ export function weather(c: C, w: number, h: number, amount: number, ground = tru
   c.restore();
 }
 /** Folded hem with a line of stitches inside a rectangle. */
-export function hem(c: C, x: number, y: number, w: number, h: number, inset: number, dark = 'rgba(0,0,0,0.28)', thread = 'rgba(255,255,255,0.5)'): void {
+export function hem(c: C, x: number, y: number, w: number, h: number, inset: number, dark = 'rgba(0,0,0,0.28)', thread = 'rgba(255,255,255,0.32)'): void {
   c.save();
   c.lineWidth = inset * 0.22; c.strokeStyle = dark;
   c.strokeRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
-  c.lineWidth = inset * 0.12; c.strokeStyle = thread; c.setLineDash([inset * 0.35, inset * 0.25]);
+  c.lineWidth = Math.min(inset * 0.12, 0.0026); c.strokeStyle = thread; c.setLineDash([0.007, 0.004]);
   c.strokeRect(x + inset * 0.72, y + inset * 0.72, w - inset * 1.44, h - inset * 1.44);
   c.restore();
 }
@@ -219,6 +220,7 @@ export function hem(c: C, x: number, y: number, w: number, h: number, inset: num
 // ───────────────────────────── Textures and materials
 
 const textures = new Map<string, THREE.Texture>();
+const shared = new Set<THREE.Texture>();
 export interface CanvasOpts { data?: boolean; repeat?: boolean; mip?: boolean }
 /** Canvas texture, drawn once per key. `draw` gets a context scaled so that the picture is w x h units large with y down. */
 export function canvasTexture(key: string, pxW: number, pxH: number, w: number, h: number, draw: (c: C) => void, o: CanvasOpts = {}): THREE.Texture {
@@ -232,14 +234,15 @@ export function canvasTexture(key: string, pxW: number, pxH: number, w: number, 
     c.scale(pxW / w, pxH / h);
     draw(c);
     t = new THREE.CanvasTexture(el);
-    // The canvas would stay in RAM for ever otherwise
-    t.onUpdate = () => { el.width = el.height = 0; t!.onUpdate = null as never; };
+    // The canvas would stay in RAM for ever otherwise. Repeating ones are cloned and uploaded again, they are small.
+    if (!o.repeat) t.onUpdate = () => { el.width = el.height = 0; t!.onUpdate = null as never; };
   }
   t.colorSpace = o.data ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   t.anisotropy = 8;
   t.needsUpdate = true;
   textures.set(key, t);
+  shared.add(t);
   return t;
 }
 
@@ -263,36 +266,68 @@ export function normalTexture(key: string, n: number, height: (x: number, y: num
   t.anisotropy = 4;
   t.needsUpdate = true;
   textures.set(key, t);
+  shared.add(t);
   return t;
 }
 
+/** Normal map from the brightness of a picture that is painted like a print. */
+export function reliefTexture(key: string, n: number, draw: (c: C) => void, strength: number): THREE.Texture {
+  if (typeof document === 'undefined') return normalTexture(key, 4, () => 0, 0);
+  const hit = textures.get(key);
+  if (hit) return hit;
+  const el = document.createElement('canvas');
+  el.width = el.height = n;
+  const c = el.getContext('2d', { willReadFrequently: true })!;
+  c.scale(n, n);
+  draw(c);
+  const d = c.getImageData(0, 0, n, n).data;
+  return normalTexture(key, n, (x, y) => d[(Math.round((1 - y) * n - 1 + n) % n * n + Math.round(x * n) % n) * 4]! / 255, strength);
+}
+
 /** Periodic value noise on the unit square with `f` cells per side. */
-export function tileNoise(x: number, y: number, f: number, seed = 0): number {
-  const hash = (i: number, j: number) => { const a = Math.sin(((i % f) + f) % f * 127.1 + (((j % f) + f) % f) * 311.7 + seed * 74.7) * 43758.5453; return a - Math.floor(a); };
-  const X = x * f, Y = y * f, i = Math.floor(X), j = Math.floor(Y), s = (t: number) => t * t * (3 - 2 * t), u = s(X - i), v = s(Y - j);
+export function tileNoise(x: number, y: number, f: number, seed = 0, fy = f): number {
+  const hash = (i: number, j: number) => { const a = Math.sin(((i % f) + f) % f * 127.1 + (((j % fy) + fy) % fy) * 311.7 + seed * 74.7) * 43758.5453; return a - Math.floor(a); };
+  const X = x * f, Y = y * fy, i = Math.floor(X), j = Math.floor(Y), s = (t: number) => t * t * (3 - 2 * t), u = s(X - i), v = s(Y - j);
   const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-/** Soft folds of tensioned fabric, ripstop threads on top. */
+/** Fabric pulled at its corners: long shallow folds along both diagonals over soft bulges. Sheared by whole tiles, so it still repeats. */
 export const clothNormal = (): THREE.Texture => normalTexture('cloth', 256, (x, y) => {
-  const fold = Math.abs(tileNoise(x + 0.04 * tileNoise(x, y, 5, 3), y, 6, 1) - 0.5) * 0.7 + Math.abs(tileNoise(x, y, 13, 2) - 0.5) * 0.28;
-  const rip = (Math.abs(((x * 32) % 1) - 0.5) > 0.44 || Math.abs(((y * 32) % 1) - 0.5) > 0.44 ? 1 : 0) * 0.012;
-  return fold * 0.055 + rip * 0.12;
-}, 0.55);
+  const w = 0.035 * tileNoise(x, y, 3, 3);
+  const a = tileNoise(x + y + w, y, 7, 2, 2), b = tileNoise(x - y + w, y, 6, 5, 1), c = tileNoise(x + 2 * y, y - w, 13, 8, 3);
+  const m = tileNoise(x, y, 3, 11), k = tileNoise(x, y, 4, 12); // folds come in patches
+  return tileNoise(x, y, 3, 1) * 0.026 + a * a * 0.03 * m * m + b * b * 0.024 * k * k + c * 0.003;
+}, 0.8);
 export const foamNormal = (): THREE.Texture => normalTexture('foam', 128, (x, y) => tileNoise(x, y, 32, 4) * 0.5 + tileNoise(x, y, 64, 5) * 0.5, 0.012);
 
-interface Mats { map: Map<string, THREE.Material> }
-const perContext = new WeakMap<PrefabContext, Mats>();
+/** Contexts (one per world) with the materials made for them. Prints are shared by all worlds and freed with the last one. */
+const perContext = new Map<PrefabContext, Map<string, THREE.Material>>();
+function release(ctx: PrefabContext): void {
+  const mats = perContext.get(ctx);
+  perContext.delete(ctx);
+  for (const m of mats?.values() ?? []) {
+    // Clones of a print carry their own offset or repeat
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture && !shared.has(v)) v.dispose();
+    m.dispose();
+  }
+  if (perContext.size) return;
+  for (const t of textures.values()) t.dispose();
+  textures.clear();
+  shared.clear();
+}
 /** Materials a prefab makes itself, one per key and world. They run through the world patch like all others. */
 export function custom<T extends THREE.Material>(ctx: PrefabContext, key: string, make: () => T, o: { wind?: boolean } = {}): T {
   let m = perContext.get(ctx);
-  if (!m) perContext.set(ctx, (m = { map: new Map() }));
-  const hit = m.map.get(key);
+  if (!m) {
+    perContext.set(ctx, (m = new Map()));
+    (ctx as Partial<WorldPrefabContext>).onDispose?.(() => release(ctx));
+  }
+  const hit = m.get(key);
   if (hit) return hit as T;
   let mat = make();
   mat.name = `race ${key}`;
   if (ctx.patch) mat = ctx.patch(mat, o);
-  m.map.set(key, mat);
+  m.set(key, mat);
   return mat;
 }
 /** Printed cloth. UV 0..1 covers the picture; `size` in metres keeps the folds at real scale. */

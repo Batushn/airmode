@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { app } from '../../core/app';
-import { L, t } from '../../core/i18n';
+import { L, lang, t } from '../../core/i18n';
 import { progress, route, setSetting, settings } from '../../core/store';
 import type { ChapterId, LessonMeta } from '../../game/lessons/types';
 import { chapters, currentDrone, droneById, launch, lessons, mapInfo } from '../content';
@@ -51,6 +51,9 @@ export function Training() {
   );
 }
 
+/** For lists that run on in one sentence. */
+const lowerFirst = (s: string) => s.slice(0, 1).toLocaleLowerCase(lang.value) + s.slice(1);
+
 function LessonCard({ lesson: l }: { lesson: LessonMeta }) {
   const have = starsOf(l.id), own = settings.value.gameplay.lesson_drone === false;
   const before = l.after.map((id) => lessons.value.find((x) => x.id === id)).filter((x): x is LessonMeta => !!x && !starsOf(x.id));
@@ -61,7 +64,7 @@ function LessonCard({ lesson: l }: { lesson: LessonMeta }) {
       <p class="maps-facts"><span class="maps-diff"><Difficulty value={l.level} label={`${t(L('Difficulty', 'Zorluk'))}: ${t(DIFFICULTY[l.level - 1]!)}`} />{t(DIFFICULTY[l.level - 1]!)}</span><span>{t(L('{n} min', '{n} dk'), { n: l.minutes })}</span><span>{t([L('Acro', 'Acro'), L('Angle', 'Angle'), L('Horizon', 'Horizon')][l.mode] ?? L('Acro', 'Acro'))}</span></p>
       <p>{t(l.blurb)}</p>
       <ol class="star-goals">
-        {l.stars.map((goals, i) => <li key={i} class={have > i ? 'done' : ''}><Stars value={i + 1} size={.95} /><span>{goals.map((g) => t(g)).join(', ')}</span></li>)}
+        {l.stars.map((goals, i) => <li key={i} class={have > i ? 'done' : ''}><Stars value={i + 1} size={.95} /><span>{goals.map((g, k) => (k ? lowerFirst(t(g)) : t(g))).join(', ')}</span></li>)}
       </ol>
       {before.length > 0 && <p class="t-small train-before">{t(L('Easier after: {l}', 'Önce şunu yaparsan kolaylaşır: {l}'), { l: before.map((b) => t(b.title)).join(', ') })}</p>}
       <Toggle label={t(L('Use the lesson’s drone', 'Dersin drone’unu kullan'))} value={!own} onChange={(v) => setSetting('gameplay', { lesson_drone: v })} hint={drone ? t(L('You will fly {d}.', '{d} ile uçacaksın.'), { d: drone.name }) : undefined} />

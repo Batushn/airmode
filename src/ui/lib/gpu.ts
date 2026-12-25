@@ -5,18 +5,18 @@ export interface GpuGuess { quality: QualityLevel; /** Readable name of the grap
 
 const clean = (s: string) => {
   const m = /ANGLE \((?:[^,]+), (.+?)(?:,|\)$)/.exec(s);
-  return (m?.[1] ?? s).replace(/\(R\)|\(TM\)|Direct3D.*|OpenGL.*|Vulkan [\d.]+|\((0x)?[0-9A-F]{4,}\)|vs_\d.*|\/PCIe\/SSE2/gi, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (m?.[1] ?? s).replace(/\(R\)|\(TM\)|Direct3D.*|OpenGL.*|Vulkan [\d.]+|\((0x)?[0-9A-F]{4,}\)|vs_\d.*|\/PCIe\/SSE2/gi, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(\w+) \1\b/i, '$1');
 };
 export function rateGpu(name: string, cores: number, mobile: boolean): QualityLevel {
   const n = name.toLowerCase();
   const num = (re: RegExp) => Number(re.exec(n)?.[1] ?? 0);
   if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'low';
   if (mobile) { const adreno = num(/adreno\D*(\d{3})/); return adreno >= 730 || /apple gpu|immortalis|xclipse 9[2-9]/.test(n) ? 'medium' : 'low'; }
-  const rtx = num(/rtx\s*(?:a|pro )?(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), rx = num(/\brx\s*(\d{3,4})/), arc = num(/arc\D*([ab]\d{3})/);
+  const rtx = num(/rtx\s*(?:a|pro )?(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), rx = num(/\brx\s*(\d{3,4})/), arc = /\barc\b/.test(n);
   if (rtx) return rtx % 100 >= 70 || rtx >= 4060 ? 'ultra' : 'high';
   if (gtx) return gtx >= 1070 ? 'high' : gtx >= 950 ? 'medium' : 'low';
-  if (rx) return rx >= 6700 ? 'ultra' : rx >= 5600 && rx < 9999 ? 'high' : 'medium';
-  if (arc || /arc/.test(n)) return 'high';
+  if (rx) return rx >= 6000 && rx % 1000 >= 700 || rx >= 9000 ? 'ultra' : rx >= 5600 ? 'high' : 'medium';
+  if (arc) return 'high';
   if (/apple m\d+ (pro|max|ultra)|apple m[3-9]/.test(n)) return 'high';
   if (/apple/.test(n)) return 'medium';
   if (/radeon (6[8-9]0m|7[4-9]0m|8[0-9]0m)|iris|780m|890m|xe/.test(n)) return 'medium';

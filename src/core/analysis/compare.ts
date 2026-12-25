@@ -92,10 +92,10 @@ export function compareReports(a: Report, b: Report | null, axis: Axis): Row[] {
     rows.push({ id, label, unit, digits, a: va, b: vb, winner });
   };
   const ax = (r: Report) => r.axes[axis];
-  add('latency', { en: 'Delay to half the step', tr: 'Adımın yarısına gecikme' }, 'ms', 1, (r) => ax(r).step?.latencyMs, 'low');
-  add('rise', { en: 'Rise time', tr: 'Yükselme süresi' }, 'ms', 1, (r) => ax(r).step?.riseMs, 'low');
-  add('overshoot', { en: 'Overshoot', tr: 'Aşım' }, '%', 1, (r) => ax(r).step?.overshoot, 'low', 0.1);
-  add('settle', { en: 'Settling time', tr: 'Oturma süresi' }, 'ms', 0, (r) => ax(r).step?.settleMs, 'low', 0.1);
+  add('latency', { en: 'Behind the stick', tr: 'Stickin gerisinde' }, 'ms', 1, (r) => ax(r).step?.flick.latencyMs, 'low');
+  add('rise', { en: 'Rise time', tr: 'Yükselme süresi' }, 'ms', 1, (r) => ax(r).step?.flick.riseMs, 'low');
+  add('overshoot', { en: 'Overshoot', tr: 'Aşım' }, '%', 1, (r) => ax(r).step?.flick.overshoot, 'low', 0.1);
+  add('settle', { en: 'Settling time', tr: 'Oturma süresi' }, 'ms', 0, (r) => ax(r).step?.flick.settleMs, 'low', 0.1);
   add('tracking', { en: 'Tracking error', tr: 'Takip hatası' }, 'deg/s', 1, (r) => ax(r).tracking, 'low', 0.1);
   add('wash', { en: 'Shaking in propwash', tr: 'Propwash sallantısı' }, 'deg/s', 1, (r) => (r.propwash === null ? null : ax(r).propwash.rms), 'low', 0.1);
   add('noise', { en: 'Noise after the filters', tr: 'Filtre sonrası gürültü' }, 'deg/s', 1, (r) => ax(r).noiseFiltered, 'low', 0.1);

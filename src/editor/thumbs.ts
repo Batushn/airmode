@@ -10,6 +10,7 @@ import { getPrefab, resolveParams } from '../world/prefabs/registry';
 const SIZE = 176;
 /** High above the map: no shadow cascade, no probe volume and hardly any haze reaches this point. */
 const SKY_Y = 1500;
+const TILE = 'tile:';
 
 export class Thumbs {
   private readonly urls = new Map<string, Signal<string | null>>();
@@ -30,10 +31,20 @@ export class Thumbs {
     let s = this.urls.get(id);
     if (!s) {
       this.urls.set(id, (s = signal<string | null>(null)));
-      const def = getPrefab(id);
+      const def = this.find(id);
       if (def) void db.get<Blob>('cache', this.key(def)).catch(() => undefined).then((b) => { if (b) s!.value = URL.createObjectURL(b); else { this.queue.push(id); void this.pump(); } });
     }
     return s;
+  }
+  /** Ground materials are shown on a tile, one repeat of the texture wide. */
+  texture(id: string): Signal<string | null> { return this.get(TILE + id); }
+  private find(id: string): PrefabDef | undefined {
+    if (!id.startsWith(TILE)) return getPrefab(id);
+    const texture = id.slice(TILE.length), name = { en: texture, tr: texture };
+    return {
+      id, name, category: 'prop', needs: () => ({ textures: [texture] }),
+      build: (ctx) => ({ parts: [{ geometry: new THREE.BoxGeometry(2, 0.12, 2), material: ctx.material(texture, { scale: 2 }) }], colliders: [], bounds: new THREE.Box3(new THREE.Vector3(-1, -0.06, -1), new THREE.Vector3(1, 0.06, 1)) }),
+    };
   }
   /** New code or new parameters of a prefab give a new picture. */
   private key(d: PrefabDef): string { return `prefab-thumb/2/${d.id}/${hash(d.build.toString() + JSON.stringify(d.params ?? [])).toString(36)}`; }
@@ -45,7 +56,7 @@ export class Thumbs {
       if (this.paused || document.hidden) { await wait(120); continue; }
       // The newest request is what the user is looking at
       const id = this.queue.pop()!;
-      const def = getPrefab(id);
+      const def = this.find(id);
       if (!def) continue;
       try {
         const blob = await this.shoot(def);

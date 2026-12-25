@@ -69,10 +69,13 @@ export class SunShadows {
   private softness = 0;
   private reversed: boolean;
   private quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private quadCam = new THREE.Camera();
+  private quadCam = new THREE.OrthographicCamera();
   private canSoften: boolean;
   private tmp = new THREE.Vector3();
   private fwd = new THREE.Vector3();
+  private want = new THREE.Vector3();
+  private box = new THREE.Vector4();
+  private clip = new THREE.Matrix4();
 
   constructor(private renderer: THREE.WebGLRenderer, private frame: FrameBlock) {
     this.light.castShadow = true;
@@ -138,7 +141,10 @@ export class SunShadows {
     if (this.filter === 3) {
       this.blockers = new THREE.WebGLRenderTarget(w / 8, h / 8, { format: THREE.RedFormat, type: THREE.FloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     }
+    this.prepare();
   }
+  /** Creates the textures right away. A sky without sun never draws into them, but the materials still bind them. */
+  prepare(): void { for (const t of [this.target, this.blockers]) if (t) this.renderer.initRenderTarget(t); }
 
   private stretch(radii: number[], viewDistance: number): void {
     const last = radii.length - 1;
@@ -162,7 +168,7 @@ export class SunShadows {
 
   clearTile(c: Cascade): void {
     const t = this.tile;
-    this.renderer.state.scissor(new THREE.Vector4(c.viewport.x * t, c.viewport.y * t, t, t));
+    this.renderer.state.scissor(this.box.set(c.viewport.x * t, c.viewport.y * t, t, t));
     this.renderer.clear(false, true, false);
   }
 
@@ -178,7 +184,7 @@ export class SunShadows {
     const due = this.shadow.due;
     due.length = 0;
     let best: Cascade | null = null, bestScore = 1;
-    const want = new THREE.Vector3();
+    const want = this.want;
     for (let i = 0; i < n; i++) {
       const c = this.cascades[i]!;
       c.age += dt;
@@ -221,7 +227,7 @@ export class SunShadows {
     (cam as unknown as { _reversedDepth: boolean })._reversedDepth = this.reversed;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    c.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), THREE.WebGLCoordinateSystem, this.reversed);
+    c.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), THREE.WebGLCoordinateSystem, this.reversed);
     c.frustum.minRadius = texel * 1.6;
     c.age = 0;
     c.valid = true;

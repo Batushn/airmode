@@ -2,7 +2,7 @@
 import { computed, effect, signal, type ReadonlySignal } from '@preact/signals';
 import * as THREE from 'three';
 import { L, t } from '../core/i18n';
-import type { CourseDef, L10n, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
+import type { CourseDef, L10n, MapDef, ObjectDef, PrefabParams, Recording, ResolvedGate, Vec3 } from '../core/types';
 import type { Engine } from '../render/engine';
 import type { ISim } from '../sim/api';
 import { getPrefab } from '../world/prefabs/registry';
@@ -36,8 +36,6 @@ export interface EditorHost {
   sim: ISim | null;
   /** Full-screen element under the panels. Gets the overlay canvas and the pointer events. */
   view: HTMLElement;
-  /** Starts a test flight in the given world and resolves when it runs. */
-  test?(map: MapDef, stage: Stage, course?: string): Promise<void>;
   notify(n: Notice): void;
 }
 /** Everything that survives a test flight or a closed designer. */
@@ -62,11 +60,15 @@ export class Editor {
   readonly save = signal<SaveState>('saved');
   readonly busy = signal<Busy | null>(null);
   readonly line = signal<LineResult | null>(null);
+  /** Changes when a gate of the active course was moved, added or turned. */
+  readonly gateKey = signal('');
   readonly problems = signal<readonly MapProblem[]>([]);
   readonly stats = signal<FrameStats>({ triangles: 0, calls: 0, fps: 0, lights: 0 });
   readonly hints = signal<readonly Hint[]>([]);
   readonly dialog = signal<DialogId>(null);
   readonly panels = signal(true);
+  /** Prefab on the cursor of the place tool. */
+  readonly armed = signal('');
   readonly gizmoMode = signal<GizmoMode>('move');
   readonly topView = signal(false);
   readonly lightStale = signal(false);
@@ -86,6 +88,8 @@ export class Editor {
 
   readonly pointer: Pointer = { x: 0, y: 0, dx: 0, dy: 0, shift: false, alt: false, ctrl: false, touch: false };
   inside = false;
+  /** True while something is being dragged or flown, background work should wait. */
+  get busyHands(): boolean { return this.drag !== null || this.cam.keys.size > 0; }
   private drag: 'tool' | 'look' | 'pan' | 'orbit' | null = null;
   private moved = 0;
   private readonly offs: (() => void)[] = [];
@@ -182,6 +186,7 @@ export class Editor {
     const cur = this.prefs.peek().recent;
     this.patchPrefs({ recent: [prefab, ...cur.filter((x) => x !== prefab)].slice(0, 16) });
     this.place.arm(prefab, params);
+    this.armed.value = prefab;
     this.setTool('place');
     this.refreshHints();
   }
@@ -384,9 +389,25 @@ export class Editor {
     clearTimeout(this.lineTimer);
     this.lineTimer = setTimeout(() => this.refreshCourse(), 160);
   }
-  resolvedGates(): readonly import('../core/types').ResolvedGate[] {
+  resolvedGates(): readonly ResolvedGate[] {
     const c = this.course.peek();
     return c ? this.stage.gates[this.map.courses.indexOf(c)] ?? [] : [];
+  }
+  /** Index of the gate of the active course whose opening is under the cursor, -1 for none. `max` is the distance of whatever else is there. */
+  gateAt({ x, y }: { x: number; y: number }, max = Infinity): number {
+    const eye = this.cam.pos;
+    let best = -1, near = max + 1;
+    this.resolvedGates().forEach((g, i) => {
+      const e = g.matrix.elements, d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
+      if (d >= near) return;
+      const at = (a: number, b: number) => this.overlay.project(e[12] + e[0] * a + e[4] * b, e[13] + e[1] * a + e[5] * b, e[14] + e[2] * a + e[6] * b);
+      const c = at(0, 0), [w, h] = [g.size[0] / 2, g.size[1] / 2];
+      if (!c) return;
+      const quad = [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
+      // Far gates are small: a circle around the middle counts as well
+      if (Math.hypot(c.x - x, c.y - y) < 16 || (quad.every((q) => q !== null) && within(quad, x, y))) { best = i; near = d; }
+    });
+    return best;
   }
   refreshCourse(): void {
     if (this.suspended) return;
@@ -395,7 +416,32 @@ export class Editor {
     const gates = this.resolvedGates();
     const spawn = this.stage.world.spawns[0];
     const near = spawn && gates[0] && spawn.pos.distanceTo(new THREE.Vector3().setFromMatrixPosition(gates[0].matrix)) < 60;
+    this.gateKey.value = `${c?.id} ${c?.laps} ${gates.map((g) => g.matrix.elements.map((v) => v.toFixed(2)).join()).join(' ')}`;
     this.line.value = c && gates.length === c.gates.length ? estimateCourse(c, gates, craftFor(this.map, c), near ? spawn : undefined) : null;
+  }
+
+  /** First object that a flown line runs into. */
+  lineObstacle(rec: Recording): string | null {
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), ray = new THREE.Ray();
+    for (let i = 0; i < rec.data.length; i += rec.stride) {
+      b.set(rec.data[i + 1], rec.data[i + 2], rec.data[i + 3]);
+      if (i) {
+        const d = a.distanceTo(b);
+        if (d < 0.3) continue;
+        ray.origin.copy(a); ray.direction.copy(b).sub(a).divideScalar(d);
+        const hit = this.stage.world.raycast(ray, d);
+        if (hit) return hit.id;
+      }
+      a.copy(b);
+    }
+    return null;
+  }
+  /** Start block on whatever is below the camera, looking the same way. */
+  cameraSpawn(): MapDef['spawns'][number] {
+    const lim = Math.max(1, Math.min(this.map.bounds.radius, this.stage.size / 2) - 1);
+    const x = THREE.MathUtils.clamp(this.cam.pos.x, -lim, lim), z = THREE.MathUtils.clamp(this.cam.pos.z, -lim, lim);
+    const y = this.stage.floorBelow(x, this.cam.pos.y + (this.cam.top ? 200 : 0), z, new Set());
+    return { pos: [X.round(x), X.round(y + 0.1), X.round(z)], yaw: X.round((this.cam.yaw * 180) / Math.PI, 0.1) };
   }
 
   // ── view
@@ -555,9 +601,12 @@ export class Editor {
     this.suspended = true;
     this.cam.keys.clear();
     this.canvas.hidden = true;
+    // What was hidden to work better is there again in the air
+    if (this.hidden.peek().size) this.stage.apply(this.map, new Set());
   }
   resume(): void {
     this.stage.restore();
+    this.stage.apply(this.map, this.hidden.peek());
     this.canvas.hidden = false;
     this.suspended = false;
     this.applyLens();
@@ -580,3 +629,13 @@ export function overview(map: MapDef): CameraState {
   return { pos: p, yaw, pitch: -0.36, dist: r * 1.1, top: false, topHeight: 300 };
 }
 export { getPrefab, isCircuit, patchCourse };
+
+/** Is a point inside a polygon on the screen? */
+function within(poly: readonly { x: number; y: number }[], x: number, y: number): boolean {
+  let odd = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+  }
+  return odd;
+}

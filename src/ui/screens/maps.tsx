@@ -31,8 +31,9 @@ export function Maps() {
   const list = useMemo(() => all.filter((m) => (cat.value === 'all' || (cat.value === 'mine' ? m.user : m.category === cat.value)) && (scale.value === 'any' || m.scale === scale.value) && (!level.value || m.difficulty === level.value)), [all, cat.value, scale.value, level.value]);
   const [id, setId] = useState(route.value.arg ?? all[0]?.id);
   const map = list.find((m) => m.id === id) ?? list[0];
-  const [course, setCourse] = useState<string>('');
-  useEffect(() => { setCourse(''); }, [map?.id]);
+  const first = (m: MapInfo | undefined) => (m?.category === 'race' ? m.courses[0]?.id ?? '' : '');
+  const [course, setCourse] = useState<string>(() => first(map));
+  useEffect(() => { setCourse(first(map)); }, [map?.id]);
   useEffect(() => { app.showroom(null, 'hidden'); }, []);
   const def = useMapDef(map);
   const drawn = def?.courses.find((c) => c.id === course) ?? def?.courses[0];

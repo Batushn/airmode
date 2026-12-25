@@ -69,6 +69,11 @@ impl Imu {
         self.up()[2]
     }
 
+    /// Smoothed accelerometer value along the thrust axis, g.
+    pub fn load(&self) -> f32 {
+        self.acc_mean[2]
+    }
+
     /// Smoothed acceleration without gravity, m/s^2: east, north, up.
     pub fn earth_acceleration(&self) -> [f32; 3] {
         const G: f32 = 9.80665;
@@ -300,8 +305,8 @@ mod tests {
         for f in &mut imu.acc_lpf {
             f.seed(0.0);
         }
-        imu.acc_lpf[2].seed(1.414_213_5);
-        imu.acc_mean = [0.0, 0.0, 1.414_213_5];
+        imu.acc_lpf[2].seed(core::f32::consts::SQRT_2);
+        imu.acc_mean = [0.0, 0.0, core::f32::consts::SQRT_2];
         let [e, n, u] = imu.earth_acceleration();
         assert!((e - 9.8).abs() < 0.05 && n.abs() < 0.05 && u.abs() < 0.05, "{e} {n} {u}");
     }

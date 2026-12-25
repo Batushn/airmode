@@ -100,7 +100,7 @@ export class Build {
   tex(id: string, o: MaterialOpts = {}): Surf {
     const { tint, ...rest } = o, opts: MaterialOpts = { variation: 0.35, ...rest, vertexColors: true };
     if (tint) _c.set(tint);
-    return { id: `t:${id}:${JSON.stringify(opts)}`, material: this.ctx.material(id, opts), uv: o.triplanar === false ? 'm' : 'none', vc: true, tone: tint ? [_c.r, _c.g, _c.b] : [1, 1, 1] };
+    return { id: `t:${id}:${JSON.stringify(opts)}`, material: this.dry ? this.ctx.material(id, opts) : exposed(this.ctx, id, opts), uv: o.triplanar === false ? 'm' : 'none', vc: true, tone: tint ? [_c.r, _c.g, _c.b] : [1, 1, 1] };
   }
   /** Texture set mapped with UVs in metres, so grain and weave follow each piece. */
   tuv(id: string, o: MaterialOpts = {}): Surf { return { ...this.tex(id, { ...o, triplanar: false }), grainV: GRAIN_V.has(id) }; }
@@ -538,6 +538,22 @@ export class Build {
     }
     return { parts, colliders: this.colliders, bounds, ...(this.openings.length ? { openings: this.openings } : {}), ...(this.lights.length ? { lights: this.lights } : {}), ...(this.nodes.length ? { nodes: this.nodes } : {}) };
   }
+}
+
+/**
+ * Some photographed sets are much darker than the real surface (white plaster reflects 60 to 80 % of the light, its texture 25 %).
+ * Vertex colours cannot brighten, so these sets get a copy of the world material with a factor. One factor per set: no extra draw calls.
+ */
+const GAIN: Record<string, number> = {
+  white_plaster_02: 2.4, beige_wall_001: 1.7, worn_cracked_plaster: 1.9, concrete_wall_001: 1.45, concrete_wall_008: 1.5, concrete_slab_wall: 1.2, concrete_pavers: 2, brick_pavement_02: 2.1, concrete_floor_worn_001: 1.7, red_brick: 1.15, worn_asphalt: 1.3,
+};
+const brighter = new WeakMap<PrefabContext, Map<string, THREE.MeshStandardMaterial>>();
+function exposed(ctx: PrefabContext, id: string, opts: MaterialOpts): THREE.Material {
+  const base = ctx.material(id, opts), gain = GAIN[id];
+  if (!gain) return base;
+  let all = brighter.get(ctx); if (!all) brighter.set(ctx, (all = new Map()));
+  let m = all.get(base.uuid); if (!m) { m = base.clone(); m.color.multiplyScalar(gain); all.set(base.uuid, m); }
+  return m;
 }
 
 const DRY: Surf = { id: 'dry', material: new THREE.MeshBasicMaterial(), uv: 'none', vc: false, tone: [1, 1, 1] };

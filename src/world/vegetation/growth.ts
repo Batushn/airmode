@@ -2,7 +2,7 @@
 import { Rng, clamp, lerp } from './rand';
 import { Plant, type Sample, type V3, add, clumpTargets, colonize, cross, len, norm, side, sub } from './skeleton';
 
-export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow';
+export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow' | 'palm' | 'hedge';
 
 const UP: V3 = [0, 1, 0];
 const rad = Math.PI / 180;
@@ -41,15 +41,15 @@ function pine(rng: Rng, h: number): Plant {
       const tilt = lerp(-6, 48, Math.pow(c, 1.3)) * rad + rng.spread(0.2);
       const a = turn + (i / n) * 6.283 + rng.spread(0.45);
       const b = p.branch(trunk, y / (h * 0.97), { dir: azimuth(a, tilt), length: L, r0: 0.011 + L * 0.0115, r1: 0.006, segments: Math.max(3, Math.round(L / 0.55)), gnarl: 0.16, pull: (t) => lerp(-0.06, 0.34, t) });
-      const subs = Math.max(2, Math.round(L * 2.3));
+      const subs = Math.max(3, Math.round(L * 3.1));
       for (let k = 0; k < subs; k++) {
-        const t = lerp(0.34, 0.97, (k + rng.next() * 0.7) / subs);
+        const t = lerp(0.3, 0.97, (k + rng.next() * 0.7) / subs);
         const at = p.at(b, t);
         const s = p.branch(b, t, { dir: norm(add(add(at.dir, side(at.dir, rng.range(-0.35, 0.55) + (k % 2 ? Math.PI : 0)), 0.95), UP, 0.15)), length: L * rng.range(0.2, 0.36) * (1.25 - t * 0.6), r0: 0.011, r1: 0.004, segments: 2, gnarl: 0.3, tropism: 0.4 });
-        for (const q of [0.5, 0.8, 1]) tuft(p, p.at(s, q), q === 1 ? 2 : 1, rng.range(0.46, 0.64), 0.4);
+        for (const q of [0.4, 0.7, 1]) tuft(p, p.at(s, q), q === 1 ? 3 : 1, rng.range(0.36, 0.52), 0.35);
       }
-      tuft(p, p.at(b, 1), 3, rng.range(0.5, 0.66), 0.45);
-      tuft(p, p.at(b, 0.82), 1, 0.55, 0.5);
+      tuft(p, p.at(b, 1), 4, rng.range(0.42, 0.56), 0.4);
+      tuft(p, p.at(b, 0.84), 2, 0.46, 0.45);
     }
   }
   tuft(p, p.at(trunk, 1), 5, 0.6, 0.6);
@@ -59,8 +59,8 @@ function pine(rng: Rng, h: number): Plant {
 function tuft(p: Plant, at: Sample, n: number, size: number, up: number): void {
   const rng = p.rng;
   for (let i = 0; i < n; i++) {
-    const d = norm(add(lean(at.dir, n === 1 ? rng.range(0.1, 0.7) : rng.range(0.15, 0.85), rng.range(0, 6.28)), UP, up * rng.range(0.4, 1.3)));
-    p.card(at, d, flatSide(d, rng.range(-1.2, 1.2)), size * rng.range(0.85, 1.15), rng.int(4));
+    const d = norm(add(lean(at.dir, n === 1 ? rng.range(0.2, 0.9) : rng.range(0.25, 1.15), rng.range(0, 6.28)), UP, up * rng.range(0.2, 1.3)));
+    p.card(at, d, flatSide(d, rng.range(-1.57, 1.57)), size * rng.range(0.85, 1.15), rng.int(4));
   }
 }
 
@@ -68,10 +68,10 @@ function spruce(rng: Rng, h: number): Plant {
   const p = new Plant(rng);
   p.flexLength = 3;
   const crown = rng.range(0.035, 0.1) + (h > 16 ? 0.03 : 0);
-  const trunk = p.branch(-1, 0, { dir: [rng.spread(0.02), 1, rng.spread(0.02)], length: h, r0: h * 0.0125, r1: 0.012, segments: Math.round(h / 0.9), gnarl: 0.008, tropism: 0.03, taper: 0.95 });
+  const trunk = p.branch(-1, 0, { dir: [rng.spread(0.02), 1, rng.spread(0.02)], length: h, r0: h * 0.0104, r1: 0.008, segments: Math.round(h / 0.9), gnarl: 0.008, tropism: 0.03, taper: 0.95 });
   const R = h * rng.range(0.15, 0.185);
   let turn = rng.range(0, 6.28);
-  const gap = clamp(h * 0.032, 0.24, 0.62);
+  const gap = clamp(h * 0.027, 0.22, 0.52);
   for (let y = crown * h; y < h * 0.975;) {
     const c = (y / h - crown) / (1 - crown);
     const n = c > 0.9 ? 4 : 5 + rng.int(3);
@@ -83,18 +83,18 @@ function spruce(rng: Rng, h: number): Plant {
         dir: azimuth(turn + (i / n) * 6.283 + rng.spread(0.25), tilt), length: L, r0: 0.008 + L * 0.0085, r1: 0.004, segments: Math.max(2, Math.round(L / 0.6)), gnarl: 0.05,
         pull: (t) => (t < 0.55 ? -0.09 : 0.2) * (1 - c),
       });
-      const m = Math.max(1, Math.round(L / 0.34));
+      const m = Math.max(1, Math.round(L / 0.3));
       for (let k = 0; k < m; k++) {
-        const t = lerp(L > 1.2 ? 0.22 : 0.1, 0.94, (k + 0.5) / m);
+        const t = lerp(L > 1.2 ? 0.12 : 0.06, 0.94, (k + 0.5) / m);
         const at = p.at(b, t);
         const s0 = flatSide(at.dir, 0);
-        const size = clamp(L * 0.42 * (1.15 - t * 0.55), 0.3, 0.92) * rng.range(0.85, 1.15);
+        const size = clamp(L * 0.4 * (1.15 - t * 0.55) * (t < 0.3 ? 0.78 : 1), 0.28, 0.82) * rng.range(0.82, 1.18);
         for (const q of [-1, 1]) {
           const d = norm(add(add(at.dir, s0, q * rng.range(0.7, 1.15)), UP, -0.22 + rng.spread(0.16)));
           p.card(at, d, flatSide(d, rng.spread(0.45)), size, rng.int(4));
         }
         // the curtains that hang from the older branches
-        if (c < 0.8 && rng.chance(0.5)) { const d = norm([at.dir[0] * 0.5 + rng.spread(0.3), -0.9, at.dir[2] * 0.5 + rng.spread(0.3)]); p.card(at, d, side(d, rng.range(0, 3.1)), size * 0.75, rng.int(4)); }
+        if (c < 0.85 && rng.chance(t < 0.35 ? 0.8 : 0.5)) { const d = norm([at.dir[0] * 0.5 + rng.spread(0.3), -0.9, at.dir[2] * 0.5 + rng.spread(0.3)]); p.card(at, d, side(d, rng.range(0, 3.1)), size * 0.75, rng.int(4)); }
       }
       const tip = p.at(b, 0.9);
       p.card(tip, norm(add(tip.dir, UP, 0.12)), flatSide(tip.dir, rng.spread(0.4)), clamp(L * 0.45, 0.3, 0.75), rng.int(4));
@@ -113,7 +113,7 @@ function birch(rng: Rng, h: number): Plant {
   const trunk = p.branch(-1, 0, { dir: [rng.spread(0.09), 1, rng.spread(0.09)], length: h * 0.98, r0: h * 0.0095, r1: 0.008, segments: Math.round(h / 0.75), gnarl: 0.05, tropism: 0.045, taper: 0.9 });
   const R = h * rng.range(0.17, 0.215);
   let turn = rng.range(0, 6.28);
-  const n = Math.round(h * 2.9);
+  const n = Math.round(h * 3.3);
   for (let i = 0; i < n; i++) {
     const c = Math.pow((i + rng.next()) / n, 0.92);
     turn += 2.4 + rng.spread(0.5);
@@ -122,15 +122,15 @@ function birch(rng: Rng, h: number): Plant {
       dir: azimuth(turn, lerp(38, 62, c) * rad + rng.spread(0.15)), length: L * 1.12, r0: 0.007 + L * 0.0092, r1: 0.004, segments: Math.max(3, Math.round(L / 0.5)), gnarl: 0.13,
       pull: (t) => lerp(0.05, -0.62, t * t),
     });
-    const subs = Math.max(2, Math.round(L * 2.4));
+    const subs = Math.max(3, Math.round(L * 2.7));
     for (let k = 0; k < subs; k++) {
-      const t = lerp(0.28, 1, (k + rng.next()) / subs);
+      const t = lerp(0.24, 1, (k + rng.next()) / subs);
       const at = p.at(b, t);
       const s = p.branch(b, t, { dir: norm(add(add(at.dir, side(at.dir, rng.range(0, 6.28)), 0.9), UP, 0.1)), length: rng.range(0.6, 1.15) * (0.6 + L * 0.2), r0: 0.007, r1: 0.0025, segments: 3, gnarl: 0.25, pull: (u) => -1.1 * u });
-      for (const q of [0.32, 0.6, 0.85, 1]) {
+      for (const q of [0.22, 0.45, 0.66, 0.85, 1]) {
         const w = p.at(s, q);
         const d = norm(add(lean(w.dir, rng.range(0.1, 0.6), rng.range(0, 6.28)), UP, -0.35 - 0.3 * q));
-        p.card(w, d, side(d, rng.range(0, 3.14)), rng.range(0.5, 0.72), rng.int(4));
+        p.card(w, d, side(d, rng.range(0, 3.14)), rng.range(0.44, 0.66), rng.int(4));
       }
     }
   }
@@ -324,6 +324,56 @@ function willow(rng: Rng, h: number): Plant {
   return p;
 }
 
+/** Feather palm: a bare column, a crown of arching leaves and a skirt of dead ones. */
+function palm(rng: Rng, h: number): Plant {
+  const p = new Plant(rng);
+  p.flexLength = 6;
+  const bow = rng.range(0.04, 0.2), a = rng.range(0, 6.28);
+  const trunk = p.branch(-1, 0, { dir: norm([Math.cos(a) * bow, 1, Math.sin(a) * bow]), length: h * 0.98, r0: 0.17 + h * 0.004, r1: 0.12 + h * 0.002, segments: Math.max(6, Math.round(h / 0.7)), gnarl: 0.012, tropism: bow * 0.16, taper: 1.6 });
+  const L = clamp(1.9 + h * 0.13, 2.1, 3.5);
+  const green = 40 + rng.int(9), dead = 9 + rng.int(8);
+  for (let i = 0; i < green + dead; i++) {
+    const old = i >= green, c = old ? 1 : i / green;
+    const turn = i * 2.39996 + rng.spread(0.18);
+    const tilt = old ? rng.range(-1.35, -0.8) : lerp(1.4, -0.42, Math.pow(c, 0.85)) + rng.spread(0.1);
+    const at = p.at(trunk, old ? rng.range(0.93, 0.97) : lerp(1, 0.965, c));
+    const d = azimuth(turn, tilt), out: V3 = [Math.cos(turn) * 0.1, 0, Math.sin(turn) * 0.1];
+    const from: Sample = { ...at, pos: add(at.pos, out) };
+    const size = L * rng.range(0.88, 1.08) * (old ? 0.8 : lerp(0.82, 1, clamp(c * 4, 0, 1)));
+    p.card(from, d, flatSide(d, rng.spread(old ? 0.8 : 0.3)), size, old ? 3 : rng.int(3));
+  }
+  return p;
+}
+
+/** Clipped hedge: a box of leaves with an uneven skin around a row of thin stems. */
+export function growHedge(seed: number, height: number, length: number, width: number): Plant {
+  const rng = new Rng(seed);
+  const p = new Plant(rng);
+  p.flexLength = 1.5;
+  const n = Math.max(2, Math.round(length / 0.45));
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n - 0.5) * (length - 0.2) + rng.spread(0.08);
+    for (let k = 0; k < 2; k++) p.branch(-1, 0, { dir: norm([rng.spread(0.35), 1, rng.spread(0.35)]), length: height * rng.range(0.6, 0.85), r0: 0.016, r1: 0.004, segments: 4, gnarl: 0.3 }, [x, 0, rng.spread(width * 0.15)]);
+  }
+  const at = (pos: V3): Sample => ({ pos, dir: UP, r: 0.004, dist: 0, bend: 0.2 + 0.3 * (pos[1] / height), phase: rng.next() });
+  const leaf = clamp(0.24 + 0.03 * height, 0.24, 0.32);
+  const hx = length / 2, hz = width / 2;
+  const put = (pos: V3, out: V3): void => {
+    const wave = 0.03 * Math.sin(pos[0] * 2.3 + seed) + 0.025 * Math.sin(pos[1] * 3.1 + pos[0] * 1.1);
+    const d = norm(add(add(out, [rng.spread(1), rng.spread(0.9) + 0.35, rng.spread(1)], 0.8), UP, 0.2));
+    const q = add(pos, out, wave - leaf * rng.range(0.55, 0.85));
+    p.card(at(q), d, side(d, rng.range(0, 3.14)), leaf * rng.range(0.8, 1.2), rng.int(4));
+  };
+  const each = (area: number, density: number, f: () => void): void => { for (let i = 0, m = Math.round(area * density); i < m; i++) f(); };
+  for (const s of [-1, 1]) {
+    each(length * height, 34, () => put([rng.spread(hx), height * rng.range(0.04, 1), s * hz], [0, 0, s]));
+    each(width * height, 34, () => put([s * hx, height * rng.range(0.04, 1), rng.spread(hz)], [s, 0, 0]));
+  }
+  each(length * width, 40, () => put([rng.spread(hx), height, rng.spread(hz)], UP));
+  for (const c of p.cards) if (cross(c.side, c.dir)[1] < 0) c.side = [-c.side[0], -c.side[1], -c.side[2]];
+  return p;
+}
+
 export function growPlant(habit: Habit, seed: number, height: number): Plant {
   const rng = new Rng(seed);
   let p: Plant;
@@ -340,6 +390,8 @@ export function growPlant(habit: Habit, seed: number, height: number): Plant {
     case 'willow': p = willow(rng, height); break;
     case 'bush': p = shrub(rng, height, false); break;
     case 'hazel': p = shrub(rng, height, true); break;
+    case 'palm': p = palm(rng, height); break;
+    case 'hedge': return growHedge(seed, height, 2, 0.6);
   }
   // cards face up, so that snow and the glossy side of leaves are on top
   for (const c of p.cards) if (cross(c.side, c.dir)[1] < 0) c.side = [-c.side[0], -c.side[1], -c.side[2]];

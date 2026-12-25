@@ -79,6 +79,8 @@ pub struct Mixer {
     pub motor: [f32; 4],
     /// Throttle after curve, limit and boost, Betaflight's `mixerThrottle`.
     pub throttle: f32,
+    /// What the motors share after airmode and limits, in the units of `MixInput::autopilot_throttle`.
+    pub collective: f32,
     pub saturated: bool,
 }
 
@@ -232,6 +234,7 @@ impl Mixer {
         }
         if let Some(t) = c.autopilot_throttle {
             throttle = t;
+            self.throttle = t;
         }
 
         let mix_range = max - lowest;
@@ -253,9 +256,11 @@ impl Mixer {
                 low = low.min(*m);
                 high = high.max(*m);
             }
-            throttle = clampf(throttle, -low, 1.0 - high);
+            // the dynamic mixer can ask for more than the range has: the lower limit wins, as in the C function
+            throttle = if throttle < -low { -low } else { throttle.min(1.0 - high) };
         }
 
+        self.collective = throttle;
         for i in 0..4 {
             let out = self.thrust_linearization(mix[i] + throttle * throttle_share[i]);
             let out = clampf(min + range * out, min, min + range);
@@ -297,6 +302,7 @@ impl Mixer {
 
     pub fn stop(&mut self) {
         self.motor = [0.0; 4];
+        self.collective = 0.0;
         self.saturated = false;
     }
 }

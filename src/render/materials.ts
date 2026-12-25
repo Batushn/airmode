@@ -39,6 +39,8 @@ export class Materials {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
   private live = new Set<THREE.Material>();
   private waiting = new Set<Promise<unknown>>();
+  /** Texture sets each cached material is made of. */
+  private made = new WeakMap<THREE.Material, TextureId[]>();
   private bound = new Map<TextureId, { info: LoadedTextureSet['info']; slots: Record<'a' | 'n' | 'r', THREE.IUniform<THREE.Texture>> }>();
 
   constructor(private assets: Assets, private shared: PatchShared) {}
@@ -51,6 +53,7 @@ export class Materials {
         name: texture, color: opts.tint ?? '#ffffff', roughness: opts.roughness ?? 1, metalness: opts.metalness ?? 1,
         vertexColors: opts.vertexColors ?? false, alphaTest: opts.alphaTest ?? 0, side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
       });
+      this.made.set(m, over ? [texture, opts.overlay!.texture] : [texture]);
       const pattern = PATTERN.test(texture);
       const own: Record<string, THREE.IUniform> = {
         amAlb: base.slots.a, amNrm: base.slots.n, amArm: base.slots.r,
@@ -104,14 +107,21 @@ export class Materials {
   /** @internal called by the engine when settings change the shaders */
   recompile(): void { for (const m of this.live) { m.needsUpdate = true; const d = m.userData.depthMaterial as THREE.Material | undefined; if (d) d.needsUpdate = true; } }
   /** @internal binds the maps again after Assets dropped or lost them */
-  reload(): void { for (const id of [...this.bound.keys()]) this.stream(id); }
+  reload(): void {
+    for (const [id, { slots }] of this.bound) {
+      const p = this.assets.placeholder(id);
+      slots.a.value = p.albedo; slots.n.value = p.normal; slots.r.value = p.arm;
+      this.stream(id);
+    }
+  }
 
   /** Forgets cached materials nobody draws any more. Call it after a map was disposed. */
   trim(scene: THREE.Object3D): void {
     const used = new Set<THREE.Material>();
     scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (Array.isArray(m)) m.forEach((x) => used.add(x)); else if (m) used.add(m); });
     for (const [k, m] of this.cache) if (!used.has(m)) { this.cache.delete(k); m.dispose(); }
-    this.bound.clear();
+    const sets = new Set([...this.cache.values()].flatMap((m) => this.made.get(m) ?? []));
+    for (const id of this.bound.keys()) if (!sets.has(id)) this.bound.delete(id);
   }
   dispose(): void { for (const m of [...this.live]) m.dispose(); this.cache.clear(); this.bound.clear(); }
 

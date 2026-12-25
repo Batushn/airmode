@@ -60,21 +60,23 @@ const WARN = {
 const MODES = ['ACRO', 'ANGL', 'HOR', 'ALTH', 'POSH', 'TRNR', '3D'];
 const FPS = 30;
 
+const GLYPH_OP = 1, LINE_OP = 2, BOX_OP = 3;
 /** Command list of one picture. Reused, so drawing does not allocate. */
 class List {
   readonly a = new Float32Array(6144);
   n = 0;
-  add(...v: number[]): void { for (const x of v) this.a[this.n++] = x; }
+  glyph(i: number, x: number, y: number, tint: number): void { const { a } = this; a[this.n++] = GLYPH_OP; a[this.n++] = i; a[this.n++] = x; a[this.n++] = y; a[this.n++] = tint; }
+  line(x0: number, y0: number, x1: number, y1: number, weight: number): void { const { a } = this; a[this.n++] = LINE_OP; a[this.n++] = x0; a[this.n++] = y0; a[this.n++] = x1; a[this.n++] = y1; a[this.n++] = weight; }
+  box(cx: number, cy: number, r: number, vx: number, vy: number): void { const { a } = this; a[this.n++] = BOX_OP; a[this.n++] = cx; a[this.n++] = cy; a[this.n++] = r; a[this.n++] = vx; a[this.n++] = vy; }
   same(o: List): boolean {
     if (o.n !== this.n) return false;
     for (let i = 0; i < this.n; i++) if (o.a[i] !== this.a[i]) return false;
     return true;
   }
 }
-const GLYPH_OP = 1, LINE_OP = 2, BOX_OP = 3;
 
 /** Where the character grid lies on the canvas, device pixels. The cell grows with settings.osd.scale. */
-interface Grid { cw: number; ch: number; x0: number; y0: number; w: number; h: number }
+interface Grid { cw: number; ch: number; x0: number; y0: number; w: number; h: number; /** Cell width without settings.osd.scale */ unit: number }
 function gridFor(width: number, height: number, scale: number): Grid {
   // Cells keep the 2:3 shape of the digital grid. On very wide screens the display stays in the middle where the pilot looks.
   const w = Math.min(width, height * 2.05);
@@ -84,14 +86,21 @@ function gridFor(width: number, height: number, scale: number): Grid {
   const snap = Math.round(cw / 12) * 12;
   if (snap > 0 && Math.abs(snap / cw - 1) < 0.07) cw = snap;
   cw = Math.max(5, Math.round(cw));
-  return { cw, ch: Math.round(cw * 1.5), x0: (width - w) / 2, y0: 0, w, h: height };
+  return { cw, ch: Math.round(cw * 1.5), x0: (width - w) / 2, y0: 0, w, h: height, unit };
 }
 /** Thirds of the picture grow from their own border, so nothing leaves the screen when the text is scaled up. */
 function place(g: Grid, col: number, row: number, wide: number, tall: number): [number, number] {
   const mx = col + wide / 2, my = row + tall / 2;
   const x = mx < 18 ? g.x0 + col * g.cw : mx > 35 ? g.x0 + g.w - (OSD_COLS - col) * g.cw : g.x0 + g.w / 2 + (col - OSD_COLS / 2) * g.cw;
-  const y = my < 7 ? g.y0 + row * g.ch : my > 13 ? g.y0 + g.h - (OSD_ROWS - row) * g.ch : g.y0 + g.h / 2 + (row - OSD_ROWS / 2) * g.ch;
+  const y = my < 5.5 ? g.y0 + row * g.ch : my > 13 ? g.y0 + g.h - (OSD_ROWS - row) * g.ch : g.y0 + g.h / 2 + (row - OSD_ROWS / 2) * g.ch;
   return [Math.round(x), Math.round(y)];
+}
+
+/** Top left corner of an element. The grid has no middle row, but a crosshair in the middle has to mark the exact centre of the camera picture. */
+function locate(g: Grid, e: OsdElement, i: OsdElementInfo): [number, number] {
+  if (!i.centered) return place(g, e.x, e.y, i.w, i.h);
+  const middle = e.x === 26 && (e.y === 9 || e.y === 10);
+  return middle ? [Math.round(g.x0 + (g.w - i.w * g.cw) / 2), Math.round(g.y0 + (g.h - i.h * g.ch) / 2)] : place(g, e.x - (i.w - 1) / 2, e.y - (i.h - 1) / 2, i.w, i.h);
 }
 
 const fonts = new Map<string, Font>();
@@ -114,11 +123,8 @@ class Painter {
   private x = 0;
   private y = 0;
   constructor(readonly list: List, readonly grid: Grid, readonly color: boolean) {}
-  at(e: { x: number; y: number }, w: number, h: number): void { [this.x, this.y] = place(this.grid, e.x, e.y, w, h); }
   moveTo(x: number, y: number): void { this.x = x; this.y = y; }
-  get left(): number { return this.x; }
-  get top(): number { return this.y; }
-  put(name: string, col: number, row = 0, tint = 0): void { const g = GLYPH[name]; if (g) this.list.add(GLYPH_OP, g, this.x + col * this.grid.cw, this.y + row * this.grid.ch, this.color ? tint : 0); }
+  put(name: string, col: number, row = 0, tint = 0): void { const g = GLYPH[name]; if (g) this.list.glyph(g, this.x + col * this.grid.cw, this.y + row * this.grid.ch, this.color ? tint : 0); }
   text(s: string, col: number, row = 0, tint = 0): number { let i = col; for (const c of s) this.put(c, i++, row, tint); return i; }
   /** Right-aligned number in `width` characters. Returns the next column. */
   num(v: number, col: number, width: number, decimals = 0, row = 0, tint = 0, pad = ' '): number {
@@ -157,8 +163,8 @@ function compose(p: Painter, s: OsdSettings, st: Float32Array, ex: OsdExtra, m: 
     if (!e.on && !all) continue;
     const info = INFO.get(e.id);
     if (!info) continue;
-    p.at(info.centered ? { x: e.x - (info.w - 1) / 2, y: e.y - (info.h - 1) / 2 } : e, info.w, info.h);
-    const x = p.left, y = p.top;
+    const [x, y] = locate(g, e, info);
+    p.moveTo(x, y);
     switch (e.id) {
       case 'rssi': {
         const weak = ex.rssiDbm !== undefined ? ex.rssiDbm < -98 : ex.signal < 0.25;
@@ -195,7 +201,7 @@ function compose(p: Painter, s: OsdSettings, st: Float32Array, ex: OsdExtra, m: 
       case 'motor_rpm':
         // Laid out like the quad seen from above, in hundreds of rpm.
         for (const [i, col, row] of [[3, 0, 0], [1, 4, 0], [2, 0, 1], [0, 4, 1]]) p.num(Math.min(999, Math.abs(st[S.rpm0 + i]) / 100), col, 3, 0, row);
-        p.put('u_rpm', 7, 1);
+        p.put('u_x100', 7, 1);
         break;
       case 'craft_name': p.text(upper(ex.craftName).slice(0, 16), 0); break;
       case 'crosshair': p.put('s_x0', 0); p.put('s_x1', 1); p.put('s_x2', 2); break;
@@ -246,13 +252,13 @@ function horizon(p: Painter, st: Float32Array, x: number, y: number, w: number, 
   for (let mark = Math.ceil((-22 - pitch) / 10) * 10; mark <= 22 - pitch; mark += 10) {
     const off = -(mark + pitch) * perDeg, main = mark === 0;
     const from = cw * (main ? 2.2 : 3.2), to = main ? w / 2 : cw * 4.4;
-    for (const side of [-1, 1]) l.add(LINE_OP, cx + side * from * cos + off * sin, cy - side * from * sin + off * cos, cx + side * to * cos + off * sin, cy - side * to * sin + off * cos, main ? 1 : 0.6);
+    for (const side of [-1, 1]) l.line(cx + side * from * cos + off * sin, cy - side * from * sin + off * cos, cx + side * to * cos + off * sin, cy - side * to * sin + off * cos, main ? 1 : 0.6);
   }
-  l.add(LINE_OP, x - cw * 0.9, cy, x - cw * 0.1, cy, 1);
-  l.add(LINE_OP, x + w + cw * 0.1, cy, x + w + cw * 0.9, cy, 1);
+  l.line(x - cw * 0.9, cy, x - cw * 0.1, cy, 1);
+  l.line(x + w + cw * 0.1, cy, x + w + cw * 0.9, cy, 1);
 }
 
-/** Compass tape: letters and ticks slide past a marker. */
+/** Compass tape: letters and ticks slide past a marker above the heading. */
 function compass(p: Painter, st: Float32Array, cx: number, y: number): void {
   const { cw, ch } = p.grid, wide = 5.5 * cw, perDeg = (cw * 3) / 45;
   const yaw = Math.round((((st[S.att_yaw] % 360) + 360) % 360) * 2) / 2;
@@ -264,23 +270,22 @@ function compass(p: Painter, st: Float32Array, cx: number, y: number): void {
       const name = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][d / 45];
       p.moveTo(Math.round(cx + dx - (name.length * cw) / 2), Math.round(y));
       p.text(name, 0);
-    } else p.list.add(LINE_OP, Math.round(cx + dx), y + ch * 0.42, Math.round(cx + dx), y + ch * 0.64, 0.7);
+    } else p.list.line(Math.round(cx + dx), y + ch * 0.42, Math.round(cx + dx), y + ch * 0.64, 0.7);
   }
-  p.moveTo(Math.round(cx - cw / 2), Math.round(y + ch * 0.86));
-  p.put('s_down', 0);
-  p.moveTo(Math.round(cx - cw * 1.5), Math.round(y + ch * 1.55));
-  p.num(yaw % 360, 0, 3, 0, 0, 0, '0');
+  p.list.line(Math.round(cx), y + ch * 0.95, Math.round(cx), y + ch * 1.12, 1);
+  p.moveTo(Math.round(cx - cw * 1.5), Math.round(y + ch));
+  p.num(Math.round(yaw) % 360, 0, 3, 0, 0, 0, '0');
 }
 
 const MODE_AXES = { 1: ['yaw', 'pitch', 'roll', 'throttle'], 2: ['yaw', 'throttle', 'roll', 'pitch'], 3: ['roll', 'pitch', 'yaw', 'throttle'], 4: ['roll', 'throttle', 'yaw', 'pitch'] } as const;
 function sticks(p: Painter, mode: 1 | 2 | 3 | 4, v: Sticks): void {
-  const { cw, ch } = p.grid, size = cw * 5.4;
+  // Not scaled with the text, else they would meet the numbers in the corners.
+  const { unit, x0, w, h } = p.grid, size = unit * 5.4;
   MODE_AXES[mode].forEach((_, i, axes) => {
     if (i % 2) return;
-    const [x, y] = place(p.grid, i === 0 ? 15 : 32, 15, 6, 4);
     const val = (a: (typeof axes)[number]): number => (a === 'throttle' ? v.throttle * 2 - 1 : v[a]);
-    const cx = x + cw * 3, cy = y + ch * 2.3;
-    p.list.add(BOX_OP, cx, cy, size / 2, Math.round(val(axes[i]) * 40) / 40, Math.round(val(axes[i + 1]) * 40) / 40);
+    const cx = Math.round(x0 + w / 2 + (i === 0 ? -8.5 : 8.5) * unit), cy = Math.round(h - 4.05 * unit);
+    p.list.box(cx, cy, size / 2, Math.round(val(axes[i]) * 40) / 40, Math.round(val(axes[i + 1]) * 40) / 40);
   });
 }
 
@@ -410,7 +415,9 @@ export function drawPreview(canvas: HTMLCanvasElement, s: OsdSettings, o: { all?
   }
   const boxes: OsdBox[] = [];
   for (const e of s.elements) {
-    const r = elementRect(e), [x, y] = place(grid, r.x, r.y, r.w, r.h);
+    const r = INFO.get(e.id);
+    if (!r) continue;
+    const [x, y] = locate(grid, e, r);
     if (e.on || o.all) {
       const list = new List();
       compose(new Painter(list, grid, s.font === 'digital'), { ...s, sticks: false, elements: [e] }, state, extra, fresh(), 0, true);

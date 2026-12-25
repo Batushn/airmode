@@ -45,6 +45,9 @@ function compact<T extends object>(o: T): T {
   return o;
 }
 
+/** Like compact, but the compiler complains when a field of the type is not mentioned: whoever adds one has to decide here how to read it. */
+const whole = <T extends object>(o: { [K in keyof Required<T>]: T[K] | undefined }): T => compact(o) as unknown as T;
+
 function readEnv(v: unknown): EnvDef {
   const o = obj(v);
   const fog = isObj(o.fog) ? o.fog : undefined;
@@ -52,7 +55,7 @@ function readEnv(v: unknown): EnvDef {
   const weather = isObj(o.weather) ? o.weather : undefined;
   const wind = isObj(o.wind) ? o.wind : undefined;
   const ambience = ['meadow', 'forest', 'wind', 'sea', 'city', 'industrial', 'indoor', 'night', 'rain', 'crowd', 'river'] as const;
-  return compact<EnvDef>({
+  return whole<EnvDef>({
     sky: ident(o.sky) ?? 'noon_clouds',
     sky_rotation: optNum(o.sky_rotation, -360, 360), exposure: optNum(o.exposure, -6, 6), sun_intensity: optNum(o.sun_intensity, 0, 5), ambient_intensity: optNum(o.ambient_intensity, 0, 5),
     fog: fog && compact({ density: num(fog.density, 0.0005, 0, 0.2), height_falloff: optNum(fog.height_falloff, 0, 1), base_y: optNum(fog.base_y, -500, 2000), color: color(fog.color), max_opacity: optNum(fog.max_opacity, 0, 1) }),
@@ -84,7 +87,7 @@ function readOp(v: unknown): TerrainOp | null {
     case 'mask_rect': return compact({ op: 'mask_rect', x: n('x', 0, -M, M), z: n('z', 0, -M, M), hx: n('hx', 10, 0, M), hz: n('hz', 10, 0, M), rot: opt('rot', -360, 360), falloff: n('falloff', 5, 0, M), target: n('target', 0, -500, 2000) });
     case 'coast': return compact({ op: 'coast', angle: n('angle', 0, -360, 360), offset: n('offset', 0, -M, M), width: n('width', 50, 0.1, M), depth: n('depth', 10, 0, 500), cliff: n('cliff', 0, 0, 500), noise: opt('noise', 0, 500) });
     case 'path': return compact({ op: 'path', points: points(o.points), width: n('width', 3, 0.1, 500), falloff: n('falloff', 2, 0, 500), smooth: n('smooth', 0.5, 0, 100), lower: opt('lower', -100, 100) });
-    case 'erode': return compact({ op: 'erode', iterations: int(o.iterations, 20000, 0, 400000), strength: n('strength', 0.5, 0, 2), seed });
+    case 'erode': return compact({ op: 'erode', iterations: int(o.iterations, 60, 0, 200), strength: n('strength', 0.5, 0, 2), seed });
     case 'thermal': return { op: 'thermal', iterations: int(o.iterations, 10, 0, 200), angle: n('angle', 35, 5, 85) };
     default: return null;
   }
@@ -95,15 +98,16 @@ function readTerrain(v: unknown): TerrainDef | undefined {
   const base64 = (x: unknown): string | undefined => (typeof x === 'string' && x.length < 8e6 && /^[A-Za-z0-9+/=_-]*$/.test(x) ? x : undefined);
   const layers = list(v.layers, LIMITS.layers).map((l): TerrainLayer => {
     const o = obj(l);
-    return compact<TerrainLayer>({
+    return whole<TerrainLayer>({
       texture: ident(o.texture) ?? 'leafy_grass', scale: optNum(o.scale, 0.1, 200), slope: range4(o.slope, -90, 180), height: range4(o.height, -2000, 5000),
       mask: o.mask === undefined ? undefined : oneOf(o.mask, ['flow', 'sediment', 'rock', 'paint0', 'paint1', 'paint2', 'paint3', 'noise', 'path'] as const, 'noise'),
       noise: optNum(o.noise, 0, 1), tint: color(o.tint), roughness: optNum(o.roughness, 0, 3),
       material: typeof o.material === 'string' && Object.hasOwn(MATERIAL_ID, o.material) ? (o.material as SurfaceMaterial) : undefined, grass: optNum(o.grass, 0, 1),
+      cover: o.cover === undefined ? undefined : oneOf(o.cover, ['meadow', 'lawn', 'dry', 'forest', 'heath', 'dune', 'wheat', 'sunflowers', 'reeds', 'snow', 'none'] as const, 'meadow'),
     });
   });
   const g = isObj(v.grass) ? v.grass : undefined;
-  return compact<TerrainDef>({
+  return whole<TerrainDef>({
     size: num(v.size, 256, 16, 4096), resolution: oneOf(v.resolution, [129, 257, 513, 1025] as const, 257),
     ops: list(v.ops, LIMITS.ops).map(readOp).filter((x): x is TerrainOp => x !== null),
     layers: layers.length ? layers : [{ texture: 'leafy_grass', grass: 1 }],
@@ -115,9 +119,10 @@ function readTerrain(v: unknown): TerrainDef | undefined {
 function readWater(v: unknown): WaterDef | undefined {
   if (!isObj(v)) return undefined;
   const b = isObj(v.bounds) ? v.bounds : undefined;
-  return compact<WaterDef>({
+  return whole<WaterDef>({
     y: num(v.y, 0, -500, 2000), color: color(v.color), clarity: optNum(v.clarity, 0, 50), wave: num(v.wave, 0.3, 0, 5), flow: Array.isArray(v.flow) ? pair(v.flow, [0, 0], -20, 20) : undefined,
     kind: v.kind === undefined ? undefined : oneOf(v.kind, ['lake', 'sea', 'river', 'pool'] as const, 'lake'),
+    frozen: v.frozen === true ? true : undefined,
     bounds: b && { x: num(b.x, 0, -M, M), z: num(b.z, 0, -M, M), hx: num(b.hx, 10, 0.1, 2 * M), hz: num(b.hz, 10, 0.1, 2 * M) },
   });
 }
@@ -137,9 +142,9 @@ function readObject(v: unknown, i: number, used: Set<string>): ObjectDef | null 
   const prefab = ident(o.prefab);
   if (!prefab) return null;
   let id = ident(o.id) ?? `o${i}`;
-  while (used.has(id)) id = `${id.slice(0, 70)}_${used.size}`;
+  for (let n = i, base = id.slice(0, 66); used.has(id); n++) id = `${base}_${n}`;
   used.add(id);
-  return compact<ObjectDef>({
+  return whole<ObjectDef>({
     id, prefab, pos: vec3(o.pos, [0, 0, 0], -M, M),
     rot: Array.isArray(o.rot) ? vec3(o.rot, [0, 0, 0], -3600, 3600) : undefined,
     scale: typeof o.scale === 'number' ? num(o.scale, 1, 0.02, 50) : Array.isArray(o.scale) ? vec3(o.scale, [1, 1, 1], 0.02, 50) : undefined,
@@ -155,7 +160,7 @@ function readScatter(v: unknown): ScatterDef | null {
     : a.shape === 'circle' ? { shape: 'circle', x: num(a.x, 0, -M, M), z: num(a.z, 0, -M, M), r: num(a.r, 20, 0.1, M) }
     : a.shape === 'path' ? { shape: 'path', points: points(a.points), width: num(a.width, 10, 0.1, 1000) }
     : compact({ shape: 'rect' as const, x: num(a.x, 0, -M, M), z: num(a.z, 0, -M, M), hx: num(a.hx, 20, 0.1, M), hz: num(a.hz, 20, 0.1, M), rot: optNum(a.rot, -360, 360) });
-  return compact<ScatterDef>({
+  return whole<ScatterDef>({
     items, count: int(o.count, 100, 0, LIMITS.scatterCount), seed: int(o.seed, 1, -2e9, 2e9), area,
     exclude: Array.isArray(o.exclude) ? list(o.exclude, 256).map((e) => { const x = obj(e); return { x: num(x.x, 0, -M, M), z: num(x.z, 0, -M, M), r: num(x.r, 5, 0, M) }; }) : undefined,
     slope_max: optNum(o.slope_max, 0, 90), height: Array.isArray(o.height) ? pair(o.height, [-2000, 5000], -2000, 5000) : undefined, min_distance: optNum(o.min_distance, 0, 500),
@@ -165,7 +170,7 @@ function readScatter(v: unknown): ScatterDef | null {
 }
 function readGate(v: unknown): GateDef {
   const o = obj(v);
-  return compact<GateDef>({
+  return whole<GateDef>({
     object: ident(o.object), pos: Array.isArray(o.pos) ? vec3(o.pos, [0, 0, 0], -M, M) : undefined, rot: Array.isArray(o.rot) ? vec3(o.rot, [0, 0, 0], -3600, 3600) : undefined,
     size: Array.isArray(o.size) ? pair(o.size, [1.52, 1.52], 0.1, 500) : undefined, opening: o.opening === undefined ? undefined : int(o.opening, 0, 0, 64), both: typeof o.both === 'boolean' ? o.both : undefined,
     kind: o.kind === undefined ? undefined : oneOf(o.kind, ['gate', 'flag', 'dive', 'checkpoint', 'finish'] as const, 'gate'),
@@ -174,7 +179,7 @@ function readGate(v: unknown): GateDef {
 function readCourse(v: unknown, i: number): CourseDef {
   const o = obj(v);
   const m = obj(o.medals);
-  return compact<CourseDef>({
+  return whole<CourseDef>({
     id: ident(o.id) ?? `course${i + 1}`, name: l10n(o.name, `Course ${i + 1}`), kind: oneOf(o.kind, ['race', 'sprint', 'freestyle_line', 'whoop'] as const, 'race'), laps: int(o.laps, 3, 1, 100),
     gates: list(o.gates, LIMITS.gates).map(readGate),
     medals: { bronze: num(m.bronze, 120, 0, 36000), silver: num(m.silver, 90, 0, 36000), gold: num(m.gold, 60, 0, 36000), author: num(m.author, 45, 0, 36000) },
@@ -211,7 +216,7 @@ export function readMap(json: unknown): { map: MapDef; problems: MapProblem[] } 
   const b = obj(o.bounds);
   const p = isObj(o.probe) ? o.probe : undefined;
   const th = isObj(o.thumb) ? o.thumb : undefined;
-  const map = compact<MapDef>({
+  const map = whole<MapDef>({
     version: 1, id: ident(o.id) ?? `map-${Date.now().toString(36)}`, name: l10n(o.name, 'Untitled'), author: text(o.author, 'Unknown', 40), blurb: l10n(o.blurb, '', 400),
     category: oneOf(o.category, ['training', 'race', 'freestyle', 'cinematic', 'indoor'] as const, 'freestyle'), scale: oneOf(o.scale, ['whoop', 'normal', 'large'] as const, 'normal'),
     difficulty: oneOf(o.difficulty, [1, 2, 3, 4, 5] as const, 2), tags: list(o.tags, 12).map((t) => text(t, '', 24)).filter(Boolean),

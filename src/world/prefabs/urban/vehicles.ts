@@ -13,7 +13,7 @@ const paint = (b: Build, k: string): Surf => { const p = PAINTS[k] ?? PAINTS.whi
 
 const COMMON = (b: Build) => ({
   glass: b.pal('#07090a', 0.04), seal: b.pal('#0b0b0c', 0.55), black: b.pal('#161718', 0.62), cavity: b.pal('#050505', 0.95), tyre: b.pal('#141414', 0.88), rim: b.pal('#9aa0a6', 0.34, 0.75), rimDark: b.pal('#26282b', 0.4, 0.6),
-  disc: b.pal('#6d6d6c', 0.38, 0.9), chrome: b.pal('#c9ccd0', 0.12, 1), lens: b.pal('#cfd6da', 0.06, 0.25), reflector: b.pal('#eef2f4', 0.1, 0.9), red: b.pal('#6d0508', 0.1), amber: b.pal('#a8480a', 0.12), plate: b.pal('#e3e4df', 0.45), ink: b.pal('#1b1c1e', 0.6), leather: b.pal('#2a2826', 0.7),
+  disc: b.pal('#6d6d6c', 0.38, 0.9), chrome: b.pal('#c9ccd0', 0.12, 1), lamp: b.pal('#191d21', 0.05), lens: b.pal('#cfd6da', 0.06, 0.25), reflector: b.pal('#eef2f4', 0.1, 0.9), red: b.pal('#6d0508', 0.1), amber: b.pal('#a8480a', 0.12), plate: b.pal('#e3e4df', 0.45), ink: b.pal('#1b1c1e', 0.6), leather: b.pal('#2a2826', 0.7),
 });
 type Mats = ReturnType<typeof COMMON>;
 
@@ -103,6 +103,7 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
       if (n[2] > 0.55) return c.windows.some((w) => { const l = w.lo, h = w.hi, y0 = l[0][1], y1 = h[h.length - 1][1], t = (y - y0) / (y1 - y0); return t > 0 && t < 1 && x > lerp(l[0][0], h[0][0], t) && x < lerp(l[1][0], h[h.length - 1][0], t); });
       const q = n[0] < 0 ? c.shield : c.rear, t = (y - q.y[0]) / (q.y[1] - q.y[0]);
       if (t > 0 && t < 1 && z < lerp(q.z[0], q.z[1], t) && Math.abs(n[0]) > 0.15) return true;
+      if (n[0] < -0.2 && z > 0.42 && y > c.light[0] + 0.015 && y < c.light[1]) return true;
       return n[0] < -0.4 && ((y > c.light[0] - 0.05 && y < c.light[1] - 0.05 && z < 0.4) || (y < c.bumperY - 0.03 && z < 0.56));
     };
     const detail = (lod: 0 | 1): void => {
@@ -112,8 +113,8 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
         for (const w of c.windows) {
           b.shadow(false, () => {
             const ex = (q: P2[], up: number): P2[] => [[q[0][0] - 0.03, q[0][1] + up], ...q.slice(1, -1), [q[q.length - 1][0] + 0.03, q[q.length - 1][1] + up]];
-            body.patch(b, m.seal, ex(w.lo, -0.028), ex(w.hi, 0.028), side(sg), n(8), n(4), 0.002);
-            body.patch(b, m.glass, w.lo, w.hi, side(sg), n(8), n(4), 0.005);
+            body.patch(b, m.seal, ex(w.lo, -0.028), ex(w.hi, 0.028), side(sg), n(14), n(6), 0.003);
+            body.patch(b, m.glass, w.lo, w.hi, side(sg), n(12), n(5), 0.006);
           });
         }
         if (!lod) b.shadow(false, () => {
@@ -129,10 +130,10 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
         const mx = c.windows[0].lo[0][0] + 0.12, my = c.windows[0].lo[0][1] + 0.07, mp = body.side(mx, my, sg), mz = mp[2] + sg * 0.14;
         b.cushion(P, [0.17, 0.15, 0.22], [mx - 0.02, my + 0.02, mz], { puff: 0.1, round: 0.42, n: lod ? 2 : 4 });
         if (!lod) { b.box(m.glass, [0.008, 0.1, 0.17], [mx + 0.066, my + 0.02, mz], { bevel: 0.003 }); b.box(m.black, [0.06, 0.03, 0.14], [mx - 0.01, my - 0.035, mz - sg * 0.09], { bevel: 0.01 }); }
-        // wheels, arch liners, black lips
+        // wheels, arch liners up to the sheet metal (else sun shines through the gap), black lips
         for (const xw of [s.xf, s.xr]) {
           const aR = s.R * 1.17, q = arcPts(xw, s.R, aR, -4, 184, lod ? 10 : 20);
-          b.grid(m.cavity, q.length - 1, 1, (u, v) => { const p = q[Math.round(u * (q.length - 1))]; return [p[0], p[1], sg * (hw - 0.05 - v * 0.32)]; }, { double: true });
+          b.grid(m.cavity, q.length - 1, 1, (u, v) => { const p = q[Math.round(u * (q.length - 1))]; const z = v ? hw - 0.37 : Math.abs(body.side(p[0], p[1], sg)[2]) - 0.003; return [p[0], p[1], sg * z]; }, { double: true });
           b.extrude(m.cavity, arcPts(xw, s.R, aR, -4, 184, 12), 0.02, [0, 0, sg * (hw - 0.37)]);
           if (!lod) body.ribbon(b, kind === 'suv' || kind === 'van' ? m.black : P, arcPts(xw, s.R, aR + (kind === 'suv' ? 0.022 : 0.004), -20, 200, 30), side(sg), kind === 'suv' ? 0.05 : 0.014, 0.005, 1);
           b.at([xw, s.R, sg * (hw - s.tyre / 2 - 0.035)], () => (c.van && seed % 2 ? steelWheel(b, m, s.R, s.tyre, lod) : wheel(b, m, s.R, s.tyre, seed, lod)), sg > 0 ? [0, 0, 0] : [0, 180, 0]);
@@ -140,12 +141,13 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
         // head and tail lamps wrap around the corners
         const [ly0, ly1] = c.light, diag = (z: number, y: number): P3 => body.cast([-0.9, y, z * 1.75], [1, 0, -z * 0.85]);
         b.shadow(false, () => {
-          body.patch(b, m.black, [[sg * 0.4, ly0 - 0.015], [sg * 0.84, ly0 + 0.03]], [[sg * 0.42, ly1 - 0.03], [sg * 0.86, ly1 + 0.03]], diag, n(8), n(3), 0.003);
-          body.patch(b, head, [[sg * 0.42, ly0], [sg * 0.82, ly0 + 0.04]], [[sg * 0.44, ly1 - 0.042], [sg * 0.84, ly1 + 0.015]], diag, n(8), n(3), 0.007);
+          body.patch(b, m.black, [[sg * 0.4, ly0 - 0.015], [sg * 0.84, ly0 + 0.03]], [[sg * 0.42, ly1 - 0.03], [sg * 0.86, ly1 + 0.03]], diag, n(16), n(4), 0.004);
+          body.patch(b, m.lamp, [[sg * 0.42, ly0], [sg * 0.82, ly0 + 0.04]], [[sg * 0.44, ly1 - 0.042], [sg * 0.84, ly1 + 0.015]], diag, n(14), n(3), 0.008);
+          body.patch(b, head, [[sg * 0.44, ly0 + 0.01], [sg * 0.81, ly0 + 0.048]], [[sg * 0.445, ly0 + 0.024], [sg * 0.815, ly0 + 0.064]], diag, n(12), 1, 0.011); // daylight strip
           const td = (z: number, y: number): P3 => body.cast([s.L + 0.9, y, z * 1.6], [-1, 0, -z * 0.7]);
           body.patch(b, tail, [[sg * c.tail.z[0], c.tail.y[0] + 0.02], [sg * c.tail.z[1], c.tail.y[0]]], [[sg * c.tail.z[0], c.tail.y[1] - 0.02], [sg * c.tail.z[1], c.tail.y[1]]], td, n(6), n(3), 0.006);
           if (!lod) { body.patch(b, m.lens, [[sg * (c.tail.z[0] + 0.06), c.tail.y[0] + 0.05], [sg * (c.tail.z[0] + 0.2), c.tail.y[0] + 0.05]], [[sg * (c.tail.z[0] + 0.06), c.tail.y[0] + 0.085], [sg * (c.tail.z[0] + 0.2), c.tail.y[0] + 0.085]], td, 3, 1, 0.009);
-            for (const k of [0.5, 0.7]) b.at([0, 0, 0], () => { const p = diag(sg * k, (ly0 + ly1) / 2); b.sphere(m.reflector, [0.012, 0.035, 0.035], p, { seg: 10 }); }); }
+            for (const k of [0.52, 0.6, 0.68]) { const p = diag(sg * k, ly0 * 0.4 + ly1 * 0.6 + (k - 0.6) * 0.12), nm = body.normal(...p); b.sphere(lit ? head : m.reflector, [0.006, 0.026, 0.026], [p[0] + nm[0] * 0.008, p[1] + nm[1] * 0.008, p[2] + nm[2] * 0.008], { seg: 10, rot: [0, (Math.atan2(-nm[2], nm[0]) * 180) / Math.PI, 0] }); } }
         });
       }
       b.shadow(false, () => {
@@ -153,7 +155,7 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
           const e = 0.03; body.patch(b, m.seal, [[-z[0] - e, y[0] - e], [z[0] + e, y[0] - e]], [[-z[1] - e, y[1] + e], [z[1] + e, y[1] + e]], view, nu, nv, 0.002);
           body.patch(b, m.glass, [[-z[0], y[0]], [z[0], y[0]]], [[-z[1], y[1]], [z[1], y[1]]], view, nu, nv, 0.005);
         };
-        zq(c.shield.z, c.shield.y, front, n(12), n(6)); zq(c.rear.z, c.rear.y, rear, n(10), n(4));
+        zq(c.shield.z, c.shield.y, front, n(18), n(8)); zq(c.rear.z, c.rear.y, rear, n(14), n(5));
         // grille, lower intake, rear diffuser
         body.patch(b, m.black, [[-0.42, c.light[0] - 0.05], [0.42, c.light[0] - 0.05]], [[-0.36, c.light[1] - 0.05], [0.36, c.light[1] - 0.05]], front, n(8), n(2), 0.004);
         body.patch(b, m.black, [[-0.62, 0.23 + (s.R - 0.32)], [0.62, 0.23 + (s.R - 0.32)]], [[-0.55, c.bumperY - 0.02], [0.55, c.bumperY - 0.02]], front, n(10), n(2), 0.004);
@@ -172,11 +174,13 @@ function car(b: Build, kind: string, color: string, seed: number, lit: boolean):
         if (kind === 'suv') for (const z of [-0.52, 0.52]) { const a = body.top(2.1, z), e = body.top(3.7, z); b.tube(m.black, rounded([[a[0], a[1], z], [a[0] + 0.08, a[1] + 0.055, z], [e[0] - 0.08, e[1] + 0.055, z], [e[0], e[1], z]], 0.05), 0.013, { seg: 6 }); }
       });
     };
-    b.lod(0, 32, () => detail(0));
-    b.lod(32, 1e9, () => detail(1));
+    b.lod(0, 24, () => detail(0));
+    b.lod(24, 1e9, () => detail(1));
     const fy = Math.min(...s.body.map((q) => q[1])) + 0.03; // underbody: narrow between the wheels, full width between the axles
     b.box(m.cavity, [s.L - 0.3, 0.04, s.W - 2 * s.tyre - 0.16], [s.L / 2, fy, 0]);
-    for (const [x0, x1] of [[0.12, s.xf - s.R * 1.2], [s.xf + s.R * 1.2, s.xr - s.R * 1.2], [s.xr + s.R * 1.2, s.L - 0.12]]) b.box(m.cavity, [x1 - x0, 0.04, s.W - 0.16], [(x0 + x1) / 2, fy + 0.005, 0]);
+    b.box(m.cavity, [s.xr - s.xf - s.R * 2.4, 0.04, s.W - 0.16], [(s.xf + s.xr) / 2, fy + 0.005, 0]);
+    b.box(m.cavity, [s.xf - s.R * 1.2 - 0.2, 0.04, s.W - 2 * s.nose - 0.25], [(0.2 + s.xf - s.R * 1.2) / 2, fy + 0.005, 0]); b.box(m.cavity, [s.L - 0.2 - s.xr - s.R * 1.2, 0.04, s.W - 2 * s.tail - 0.2], [(s.xr + s.R * 1.2 + s.L - 0.2) / 2, fy + 0.005, 0]);
+    b.box(m.cavity, [s.L - 1, s.belt - fy - 0.2, s.W - 2 * s.tyre - 0.5], [s.L / 2, (s.belt + fy) / 2 - 0.05, 0]); // engine, seats and boot: no sunlight through the wheel arches
     b.cbox('metal', [s.L, s.belt - 0.2, s.W], [s.L / 2, (s.belt - 0.2) / 2 + 0.2, 0]);
     const gx = s.green.map((p) => p[0]), a = Math.min(...gx) + (s.gy[1] - s.gy[0]), e = Math.max(...gx) - (c.van ? 0.05 : 0.4);
     b.cbox('metal', [e - a, s.H - s.belt, s.W - 0.34], [(a + e) / 2, (s.H + s.belt) / 2, 0]);

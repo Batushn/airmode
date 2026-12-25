@@ -91,6 +91,8 @@ export class Kit {
   }
   /** Painted steel of any colour; wear 0 = new, 1 = nothing but rust. */
   steel(css: string, wear = 0.2): this { return this.paint(this.s.steel, css, wear); }
+  /** Painted steel folded like a container wall, folds along v. For flat quads. */
+  ribbed(css: string, wear = 0.2): this { return this.paint(this.s.ribbed, css, wear); }
   /** Bare or galvanised metal. */
   metal(css = '#9ba1a4', wear = 0.08): this { return this.paint(this.s.galv, css, wear); }
   rust(tone = 1): this { return this.paint(this.s.steel, '#6b4a3a', tone); }

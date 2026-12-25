@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { L10n } from '../../core/types';
 import type { BarkKind } from './bark';
 import type { Habit } from './growth';
-import { type BroadTwig, type LeafLook, type Rgb, type TwigAtlas, TwigSheet, bakeSheet, bareTwig, broadTwig, firTwig, frondTwig, pineTwig } from './twigs';
+import { type BroadTwig, type LeafLook, type Rgb, type TwigAtlas, TwigSheet, bakeSheet, bareTwig, broadTwig, firTwig, frondTwig, palmFrond, pineTwig } from './twigs';
 import { Rng } from './rand';
 
 export type Season = 'summer' | 'autumn' | 'winter';
@@ -107,7 +107,7 @@ export const SPECIES: Record<string, Species> = {
     }),
   },
   willow: {
-    id: 'willow', name: { en: 'Willow', tr: 'Söğüt' }, habit: 'willow', bark: { texture: 'bark_willow' }, barkFar: [0.13, 0.105, 0.075], height: [10, 6, 16], variants: 2, seasons: true, snow: false, repeat: 1, sway: 0.0024, flare: 0.5,
+    id: 'willow', name: { en: 'Willow', tr: 'Söğüt' }, habit: 'willow', bark: { texture: 'bark_willow' }, barkFar: [0.13, 0.105, 0.075], height: [10, 6, 16], variants: 3, seasons: true, snow: false, repeat: 1, sway: 0.0024, flare: 0.5,
     leaf: { through: [1.1, 1.15, 0.5], round: 0.5, roughness: 0.5, self: 0.4, area: 0.3, droop: 0.05, segments: 2 }, mid: 0.36, tile: [160, 160],
     twig: broad(41, 0.7, 1024, {
       leaf: 0.155, density: 18, spread: 32, sides: 4, stem: [0.22, 0.2, 0.08], depth: 0.4, bare: [0.7, 0.62, 0.42],
@@ -134,12 +134,31 @@ export const SPECIES: Record<string, Species> = {
       return bakeSheet(sheet, [1024, 1024], () => 1, 0);
     },
   },
+  palm: {
+    id: 'palm', name: { en: 'Palm', tr: 'Palmiye' }, habit: 'palm', bark: 'palm', barkFar: [0.17, 0.135, 0.1], height: [9, 4, 18], variants: 4, seasons: false, snow: false, repeat: 1.1, sway: 0.0018, flare: 0.3,
+    leaf: { through: [0.75, 0.8, 0.3], round: 0.3, roughness: 0.42, self: 0.4, area: 0.12, droop: 0.42, segments: 6 }, mid: 0.72, tile: [160, 224],
+    twig: () => () => {
+      const sheet = new TwigSheet('ground', 4, 1);
+      const rng = new Rng(17);
+      for (let i = 0; i < 4; i++) palmFrond(sheet, i, rng, 0.42, i === 3);
+      return bakeSheet(sheet, [1024, 1024], () => 0.42, 0);
+    },
+  },
+  hedge: {
+    id: 'hedge', name: { en: 'Clipped hedge', tr: 'Budanmış çit' }, habit: 'hedge', bark: { texture: 'bark_willow' }, barkFar: [0.12, 0.09, 0.06], height: [1.4, 0.5, 3], variants: 3, seasons: false, snow: false, repeat: 0.5, sway: 0.004, flare: 0,
+    leaf: { through: [0.9, 0.95, 0.4], round: 0.42, roughness: 0.42, self: 0.55, area: 0.45, droop: 0.02, segments: 1 }, mid: 0.42, tile: [96, 96],
+    twig: broad(83, 1, 1024, {
+      leaf: 0.115, density: 19, spread: 55, sides: 7, stem: [0.16, 0.13, 0.07], depth: 0.6, bare: BARE,
+      summer: [{ sprite: 'ell_a', weight: 3, tint: green(0.72, 0.68, 0.6) }, { sprite: 'ell_b', weight: 3, tint: green(0.72, 0.68, 0.55) }, { sprite: 'gloss_b', weight: 2, tint: green(0.55, 0.68, 1.3) }],
+      autumn: [],
+    }),
+  },
   dead: {
     id: 'dead', name: { en: 'Dead tree', tr: 'Kurumuş ağaç' }, habit: 'dead', bark: { texture: 'bark_willow', tint: '#d6d0c8' }, barkFar: [0.2, 0.175, 0.145], height: [9, 4, 16], variants: 3, seasons: false, snow: true, repeat: 1, sway: 0.0006, flare: 0.5,
     leaf: { through: [0, 0, 0], round: 0.3, roughness: 0.9, self: 0.1, area: 0.08, droop: 0, segments: 1 }, mid: 0.6, tile: [160, 160], twig: () => deadTwigs,
   },
   snag: {
-    id: 'snag', name: { en: 'Dead conifer', tr: 'Kurumuş çam' }, habit: 'snag', bark: { texture: 'pine_bark', tint: '#b9b2aa' }, barkFar: [0.17, 0.15, 0.13], height: [13, 5, 22], variants: 2, seasons: false, snow: true, repeat: 0.9, sway: 0.0005, flare: 0.3,
+    id: 'snag', name: { en: 'Dead conifer', tr: 'Kurumuş çam' }, habit: 'snag', bark: { texture: 'pine_bark', tint: '#b9b2aa' }, barkFar: [0.17, 0.15, 0.13], height: [13, 5, 22], variants: 3, seasons: false, snow: true, repeat: 0.9, sway: 0.0005, flare: 0.3,
     leaf: { through: [0, 0, 0], round: 0.3, roughness: 0.9, self: 0.1, area: 0.08, droop: 0, segments: 1 }, mid: 0.6, tile: [96, 256], twig: () => deadTwigs,
   },
   bush: {

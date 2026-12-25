@@ -8,6 +8,9 @@ export interface WorldPrefabContext extends PrefabContext {
   patch<T extends THREE.Material>(m: T, opts?: MaterialOpts & { wind?: boolean }): T;
   /** Loads models and texture sets named by `needs` of the given prefabs. Missing assets are reported once and replaced by a stand-in. */
   preload(items: { def: PrefabDef; params: PrefabParams }[], onProgress?: (done: number, total: number) => void): Promise<void>;
+  /** For modules that keep materials or textures of their own: called when the world of this context is disposed. */
+  onDispose(free: () => void): void;
+  dispose(): void;
 }
 
 /** Small, fast and good enough for placement: mulberry32. */
@@ -30,6 +33,7 @@ export function hash(text: string): number {
 export function createPrefabContext(engine: Engine): WorldPrefabContext {
   const models = new Map<ModelId, ContextModel>();
   const { materials, assets } = engine;
+  const free: (() => void)[] = [];
 
   const standIn = (id: ModelId): ContextModel => {
     const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -42,7 +46,7 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
   const loadModel = async (id: ModelId): Promise<void> => {
     if (models.has(id)) return;
     try {
-      const m = await assets.model(id);
+      const m = materials.adopt(await assets.model(id));
       models.set(id, { lods: m.lods, collider: m.collider, bounds: m.bounds });
     } catch (e) {
       console.warn(`model ${id} failed to load`, e);
@@ -59,6 +63,8 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
       return m;
     },
     rng,
+    onDispose: (f) => { free.push(f); },
+    dispose() { for (const f of free.splice(0)) f(); models.clear(); },
     async preload(items, onProgress) {
       const wantedModels = new Set<ModelId>();
       const wantedTextures = new Set<TextureId>();

@@ -12,7 +12,7 @@ import { gradeLut } from './lut';
 import { Materials } from './materials';
 import { noiseTexture } from './noise';
 import type { PatchShared } from './patch';
-import { Post, Screen, type DepthMode, type PostQuality } from './post';
+import { Post, Screen, type DepthMode, type PostInput, type PostQuality } from './post';
 import { SunShadows } from './shadows';
 import { Sky } from './sky';
 
@@ -34,7 +34,6 @@ const TIERS: Record<GraphicsSettings['quality'], Tier> = {
 };
 const LEVEL = { low: 0, medium: 1, high: 2, ultra: 3 } as const;
 const MIN_SCALE = 0.5;
-const SKY_FALLBACK: EnvDef = { sky: '' };
 
 function hdrTarget(w: number, h: number, samples: number): THREE.WebGLRenderTarget {
   const depth = new THREE.DepthTexture(w, h, THREE.FloatType);
@@ -52,7 +51,8 @@ export class Engine {
   /** Real-time lamps besides the ones of the map: landing lights, sparks. */
   readonly lights: LightPool;
   settings: GraphicsSettings;
-  env: EnvDef = SKY_FALLBACK;
+  /** Null until the first setEnvironment(), nothing is drawn before that. */
+  env: EnvDef | null = null;
   /** Size of the picture in device pixels. */
   readonly size = new THREE.Vector2(1, 1);
   contextLost = false;
@@ -86,6 +86,9 @@ export class Engine {
   private motion = new THREE.Matrix4();
   private adapt = 0;
   private adaptTarget = 0;
+  /** The next measurement counts at once. */
+  private snap = true;
+  private scenes = 0;
   private meterWait = 0;
   private meterBusy = false;
   private meterData = new Uint8Array(48 * 18 * 4);
@@ -93,7 +96,8 @@ export class Engine {
   private envCall = 0;
   private observer: ResizeObserver | null = null;
   private listeners = new Set<(state: 'lost' | 'restored') => void>();
-  private shaft = new THREE.Color();
+  /** Reused every frame. */
+  private input: PostInput;
   private tmp = new THREE.Vector3();
 
   /** Creates the renderer on a canvas and loads the asset manifest. */
@@ -105,9 +109,7 @@ export class Engine {
     const reversed = !!gl.getExtension('EXT_clip_control');
     const renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, reversedDepthBuffer: reversed, logarithmicDepthBuffer: !reversed });
     const assets = await Assets.load(renderer);
-    const engine = new Engine(renderer, assets, settings, reversed ? 'reversed' : 'log');
-    await engine.setEnvironment(SKY_FALLBACK);
-    return engine;
+    return new Engine(renderer, assets, settings, reversed ? 'reversed' : 'log');
   }
 
   private constructor(readonly renderer: THREE.WebGLRenderer, readonly assets: Assets, settings: GraphicsSettings, mode: DepthMode) {
@@ -119,7 +121,6 @@ export class Engine {
     r.info.autoReset = false;
     r.setPixelRatio(1);
     this.scene.matrixWorldAutoUpdate = false;
-    this.camera.matrixWorldAutoUpdate = false;
     this.frame = new FrameBlock();
     this.lights = new LightPool(this.frame);
     this.probes = new THREE.Data3DTexture(new Uint16Array(4), 1, 1, 1);
@@ -137,6 +138,7 @@ export class Engine {
     this.screen = new Screen(r, this.frame);
     this.post = new Post(this.screen, this.timer, mode);
     this.feed = new Feed(this.screen);
+    this.input = { targets: this.views, lens: this.lens, camera: this.camera, motion: null, shutter: 0, bloom: 0, vignette: 0, grain: 0, aberration: 0, sharpen: 0, drops: 0, aoRadius: 0.7, shaftTint: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0) };
     this.lut = gradeLut();
     this.post.lut = this.lut;
     this.applySettings(settings);
@@ -161,20 +163,20 @@ export class Engine {
     this.frame.setAt('expo', 2, env.wetness ?? 0);
     this.setWind(env.wind?.x ?? 1.2, env.wind?.z ?? 0.5, env.wind?.turbulence ?? 0.2, env.wind?.gust ?? 0.2);
     this.adapt = this.adaptTarget = 0;
-    this.meterWait = 0;
+    this.jump();
   }
   /** Changes the wind without touching the rest. m/s, turbulence and gust 0..1. */
   setWind(x: number, z: number, turbulence: number, gust: number): void { this.frame.set('wind', x, turbulence, z, gust); }
   /** 0..1, for weather that changes while flying. */
   setWetness(v: number): void { this.frame.setAt('expo', 2, v); }
   /** Mean colour of the ground, for the light that comes from below. */
-  setGround(c: THREE.Color): void { this.sky.setGround(c); this.shared.uniforms.amEnvMap.value = this.sky.environment!.texture; }
+  setGround(c: THREE.Color): void { this.sky.setGround(c); this.shared.uniforms.amEnvMap.value = this.sky.environment?.texture ?? null; }
   /** Direction towards the sun or moon, its irradiance in scene units and the light of the sky. For bakers and custom shaders. */
-  get sun(): { dir: THREE.Vector3; color: THREE.Color; visible: boolean } { const s = this.sky.state!; return { dir: s.sunDir, color: this.sky.irradiance, visible: s.hasSun }; }
+  get sun(): { dir: THREE.Vector3; color: THREE.Color; visible: boolean } { const s = this.sky.state; return { dir: s?.sunDir ?? new THREE.Vector3(0, 1, 0), color: this.sky.irradiance, visible: !!s?.hasSun }; }
   /** The nine SH coefficients of the sky light in world space (sky_rotation and ambient_intensity applied), basis of THREE.SphericalHarmonics3. */
   get environmentSh(): number[][] { return this.sky.sh; }
   /** Scene units (candela) of a PrefabLight with colour 1 and intensity 1. Lamps and the probe baker share it. */
-  get lampScale(): number { return this.sky.state!.lampScale; }
+  get lampScale(): number { return this.sky.state?.lampScale ?? 1; }
   /** Scene units -> display units (1 = white paper in the sun), including the adaptation of the eye. */
   get exposure(): number { return this.frame.get('expo', 0); }
 
@@ -221,8 +223,9 @@ export class Engine {
   }
   /** Look of the goggles. signal 1 = perfect, below about 0.5 the picture suffers, 0 = lost. */
   setFeed(f: FeedOpts): void { Object.assign(this.feed.opts, f); }
-  /** Call when the camera jumps, so that nothing smears across the cut. */
-  cut(): void { this.havePrev = false; }
+  /** Call when the camera jumps, so that nothing smears across the cut and the exposure fits at once. */
+  cut(): void { this.havePrev = false; this.jump(); }
+  private jump(): void { this.scenes++; this.snap = true; this.meterWait = 0; }
 
   /** World position -> picture, x and y 0..1 from the top left. Returns false behind the camera. */
   project(p: THREE.Vector3, out: THREE.Vector2): boolean {
@@ -331,7 +334,7 @@ export class Engine {
   render(dt: number): void {
     const now = performance.now(), wall = Math.min(0.25, (now - this.lastTick) / 1000);
     this.lastTick = now;
-    if (this.contextLost) return;
+    if (this.contextLost || !this.sky.state) return;
     this.pace(wall);
     if (this.sizeDirty || this.lensDirty) this.layout();
     this.draw(dt, null);
@@ -348,7 +351,7 @@ export class Engine {
     const eye = this.tmp.setFromMatrixPosition(cam.matrixWorld);
     f.set('cam', eye.x, eye.y, eye.z, this.time % 3600);
 
-    // Eyes and cameras adjust to brightness, within less than a stop, so a dark hall opens up and the exit glows.
+    // Eyes and cameras adjust to brightness, so a dark hall opens up and the exit glows.
     const speed = this.adaptTarget < this.adapt ? 3.2 : 1.3;
     this.adapt += (this.adaptTarget - this.adapt) * (1 - Math.exp(-dt * speed));
     const s = this.sky.state!;
@@ -376,14 +379,12 @@ export class Engine {
     const shutter = dt > 1e-4 && !still ? Math.min(1.2, (g.motion_blur / 60) / dt) : 0;
     const sunny = s.hasSun && s.info.kind !== 'night';
     const sun = this.sky.irradiance, m = Math.max(sun.r, sun.g, sun.b, 1e-6), haze = THREE.MathUtils.clamp(f.get('fogA', 0) * 900, 0.35, 1.6);
-    this.shaft.copy(sun).multiplyScalar(sunny ? (0.16 * haze) / m : 0);
-    const clean = o.style === 'clean';
-    const needFeed = this.feed.active;
-    post.render({
-      targets: views, lens: this.lens, camera: cam, motion: this.havePrev ? this.motion : null, shutter,
-      bloom: g.bloom * (this.env.bloom ?? 1) * 0.09, vignette: o.vignette, grain: clean ? o.grain * 0.5 : o.grain, aberration: clean ? 0 : 0.0022,
-      sharpen: needFeed ? 0 : o.sharpen, aoRadius: 0.9, shaftTint: this.shaft, sunDir: s.sunDir,
-    }, needFeed ? post.ldrTarget(4) : null, this.rect);
+    const clean = o.style === 'clean', needFeed = this.feed.active, i = this.input;
+    i.motion = this.havePrev ? this.motion : null; i.shutter = shutter;
+    i.bloom = g.bloom * (this.env?.bloom ?? 1) * 0.15; i.vignette = o.vignette; i.grain = clean ? o.grain * 0.5 : o.grain;
+    i.aberration = clean ? 0 : 0.0022; i.sharpen = needFeed ? 0 : o.sharpen; i.drops = o.drops ?? 0;
+    i.shaftTint.copy(sun).multiplyScalar(sunny ? (0.16 * haze) / m : 0); i.sunDir.copy(s.sunDir);
+    post.render(i, needFeed ? post.ldrTarget(4) : null, this.rect);
     if (needFeed) { timer.begin('feed'); this.feed.render(post.ldrTarget(4), this.rect, dt, this.time); }
 
     if (!still) this.meter(dt);
@@ -400,18 +401,24 @@ export class Engine {
     if (this.meterBusy || this.meterWait > 0) return;
     this.meterWait = 0.12;
     this.meterBusy = true;
-    const at = this.adapt;
+    const at = this.adapt, scene = this.scenes;
     this.post.meter();
     this.renderer.readRenderTargetPixelsAsync(this.post.meterTarget, 0, 0, 48, 18, this.meterData).then(() => {
+      this.meterBusy = false;
+      if (scene !== this.scenes) return; // measured before the cut
       let sum = 0, weight = 0;
       for (let y = 0; y < 18; y++) for (let x = 0; x < 48; x++) {
         const u = (x - 23.5) / 24, v = (y - 8.5) / 9, w = Math.exp(-(u * u + v * v) * 1.1);
         sum += w * ((this.meterData[(y * 48 + x) * 4]! / 255) * 20 - 12); weight += w;
       }
-      // What the picture would measure without adaptation, against the mean of a normal scene.
-      const off = Math.log2(0.17) - (sum / weight - at);
-      this.adaptTarget = THREE.MathUtils.clamp(off * 0.42, -0.55, 1.05);
-      this.meterBusy = false;
+      // What the picture would measure without adaptation. Dusk and night are meant to stay dark, but a lit room at night is not:
+      // anything between the two levels is left alone.
+      const mean = sum / weight - at, high = Math.log2(0.25), low = high + Math.min(0, Math.log2(this.sky.state!.info.exposure));
+      // The first stop of darkness is mostly left alone: a forest may look like one. Rooms are far below that.
+      const dark = low - mean, open = dark > 0 ? Math.min(2.2, 0.35 * dark + 0.55 * Math.max(0, dark - 1)) : 0;
+      this.adaptTarget = mean > high ? Math.max(low < high ? -1.6 : -0.35, (high - mean) * 0.85) : open;
+      // After a cut the eye is already used to the place.
+      if (this.snap) { this.adapt = this.adaptTarget; this.snap = false; }
     }, () => { this.meterBusy = false; });
   }
 
@@ -456,9 +463,11 @@ export class Engine {
     this.aim();
     const r = this.renderer;
     r.setRenderTarget(this.views[0]!);
-    const jobs: Promise<unknown>[] = [r.compileAsync(root, this.camera, this.scene)];
+    const job = r.compileAsync(root, this.camera, this.scene);
     r.setRenderTarget(null);
-    await Promise.all(jobs);
+    await job;
+    // One picture brings in the rest: shadow passes, post, feed, and the upload of textures and buffers.
+    if (root === this.scene && this.sky.state && !this.contextLost) { this.shadows.invalidate(); this.draw(0, 'still'); }
   }
 
   /** Picture of the current view, without HUD. Optional size in pixels. */
@@ -474,17 +483,25 @@ export class Engine {
 
   /** Reports lost and restored graphics contexts. After a restore, geometry without a CPU copy has to be built again: reload the map. */
   onContext(cb: (state: 'lost' | 'restored') => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
-  private onLost = (e: Event): void => { e.preventDefault(); this.contextLost = true; for (const l of this.listeners) l('lost'); };
+  private onLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.views.splice(0).forEach(free);
+    // The loader dropped the CPU copies after the upload, so everything is fetched again (from the HTTP cache).
+    this.assets.trim([]);
+    for (const l of this.listeners) l('lost');
+  };
   private onRestored = (): void => {
-    this.contextLost = false;
     this.timer.restore();
     this.sizeDirty = true;
-    this.views.splice(0).forEach(free);
+    this.shadows.prepare();
     this.shadows.invalidate();
-    // The loader dropped the CPU copies after the upload, so everything is fetched again (from the HTTP cache).
-    this.assets.dispose();
     this.materials.reload();
-    void this.setEnvironment(this.env).then(() => { for (const l of this.listeners) l('restored'); });
+    void Promise.all([this.env ? this.setEnvironment(this.env) : null, this.materials.settled()]).then(() => {
+      this.contextLost = false;
+      this.cut();
+      for (const l of this.listeners) l('restored');
+    });
   };
 
   dispose(): void {

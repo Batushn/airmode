@@ -12,7 +12,21 @@ const LUX: Record<SkyInfo['kind'], number> = { day: 60000, golden: 14000, overca
 const LAMP_CANDELA = 90;
 /** Haze of a clear day when the map does not ask for any: far hills need to recede. */
 const AERIAL: Record<SkyInfo['kind'], number> = { day: 0.00011, golden: 0.0002, overcast: 0.00032, dusk: 0.00022, night: 0.00018, indoor: 0 };
-const GLOW: Record<SkyInfo['kind'], number> = { day: 0.012, golden: 0.03, overcast: 0.004, dusk: 0.02, night: 0.02, indoor: 0 };
+const GLOW: Record<SkyInfo['kind'], number> = { day: 0.012, golden: 0.016, overcast: 0.004, dusk: 0.02, night: 0.02, indoor: 0 };
+
+/** Exposure of a camera that lets the brightest clouds clip a little, relative to white paper = 1. */
+const KEY: Record<SkyInfo['kind'], number> = { day: 1.35, golden: 1.35, overcast: 1.35, dusk: 1.15, night: 0.95, indoor: 1.35 };
+
+/** Turns nine RGB coefficients (basis of THREE.SphericalHarmonics3) around the vertical axis, like Vector3.applyAxisAngle((0, 1, 0), angle). */
+export function rotateSh(src: readonly (readonly number[])[], angle: number, scale = 1): number[][] {
+  const c = Math.cos(angle), s = Math.sin(angle), r3 = Math.sqrt(3), c2 = c * c, s2 = s * s, sc = s * c;
+  const mix = (...t: [number, number][]) => [0, 1, 2].map((q) => scale * t.reduce((a, [i, w]) => a + (src[i]?.[q] ?? 0) * w, 0));
+  // Order of the basis: 1, y, z, x, xy, yz, 3zz-1, xz, xx-yy.
+  return [
+    mix([0, 1]), mix([1, 1]), mix([2, c], [3, -s]), mix([3, c], [2, s]), mix([4, c], [5, s]), mix([5, c], [4, -s]),
+    mix([6, c2 - 0.5 * s2], [7, -r3 * sc], [8, (r3 / 2) * s2]), mix([6, r3 * sc], [7, c2 - s2], [8, -sc]), mix([6, (r3 / 2) * s2], [7, sc], [8, 1 - 0.5 * s2]),
+  ];
+}
 
 export interface SkyState {
   info: SkyInfo;
@@ -40,6 +54,7 @@ export class Sky {
   /** Irradiance of the sun on a surface facing it, scene units. */
   readonly irradiance = new THREE.Color();
   private rotation = 0;
+  private fromBelow = new THREE.Color();
   private compose: THREE.ShaderMaterial;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private frame: FrameBlock) {
@@ -123,11 +138,11 @@ export class Sky {
     const sh = new THREE.SphericalHarmonics3();
     info.sh.forEach((c, i) => { sh.coefficients[i]?.set(c[0]!, c[1]!, c[2]!); });
     const up = sh.getIrradianceAt(new THREE.Vector3(0, 1, 0), new THREE.Vector3()).multiplyScalar(1 / Math.PI);
-    const exposure = info.exposure * 2 ** (env.exposure ?? 0);
+    const exposure = KEY[k] * info.exposure * 2 ** (env.exposure ?? 0);
     const state: SkyState = {
       info, sunDir, hasSun, exposure, skyUp: new THREE.Color(Math.max(up.x, 0), Math.max(up.y, 0), Math.max(up.z, 0)),
-      // A grey card under LUX[k] reads 0.18 on screen: irradiance per lux = pi / (exposure * lux).
-      lampScale: (LAMP_CANDELA * Math.PI) / (info.exposure * (info.lux ?? LUX[k])),
+      // White paper in this light has radiance 1, so an irradiance of pi stands for `lux`.
+      lampScale: (LAMP_CANDELA * Math.PI) / (info.lux ?? LUX[k]),
     };
     this.state = state;
 
@@ -182,22 +197,11 @@ export class Sky {
   }
 
   /** World space SH of the sky light, rotated with the sky. */
-  get sh(): number[][] {
-    const src = this.state!.info.sh, k = this.env?.ambient_intensity ?? 1, c = Math.cos(this.rotation), s = Math.sin(this.rotation);
-    const get = (i: number) => src[i] ?? [0, 0, 0];
-    // A turn around Y by a maps x -> x c + z s, z -> z c - x s. Order of the basis: 1, y, z, x, xy, yz, 3z2-1, xz, x2-y2.
-    const mix = (...t: [number, number][]) => [0, 1, 2].map((q) => k * t.reduce((a, [i, w]) => a + get(i)[q]! * w, 0));
-    // Second order: z2 and x2 parts written through the quadratic form x' = c x - s z, z' = s x + c z.
-    const r3 = Math.sqrt(3), c2 = c * c, s2 = s * s, sc = s * c;
-    return [
-      mix([0, 1]), mix([1, 1]), mix([2, c], [3, -s]), mix([3, c], [2, s]), mix([4, c], [5, s]), mix([5, c], [4, -s]),
-      mix([6, c2 - 0.5 * s2], [7, -r3 * sc], [8, (r3 / 2) * s2]), mix([6, r3 * sc], [7, c2 - s2], [8, -sc]), mix([6, (r3 / 2) * s2], [7, sc], [8, 1 - 0.5 * s2]),
-    ];
-  }
+  get sh(): number[][] { return rotateSh(this.state?.info.sh ?? [], this.rotation, this.env?.ambient_intensity ?? 1); }
   private groundRadiance(): THREE.Color {
     const s = this.state!, sun = this.irradiance, sin = Math.max(s.sunDir.y, 0) / Math.PI;
     // Not all of the ground is in the sun.
-    return new THREE.Color((s.skyUp.r + sun.r * sin * 0.75) * this.ground.r, (s.skyUp.g + sun.g * sin * 0.75) * this.ground.g, (s.skyUp.b + sun.b * sin * 0.75) * this.ground.b);
+    return this.fromBelow.setRGB((s.skyUp.r + sun.r * sin * 0.75) * this.ground.r, (s.skyUp.g + sun.g * sin * 0.75) * this.ground.g, (s.skyUp.b + sun.b * sin * 0.75) * this.ground.b);
   }
 
   private bakeLight(): void {
@@ -210,7 +214,7 @@ export class Sky {
     quad.frustumCulled = false;
     const before = r.getRenderTarget();
     r.setRenderTarget(rt);
-    r.render(quad, new THREE.Camera());
+    r.render(quad, new THREE.OrthographicCamera());
     rt.texture.mapping = THREE.EquirectangularReflectionMapping;
     const old = this.environment;
     this.environment = this.pmrem.fromEquirectangular(rt.texture) as THREE.WebGLRenderTarget;

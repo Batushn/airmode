@@ -37,7 +37,12 @@ export class SelectTool implements Tool {
     const plate = this.pickPlate(p.x, p.y);
     if (plate) return plate.object ? X.refObject(plate.object) : plate.ref;
     const h = this.ed.hit(p, this.ed.locked.peek());
-    return h?.object ? X.refObject(h.object) : null;
+    if (h?.object) return X.refObject(h.object);
+    // A gate is mostly air: its opening counts as the gate when nothing else is there
+    const i = this.ed.gateAt(p, h?.distance), c = this.ed.course.peek();
+    if (i < 0 || !c) return null;
+    const id = c.gates[i].object;
+    return !id ? X.refGate(c.id, i) : this.ed.locked.peek().has(id) || this.ed.hidden.peek().has(id) ? null : X.refObject(id);
   }
 
   // ── pointer

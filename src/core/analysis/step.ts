@@ -1,18 +1,15 @@
 // Closed loop step response from ordinary flying: Wiener deconvolution of setpoint and gyro, the idea behind PIDtoolbox and PID-Analyzer.
 //
-// Overlapping windows of the flight are pooled into auto and cross spectra (H1 estimate, noise in the gyro averages out).
-// Every frequency is then weighted by how sure the estimate is there: the coherence tells signal from noise, so the noise term of
-// the Wiener filter is measured and not a constant that would bend the rise time. The integral of the impulse response is the step response.
+// Overlapping windows of the flight are pooled into auto and cross spectra (noise in the gyro averages out). The impulse response is then
+// the least squares answer to those spectra, every frequency weighted by how sure it is there, with two things known beforehand: a quad
+// cannot answer before the stick moves, and its answer is smooth. A plain spectral division knows neither. Pilots hardly move the sticks
+// faster than 20 Hz, so it would have to guess the rest of the spectrum, and the guess decides about rise time and overshoot.
+// The integral of the impulse response is the step response.
 import { hann, nextPow2, plan } from './fft';
 import { accumulateCross, type CrossSpectrum } from './spectrum';
 
-export interface StepResponse {
-  /** ms between two points of the curves. */
-  dt: number;
-  /** Response to a setpoint step of 1, from 0 to 500 ms. */
-  curve: Float32Array;
-  /** One standard deviation of the curve, from leaving out parts of the flight. */
-  sigma: Float32Array;
+/** What a step or a flick does, times from the moment the stick passes the middle. */
+export interface StepNumbers {
   /** Largest value of the curve. */
   peak: number;
   peakMs: number;
@@ -28,6 +25,17 @@ export interface StepResponse {
   settleMs: number;
   /** Lowest point after the peak in percent under the settled value: bounce back. */
   undershoot: number;
+}
+/** Answer to the quickest move a thumb makes, 40 ms from end to end. This is what the pilot sees; an ideal step is quicker than any stick. */
+export interface Flick extends StepNumbers { curve: Float32Array; sigma: Float32Array }
+export interface StepResponse extends StepNumbers {
+  /** ms between two points of the curves. */
+  dt: number;
+  /** Response to a setpoint step of 1, from 0 to 500 ms. */
+  curve: Float32Array;
+  /** One standard deviation of the curve, from leaving out parts of the flight. */
+  sigma: Float32Array;
+  flick: Flick;
   /** Windows with enough stick movement. */
   segments: number;
   /** 0..1, mean coherence of setpoint and gyro over the frequencies the pilot excited. */
@@ -37,7 +45,6 @@ export interface StepResponse {
 export interface StepOptions { mask?: Uint8Array | null; /** Only windows whose largest setpoint lies in this range, deg/s */ minRate?: number; maxRate?: number }
 
 const RESPONSE_S = 0.5;
-const LEAD_S = 0.04;
 
 export function stepResponse(sp: Float32Array, gyro: Float32Array, hz: number, opts: StepOptions = {}): StepResponse | null {
   const len = Math.min(sp.length, Math.round(3 * hz));
@@ -82,7 +89,7 @@ export function stepResponse(sp: Float32Array, gyro: Float32Array, hz: number, o
   for (const g of groups) add(total, g, 1);
 
   const m = Math.round(RESPONSE_S * hz) + 1;
-  const curve = integrate(total, hz, m, fft, re, im);
+  const curve = integrate(total, hz, m);
   const sigma = new Float32Array(m);
   if (groups.length > 1) {
     const mean = new Float64Array(m);
@@ -91,89 +98,132 @@ export function stepResponse(sp: Float32Array, gyro: Float32Array, hz: number, o
       const rest = blank();
       add(rest, total, 1);
       add(rest, g, -1);
-      const c = integrate(rest, hz, m, fft, re, im);
+      const c = integrate(rest, hz, m);
       for (let i = 0; i < m; i++) { mean[i] += c[i] / groups.length; sq[i] += (c[i] * c[i]) / groups.length; }
     }
     for (let i = 0; i < m; i++) sigma[i] = Math.sqrt(Math.max(0, sq[i] - mean[i] * mean[i]) * (groups.length - 1));
   }
-  return { ...measure(curve, hz), dt: 1000 / hz, curve, sigma, segments: starts.length, confidence: confidence(total) };
+  return { ...measure(curve, hz), dt: 1000 / hz, curve, sigma, flick: flick(curve, sigma, hz), segments: starts.length, confidence: confidence(total) };
 }
 
-function integrate(c: CrossSpectrum, hz: number, m: number, fft: ReturnType<typeof plan>, re: Float64Array, im: Float64Array): Float32Array {
-  const n = c.n;
-  const half = n / 2;
-  // Hann windows with 75 % overlap carry about half as much independent information as their number says.
-  const k = Math.max(2, c.segments * 0.52);
-  // Coherence smoothed over neighbours: zero padding makes them redundant and single bins are noisy.
-  const g = new Float64Array(half + 1);
-  for (let i = 0; i <= half; i++) {
-    let xx = 0, yy = 0, a = 0, b = 0;
-    for (let j = Math.max(0, i - 2); j <= Math.min(half, i + 2); j++) { xx += c.sxx[j]; yy += c.syy[j]; a += c.re[j]; b += c.im[j]; }
-    const raw = xx * yy > 0 ? (a * a + b * b) / (xx * yy) : 0;
-    g[i] = Math.max(0, (raw - 1 / k) / (1 - 1 / k));
+/** The flick starts at 0, passes the middle at 20 ms and rests from 40 ms on. */
+export const FLICK_MS = 40;
+/** Weights of the flick: its speed, a bell curve whose steep part (10 to 90 %) takes 19 ms. */
+export function flickShape(hz: number): Float64Array {
+  const n = Math.round((FLICK_MS / 1000) * hz);
+  const out = new Float64Array(n + 1);
+  let sum = 0;
+  for (let i = 0; i <= n; i++) { out[i] = Math.exp(-0.5 * (((i / n - 0.5) * FLICK_MS) / 8) ** 2) * Math.sin((Math.PI * i) / n) ** 0.5; sum += out[i]; }
+  for (let i = 0; i <= n; i++) out[i] /= sum;
+  return out;
+}
+function flick(curve: Float32Array, sigma: Float32Array, hz: number): Flick {
+  const k = flickShape(hz);
+  const blend = (x: Float32Array): Float32Array => x.map((_, i) => { let s = 0; for (let j = 0; j < k.length && j <= i; j++) s += k[j] * x[i - j]; return s; });
+  const c = blend(curve);
+  const m = measure(c, hz);
+  const half = FLICK_MS / 2;
+  return { ...m, curve: c, sigma: blend(sigma), latencyMs: m.latencyMs - half, peakMs: m.peakMs - half, settleMs: Math.max(0, m.settleMs - half) };
+}
+
+/** Smooth building blocks of an impulse response: cubic B-splines from 0 to 500 ms, 4 ms wide at the start and wider towards the end. */
+interface Basis { count: number; /** value of every block at every sample */ x: Float32Array[]; /** spectrum up to TOP_HZ */ re: Float64Array[]; im: Float64Array[]; bins: number }
+const TOP_HZ = 150;
+const bases = new Map<string, Basis>();
+function basis(hz: number, n: number): Basis {
+  const key = `${hz}/${n}`;
+  const known = bases.get(key);
+  if (known) return known;
+  const knots = [0, 0, 0, 0];
+  for (let t = 0, d = 0.004; t < RESPONSE_S;) { if (t >= 0.04) d *= 1.15; t += d; knots.push(t); }
+  const m = Math.round(RESPONSE_S * hz) + 1;
+  const bins = Math.min(n / 2, Math.floor((TOP_HZ * n) / hz)) + 1;
+  const out: Basis = { count: 0, x: [], re: [], im: [], bins };
+  const spline = (i: number, k: number, t: number): number => {
+    if (k === 0) return t >= knots[i] && t < knots[i + 1] ? 1 : 0;
+    const p = knots[i + k] - knots[i];
+    const q = knots[i + k + 1] - knots[i + 1];
+    return (p > 0 ? ((t - knots[i]) / p) * spline(i, k - 1, t) : 0) + (q > 0 ? ((knots[i + k + 1] - t) / q) * spline(i + 1, k - 1, t) : 0);
+  };
+  const fft = plan(n);
+  // The first block is not zero at zero: the answer to a stick starts from rest, so it is left out.
+  for (let i = 1; i + 4 < knots.length; i++) {
+    const x = new Float32Array(m);
+    for (let k = 0; k < m; k++) x[k] = spline(i, 3, k / hz);
+    const re = new Float64Array(n);
+    const im = new Float64Array(n);
+    re.set(x);
+    fft.forward(re, im);
+    out.x.push(x); out.re.push(re.slice(0, bins)); out.im.push(im.slice(0, bins));
+    out.count++;
   }
-  // Beyond the frequency where the pilot stops moving the sticks faster there is only noise left.
-  const reach = Math.max(2, Math.round(3 / c.df));
-  let edge = half;
-  for (let i = Math.round(5 / c.df); i <= half - reach; i++) {
-    let m = 0;
-    for (let j = i - reach; j <= i + reach; j++) m += g[Math.max(0, j)];
-    if (m / (2 * reach + 1) < 0.6) { edge = i; break; }
-  }
-  let top = 0;
-  for (let i = 0; i <= half; i++) if (c.sxx[i] > top) top = c.sxx[i];
-  for (let i = 0; i <= half; i++) {
-    const q = g[i] > 0 ? 1 / (1 + (1 - g[i]) / (g[i] * k)) : 0;
-    // Wiener: noise power of the pooled estimate against the power of the setpoint
-    const d = c.sxx[i] + (c.syy[i] * (1 - g[i])) / k + top * 1e-13;
-    re[i] = (c.re[i] / d) * q;
-    im[i] = (c.im[i] / d) * q;
-  }
-  if (edge < half) extend(re, im, edge, half);
-  for (let i = 1; i < half; i++) { re[n - i] = re[i]; im[n - i] = -im[i]; }
-  im[0] = 0;
-  im[half] = 0;
-  fft.inverse(re, im);
-  const out = new Float32Array(m);
-  let s = 0;
-  // A band limited estimate starts to move slightly before zero.
-  for (let i = -Math.round(LEAD_S * hz); i < 0; i++) s += re[n + i];
-  for (let i = 0; i < m; i++) { s += re[i]; out[i] = s; }
+  bases.set(key, out);
+  if (bases.size > 4) bases.delete(bases.keys().next().value as string);
   return out;
 }
 
-/**
- * Continues the frequency response past the last trustworthy bin. Cutting it off there would ring, and that ringing looks exactly like
- * the overshoot we want to measure. Loops roll off along a power law with a steady delay, both are read from the upper part of the band.
- */
-function extend(re: Float64Array, im: Float64Array, edge: number, half: number): void {
-  const from = Math.max(1, Math.floor(edge * 0.55));
-  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; // log magnitude over log frequency
-  let tx = 0, tp = 0, txx = 0, txp = 0; // phase over frequency
-  let last = 0;
-  for (let i = from; i <= edge; i++) {
-    const x = Math.log(i / edge);
-    const y = Math.log(Math.max(1e-6, Math.hypot(re[i], im[i])));
-    let ph = Math.atan2(im[i], re[i]);
-    if (i > from) ph += 2 * Math.PI * Math.round((last - ph) / (2 * Math.PI));
-    last = ph;
-    sw++; sx += x; sy += y; sxx += x * x; sxy += x * y;
-    const u = i - edge;
-    tx += u; tp += ph; txx += u * u; txp += u * ph;
+/** Nonlinear parts of a flight controller answer at frequencies the pilot did not ask for, some 60 dB below the main movement. */
+const DISTORTION = 1e-6;
+/** How much the impulse response usually bends from one block to the next, 1/s. A quick loop peaks near 100. */
+const BEND = 20;
+
+function integrate(c: CrossSpectrum, hz: number, m: number): Float32Array {
+  const b = basis(hz, c.n);
+  const K = b.count;
+  // Hann windows with 75 % overlap carry about half as much independent information as their number says.
+  const k = Math.max(2, c.segments * 0.52);
+  let top = 0;
+  for (let i = 0; i < b.bins; i++) if (c.syy[i] > top) top = c.syy[i];
+  const A = new Float64Array(K * K);
+  const v = new Float64Array(K);
+  const reach = 2;
+  for (let i = 0; i < b.bins; i++) {
+    // Noise from the coherence, smoothed over neighbours: zero padding makes them redundant and single bins are noisy.
+    let xx = 0, yy = 0, re = 0, im = 0;
+    const lo = Math.max(0, i - reach), hi = Math.min(c.sxx.length - 1, i + reach);
+    for (let j = lo; j <= hi; j++) { xx += c.sxx[j]; yy += c.syy[j]; re += c.re[j]; im += c.im[j]; }
+    const g = xx * yy > 0 ? (re * re + im * im) / (xx * yy) : 0;
+    const noise = (yy * Math.max(0, 1 - g)) / (hi - lo + 1) + top * DISTORTION;
+    const w = ((k / 2) * (i === 0 ? 0.5 : 1)) / noise;
+    const [sx, cr, ci] = [c.sxx[i] * w, c.re[i] * w, c.im[i] * w];
+    for (let p = 0; p < K; p++) {
+      const pr = b.re[p][i], pi = b.im[p][i];
+      v[p] += pr * cr + pi * ci;
+      const [ar, ai] = [pr * sx, pi * sx];
+      const row = p * K;
+      for (let q = p; q < K; q++) A[row + q] += ar * b.re[q][i] + ai * b.im[q][i];
+    }
   }
-  const slope = Math.max(-4, Math.min(-1, (sw * sxy - sx * sy) / (sw * sxx - sx * sx || 1)));
-  const mag = Math.exp((sy - slope * sx) / sw);
-  const turn = Math.min(0, (sw * txp - tx * tp) / (sw * txx - tx * tx || 1));
-  const phase = (tp - turn * tx) / sw;
-  for (let i = from; i <= half; i++) {
-    const x = i / edge;
-    const own = x < 0.8 ? 1 : x > 1 ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * (x - 0.8)) / 0.2);
-    if (own === 1) continue;
-    const m = mag * x ** slope;
-    const p = phase + turn * (i - edge);
-    re[i] = own * re[i] + (1 - own) * m * Math.cos(p);
-    im[i] = own * im[i] + (1 - own) * m * Math.sin(p);
+  const bend = (hz / BEND) ** 2;
+  // Second differences, with silence before the first and after the last block
+  for (let p = -1; p <= K; p++) for (const [i, a] of [[p - 1, 1], [p, -2], [p + 1, 1]] as const) for (const [j, d] of [[p - 1, 1], [p, -2], [p + 1, 1]] as const) if (i >= 0 && j >= i && j < K) A[i * K + j] += a * d * bend;
+  const x = solve(A, v, K);
+  const out = new Float32Array(m);
+  let s = 0;
+  let before = 0;
+  for (let i = 0; i < m; i++) {
+    let h = 0;
+    for (let p = 0; p < K; p++) h += x[p] * b.x[p][i];
+    s += (h + before) / 2;
+    before = h;
+    out[i] = s;
   }
+  return out;
+}
+
+/** Cholesky, upper triangle of a symmetric positive matrix. */
+function solve(A: Float64Array, v: Float64Array, n: number): Float64Array {
+  for (let i = 0; i < n; i++) {
+    for (let j = i; j < n; j++) {
+      let s = A[i * n + j];
+      for (let k = 0; k < i; k++) s -= A[k * n + i] * A[k * n + j];
+      if (j === i) A[i * n + i] = Math.sqrt(Math.max(s, 1e-300)); else A[i * n + j] = s / A[i * n + i];
+    }
+  }
+  const x = v.slice();
+  for (let i = 0; i < n; i++) { for (let k = 0; k < i; k++) x[i] -= A[k * n + i] * x[k]; x[i] /= A[i * n + i]; }
+  for (let i = n - 1; i >= 0; i--) { for (let k = i + 1; k < n; k++) x[i] -= A[i * n + k] * x[k]; x[i] /= A[i * n + i]; }
+  return x;
 }
 
 function confidence(c: CrossSpectrum): number {
@@ -190,7 +240,7 @@ function confidence(c: CrossSpectrum): number {
 }
 
 /** Characteristic numbers of a step response sampled at hz. */
-export function measure(curve: ArrayLike<number>, hz: number): Omit<StepResponse, 'dt' | 'curve' | 'sigma' | 'segments' | 'confidence'> {
+export function measure(curve: ArrayLike<number>, hz: number): StepNumbers {
   const at = (ms: number): number => Math.min(curve.length - 1, Math.round((ms / 1000) * hz));
   const ms = (i: number): number => (i / hz) * 1000;
   let steady = 0;

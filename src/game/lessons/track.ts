@@ -1,7 +1,7 @@
 // Curves in space: lesson paths, demo flights and the moving target of the tracking lesson.
 import type { Vec3 } from '../../core/types';
 import type { GateSpec, PathSpec } from './types';
-import { clamp, headingDir } from './flight';
+import { clamp, headingDir, wrap180 } from './flight';
 
 export type GroundFn = (x: number, z: number) => number;
 const flat: GroundFn = () => 0;
@@ -67,6 +67,7 @@ export class Track {
   }
   private static readonly a: Vec3 = [0, 0, 0];
   private static readonly b: Vec3 = [0, 0, 0];
+  private static readonly c: Vec3 = [0, 0, 0];
   tangent(s: number, out: Vec3): Vec3 {
     const h = 0.4, a = this.at(s - h, Track.a), b = this.at(s + h, Track.b);
     const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1;
@@ -83,7 +84,11 @@ export class Track {
       const d = (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2;
       if (d < best) { best = d; at = s; }
     }
-    return at;
+    // Between the samples: project onto the tangent
+    const t = this.tangent(at, Track.c);
+    this.at(at, q);
+    at += clamp((x - q[0]) * t[0] + (y - q[1]) * t[1] + (z - q[2]) * t[2], -step, step);
+    return this.closed ? at : clamp(at, 0, this.length);
   }
   distance(x: number, y: number, z: number, s: number): number {
     const q = this.at(s, Track.a);
@@ -145,8 +150,16 @@ export function gateLine(gates: GateSpec[], laps: number, from?: Vec3): Vec3[] {
     const prev = pts[pts.length - 1], d = prev ? Math.hypot(prev[0] - g.at[0], prev[1] - g.at[1], prev[2] - g.at[2]) : 9;
     const next = all[i + 1], e = next ? Math.hypot(next.at[0] - g.at[0], next.at[1] - g.at[1], next.at[2] - g.at[2]) : 9;
     const a = Math.min(5, d * 0.3), b = Math.min(5, e * 0.3);
-    if (a > 0.9) pts.push([g.at[0] - hx * c * a, Math.max(0.5, g.at[1] - s * a), g.at[2] - hz * c * a]);
+    const turned = i > 0 && c > 0.5 && d < 12 && Math.abs(wrap180(all[i - 1].heading - g.heading)) > 120;
+    if (a > 0.9 && !turned) pts.push([g.at[0] - hx * c * a, Math.max(0.5, g.at[1] - s * a), g.at[2] - hz * c * a]);
     pts.push(g.at);
+    // Back through the same plane: a teardrop behind the opening
+    if (next && c > 0.5 && e < 12 && Math.abs(wrap180(next.heading - g.heading)) > 120) {
+      const k = Math.max(0.35, Math.min(1, g.size[0] / 2)), side = i % 2 ? -1 : 1, rx = -hz * side, rz = hx * side, y = (u: number): number => Math.max(0.6, g.at[1] + (next.at[1] - g.at[1]) * u);
+      const put = (f: number, r: number, u: number): void => { pts.push([g.at[0] + hx * f * k + rx * r * k, y(u), g.at[2] + hz * f * k + rz * r * k]); };
+      put(3, -0.1, 0.02); put(6.5, -2, 0.25); put(9.6, 0, 0.5); put(6.5, 2, 0.8); put(3, 0.1, 1);
+      return;
+    }
     if (b > 0.9) pts.push([g.at[0] + hx * c * b, Math.max(0.5, g.at[1] + s * b), g.at[2] + hz * c * b]);
   });
   return pts;

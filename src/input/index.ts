@@ -90,6 +90,7 @@ interface Pad {
   guess: boolean;
   /** An arm switch was seen moving, so it exists and rules. */
   armSeen: boolean;
+  wizard: CalibrationWizard | null;
 }
 
 export class Input {
@@ -190,11 +191,12 @@ export class Input {
     });
   }
 
-  /** Values after calibration, deadband and expo, for the stick preview next to the calibration. */
+  /** Values after calibration, deadband and expo, for the stick preview. While the wizard asks to check the result it is the new profile. */
   preview(key?: string): { roll: number; pitch: number; yaw: number; throttle: number } | null {
     const p = this.find(key);
     if (!p) return null;
-    const a = p.info.profile.axes;
+    const trial = p.wizard?.state.value;
+    const a = (trial?.step === 'check' ? trial.profile : p.info.profile).axes;
     return {
       roll: stickValue(readAxis(p.gp, a.roll.index), a.roll), pitch: stickValue(readAxis(p.gp, a.pitch.index), a.pitch),
       yaw: stickValue(readAxis(p.gp, a.yaw.index), a.yaw), throttle: throttleValue(readAxis(p.gp, a.throttle.index), a.throttle, this.hoverThrottle),
@@ -219,8 +221,14 @@ export class Input {
   /** Starts the wizard for a controller (default: the active or the first one). Throws when none is connected. */
   startCalibration(key?: string): Calibration {
     const p = this.require(key);
-    const wizard = new CalibrationWizard(p.gp, p.info.profile, (profile) => this.saveProfile(profile));
-    this.run((dt) => { if (this.pads.get(p.gp.index) !== p) wizard.cancel(); else wizard.tick(p.gp, dt); return !wizard.finished; });
+    // Only one wizard at a time: a second start (screen opened again) replaces the first.
+    p.wizard?.cancel();
+    const wizard = (p.wizard = new CalibrationWizard(p.gp, p.info.profile, (profile) => this.saveProfile(profile)));
+    this.run((dt) => {
+      if (this.pads.get(p.gp.index) !== p) wizard.cancel(); else wizard.tick(p.gp, dt);
+      if (wizard.finished && p.wizard === wizard) p.wizard = null;
+      return !wizard.finished;
+    });
     return wizard;
   }
 
@@ -513,7 +521,7 @@ export class Input {
       let p = this.pads.get(gp.index);
       if (!p || p.info.id !== gp.id) {
         const mark = Array.from(gp.axes);
-        p = { info: describe(gp, gp.id, this.stored(gp.id)), gp, mark, active: 0, stamp: gp.timestamp, switches: new Map(), guess: true, armSeen: false };
+        p = { info: describe(gp, gp.id, this.stored(gp.id)), gp, mark, active: 0, stamp: gp.timestamp, switches: new Map(), guess: true, armSeen: false, wizard: null };
         this.pads.set(gp.index, p);
         changed = true;
         if (this._lost.value?.id === gp.id) { this._lost.value = null; p.active = now; }

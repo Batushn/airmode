@@ -2,7 +2,7 @@
 //! `min`/`max` have no defined NaN behaviour (it differs between the backends), callers must not depend on it.
 //! Comparisons with NaN are false everywhere, which the triangle tests do rely on.
 #![allow(unused_unsafe)]
-use core::ops::{Add, BitAnd, Mul, Sub};
+use core::ops::{Add, BitAnd, BitOr, Mul, Sub};
 
 #[cfg(target_arch = "x86_64")]
 mod imp {
@@ -25,7 +25,11 @@ mod imp {
     macro_rules! bin {
         ($($name:ident $f:ident),*) => { $(#[inline(always)] pub fn $name(a: V, b: V) -> V { unsafe { $f(a, b) } })* };
     }
-    bin!(add _mm_add_ps, sub _mm_sub_ps, mul _mm_mul_ps, div _mm_div_ps, min _mm_min_ps, max _mm_max_ps, le _mm_cmple_ps, lt _mm_cmplt_ps, and _mm_and_ps);
+    bin!(add _mm_add_ps, sub _mm_sub_ps, mul _mm_mul_ps, div _mm_div_ps, min _mm_min_ps, max _mm_max_ps, le _mm_cmple_ps, lt _mm_cmplt_ps, and _mm_and_ps, or _mm_or_ps);
+    #[inline(always)]
+    pub fn sqrt(a: V) -> V {
+        unsafe { _mm_sqrt_ps(a) }
+    }
     #[inline(always)]
     pub fn bits(a: V) -> u32 {
         unsafe { _mm_movemask_ps(a) as u32 }
@@ -58,7 +62,11 @@ mod imp {
         ($($name:ident $f:ident),*) => { $(#[inline(always)] pub fn $name(a: V, b: V) -> V { $f(a, b) })* };
     }
     // pmin/pmax map to one x86 instruction, the NaN-propagating min/max need several
-    bin!(add f32x4_add, sub f32x4_sub, mul f32x4_mul, div f32x4_div, min f32x4_pmin, max f32x4_pmax, le f32x4_le, lt f32x4_lt, and v128_and);
+    bin!(add f32x4_add, sub f32x4_sub, mul f32x4_mul, div f32x4_div, min f32x4_pmin, max f32x4_pmax, le f32x4_le, lt f32x4_lt, and v128_and, or v128_or);
+    #[inline(always)]
+    pub fn sqrt(a: V) -> V {
+        f32x4_sqrt(a)
+    }
     #[inline(always)]
     pub fn bits(a: V) -> u32 {
         i32x4_bitmask(a) as u32
@@ -96,7 +104,11 @@ mod imp {
     bin!(add |x, y| x + y, sub |x, y| x - y, mul |x, y| x * y, div |x, y| x / y,
         min |x, y| if x < y { x } else { y }, max |x, y| if x > y { x } else { y },
         le |x, y| mask(x <= y), lt |x, y| mask(x < y),
-        and |x, y| f32::from_bits(x.to_bits() & y.to_bits()));
+        and |x, y| f32::from_bits(x.to_bits() & y.to_bits()), or |x, y| f32::from_bits(x.to_bits() | y.to_bits()));
+    #[inline(always)]
+    pub fn sqrt(a: V) -> V {
+        a.map(f32::sqrt)
+    }
     #[inline(always)]
     pub fn bits(a: V) -> u32 {
         (0..4).map(|i| (a[i].to_bits() >> 31) << i).sum()
@@ -134,6 +146,14 @@ impl F4 {
     #[inline(always)]
     pub fn div(self, o: F4) -> F4 {
         F4(imp::div(self.0, o.0))
+    }
+    #[inline(always)]
+    pub fn sqrt(self) -> F4 {
+        F4(imp::sqrt(self.0))
+    }
+    #[inline(always)]
+    pub fn abs(self) -> F4 {
+        self.max(F4::splat(0.0) - self)
     }
     #[inline(always)]
     pub fn le(self, o: F4) -> F4 {
@@ -180,6 +200,13 @@ impl BitAnd for F4 {
     #[inline(always)]
     fn bitand(self, o: F4) -> F4 {
         F4(imp::and(self.0, o.0))
+    }
+}
+impl BitOr for F4 {
+    type Output = F4;
+    #[inline(always)]
+    fn bitor(self, o: F4) -> F4 {
+        F4(imp::or(self.0, o.0))
     }
 }
 

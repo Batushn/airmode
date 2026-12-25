@@ -6,15 +6,18 @@ import { useComputed, type Signal } from '@preact/signals';
 import { t } from '../../core/i18n';
 import type { MarkerKind } from '../../core/analysis/log';
 import type { L10n } from '../../core/types';
+import './blackbox.css';
 import { begin, COLOR, extent, niceCeil, number, ticks, trace, valueAt, type Samples } from './plot';
 
-export interface Trace extends Samples { id: string; label: string; color: string; /** thinner and behind the others */ dim?: boolean; width?: number; /** fills between the line and zero with loss and gain colours */ sign?: boolean }
+export interface Trace extends Samples { id: string; label: string; color: string; /** thinner and behind the others */ dim?: boolean; /** behind the others */ back?: boolean; width?: number; /** fills between the line and zero with loss and gain colours */ sign?: boolean }
 export interface Pane {
   id: string; title: string; unit: string;
   traces: Trace[];
-  /** auto: follows the data. zero: from zero up. sym: same reach on both sides. fixed: `range`. */
-  scale: 'auto' | 'zero' | 'sym' | 'fixed';
+  /** auto: follows the data. zero: from zero up. sym: same reach on both sides. signed: from zero as far as the data goes on each side. fixed: `range`. */
+  scale: 'auto' | 'zero' | 'sym' | 'signed' | 'fixed';
   range?: [number, number];
+  /** Smallest reach of the scale, so that rounding errors do not fill the chart */
+  reach?: number;
   digits?: number;
   /** Display units per data unit, e.g. 100 for percent */
   gain?: number;
@@ -108,8 +111,13 @@ export function Stack({ panes, domain, view, cursor, markers = [], hidden, forma
       else {
         for (const k of shown) { const e = extent(k, x0, x1); if (e) { lo = Math.min(lo, e[0]); hi = Math.max(hi, e[1]); } }
         if (!(hi >= lo)) { lo = 0; hi = 1; }
-        if (pane.scale === 'sym') { hi = niceCeil(Math.max(Math.abs(lo), Math.abs(hi), 1e-3)); lo = -hi; }
-        else if (pane.scale === 'zero') { hi = niceCeil(hi); lo = 0; }
+        const reach = pane.reach ?? 1e-3;
+        if (pane.scale === 'sym') { hi = niceCeil(Math.max(Math.abs(lo), Math.abs(hi), reach)); lo = -hi; }
+        else if (pane.scale === 'signed') {
+          const small = Math.max(hi, -lo, reach) * 0.08;
+          [lo, hi] = [lo < -small ? -niceCeil(-lo) : 0, hi > small ? niceCeil(Math.max(hi, reach)) : 0];
+          if (hi === lo) hi = reach;
+        } else if (pane.scale === 'zero') { hi = niceCeil(Math.max(hi, reach)); lo = 0; }
         else { const pad = Math.max((hi - lo) * 0.12, Math.abs(hi) * 0.01, 1e-3); lo -= pad; hi += pad; }
       }
       const Y = (v: number): number => y1 - ((v - lo) / (hi - lo)) * (y1 - y0);
@@ -129,7 +137,8 @@ export function Stack({ panes, domain, view, cursor, markers = [], hidden, forma
       g.save();
       g.beginPath(); g.rect(L, y0 - 1, R - L, y1 - y0 + 2); g.clip();
       g.lineJoin = 'round';
-      const ordered = [...shown].sort((a, b) => Number(b.dim ?? false) - Number(a.dim ?? false));
+      const depth = (k: Trace): number => (k.dim ? 0 : k.back ? 1 : 2);
+      const ordered = [...shown].sort((a, b) => depth(a) - depth(b));
       const emphasis = focus?.startsWith(`${pane.id}.`) ? focus : null;
       if (emphasis) ordered.sort((a, b) => Number(`${pane.id}.${a.id}` === emphasis) - Number(`${pane.id}.${b.id}` === emphasis));
       const perPx = shown[0] ? ((x1 - x0) * shown[0].rate) / (R - L) : 0;
@@ -169,7 +178,8 @@ export function Stack({ panes, domain, view, cursor, markers = [], hidden, forma
       g.globalAlpha = 1;
       g.fillStyle = MARK[m.kind];
       g.beginPath(); g.moveTo(p - 4, lane - 6); g.lineTo(p + 4, lane - 6); g.lineTo(p, lane); g.fill();
-      if (quiet || !m.label) continue;
+      // Small marks say what they are when the cursor is on them.
+      if (!m.label || (quiet && !(cur !== null && Math.abs(X(cur) - p) < 8))) continue;
       const tx = t(m.label);
       const tw = g.measureText(tx).width;
       const a = Math.min(p + 7, R - tw);
@@ -266,7 +276,7 @@ export function Stack({ panes, domain, view, cursor, markers = [], hidden, forma
         {panes.map((p) => (
           <div key={p.id} class="bb-pane" data-pane={p.id} style={{ flexGrow: p.weight ?? 1 }}>
             <h3>{p.title}<small>{p.unit}</small></h3>
-            <ul>
+            <ul class={p.traces.length > 2 && p.traces.every((k) => k.label.length < 4) ? 'two' : ''}>
               {p.traces.map((k) => {
                 const id = `${p.id}.${k.id}`;
                 return (

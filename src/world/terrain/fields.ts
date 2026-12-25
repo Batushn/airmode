@@ -96,11 +96,12 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 const range = (r: readonly number[], x: number): number => smooth(r[0], r[1], x) * (1 - (r[2] >= r[3] ? (x > r[3] ? 1 : 0) : smooth(r[2], r[3], x)));
 
-/** Distance to the roads of the terrain: metres outside the road bed, negative inside. */
-export function pathField(def: TerrainDef, res: number): Float32Array | null {
+/** Roads per texel. */
+export interface Paths { /** metres outside the road bed, negative inside */ edge: Float32Array; /** 0..1 where grass grows between the wheels of a narrow track */ crown: Float32Array }
+export function pathField(def: TerrainDef, res: number): Paths | null {
   const paths = def.ops.filter((o) => o.op === 'path');
   if (!paths.length) return null;
-  const out = new Float32Array(res * res).fill(99);
+  const out = new Float32Array(res * res).fill(99), crown = new Float32Array(res * res);
   const c = def.size / res, half = def.size / 2;
   for (const o of paths) {
     const pts = curvePoints(o.points, Math.max(1.5, c * 2));
@@ -114,11 +115,14 @@ export function pathField(def: TerrainDef, res: number): Float32Array | null {
         const t = Math.min(1, Math.max(0, (px * ex + pz * ez) / l2));
         const d = Math.hypot(px - ex * t, pz - ez * t) - o.width / 2;
         const k = z * res + x;
-        if (d < out[k]) out[k] = d;
+        if (d < out[k]) {
+          out[k] = d;
+          crown[k] = o.width > 2.4 && o.width < 4.6 ? Math.max(0, 1 - (d + o.width / 2) / 0.55) : 0;
+        }
       }
     }
   }
-  return out;
+  return { edge: out, crown };
 }
 
 export interface SplatSource {
@@ -127,11 +131,11 @@ export interface SplatSource {
   /** Texels per side. */
   res: number;
   paint?: Uint8Array | null;
-  paths?: Float32Array | null;
+  paths?: Paths | null;
 }
 
 /**
- * Evaluates the layer rules. Two RGBA8 slices: weights 0..3, then weights 4..5, flow, 255 - distance to a road (decimetres).
+ * Evaluates the layer rules. Two RGBA8 slices: weights 0..3, then weights 4..5, flow, roads: 128 + 20 per metre from the edge inwards.
  * Later layers cover earlier ones.
  */
 export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 0, x1: src.res - 1, z1: src.res - 1 }): void {
@@ -161,7 +165,7 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
       const flow = mask(1);
       const n1 = patchNoise(x, z, 17) - 0.5, n2 = patchNoise(z + 400, x - 700, 4.3) - 0.5;
       const wobble = n1 * 1.3 + n2 * 0.9;
-      const road = paths ? paths[tz * res + tx] : 99;
+      const road = paths ? paths.edge[tz * res + tx] : 99, crown = paths ? paths.crown[tz * res + tx] : 0;
       let left = 1;
       for (let k = count - 1; k >= 0; k--) {
         let t = 1;
@@ -173,8 +177,8 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
             case 'flow': t *= smooth(0.32, 0.62, flow + e * 0.5); break;
             case 'sediment': t *= smooth(0.25, 0.6, mask(2) + e * 0.6); break;
             case 'rock': t *= smooth(0.3, 0.7, mask(0) + e * 0.6); break;
-            case 'noise': t *= smooth(0.44, 0.62, fbmNoise(x + k * 517, z - k * 231, 46) + (l.amount - 0.5) * 0.3 + n2 * 0.12); break;
-            case 'path': t *= 1 - smooth(-0.35, 0.45, road + e * 1.6); break;
+            case 'noise': t *= smooth(0.40, 0.72, fbmNoise(x + k * 517, z - k * 231, 58) + (l.amount - 0.5) * 0.36 + n1 * 0.10 + n2 * 0.07); break;
+            case 'path': t *= (1 - smooth(-0.55, 0.6, road + (n1 * 0.7 + n2 * 0.5) * l.amount)) * (1 - crown * smooth(0.3, 0.75, 0.55 + n1 * 0.8 + n2 * 0.5)); break;
             default: {
               if (!paint) { t = 0; break; }
               const ch = l.mask.charCodeAt(5) - 48;
@@ -195,7 +199,7 @@ export function splat(src: SplatSource, out: Uint8Array, r: Rect = { x0: 0, z0: 
       out[q] = count > 4 ? w[4] * 255 + 0.5 : 0;
       out[q + 1] = count > 5 ? w[5] * 255 + 0.5 : 0;
       out[q + 2] = flow * 255 + 0.5;
-      out[q + 3] = 255 - Math.min(255, Math.max(0, road * 10));
+      out[q + 3] = Math.min(255, Math.max(0, 128 - road * 20));
     }
   }
 }

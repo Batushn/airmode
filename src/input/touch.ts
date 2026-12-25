@@ -117,8 +117,9 @@ export class TouchSticks {
     const s = x < this.w / 2 ? this.left : this.right;
     if (s.active) return;
     s.active = true;
-    this.canvas!.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, s);
+    // Throws when the finger has already left again while the page was busy. The pointerup that follows ends the touch.
+    try { this.canvas!.setPointerCapture(e.pointerId); } catch { /* not captured, still usable */ }
     // The gimbal floats to the thumb. For the throttle it is placed so that the current position is under the thumb: no jump.
     s.cx = clamp(x, s.r * 0.6, this.w - s.r * 0.6);
     s.cy = y + (s === this.throttleGimbal() ? s.y * s.r : 0);

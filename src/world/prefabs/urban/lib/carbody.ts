@@ -64,11 +64,16 @@ export class CarBody {
     const e = 0.004, f = this.sdf, nx = f(x + e, y, z) - f(x - e, y, z), ny = f(x, y + e, z) - f(x, y - e, z), nz = f(x, y, z + e) - f(x, y, z - e), l = Math.hypot(nx, ny, nz) || 1;
     return [nx / l, ny / l, nz / l];
   }
-  /** First hit from outside. */
+  /** First hit from outside. A ray that passes the body ends where it came closest, so a vertex never flies off. */
   cast(o: P3, d: P3, max = 6): P3 {
-    const l = Math.hypot(...d); let t = 0;
-    for (let i = 0; i < 40; i++) { const h = this.sdf(o[0] + (d[0] / l) * t, o[1] + (d[1] / l) * t, o[2] + (d[2] / l) * t); if (h < 0.0006) break; t += h * 0.8; if (t > max) break; }
-    return [o[0] + (d[0] / l) * t, o[1] + (d[1] / l) * t, o[2] + (d[2] / l) * t];
+    const l = Math.hypot(...d); let t = 0, best = 0, near = Infinity;
+    for (let i = 0; i < 40 && t <= max; i++) {
+      const h = this.sdf(o[0] + (d[0] / l) * t, o[1] + (d[1] / l) * t, o[2] + (d[2] / l) * t);
+      if (h < near) { near = h; best = t; }
+      if (h < 0.0006) break;
+      t += h * 0.8;
+    }
+    return [o[0] + (d[0] / l) * best, o[1] + (d[1] / l) * best, o[2] + (d[2] / l) * best];
   }
   side(x: number, y: number, sg = 1): P3 { return this.cast([x, y, sg * (this.s.W / 2 + 0.3)], [0, 0, -sg]); }
   front(z: number, y: number): P3 { return this.cast([-0.5, y, z], [1, 0, 0]); }
@@ -85,7 +90,8 @@ export class CarBody {
     for (let i = caps - 1; i >= 0; i--) cols.push({ x: xb, f: 0.02 + (i / caps) * 0.98, e: 1 });
     const nr = rows.length, P: number[] = [], N: number[] = [], snap: number[] = [];
     for (const c of cols) for (const deg of rows) {
-      const th = (deg * Math.PI) / 180, ph = c.f * Math.PI * 0.5, d: P3 = [c.e * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th) * Math.sin(ph)];
+      // around the nose and the tail the lower rows spread until they meet below the pole, otherwise a wedge stays open there
+      const th = ((c.e && deg < 0 ? deg * (1 + 1.82 * (1 - c.f * c.f)) : deg) * Math.PI) / 180, ph = c.f * Math.PI * 0.5, d: P3 = [c.e * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th) * Math.sin(ph)];
       let p = this.cast([c.x + d[0] * 4, y0 + d[1] * 4, d[2] * 4], [-d[0], -d[1], -d[2]]), sn = 0;
       for (const xw of [S.xf, S.xr]) {
         const dx = p[0] - xw, dy = p[1] - S.R, r = Math.hypot(dx, dy);

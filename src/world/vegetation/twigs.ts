@@ -134,7 +134,13 @@ function material(): THREE.ShaderMaterial {
     vertexShader: /* glsl */ `
       in vec3 aTan; in vec4 tint; in vec4 rect;
       out vec2 vUv; out vec3 vN; out vec3 vT; out vec4 vC; out vec2 vP; flat out vec4 vR;
-      void main() { vUv = uv; vN = normal; vT = aTan; vC = tint; vP = position.xy; vR = rect; gl_Position = vec4(position.xy * 2.0 - 1.0, 1.0 - position.z * 2.0, 1.0); }`,
+      void main() { vUv = uv; vN = normal; vT = aTan; vC = tint; vP = position.xy; vR = rect;
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position = vec4(position.xy * 2.0 - 1.0, position.z, 1.0);
+        #else
+          gl_Position = vec4(position.xy * 2.0 - 1.0, 1.0 - position.z * 2.0, 1.0);
+        #endif
+      }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D color, relief;
       in vec2 vUv; in vec3 vN; in vec3 vT; in vec4 vC; in vec2 vP; flat in vec4 vR;
@@ -182,7 +188,7 @@ export function bakeSheet(sheet: TwigSheet, size: [number, number], aspect: (i: 
   return { target, cells };
 }
 const sheetScene = new THREE.Scene();
-const sheetCamera = new THREE.Camera();
+const sheetCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function drawSheet(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, geometry: THREE.BufferGeometry): void {
   const mesh = new THREE.Mesh(geometry, material());
   mesh.frustumCulled = false;
@@ -281,14 +287,15 @@ export function pineTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, ti
     sheet.stem(pts, 0.0095, 0.006, [0.17 * rng.range(0.8, 1.1), 0.115, 0.07]);
     const e = norm([q[1], -q[0], rng.spread(0.4)]);
     sheet.leaf(rng.chance(0.5) ? 'pine_a' : 'pine_b', add(pts[1]!, [0, 0, -0.03]), q, e, L * 0.98, [tint[0] * 0.72, tint[1] * 0.98, tint[2] * 0.95], { fold: 0.1, curl: 0, trans: 0.4 });
-    const n = Math.round(L * 760);
+    const n = Math.round(L * 820);
     for (let i = 0; i < n; i++) {
       const t = Math.pow(rng.next(), 0.8), f = t * 5, k = Math.min(4, Math.floor(f));
       const p = add(pts[k]!, sub(pts[k + 1]!, pts[k]!), f - k);
       const dd = norm(sub(pts[k + 1]!, pts[k]!));
       const a = rng.range(0, 6.283), open = lerp(1.0, 0.38, t) * rng.range(0.75, 1.2);
-      const s: V3 = norm([dd[1], -dd[0], 0]);
-      const out: V3 = [s[0] * Math.cos(a), s[1] * Math.cos(a), Math.sin(a)];
+      const s: V3 = Math.hypot(dd[0], dd[1]) > 0.2 ? norm([dd[1], -dd[0], 0]) : [1, 0, 0];
+      const s2 = cross(dd, s);
+      const out: V3 = [s[0] * Math.cos(a) + s2[0] * Math.sin(a), s[1] * Math.cos(a) + s2[1] * Math.sin(a), s[2] * Math.cos(a) + s2[2] * Math.sin(a)];
       const nd = norm(add([dd[0] * Math.cos(open), dd[1] * Math.cos(open), dd[2] * Math.cos(open)], out, Math.sin(open)));
       const l = rng.range(0.085, 0.13) * (t > 0.92 ? 0.75 : 1);
       const old = t < 0.22 && rng.chance(0.3);
@@ -301,13 +308,15 @@ export function pineTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, ti
   };
   const main: V3[] = [[0, 0, 0], [rng.spread(0.02), 0.2, 0], [rng.spread(0.04), 0.42, 0.01]];
   sheet.stem(main, 0.012, 0.009, [0.15, 0.1, 0.065]);
-  shoot(main[2]!, [rng.spread(0.15), 1, 0.05], 0.44);
-  const n = 3 + rng.int(2);
+  shoot(main[2]!, [rng.spread(0.2), 1, 0.05], rng.range(0.34, 0.42));
+  // shoots that point at the viewer show as stars of needles and round the outline
+  for (let i = 0; i < 3; i++) { const p = main[1 + (i % 2)]!; shoot([p[0] + rng.spread(0.12), p[1] + rng.range(0, 0.22), 0.08], norm([rng.spread(0.5), rng.range(0.1, 0.5), 0.8]), rng.range(0.16, 0.24)); }
+  const n = 5 + rng.int(2);
   for (let i = 0; i < n; i++) {
-    const t = lerp(0.12, 1, i / n), q = i % 2 ? 1 : -1;
-    const p = add(main[1]!, sub(t < 0.5 ? main[0]! : main[2]!, main[1]!), Math.abs(t - 0.5) * 2);
-    const a = rng.range(0.55, 0.95) * q;
-    shoot(p, [Math.sin(a), Math.cos(a), rng.spread(0.3)], rng.range(0.27, 0.38));
+    const t = lerp(0.18, 1.1, i / n), q = i % 2 ? 1 : -1;
+    const p = add(main[1]!, sub(t < 0.5 ? main[0]! : main[2]!, main[1]!), Math.min(1, Math.abs(t - 0.5) * 2));
+    const a = rng.range(0.6, 1.2) * q;
+    shoot(p, [Math.sin(a), Math.cos(a), rng.spread(0.45)], rng.range(0.22, 0.34));
   }
 }
 
@@ -361,4 +370,23 @@ export function bareTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, ti
   };
   put([0, 0, 0], rng.spread(0.06), 0.95, ids[cell % 2]!);
   for (let i = 0; i < 5; i++) { const t = 0.12 + i * 0.13; put([rng.spread(0.01), t, rng.spread(0.06)], (i % 2 ? 1 : -1) * rng.range(0.45, 0.8), rng.range(0.34, 0.5), rng.pick(ids)); }
+}
+
+/** Leaf of a palm: a rib with two rows of narrow leaflets. Needs a sheet of ground sprites. */
+export function palmFrond(sheet: TwigSheet, cell: number, rng: Rng, w: number, dead: boolean): void {
+  sheet.cell(cell, w, 1);
+  const rib = (t: number): V3 => [Math.sin(t * 2.2 + cell) * 0.012, t, 0];
+  sheet.stem([0, 0.25, 0.5, 0.75, 1].map((t) => rib(t * 0.97)), 0.0085, 0.0016, dead ? [0.3, 0.21, 0.12] : [0.24, 0.23, 0.075]);
+  const n = 62;
+  for (let i = 0; i < n; i++) for (const q of [-1, 1]) {
+    const t = 0.1 + (i / (n - 1)) * 0.86;
+    if (dead && rng.chance(0.25)) continue;
+    const p = rib(t), a = lerp(1.15, 0.42, t * t) * rng.range(0.9, 1.1) + (dead ? rng.spread(0.35) : 0);
+    const l = (w * 0.5) * Math.pow(Math.sin(Math.PI * clamp(0.14 + 0.8 * t, 0, 1)), 0.55) / Math.max(0.62, Math.sin(a)) * rng.range(0.86, 1.04);
+    const z = rng.spread(0.12), droop = rng.range(0.05, 0.3);
+    const pts = [0, 1, 2, 3, 4].map((k): V3 => { const u = k / 4, b = a + droop * u * u; return [p[0] + Math.sin(b) * q * l * u, p[1] + Math.cos(b) * l * u, z * u]; });
+    const k = rng.range(0.8, 1.15) * (z > 0 ? 1.06 : 0.86);
+    const c: Rgb = dead ? [1.0 * k, 0.8 * k, 0.55 * k] : [0.6 * k, 0.72 * k, 0.4 * k];
+    sheet.blade(dead ? rng.pick(['dry_a', 'dry_c'] as const) : rng.pick(['blade_a', 'blade_c', 'blade_d'] as const), pts, w * rng.range(0.011, 0.015), c, { trans: dead ? 0.3 : 0.75, dark: 0.7 });
+  }
 }

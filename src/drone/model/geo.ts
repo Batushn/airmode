@@ -119,6 +119,16 @@ export class Geo {
     }
     this.s = keep;
     if (b <= 0) return;
+    // Printed faces keep their artwork to themselves, the bevel shows the bare material.
+    if (faces) for (const k of Object.keys(id)) {
+      const i = id[k]!, x = this.pos[i * 3], y = this.pos[i * 3 + 1], z = this.pos[i * 3 + 2], j = this.nv++;
+      if (j * 3 + 3 > this.pos.length) this.growV();
+      this.pos[j * 3] = x; this.pos[j * 3 + 1] = y; this.pos[j * 3 + 2] = z;
+      for (let q = 0; q < 3; q++) this.nor[j * 4 + q] = this.nor[i * 4 + q];
+      this.uvs[j * 2] = x; this.uvs[j * 2 + 1] = z;
+      this.col.set([keep.c[0], keep.c[1], keep.c[2], 255], j * 4); this.srf.set([keep.rough * 255, keep.metal * 255, keep.pat, keep.coat * 255], j * 4);
+      id[k] = j;
+    }
     const g = (x: number, y: number, z: number, a: string) => id[`${x}${y}${z}${a}`];
     for (const p of [-1, 1]) for (const t of [-1, 1]) {
       this.facing(g(-1, p, t, 'y'), g(1, p, t, 'y'), g(1, p, t, 'z'), g(-1, p, t, 'z'));

@@ -12,7 +12,7 @@ import { L } from '../core/i18n';
 import { go, loadStore, route, settings, userMaps, saveMap, type Screen } from '../core/store';
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
 import { GameAudio } from '../audio/index';
-import { droneStats, PRESETS } from '../drone/index';
+import { droneStats, PRESETS, toSimParams } from '../drone/index';
 import { Input } from '../input/index';
 import { Osd } from '../osd/index';
 import { Engine } from '../render/engine';
@@ -31,7 +31,8 @@ export interface BootOptions {
   /** Takes the place of the address line. */
   query?: string;
 }
-declare global { interface Window { __app: App; __ready: boolean } }
+/** Hooks for scripted checks. */
+const expose = window as unknown as { __app: App; __ready: boolean };
 
 const el = <T extends HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
@@ -54,8 +55,8 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     const osd = new Osd(osdCanvas, settings.value.osd);
     const app = new App({ engine, sim, input, audio, osd, osdCanvas, view: canvas, hooks: { extension, mapOf, editor } });
     installApp(app);
-    window.__app = app;
-    const content = loadContent({ maps: () => maps(o.maps ?? []), drones: async () => ({ presets: PRESETS, stats: (d) => droneStats(d, sim) }), lessons });
+    expose.__app = app;
+    const content = loadContent({ maps: () => maps(o.maps ?? []), drones: async () => ({ presets: PRESETS, stats: (d) => droneStats(d, sim.performance(toSimParams(d))) }), lessons });
     bootProgress(0.95, L('Opening the hangar', 'Hangar açılıyor'));
     await content;
     // From here on the first screen is up: loadStore() sets `booted`.
@@ -68,12 +69,12 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     audio.applySettings(settings.value.audio);
     osd.applySettings(settings.value.osd);
     await follow(app, query);
-    window.__ready = true;
+    expose.__ready = true;
     return app;
   } catch (e) {
     console.error('AIRMODE could not start', e);
     bootError(explain(e));
-    window.__ready = true;
+    expose.__ready = true;
     return null;
   }
 }

@@ -114,6 +114,16 @@ function checkCompatibility(c: DroneConfig): DroneStats['issues'];
 
 `window.__ready = true` marks a page as ready for screenshots; `window.__app` exposes whatever is handy for scripted checks.
 
+## Interface
+
+- `src/ui/index.tsx`: `mountUi(root)` draws the start screen at once (`bootProgress(0..1, label)`, `bootError({kind, detail})`), the menu follows when the store is loaded. `loadContent()` gives it maps, drones and lessons; `launch(req)` in `src/ui/content.ts` starts a session behind the loading screen.
+- Screens are `route.value.screen` (`go`, `back` in `src/core/store.ts`). A screen shows the engine picture behind it: ask for a view with `app.showroom(drone, view)`.
+- **Design kit**: import from `src/ui/kit` only (buttons, fields, sliders, tabs, lists, dialogs, toasts, graphs, icons). Colours, type and spacing are the variables in `src/ui/theme.css`. Colour has one meaning everywhere: yellow = main action or needle, red = danger or slower, green = done or faster, blue = information or ghost, white plate = selected. Keyboard, gamepad and radio navigation work by themselves for everything focusable; a panel that must catch the pointer needs `data-hit`.
+- **In flight** the game writes the signals of `src/ui/hud-state.ts` and calls `showLap`, `showSplit`, `pushTrick`, `note`; the interface only reads them. `resetHud()` before a new run. `sticks` is a plain object that is written every frame without garbage.
+- Map pictures are `public/assets/maps/<id>.webp` (1600x900) and `<id>-s.webp` (480x270). Without one the interface shows a plain ground.
+- Lazy modules by convention: `src/ui/garage` exports `Garage`, `Tune` and optionally `TunePanel` (tuning in the pause menu); `src/ui/blackbox` exports `Blackbox`, `BlackboxView`, `BlackboxActions`; `src/ui/replays` exports `ReplayAnalysis`.
+- `dev/ui.html` shows every screen and overlay by address: `?screen=maps`, `?overlay=race`, `?setup`, `?boot`, `?kit`, plus `&lang=tr&bg=track&pad=touch`.
+
 ## Rendering contract
 
 - WebGL2 through `THREE.WebGLRenderer`, linear HDR half float targets, reversed or logarithmic depth is up to the engine (near 0.02 m on whoops, far 4 km on mountains: no z-fighting on props and gates).

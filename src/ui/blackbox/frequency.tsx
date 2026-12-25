@@ -62,7 +62,7 @@ function FrequencyPlot({ x, other, map, hz, d }: { x: AxisReport; other: AxisRep
     const t0 = fs * 1.7;
     const axisH = fs * 1.9;
     const mid = Math.round((h - axisH - t0) * 0.42 + t0);
-    const n0 = mid + fs * 1.6;
+    const n0 = mid + fs * 2.7;
     const b0 = h - axisH;
     geo.current = { l, r, t: t0, m: mid, n: n0, b: b0, top };
     const X = (f: number): number => l + (f / top) * (r - l);
@@ -84,8 +84,11 @@ function FrequencyPlot({ x, other, map, hz, d }: { x: AxisReport; other: AxisRep
       for (let o = 1; o <= 3; o++) {
         const [p, q] = [X(range[0] * o), Math.min(r, X(range[1] * o))];
         if (p >= r) break;
-        g.fillStyle = 'rgb(255 255 255 / .07)';
-        g.fillRect(p, t0, q - p, mid - t0);
+        // Speeds the motors ran at during the flight, and their multiples
+        g.fillStyle = COLOR.a;
+        g.globalAlpha = 0.75;
+        g.fillRect(p, t0 + 3 + (o - 1) * 5, q - p, 2);
+        g.globalAlpha = 1;
         g.fillStyle = COLOR.text;
         const label = o === 1 ? t(HARMONIC[0]) : `${o}×`;
         const at = Math.max(p, end);
@@ -155,11 +158,19 @@ function FrequencyPlot({ x, other, map, hz, d }: { x: AxisReport; other: AxisRep
       const rowH = (b0 - n0) / map.bins;
       for (let bin = 0; bin < map.bins; bin++) if (map.count[bin]) g.drawImage(tmp, 0, map.bins - 1 - bin, cols, 1, X(-map.df / 2), b0 - (bin + 1) * rowH, X(cols * map.df) - X(0), rowH + 0.6);
       if (!d) {
+        // Rows with few windows scatter: the line is an average over the neighbours, weighted by how long they were flown.
+        const speed = [...map.motorHz].map((f, bin) => {
+          if (!f) return 0;
+          let sum = 0;
+          let weight = 0;
+          for (let j = Math.max(0, bin - 3); j <= Math.min(map.bins - 1, bin + 3); j++) { const c = map.motorHz[j] ? map.count[j] / (1 + Math.abs(j - bin)) : 0; sum += c * map.motorHz[j]; weight += c; }
+          return sum / weight;
+        });
         for (let o = 1; o <= 3; o++) {
           g.beginPath();
           let pen = false;
           for (let bin = 0; bin < map.bins; bin++) {
-            const f = map.motorHz[bin] * o;
+            const f = speed[bin] * o;
             if (!map.count[bin] || !f) { pen = false; continue; }
             const py = b0 - (bin + 0.5) * rowH;
             if (pen) g.lineTo(X(f), py); else g.moveTo(X(f), py);
@@ -229,6 +240,7 @@ function FrequencyPlot({ x, other, map, hz, d }: { x: AxisReport; other: AxisRep
 function NoisePanel({ r, rb, ax }: { r: Report; rb: Report | null; ax: 0 | 1 | 2 }) {
   const x = r.axes[ax];
   const o = rb?.axes[ax];
+  const fixed = x.resonances.filter((p) => p.rms > 0.1 && p.rms > Math.max(...x.resonances.map((q) => q.rms)) * 0.15).slice(0, 4);
   const dps = t(L('deg/s', 'derece/sn'));
   const rows: [L10n, string | null, string | null, L10n?][] = [
     [L('Raw noise', 'Ham gürültü'), x.raw ? `${number(x.noiseRaw, 1)} ${dps}` : null, o?.raw ? number(o.noiseRaw, 1) : null, L('RMS above 80 Hz, straight from the sensor', '80 Hz üstü RMS, doğrudan sensörden')],
@@ -245,9 +257,9 @@ function NoisePanel({ r, rb, ax }: { r: Report; rb: Report | null; ax: 0 | 1 | 2
         {rb && <thead><tr><th /><th scope="col"><i style={{ background: COLOR.a }} />A</th><th scope="col"><i style={{ background: COLOR.b }} />B</th></tr></thead>}
         <tbody>{rows.filter((q) => q[1] !== null).map(([k, v, w, hint]) => <tr key={k.en}><th scope="row">{t(k)}{hint && <small>{t(hint)}</small>}</th><td>{v}</td>{rb && <td>{w ?? '–'}</td>}</tr>)}</tbody>
       </table>
-      {x.resonances.length > 0 && <>
+      {fixed.length > 0 && <>
         <h3 class="t-small t-muted">{t(L('Peaks that do not move with the motors', 'Motorla hareket etmeyen tepeler'))}</h3>
-        <ul class="bb-peaks">{x.resonances.slice(0, 4).map((p) => <li key={p.hz}><b class="t-num">{Math.round(p.hz)} Hz</b><span class="t-num">{number(p.rms, 2)} {dps}</span></li>)}</ul>
+        <ul class="bb-peaks">{fixed.map((p) => <li key={p.hz}><b class="t-num">{Math.round(p.hz)} Hz</b><span class="t-num">{number(p.rms, 2)} {dps}</span></li>)}</ul>
       </>}
       {!x.orders && <p class="t-small t-muted">{t(L('Without rpm data the motor lines cannot be drawn. Turn on bidirectional DShot.', 'Devir verisi olmadan motor çizgileri çizilemez. Bidirectional DShot’u aç.'))}</p>}
     </section>

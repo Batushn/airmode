@@ -1,21 +1,38 @@
 // Texture sets: albedo + height in alpha, OpenGL normal map, occlusion/roughness/metalness.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { api, credit, download, encodeBasis, halve, hashOf, OUT, pool, readPixels, readState, srgb8, toLinear, writeState } from './lib.mjs';
+import sharp from 'sharp';
+import { api, credit, download, encodeBasis, halve, hashOf, ktx, OUT, pool, readPixels, readState, srgb8, toLinear, withTemp, writeState } from './lib.mjs';
 import { TEXTURES } from './catalog.mjs';
 
 const VERSION = 1;
 // Rate distortion lambdas (higher is smaller): the highest ones without a visible difference at 1:1.
-// The big ground textures have 2k ETC1S albedo: sharper than 1k UASTC at the same size, and their noise hides the coarse chroma.
+// ETC1S albedo has a quarter of the size of UASTC. On busy surfaces (grass, gravel, leaves) it is just as close to the original, on calm
+// ones (concrete, plaster) it leaves blotches of colour. `auto` measures both. The 2k grounds are all busy.
 const PROFILE = {
-  1024: { albedo: { rdo: 4 }, normal: { rdo: 2 }, arm: { rdo: 4 }, armRes: 512 },
+  1024: { albedo: { auto: 2.5, rdo: 4 }, normal: { rdo: 4 }, arm: { rdo: 6 }, armRes: 512 },
   2048: { albedo: { etc1s: 255 }, normal: { rdo: 2 }, arm: { rdo: 4 }, armRes: 1024 },
 };
+/** Aerial photographs keep 2k normals, with a stronger lambda because of their size. */
+const NORMAL_2K = { rdo: 5 };
 /** Normal maps cost most of the transfer. 1k is 2-3 mm per texel on surfaces of up to 4 m, only aerial photographs get 2k. */
 const normalRes = (res, size_m) => (res === 2048 && size_m < 4 ? 1024 : res);
 
 export const textureJobs = () => Object.entries(TEXTURES).flatMap(([group, ids]) => ids.map((id) => ({ id, group, res: group.endsWith('2k') ? 2048 : 1024 })));
 
 const bytes = (a, f = 255) => { const o = Buffer.alloc(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(255, Math.round(a[i] * f))); return o; };
+
+/** Quality of the colours of an encoded texture in dB, against the pixels it was made from (rgba). */
+async function psnr(file, original) {
+  return withTemp(async (dir) => {
+    const png = join(dir, 'x.png');
+    await ktx(['extract', '--transcode', 'rgba8', file, png]);
+    const d = await sharp(png).ensureAlpha().raw().toBuffer();
+    let e = 0;
+    for (let i = 0; i < d.length; i += 4) e += (d[i] - original[i]) ** 2 + (d[i + 1] - original[i + 1]) ** 2 + (d[i + 2] - original[i + 2]) ** 2;
+    return 10 * Math.log10(65025 / (e / (d.length * 0.75)));
+  });
+}
 
 async function build({ id, group, res }, key) {
   const [info, files] = await Promise.all([api('info', id), api('files', id)]);
@@ -100,9 +117,18 @@ async function build({ id, group, res }, key) {
   }
 
   const paths = { albedo: `textures/${id}/albedo.ktx2`, normal: `textures/${id}/normal.ktx2`, arm: `textures/${id}/arm.ktx2` };
+  const albedoOut = join(OUT, paths.albedo), encodeAlbedo = (o) => encodeBasis(albedoLevels, { channels: 4, srgb: true, ...o, out: albedoOut });
+  const { auto, ...codec } = profile.albedo;
+  let albedoSize = await encodeAlbedo(codec), kind = codec.etc1s ? 'etc1s' : 'uastc';
+  if (auto) {
+    const good = await psnr(albedoOut, albedoLevels[0].data), uastc = readFileSync(albedoOut);
+    const small = await encodeAlbedo({ etc1s: 255 });
+    const close = await psnr(albedoOut, albedoLevels[0].data);
+    if (close > good - auto || (good < 33 && close > 26)) { albedoSize = small; kind = `etc1s ${close.toFixed(0)}/${good.toFixed(0)} dB`; } else { writeFileSync(albedoOut, uastc); kind = `uastc ${close.toFixed(0)}/${good.toFixed(0)} dB`; }
+  }
   const sizes = [
-    await encodeBasis(albedoLevels, { channels: 4, srgb: true, ...profile.albedo, out: join(OUT, paths.albedo) }),
-    await encodeBasis(normalLevels, { channels: 3, srgb: false, ...profile.normal, out: join(OUT, paths.normal) }),
+    albedoSize,
+    await encodeBasis(normalLevels, { channels: 3, srgb: false, ...(norRes === 2048 ? NORMAL_2K : profile.normal), out: join(OUT, paths.normal) }),
     await encodeBasis(armLevels, { channels: 3, srgb: false, ...profile.arm, out: join(OUT, paths.arm) }),
   ];
   const round = (v, d = 4) => Number(v.toFixed(d));
@@ -112,19 +138,19 @@ async function build({ id, group, res }, key) {
     res, bytes: sizes.reduce((a, b) => a + b),
   };
   writeState('textures', id, key, { entries: [[id, entry]], files: Object.values(paths), credits: [credit(id, info)] });
-  return sizes;
+  return { s: sizes, kind };
 }
 
 export async function buildTextures(only, { force, jobs = 1 } = {}) {
   const list = textureJobs().filter((j) => !only || only.has(j.id));
   let done = 0;
   await pool(list, jobs, async (job) => {
-    const key = hashOf([VERSION, PROFILE[job.res], job.res]);
+    const key = hashOf([VERSION, PROFILE[job.res], job.res, job.res === 2048 && NORMAL_2K]);
     if (!force && readState('textures', job.id, key)) { done++; return; }
     const t = Date.now();
     try {
-      const s = await build(job, key);
-      console.log(`[${++done}/${list.length}] ${job.id} ${job.res}: albedo ${s[0] >> 10} + normal ${s[1] >> 10} + arm ${s[2] >> 10} = ${(s.reduce((a, b) => a + b) / 1048576).toFixed(2)} MB, ${((Date.now() - t) / 1000).toFixed(0)} s`);
+      const { s, kind } = await build(job, key);
+      console.log(`[${++done}/${list.length}] ${job.id} ${job.res}: albedo ${s[0] >> 10} ${kind} + normal ${s[1] >> 10} + arm ${s[2] >> 10} = ${(s.reduce((a, b) => a + b) / 1048576).toFixed(2)} MB, ${((Date.now() - t) / 1000).toFixed(0)} s`);
     } catch (e) { console.error(`${job.id}: ${e.message}`); process.exitCode = 1; }
   });
 }

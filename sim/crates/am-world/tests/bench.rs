@@ -69,6 +69,23 @@ fn queries() {
         }
     };
     time(&w, "scraping over the ground, 14 spheres + near_anything, 500k mesh", &mut out, &mut touch);
+    // the way am-vehicle asks: every fourth step the craft and each of its parts, in between a wide look for ground effect
+    let mut vehicle = |w: &World, i: usize, out: &mut Vec<Contact>| {
+        let mut c = pose(i);
+        c.y = 0.03;
+        if i % 4 == 0 && w.near_anything(c, 0.17) {
+            for (o, r) in &spheres {
+                touches += w.near_anything(c + *o, *r + 0.015) as usize;
+            }
+        }
+        touches += w.near_anything(c, 1.4) as usize;
+        for (o, r) in &spheres {
+            out.clear();
+            w.sphere_contacts(c + *o, *r, out);
+            touches += out.len();
+        }
+    };
+    time(&w, "vehicle pattern over the ground, 500k mesh", &mut out, &mut vehicle);
     let h = hills(1025, 1025, 600.0, 600.0, 4.0);
     w.set_heightfield(&h, &[], 1025, 1025, -300.0, -300.0, 600.0, 600.0);
     let mut hill = |w: &World, i: usize, out: &mut Vec<Contact>| {

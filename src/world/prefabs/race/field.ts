@@ -5,7 +5,7 @@ import { rng } from '../context';
 import { bool, color, N, num, panel, S, B, sandbag, select, sponsor } from './gates';
 import { Kit, lerp, smooth, type Mat, type P2 } from './kit';
 import { alu, canvasCloth, coat, foam, rubber, steel } from './mats';
-import { brand, BRANDS, canvasTexture, checker, clothMaterial, custom, glyph, hazard, hem, inkOn, logo, normalTexture, shade, text, textWidth, tileNoise, weather } from './print';
+import { brand, BRANDS, canvasTexture, checker, clothMaterial, custom, glyph, hazard, hem, inkOn, logo, normalTexture, reliefTexture, shade, text, textWidth, tileNoise, weather } from './print';
 
 type Ctx = CanvasRenderingContext2D;
 /** Printed hard surface (signs, mats). */
@@ -57,36 +57,49 @@ function flood(k: Kit, pos: Vec3, rot: Vec3, size: number, on: boolean, tint = '
 
 // ───────────────────────────── Materials with patterns
 
-const straw = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'straw', () => {
-  const map = canvasTexture('straw', 512, 512, 1, 1, (c) => {
-    const r = rng(5);
-    c.fillStyle = '#6b5428'; c.fillRect(0, 0, 1, 1);
-    for (let i = 0; i < 5200; i++) {
-      const x = r(), y = r(), a = (r() - 0.5) * 1.2 + (r() > 0.88 ? 1.4 : 0), l = 0.04 + r() * 0.13, v = i / 5200;
-      c.strokeStyle = `hsl(${38 + r() * 12} ${34 + r() * 26}% ${20 + v * 34 + r() * 14}%)`;
-      c.lineWidth = 0.0016 + r() * 0.0034;
-      for (const dx of [-1, 0, 1]) { c.beginPath(); c.moveTo(x + dx, y); c.lineTo(x + dx + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+/** Stalks lying mostly along the bale, later ones on top. The same pass paints the colour and the height. */
+function stalks(c: Ctx, height: boolean): void {
+  const r = rng(5);
+  c.fillStyle = height ? '#000' : '#3d2f18'; c.fillRect(0, 0, 1, 1);
+  c.lineCap = 'butt';
+  const N = 6500;
+  for (let i = 0; i < N; i++) {
+    const v = i / N, x = r(), y = r(), l = 0.05 + r() * r() * 0.22, w = 0.0022 + r() * 0.0042;
+    const a = (r() - 0.5) * (r() > 0.75 ? 2.6 : 0.7);
+    const hue = 38 + r() * 9, sat = 22 + r() * 24, lum = 17 + v * 38 + r() * 13, bend = (r() - 0.5) * 0.03;
+    const dx = Math.cos(a) * l, dy = Math.sin(a) * l;
+    for (const ox of [-1, 0, 1]) for (const oy of [-1, 0, 1]) {
+      const X = x + ox, Y = y + oy;
+      if (X + l < 0 || X - l > 1 || Y + l < 0 || Y - l > 1) continue;
+      for (const [k, off] of [[1, 0], [0.42, -0.24]] as const) {
+        // a lit ridge on each stalk makes it round
+        c.lineWidth = w * k;
+        c.strokeStyle = height ? `rgb(${Math.round(40 + v * 150 + (k < 1 ? 50 : 0))} 0 0)` : `hsl(${hue} ${sat}% ${Math.min(78, lum + (k < 1 ? 9 : 0))}%)`;
+        c.beginPath(); c.moveTo(X, Y + off * w); c.quadraticCurveTo(X + dx / 2 - dy * bend * 8, Y + dy / 2 + dx * bend * 8 + off * w, X + dx, Y + dy + off * w); c.stroke();
+      }
     }
-  }, { repeat: true });
-  const n = normalTexture('straw-n', 256, (x, y) => tileNoise(x, y, 90, 1) * 0.6 + tileNoise(x, y, 14, 2) * 0.8 + 0.5 * tileNoise(x * 1, y, 45, 3), 0.02);
-  return new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.95 });
-});
-const treadMap = () => normalTexture('tread', 256, (x, y) => {
-  // u around, v across the profile; blocks only on the running surface
-  const across = Math.abs(y - 0.5);
-  if (across > 0.2) return 0.6 + 0.03 * (Math.abs(((x * 24) % 1) - 0.5) < 0.3 && across > 0.24 && across < 0.3 ? 1 : 0);
-  const shift = y > 0.5 ? 0.5 : 0;
-  const bx = (x * 16 + shift + across * 3) % 1;
-  const groove = (bx < 0.16 ? 1 : 0) + (Math.abs(across - 0.1) < 0.012 ? 1 : 0) + (across < 0.01 ? 1 : 0);
-  return groove > 0 ? 0 : 0.6;
-}, 0.05);
+  }
+}
+const straw = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'straw', () => new THREE.MeshStandardMaterial({
+  map: canvasTexture('straw', 1024, 1024, 1, 1, (c) => stalks(c, false), { repeat: true }),
+  normalMap: reliefTexture('straw-n', 512, (c) => stalks(c, true), 0.012), roughness: 0.92,
+}));
+const treadMap = () => normalTexture('tread', 512, (x, y) => {
+  // x around, y across the profile; blocks only on the running surface, letters and ribs on the walls
+  const across = Math.abs(y - 0.5), soft = (d: number, w: number) => Math.min(1, Math.max(0, d / w));
+  if (across > 0.2) return 0.62 + (across > 0.255 && across < 0.262 ? 0.12 : 0) + (across > 0.3 && across < 0.306 ? 0.1 : 0);
+  const saw = (t: number) => Math.abs((((t % 1) + 1) % 1) - 0.5) * 2; // 1 at the seams of the period
+  const lug = soft(1 - saw(x * 20 + (y > 0.5 ? 0.5 : 0) + across * 5) - 0.12, 0.1);
+  const rib = soft(Math.abs(across - 0.085) - 0.007, 0.005) * soft(across - 0.006, 0.005);
+  return 0.62 * Math.min(lug, rib);
+}, 0.02);
 const tyreMat = (ctx: PrefabContext, paint: string | null): THREE.MeshStandardMaterial => custom(ctx, `tyre ${paint}`, () => new THREE.MeshStandardMaterial({
   map: canvasTexture(`tyre ${paint}`, 512, 256, 1, 1, (c) => {
     c.fillStyle = paint ?? '#1b1b1c'; c.fillRect(0, 0, 1, 1);
     const r = rng(8);
     for (let i = 0; i < 260; i++) { c.fillStyle = r() > (paint ? 0.45 : 0.75) ? `rgba(28,27,26,${r() * (paint ? 0.55 : 0.2)})` : `rgba(150,130,100,${r() * 0.14})`; const w = 0.004 + r() * r() * 0.07; c.beginPath(); c.ellipse(r(), r(), w, w * (0.4 + r()), r() * 3, 0, 7); c.fill(); }
-    c.fillStyle = 'rgba(20,20,20,0.45)';
-    if (paint) for (let i = 0; i < 16; i++) { c.save(); c.translate((i + 0.1) / 16, 0.3); c.fillRect(0, 0, 0.011, 0.4); c.restore(); }
+    // paint does not reach into the grooves
+    if (paint) { c.strokeStyle = 'rgba(22,22,22,0.6)'; c.lineWidth = 0.004; for (let i = -1; i < 21; i++) for (const q of [0, 1]) { c.beginPath(); c.moveTo((i + (q ? 0 : 0.5)) / 20, 0.5); c.lineTo((i + (q ? 0 : 0.5) - 1) / 20, q ? 0.7 : 0.3); c.stroke(); } }
   }, { repeat: true }), normalMap: treadMap(), normalScale: new THREE.Vector2(1.2, 1.2), roughness: paint ? 0.66 : 0.88,
 }));
 function tyre(k: Kit, paint: string | null, R = 0.31, w = 0.2): void {
@@ -265,7 +278,7 @@ export const FIELD: PrefabDef[] = [
         truss(k, [-X + s / 2, top, 0], null, 2 * X - s, s);
         for (const z of [1, -1]) k.at([0, 0, z * (s / 2 + 0.03)], z > 0 ? 0 : 180, () => panel(k, mat, outer, outer, { tube: 0.014, folds: 0.8, solid: z > 0 }));
         const heads = Math.max(2, Math.round(w / 2.5));
-        for (let i = 0; i < heads; i++) { const x = -w / 2 + (w * (i + 0.5)) / heads; for (const z of [1, -1]) flood(k, [x, h + bh + 0.2, z * 0.18], [-48, z > 0 ? 180 : 0, 0], 0.26, on); }
+        for (let i = 0; i < heads; i++) { const x = -w / 2 + (w * (i + 0.5)) / heads; for (const z of [1, -1]) flood(k, [x, h + bh + 0.24, z * 0.2], [-48, z > 0 ? 180 : 0, 0], 0.26, on); k.rod(steel(ctx), [x, top + s / 2 - 0.02, 0], [x, h + bh + 0.14, 0], 0.017, 8); k.rod(steel(ctx), [x, h + bh + 0.14, -0.27], [x, h + bh + 0.14, 0.27], 0.014, 8); }
         // timing receiver under the beam
         if (k.detail < 2) { k.box(coat(ctx, '#1c1f22', { rough: 0.5 }), [0.26, 0.12, 0.16], [0, h - 0.07, 0], 0.01); k.rod(rubber(ctx), [0.09, h - 0.12, 0], [0.09, h - 0.24, 0], 0.006, 8); }
       }, 30, 110);
@@ -277,6 +290,7 @@ export const FIELD: PrefabDef[] = [
   {
     id: 'start_podium', name: { en: 'Start blocks', tr: 'Kalkış podyumu' }, category: 'race', tags: ['start', 'podium'],
     params: [num('count', 'Pilots', 'Pilot sayısı', 6, 1, 12, 1), num('spacing', 'Spacing (m)', 'Aralık (m)', 0.9, 0.5, 3, 0.05), num('tilt', 'Launch angle (deg)', 'Kalkış açısı (derece)', 35, 0, 70, 5), color('color', 'Colour', 'Renk', '#f26a1b'), sponsor('airmode')],
+    needs: () => ({ textures: ['plywood'] }),
     build(ctx, p) {
       const k = new Kit(ctx);
       const n = Math.round(N(p, 'count')), d = N(p, 'spacing'), tilt = N(p, 'tilt'), c1 = S(p, 'color');
@@ -428,7 +442,7 @@ export const FIELD: PrefabDef[] = [
     build(ctx, p) {
       const k = new Kit(ctx);
       const s = N(p, 'size'), y = N(p, 'height'), turn = B(p, 'turn');
-      const body = B(p, 'glow') ? glowMat(ctx, S(p, 'color'), 0.75) : coat(ctx, S(p, 'color'), { rough: 0.4 });
+      const body = B(p, 'glow') ? glowMat(ctx, S(p, 'color'), 0.2) : coat(ctx, S(p, 'color'), { rough: 0.4 });
       const node = k.node((t, out) => { out.makeRotationY(turn ? t * 0.8 : Math.sin(t * 0.9) * 0.22).setPosition(0, y + Math.sin(t * 1.4) * s * 0.05, 0); });
       k.lods(() => k.inNode(node, () => k.noShadow(() => solidText(k, body, String(Math.round(N(p, 'value'))), s, s * 0.2))), 40, 120);
       const w = textWidth(String(Math.round(N(p, 'value'))), 1.3) * s;
@@ -584,7 +598,7 @@ export const FIELD: PrefabDef[] = [
       const W = N(p, 'width'), D = N(p, 'depth'), eave = 2.15, peak = eave + 0.32 * Math.min(W, D), drop = 0.3;
       const [c1, c2, walls] = [S(p, 'color'), S(p, 'accent'), S(p, 'walls')];
       const b = brand(S(p, 'sponsor'));
-      const side = (len: number) => { const kk = `tent ${len} ${c1} ${c2} ${b.id}`; const h = drop + 1.25; return clothMaterial(ctx, kk, canvasTexture(kk, 1024, Math.round((1024 * h) / len / 4) * 4, len, h, (c) => { c.fillStyle = c1; c.fillRect(0, 0, len, h); c.fillStyle = c2; c.beginPath(); c.moveTo(0, 0); c.lineTo(len, 0); c.lineTo(len / 2, 0.45); c.fill(); c.fillRect(0, h - drop, len, 0.02); logo(c, b, len / 2, h - drop * 0.48, drop * 0.5, inkOn(c1), { maxWidth: len * 0.6 }); logo(c, b, len / 2, h - drop - 0.42, 0.24, inkOn(c1), { maxWidth: len * 0.45, tag: true }); weather(c, len, h, 0.55, false); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 0.006; c.beginPath(); c.moveTo(0, h - drop); c.lineTo(len, h - drop); c.stroke(); }), [len, h], { doubleSide: true, roughness: 0.78 }); };
+      const side = (len: number, slope: number) => { const kk = `tent ${len} ${slope.toFixed(2)} ${c1} ${c2} ${b.id}`; const h = drop + 1.25; return clothMaterial(ctx, kk, canvasTexture(kk, 1024, Math.round((1024 * h) / len / 4) * 4, len, h, (c) => { c.fillStyle = c1; c.fillRect(0, 0, len, h); c.fillStyle = c2; c.fillRect(0, 0, len, h - drop - Math.min(1.25, slope) + 0.32); c.fillRect(0, h - drop, len, 0.02); logo(c, b, len / 2, h - drop * 0.48, drop * 0.5, inkOn(c1), { maxWidth: len * 0.6 }); logo(c, b, len / 2, h - drop - 0.4, 0.26, inkOn(c1), { maxWidth: len * 0.42, tag: true }); weather(c, len, h, 0.55, false); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 0.006; c.beginPath(); c.moveTo(0, h - drop); c.lineTo(len, h - drop); c.stroke(); }), [len, h], { doubleSide: true, roughness: 0.78 }); };
       const wallMat = canvasCloth(ctx, shade(c1, 1.25));
       k.lods(() => {
         const m = coat(ctx, '#c9ccce', { rough: 0.35, metal: 0.7 });
@@ -599,8 +613,8 @@ export const FIELD: PrefabDef[] = [
         // Canopy: four concave faces and their valances in one print each
         for (const [len, dep, yaw] of [[W, D, 0], [W, D, 180], [D, W, 90], [D, W, -90]] as const) k.at([0, 0, 0], yaw, () => {
           const hh = drop + 1.25, vd = drop / hh, sl = Math.min(1.25, Math.hypot(dep / 2, peak - eave)) / hh;
-          const mm = side(len);
-          k.cloth(mm, 10, 8, (u, v) => { const half = (len / 2) * (1 - v), x = (u * 2 - 1) * half; const curve = 0.06 * Math.sin(v * Math.PI) * (1 - 0.4 * Math.abs(u * 2 - 1)); return [x, lerp(eave, peak, v) - curve, lerp(dep / 2, 0, v)]; }, { uv: [0, vd, 1, vd + sl], wind: (u, v) => [0, 0.25 * Math.sin(u * Math.PI) * (1 - v)] });
+          const mm = side(len, Math.hypot(dep / 2, peak - eave));
+          k.cloth(mm, 10, 8, (u, v) => { const half = (len / 2) * (1 - v), x = (u * 2 - 1) * half; const curve = 0.06 * Math.sin(v * Math.PI) * (1 - 0.4 * Math.abs(u * 2 - 1)); return [x, lerp(eave, peak, v) - curve, lerp(dep / 2, 0, v)]; }, { uvAt: (u, v) => [0.5 + (u - 0.5) * (1 - v), vd + v * sl], wind: (u, v) => [0, 0.25 * Math.sin(u * Math.PI) * (1 - v)] });
           k.cloth(mm, 12, 3, (u, v) => [(u - 0.5) * len, eave - drop * (1 - v), dep / 2 + 0.004 + 0.012 * Math.sin(u * 23) * (1 - v)], { uv: [0, 0, 1, vd], wind: (_u, v) => [0, 0.8 * (1 - v)] });
         });
         const wall = (len: number, off: number, yaw: number) => k.at([0, 0, 0], yaw, () => k.cloth(wallMat, 12, 8, (u, v) => [(u - 0.5) * (len - 0.07), 0.03 + v * (eave - 0.06), -off + 0.02 + 0.025 * Math.sin(u * 17 + v * 2) * (1 - v * 0.7)], { uv: [0, 0, len, eave], wind: (u, v) => [0, 0.4 * Math.sin(u * Math.PI) * (1 - v)] }));
@@ -678,8 +692,13 @@ export const FIELD: PrefabDef[] = [
           k.rod(m, [x, 0.03, -D / 2 - 0.2], [x, 0.2 + n * rise + 1.0, -D / 2 - 0.2], 0.022, 8);
         }
         for (const y of [0.45, 0.8, 1.15]) k.rod(m, [-L / 2, n * rise + y, -D / 2 - 0.2], [L / 2, n * rise + y, -D / 2 - 0.2], 0.018, 8);
-        for (const s of [-1, 1]) for (const y of [0.55, 1.05]) k.rod(m, [(s * L) / 2, 0.18 + y, D / 2 - 0.1], [(s * L) / 2, 0.18 + (n - 1) * rise + y, -D / 2 + 0.1], 0.018, 8);
-        for (const s of [-1, 1]) for (let i = 0; i <= n; i += 2) k.rod(m, [(s * L) / 2, 0.15 + i * rise * 0.9, D / 2 - 0.1 - i * run * 0.95], [(s * L) / 2, 1.2 + i * rise * 0.95, D / 2 - 0.1 - i * run * 0.95], 0.018, 8);
+        // side rails follow the slope, posts end in the upper one
+        const z0 = D / 2 - 0.1, z1 = -D / 2 - 0.2, rail = (z: number, y: number) => 0.18 + y + ((z0 - z) / (z0 - z1)) * n * rise;
+        for (const s of [-1, 1]) {
+          for (const y of [0.55, 1.02]) k.rod(m, [(s * L) / 2, rail(z0, y), z0], [(s * L) / 2, rail(z1, y), z1], 0.018, 8);
+          for (let i = 0; i < n; i += 2) { const z = z0 - i * run; k.rod(m, [(s * L) / 2, 0.03 + i * rise * 0.2, z], [(s * L) / 2, rail(z, 1.02), z], 0.018, 8); }
+          k.rod(m, [(s * L) / 2, 0.03, z1], [(s * L) / 2, n * rise + 1.2, z1], 0.02, 8);
+        }
       }, 24, 80);
       for (let i = 0; i < n; i++) { const y = 0.18 + i * rise, z = D / 2 - i * run; k.solidBox('metal', [L, 0.035, 0.25], [0, y, z - 0.12]); k.solidBox('metal', [L, 0.04, 0.25], [0, y + 0.42, z - 0.47]); }
       for (const y of [0.45, 0.8, 1.15]) k.solidRod('metal', [-L / 2, n * rise + y, -D / 2 - 0.2], [L / 2, n * rise + y, -D / 2 - 0.2], 0.018);
@@ -763,7 +782,7 @@ function pillowBox(k: Kit, m: Mat, w: number, h: number, d: number, seed: number
   const f = (nx: number, ny: number, face: (a: number, b: number) => Vec3, n: Vec3, lu: number, lv: number, flip: boolean) => k.cloth(m, nx, ny, (u, v) => {
     const q = face(u * 2 - 1, v * 2 - 1);
     const e = (1 - (u * 2 - 1) ** 6) * (1 - (v * 2 - 1) ** 6);
-    const bump = 0.014 * e + e * 0.007 * (Math.sin(u * 13 + seed + n[0] * 3) + Math.sin(v * 9 + u * 21 + seed * 2 + n[1] * 5));
+    const bump = 0.012 * e + e * 0.0035 * (Math.sin(u * 9 + seed + n[0] * 3) + Math.sin(v * 5 + seed * 2 + n[1] * 5));
     return [(q[0] * w) / 2 + n[0] * bump, h / 2 + (q[1] * h) / 2 + n[1] * bump, (q[2] * d) / 2 + n[2] * bump];
   }, { uv: [seed * 0.37, seed * 0.21, seed * 0.37 + lu, seed * 0.21 + lv], flip });
   f(14, 5, (a, b) => [a, b, 1], [0, 0, 1], w, h, false);

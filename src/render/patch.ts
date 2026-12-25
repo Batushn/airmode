@@ -184,7 +184,7 @@ ${FOG_GLSL}
   void amFetch(sampler2D A, sampler2D N, sampler2D R, vec2 uv, vec2 dx, vec2 dy, out AmTexel o) {
     #ifdef AM_BREAK
       // Two shifted copies chosen by slow noise and joined where their brightness agrees.
-      float k = texture(amNoise, uv * 0.071).b * 9.0;
+      float k = textureGrad(amNoise, uv * 0.071, dx * 0.071, dy * 0.071).b * 9.0;
       float i = floor(k), f = k - i;
       vec2 oa = fract(sin(vec2(3.17, 7.31) * (i + 1.0)) * 43.7), ob = fract(sin(vec2(3.17, 7.31) * (i + 2.0)) * 43.7);
       if (f > 0.35) {
@@ -205,11 +205,17 @@ ${FOG_GLSL}
     vec2 t = o.g * 2.0 - 1.0;
     o.g = t / max(sqrt(max(1.0 - dot(t, t), 0.0)), 0.3);
   }
+  // Derivatives are only defined outside of branches, so they are taken once in amSurface().
+  #ifdef AM_TRIPLANAR
+    highp vec3 amDx; highp vec3 amDy;
+  #else
+    highp vec2 amDx; highp vec2 amDy; vec3 amT; vec3 amB;
+  #endif
   void amSample(sampler2D A, sampler2D N, sampler2D R, float inv, out vec4 alb, out vec3 grad, out vec3 arm) {
     AmTexel t;
     #ifdef AM_TRIPLANAR
       vec3 p = vAmObj * inv;
-      vec3 px = dFdx(p), py = dFdy(p);
+      vec3 px = amDx * inv, py = amDy * inv;
       vec3 n = normalize(vAmN);
       vec3 w = pow(abs(n), vec3(9.0));
       w /= w.x + w.y + w.z;
@@ -222,20 +228,24 @@ ${FOG_GLSL}
       if (w.z > 0.0) { vec2 k = vec2(s.z, 1.0); amFetch(A, N, R, p.xy * k, px.xy * k, py.xy * k, t); alb += t.a * w.z; arm += t.r * w.z; grad += vec3(s.z * t.g.x, t.g.y, 0.0) * w.z; }
       grad = vAmRot * grad;
     #else
-      vec2 uv = vAmUv * inv;
-      amFetch(A, N, R, uv, dFdx(uv), dFdy(uv), t);
+      amFetch(A, N, R, vAmUv * inv, amDx * inv, amDy * inv, t);
       alb = t.a; arm = t.r;
-      // Cotangent frame from derivatives, in world space.
-      vec3 q0 = dFdx(vAmPos), q1 = dFdy(vAmPos);
-      vec3 gn = normalize(cross(q0, q1));
-      vec2 s0 = dFdx(uv), s1 = dFdy(uv);
-      vec3 T = cross(q1, gn) * s0.x + cross(gn, q0) * s1.x, B = cross(q1, gn) * s0.y + cross(gn, q0) * s1.y;
-      float det = max(dot(T, T), dot(B, B));
-      grad = det > 0.0 ? (T * t.g.x + B * t.g.y) * inversesqrt(det) : vec3(0.0);
+      grad = amT * t.g.x + amB * t.g.y;
     #endif
   }
   vec3 amAlbedo; vec3 amArmV; vec3 amGrad; float amHeight; float amWet;
   void amSurface() {
+    #ifdef AM_TRIPLANAR
+      amDx = dFdx(vAmObj); amDy = dFdy(vAmObj);
+    #else
+      amDx = dFdx(vAmUv); amDy = dFdy(vAmUv);
+      // Cotangent frame in world space.
+      vec3 q0 = dFdx(vAmPos), q1 = dFdy(vAmPos), gn = normalize(cross(q0, q1));
+      amT = cross(q1, gn) * amDx.x + cross(gn, q0) * amDy.x; amB = cross(q1, gn) * amDx.y + cross(gn, q0) * amDy.y;
+      float det = max(dot(amT, amT), dot(amB, amB));
+      det = det > 0.0 ? inversesqrt(det) : 0.0;
+      amT *= det; amB *= det;
+    #endif
     vec4 a;
     amSample(amAlb, amNrm, amArm, amMatA.x, a, amGrad, amArmV);
     amGrad *= amMatA.y;
@@ -291,12 +301,16 @@ const NORMAL_STAGE = /* glsl */ `
       g *= 1.0 - 0.93 * puddle;
       #if AM_QUALITY > 0
       if (puddle > 0.0 && amFogC.w > 0.0) {
-        // Rings of falling drops, one per cell and moment.
-        vec2 q = vAmPos.xz * 5.5; vec2 ic = floor(q);
-        float h = amHash(vec3(ic, 7.0)); float ph = fract(amCam.w * 1.3 + h);
-        vec2 d = fract(q) - 0.5 - (vec2(h, fract(h * 17.0)) - 0.5) * 0.4;
-        float r = length(d); float ring = sin((r - ph * 0.5) * 55.0) * smoothstep(0.06, 0.0, abs(r - ph * 0.5)) * (1.0 - ph);
-        g.xz += d / max(r, 1e-3) * ring * 0.5 * amFogC.w * puddle;
+        // Rings of falling drops, one per cell and moment, two layers against a visible grid.
+        float near = clamp(1.6 - distance(vAmPos, amCam.xyz) / 9.0, 0.0, 1.0) * amFogC.w * puddle;
+        for (int i = 0; i < 2 && near > 0.0; i++) {
+          vec2 q = vAmPos.xz * (3.1 + float(i) * 1.7) + float(i) * 7.3; vec2 ic = floor(q);
+          float t = amCam.w * 1.1 + amHash(vec3(ic, 7.0)), ph = fract(t);
+          float h = amHash(vec3(ic, floor(t)));
+          vec2 d = fract(q) - 0.5 - (vec2(h, fract(h * 17.0)) - 0.5) * 0.5;
+          float r = length(d), x = (r - ph * 0.42) * 22.0;
+          g.xz += d / max(r, 1e-3) * sin(x * 2.0) * exp(-x * x) * (1.0 - ph) * step(0.35, fract(h * 7.0)) * 0.13 * near;
+        }
       }
       #endif
     }
@@ -445,6 +459,8 @@ export function patchShader(shader: { vertexShader: string; fragmentShader: stri
   if (lit) {
     p = replace(p, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL_STAGE}`);
     p = replace(p, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= amExpo.y;');
+    // Leaves hide each other from most of the sky, and thousands of edges at a grazing angle would sparkle white.
+    if (f.translucent) p = replace(p, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 *= 0.3; material.specularColor *= 0.6; material.specularColorBlended *= 0.6;');
     p = replace(p, '#include <lights_fragment_begin>', lightsBegin);
     p = replace(p, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${PROBE_STAGE}`);
     p = replace(p, '#include <aomap_fragment>', `#include <aomap_fragment>\n${AO_STAGE}\n${TRANSLUCENT_STAGE}

@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import type { PrefabContext, TextureId } from '../../core/types';
 import { palmBark } from './bake';
+import { capped } from './cap';
 import { extend, patchWith, swap } from './foliage';
+import { CROWN_SHADE } from './mesh';
 import { Rng, noise3, smooth } from './rand';
 
 export type BarkKind = { texture: TextureId; tint?: string } | 'birch' | 'palm';
@@ -70,9 +72,10 @@ function weathered(m: THREE.MeshStandardMaterial, moss: THREE.Color, snow: numbe
   extend(m, key, (s) => {
     s.uniforms.barkMoss = { value: new THREE.Vector4(moss.r, moss.g, moss.b, snow) };
     s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aWear; varying vec2 vWear;');
-    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvWear = aWear.xy;');
+    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\nvWear = vec2(max(aWear.x - (1.0 - aWear.w) * ${CROWN_SHADE.toFixed(2)}, 0.0), aWear.w);`);
     s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vWear; uniform vec4 barkMoss;');
     s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, barkMoss.rgb * (0.6 + 0.8 * diffuseColor.g), clamp(vWear.x * 1.2 - diffuseColor.r * 0.35, 0.0, 0.9));');
+    s.fragmentShader = swap(s.fragmentShader, '#include <aomap_fragment>', '#include <aomap_fragment>\n{ float ao = 0.18 + 0.82 * vWear.y; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= 0.55 + 0.45 * vWear.y; }');
     s.fragmentShader = swap(s.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (barkMoss.a > 0.0) {
         vec3 up = (viewMatrix * vec4(0.18, 0.95, 0.25, 0.0)).xyz;
@@ -84,7 +87,7 @@ function weathered(m: THREE.MeshStandardMaterial, moss: THREE.Color, snow: numbe
 
 /** Own bark textures: uv repeats of the tube geometry fit both sets. */
 export function barkMaterial(ctx: PrefabContext, kind: BarkKind, snow: number): THREE.Material {
-  if (typeof kind === 'object') return ctx.material(kind.texture, { triplanar: false, scale: 1, tint: kind.tint, variation: 0.35, wind: true });
+  if (typeof kind === 'object') return capped(ctx.material(kind.texture, { triplanar: false, scale: 1, tint: kind.tint, variation: 0.35, wind: true }), snow ? 'snow' : 'none');
   const m = new THREE.MeshStandardMaterial({ roughness: kind === 'birch' ? 0.72 : 0.88 });
   if (kind === 'birch') {
     const t = birchTextures();

@@ -1,0 +1,32 @@
+@layer am-screens {
+  .ra { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: .625rem .75rem; }
+  .ra-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: .875rem; min-width: 0; }
+  .ra-bar .k-field:has(> .k-seg) { flex: none; }
+  .ra-totals { display: flex; flex-wrap: wrap; gap: .125rem 1.5rem; margin-left: auto; }
+  .ra-totals > div { display: flex; align-items: baseline; gap: .4375rem; }
+  .ra-totals dt { color: var(--text-muted); font-size: var(--fs-s); }
+  .ra-totals dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .ra-map { position: relative; grid-row: 2 / -1; min-height: 0; overflow: hidden; }
+  .am .ra-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+  .ra-needle { cursor: crosshair; }
+  .ra-graphs { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .5rem; padding: .5rem .75rem .625rem; min-height: 0; }
+  .am .ra-graphs .bb-overview { height: 1.75rem; background: var(--well); }
+  .ra-graphs .bb-stack { grid-template-columns: 9rem minmax(0, 1fr); }
+  .ra-laps { max-height: 11rem; overflow: auto; padding: .375rem .875rem .5rem; }
+  .ra-laps thead th { position: sticky; top: 0; background: var(--g1); }
+  .ra-laps thead th:first-child { text-align: left; }
+  .ra-laps tbody th { font-weight: 700; color: #fff; }
+  .ra-laps td { padding-block: .0625rem; vertical-align: middle; }
+  .ra-laps tbody th { vertical-align: middle; }
+  .ra-zones { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.25rem; padding: .75rem .875rem .75rem 1rem; }
+  .ra-gap { display: grid; max-width: 9rem; }
+  .ra-gap b { font-size: var(--fs-2xl); }
+  .ra-zones ol { display: grid; gap: .125rem; }
+  .am .ra-zones li button { display: grid; grid-template-columns: 1.375rem 4rem minmax(0, 1fr); align-items: center; gap: .625rem; width: 100%; padding: .1875rem .375rem; border-radius: var(--r-control); font-size: var(--fs-s); }
+  .am .ra-zones li button:hover { background: rgb(255 255 255 / .1); }
+  .ra-zones li i { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--red); color: var(--ink); font-style: normal; font-weight: 750; font-size: var(--fs-xs); }
+  @media (max-width: 760px), (max-height: 480px) {
+    .ra { height: auto; display: flex; flex-direction: column; }
+    .ra-bar { flex-wrap: wrap; } .ra-map { height: 24rem; } .ra-graphs { height: 32rem; } .ra-laps { overflow-x: auto; } .ra-zones { grid-template-columns: minmax(0, 1fr); }
+  }
+}

@@ -21,7 +21,7 @@ pub use bake::{bake_probes, BakeLights};
 pub use contacts::MAX_CONTACTS;
 pub use fix::fix_invalid;
 
-use bvh::{Bvh, Local, RayQ, Tri4};
+use bvh::{Bvh, Local, Prim, RayQ, Tri4};
 use contacts::{Candidate, Gather, STATIC};
 use height::Height;
 
@@ -29,56 +29,71 @@ use height::Height;
 const FAR: f64 = 1e7;
 /// How far ahead `near_anything` looks when it measures. Farther than this is simply "far".
 const HORIZON: f64 = 25.0;
+/// Triangles are only copied aside for queries about the size of a craft, a larger region would hold too many.
+const LOCAL_RADIUS: f64 = 1.0;
 /// Longest extrapolation of a moving object after its last pose update, seconds.
 const MAX_AHEAD: f64 = 0.05;
 
-/// Triangle soup plus its acceleration structure.
+/// Triangles plus their acceleration structure. After `commit` they only live in the tree.
 #[derive(Default)]
 struct Mesh {
-    verts: Vec<[f32; 3]>,
-    tris: Vec<[u32; 3]>,
-    mats: Vec<u8>,
+    /// Added since the last commit, one list per call: joining them early would copy a big map again and again.
+    fresh: Vec<Vec<Prim>>,
     bvh: Bvh,
-    dirty: bool,
 }
 
 impl Mesh {
-    /// Skips triangles that are broken (bad index, not finite) or have no area. The latter would only add degenerate normals.
+    /// Skips triangles that are broken (bad index, not finite, off the scale) or have no area. The latter would only add degenerate normals.
     fn add(&mut self, verts: &[f32], idx: &[u32], material: u8) {
-        let base = self.verts.len() as u32;
-        self.verts.extend(verts.chunks_exact(3).map(|v| [v[0], v[1], v[2]]));
-        let added = &self.verts[base as usize..];
         let material = if (material as usize) < MATERIAL_COUNT { material } else { 0 };
-        self.tris.reserve(idx.len() / 3);
+        let mut list = Vec::with_capacity(idx.len() / 3);
         for t in idx.chunks_exact(3) {
-            let corner = |i: usize| added.get(t[i] as usize).map(|v| Vec3::from_f32(*v)).filter(|v| v.is_finite());
+            let corner = |i: usize| {
+                let k = (t[i] as usize).checked_mul(3)?;
+                let v = verts.get(k..k.checked_add(3)?)?;
+                v.iter().all(|v| v.abs() < FAR as f32).then_some([v[0], v[1], v[2]])
+            };
             let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else { continue };
-            let (e1, e2) = (b - a, c - a);
-            // height of the triangle over its longest edge below a tenth of a micron
-            let long = e1.len2().max(e2.len2()).max((c - b).len2());
-            if e1.cross(e2).len2() <= long * 1e-14 {
-                continue;
+            let [pa, pb, pc] = [a, b, c].map(Vec3::from_f32);
+            let (e1, e2) = (pb - pa, pc - pa);
+            // Corners on one line as far as f64 can tell. Thin triangles stay: without them rays would find the crack.
+            let long = e1.len2().max(e2.len2()).max((pc - pb).len2());
+            if e1.cross(e2).len2() > long * long * 1e-26 && long > 1e-16 {
+                list.push(Prim::new(a, b, c, material));
             }
-            self.tris.push([base + t[0], base + t[1], base + t[2]]);
-            self.mats.push(material);
         }
-        self.dirty = true;
+        if !list.is_empty() {
+            self.fresh.push(list);
+        }
+    }
+    fn dirty(&self) -> bool {
+        !self.fresh.is_empty()
+    }
+    fn len(&self) -> usize {
+        self.bvh.len() + self.fresh.iter().map(Vec::len).sum::<usize>()
     }
     fn commit(&mut self) {
-        if self.dirty {
-            self.bvh = bvh::build(&self.verts, &self.tris, &self.mats);
-            self.dirty = false;
+        if !self.dirty() {
+            return;
         }
+        let mut lists = core::mem::take(&mut self.fresh);
+        let all = if lists.len() == 1 && self.bvh.is_empty() {
+            lists.pop().unwrap_or_default()
+        } else {
+            let mut all = Vec::with_capacity(self.bvh.len() + lists.iter().map(Vec::len).sum::<usize>());
+            all.extend(self.bvh.prims());
+            self.bvh = Bvh::default();
+            for list in lists {
+                all.extend(list);
+            }
+            all
+        };
+        self.bvh = bvh::build(all);
     }
-    /// Closest hit in the frame of the mesh, refined to f64. The normal is the geometric one (winding), not flipped.
+    /// Closest hit in the frame of the mesh. The normal is the geometric one (winding), not flipped.
     fn ray(&self, o: Vec3, d: Vec3, max_t: f64) -> Option<(f64, Vec3, u8)> {
-        let hit = self.bvh.closest(&RayQ::new(o, d), max_t as f32)?;
-        let t = self.bvh.tri(hit.tri);
-        let n = t.normal();
-        let k = (t.a - o).dot(n) / d.dot(n);
-        // a ray along the plane of the triangle has no exact crossing
-        let k = if (k - hit.t as f64).abs() < 1e-3 * (1.0 + hit.t as f64) { k.clamp(0.0, max_t) } else { hit.t as f64 };
-        Some((k, n.normalized(), self.bvh.material(hit.tri)))
+        let hit = self.bvh.closest(&RayQ::new(o, d), max_t)?;
+        Some((hit.t, self.bvh.tri(hit.tri).normal().normalized(), self.bvh.material(hit.tri)))
     }
 }
 
@@ -151,11 +166,13 @@ struct Near {
     d: f64,
     /// `d` is the distance to something, not just a lower bound.
     exact: bool,
+    /// Radius of the query that measured it.
+    r: f64,
     time: f64,
 }
 impl Default for Near {
     fn default() -> Self {
-        Near { at: Vec3::ZERO, d: f64::NEG_INFINITY, exact: false, time: 0.0 }
+        Near { at: Vec3::ZERO, d: f64::NEG_INFINITY, exact: false, r: 0.0, time: 0.0 }
     }
 }
 
@@ -230,21 +247,19 @@ impl World {
     /// Build acceleration structures. Call after all geometry was added.
     pub fn commit(&mut self) {
         self.fixed.commit();
-        for m in &mut self.moving {
-            if m.mesh.dirty {
-                let (mut lo, mut hi) = (Vec3::from_f32([f32::MAX; 3]), Vec3::from_f32([f32::MIN; 3]));
-                let corners = |t: &[u32; 3]| t.map(|i| Vec3::from_f32(m.mesh.verts[i as usize]));
-                for p in m.mesh.tris.iter().flat_map(corners) {
-                    lo = vec3(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
-                    hi = vec3(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
-                }
-                m.center = if m.mesh.tris.is_empty() { Vec3::ZERO } else { (lo + hi) * 0.5 };
-                m.radius = m.mesh.tris.iter().flat_map(corners).fold(0.0f64, |r, p| r.max((p - m.center).len())) + 1e-6;
-                m.set.center = m.set.pos + m.set.rot.rotate(m.center);
-                m.set.time = self.time;
-                m.now.set(m.set);
-            }
+        for m in self.moving.iter_mut().filter(|m| m.mesh.dirty()) {
             m.mesh.commit();
+            let corners = || m.mesh.bvh.prims().flat_map(|p| p.corners()).map(Vec3::from_f32);
+            let (mut lo, mut hi) = (Vec3::from_f32([f32::MAX; 3]), Vec3::from_f32([f32::MIN; 3]));
+            for p in corners() {
+                lo = vec3(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                hi = vec3(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+            }
+            m.center = (lo + hi) * 0.5;
+            m.radius = corners().fold(0.0f64, |r, p| r.max((p - m.center).len())) + 1e-6;
+            m.set.center = m.set.pos + m.set.rot.rotate(m.center);
+            m.set.time = self.time;
+            m.now.set(m.set);
         }
         self.top_speed = self.moving.iter().fold(0.0, |a, m| a.max(m.top_speed()));
         self.near_fixed.set(Near::default());
@@ -254,7 +269,7 @@ impl World {
     }
     /// Triangles in the meshes, static and moving, without the terrain.
     pub fn triangle_count(&self) -> usize {
-        self.fixed.tris.len() + self.moving.iter().map(|m| m.mesh.tris.len()).sum::<usize>()
+        self.fixed.len() + self.moving.iter().map(|m| m.mesh.len()).sum::<usize>()
     }
     /// Height of the terrain, None outside of it or without one.
     pub fn ground_height(&self, x: f64, z: f64) -> Option<f64> {
@@ -268,7 +283,7 @@ impl World {
         let slack = n.d - r - speed * (self.time - n.time);
         slack <= 0.0 || (c - n.at).len2() >= slack * slack
     }
-    /// `near_anything` for one kind of geometry. `measure(cap)` returns (distance or lower bound, exact).
+    /// `near_anything` for one kind of geometry. `measure(cap)` returns the distance if it is below `cap`: (distance or lower bound, exact).
     #[inline(always)]
     fn near(&self, cache: &Cell<Near>, c: Vec3, r: f64, speed: f64, measure: impl FnOnce(f64) -> (f64, bool)) -> bool {
         if !self.maybe(cache, c, r, speed) {
@@ -280,9 +295,34 @@ impl World {
         if n.exact && (n.d + moved < r || moved < 0.1 * r) {
             return true;
         }
-        let (d, exact) = measure(r + HORIZON);
-        cache.set(Near { at: c, d, exact, time: self.time });
+        // The vehicle asks for the whole craft first and then for each of its parts. The parts must not push the craft out of the memory.
+        let part = r < 0.5 * n.r && moved < n.r;
+        let (d, exact) = measure(if part { r * 1.001 + 1e-6 } else { r + HORIZON });
+        if !part {
+            cache.set(Near { at: c, d, exact, r, time: self.time });
+        }
         d <= r
+    }
+    fn near_fixed(&self, c: Vec3, r: f64) -> bool {
+        if self.fixed.bvh.is_empty() || !self.maybe(&self.near_fixed, c, r, 0.0) {
+            return false;
+        }
+        if let Some(near) = self.local.try_borrow().ok().and_then(|l| l.near(c, r)) {
+            return near;
+        }
+        let near = self.near(&self.near_fixed, c, r, 0.0, |cap| {
+            let d = self.fixed.bvh.distance(c, cap);
+            (d, d < cap)
+        });
+        if near && r < LOCAL_RADIUS {
+            if let Ok(mut l) = self.local.try_borrow_mut() {
+                // half a radius of room: hundreds of steps when sliding along, a few dozen at racing speed
+                if !l.covers(c, r) {
+                    l.collect(&self.fixed.bvh, c, r * 1.5);
+                }
+            }
+        }
+        near
     }
     fn moving_distance(&self, c: Vec3, cap: f64) -> f64 {
         let mut best = cap;
@@ -371,20 +411,8 @@ impl CollisionWorld for World {
             return false;
         }
         // No short circuit: sphere_contacts skips whatever these measurements rule out, so each of them has to be up to date.
-        let fixed = !self.fixed.bvh.is_empty()
-            && self.near(&self.near_fixed, c, r, 0.0, |cap| {
-                let d = self.fixed.bvh.distance(c, cap);
-                (d, d < cap)
-            });
-        if fixed {
-            if let Ok(mut l) = self.local.try_borrow_mut() {
-                if !l.covers(c, r) {
-                    // half a radius of room: hundreds of steps when sliding along, a few dozen at racing speed
-                    l.collect(&self.fixed.bvh, c, r * 1.5);
-                }
-            }
-        }
-        let ground = self.ground.as_ref().is_some_and(|h| self.near(&self.near_ground, c, r, 0.0, |_| h.distance(c, r * 1.5 + 0.1)));
+        let fixed = self.near_fixed(c, r);
+        let ground = self.ground.as_ref().is_some_and(|h| self.near(&self.near_ground, c, r, 0.0, |cap| h.distance(c, cap.min(r * 1.5 + 0.1))));
         let moving = !self.moving.is_empty()
             && self.near(&self.near_moving, c, r, self.top_speed, |cap| {
                 let d = self.moving_distance(c, cap);

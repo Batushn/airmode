@@ -1,8 +1,8 @@
 //! Four-wide bounding volume hierarchy over a triangle soup.
 //!
 //! Built top down with binned SAH. A node holds the boxes of four children in SoA form (112 bytes) and a leaf is exactly one packet of
-//! up to four triangles, so both the box test and the triangle test are one SIMD kernel. Queries run in f32 with a conservative margin;
-//! whoever needs a final number (contact point, ray distance) recomputes it in f64 from the packet.
+//! up to four triangles, so both the box test and the triangle test are one SIMD kernel. The kernels work in f32 and only sort out what
+//! cannot matter, with room for their rounding. Everything that decides (contact point, ray hit) is computed in f64 from the packet.
 use crate::simd::{F4, V3x4};
 use am_core::{vec3, Vec3};
 use core::mem::MaybeUninit;
@@ -46,29 +46,58 @@ pub struct Bvh {
     nodes: Vec<Node>,
     packets: Vec<Tri4>,
     mats: Vec<[u8; 4]>,
+    count: usize,
 }
 
 #[derive(Clone, Copy)]
 pub struct Hit {
-    pub t: f32,
+    pub t: f64,
     pub tri: TriRef,
 }
 
-/// A ray prepared for the SIMD kernels.
+/// A ray prepared for the SIMD kernels and for the exact test.
 pub struct RayQ {
+    from: Vec3,
+    /// Axis along which the ray advances most (last) and the other two.
+    axes: [usize; 3],
+    /// Shear that turns the ray into that axis, and one over its component along it.
+    shear: [f64; 2],
+    scale: f64,
     o: V3x4,
-    d: V3x4,
+    shear4: [F4; 2],
+    scale4: F4,
+    /// Rounding of the origin.
+    slack: F4,
+    /// Origin as seen by the lower and by the upper bounds of the boxes, moved apart by that rounding.
+    sides: [[F4; 3]; 2],
     inv: [F4; 3],
     /// Which bound of an axis the ray meets first.
     near: [usize; 3],
 }
 
 impl RayQ {
-    pub fn new(o: Vec3, d: Vec3) -> RayQ {
-        let d = d.to_f32();
+    pub fn new(from: Vec3, d: Vec3) -> RayQ {
+        let v = [d.x, d.y, d.z];
+        let main = if v[0].abs() > v[1].abs() && v[0].abs() > v[2].abs() { 0 } else if v[1].abs() > v[2].abs() { 1 } else { 2 };
+        let axes = [(main + 1) % 3, (main + 2) % 3, main];
+        let (shear, scale) = ([v[axes[0]] / v[main], v[axes[1]] / v[main]], 1.0 / v[main]);
         // a zero component would turn into 0 * inf = NaN on a box face
-        let safe = d.map(|v| if v.abs() < 1e-18 { if v < 0.0 { -1e-18 } else { 1e-18 } } else { v });
-        RayQ { o: V3x4::splat(o.to_f32()), d: V3x4::splat(d), inv: safe.map(|v| F4::splat(1.0 / v)), near: safe.map(|v| (v < 0.0) as usize) }
+        let safe = d.to_f32().map(|v| if v.abs() < 1e-18 { if v < 0.0 { -1e-18 } else { 1e-18 } } else { v });
+        let o = from.to_f32();
+        let slack = o[0].abs().max(o[1].abs()).max(o[2].abs()) * 1.2e-7;
+        RayQ {
+            from,
+            axes,
+            shear,
+            scale,
+            o: V3x4::splat(o),
+            shear4: shear.map(|v| F4::splat(v as f32)),
+            scale4: F4::splat(scale as f32),
+            slack: F4::splat(slack),
+            sides: [slack, -slack].map(|e| o.map(|v| F4::splat(v + e))),
+            inv: safe.map(|v| F4::splat(1.0 / v)),
+            near: safe.map(|v| (v < 0.0) as usize),
+        }
     }
 }
 
@@ -110,56 +139,84 @@ impl Tri4 {
         (a, V3x4::load(&self.v[1]).sub(a), V3x4::load(&self.v[2]).sub(a))
     }
 
-    /// Squared distance from the point `c` to each triangle. Unused lanes give inf or NaN.
-    #[inline(always)]
-    fn dist2(&self, c: V3x4) -> F4 {
-        let (zero, one) = (F4::splat(0.0), F4::splat(1.0));
-        let (a, e1, e2) = self.load();
-        let p = c.sub(a);
-        let n = e1.cross(e2);
-        let nn = n.dot(n);
-        let v = p.cross(e2).dot(n);
-        let w = e1.cross(p).dot(n);
-        let inside = zero.le(v) & zero.le(w) & (v + w).le(nn);
-        let pn = p.dot(n);
-        let plane = (pn * pn).div(nn);
-        let seg = |p: V3x4, e: V3x4| {
-            let t = p.dot(e).div(e.dot(e)).max(zero).min(one);
-            let q = p.sub(e.scale(t));
-            q.dot(q)
-        };
-        let edge = seg(p, e1).min(seg(p, e2)).min(seg(p.sub(e1), e2.sub(e1)));
-        inside.select(plane, edge)
-    }
-
-    /// Lanes closer than sqrt(r2) to `c`. Same answer as `dist2`, but most candidates of a small sphere are done after the plane test.
+    /// Lanes closer than sqrt(r2) to `c`, and a few that are up to 3 % further away: the caller measures exactly.
+    ///
+    /// The normal of a thin triangle is little more than rounding noise in f32, and with a corner metres away that noise moves the plane
+    /// by millimetres. Every comparison therefore has room for the rounding of the lengths that went into it.
     #[inline(always)]
     fn within(&self, c: V3x4, r2: F4) -> u32 {
+        const ROOM: f32 = 17.0 * NOISE * NOISE;
         let (a, e1, e2) = self.load();
         let p = c.sub(a);
         let n = e1.cross(e2);
-        let pn = p.dot(n);
-        if (pn * pn).le(r2 * n.dot(n)).bits() == 0 {
+        let (pn, nn, pp, a1, a2) = (p.dot(n), n.dot(n), p.dot(p), e1.dot(e1), e2.dot(e2));
+        // (r + noise)^2 <= 17/16 r^2 + 17 noise^2
+        let r2 = r2 * F4::splat(1.0625);
+        let near = (pn * pn).le(r2 * nn + pp * a1 * a2 * F4::splat(ROOM));
+        // most candidates of a small sphere are done here
+        if near.bits() == 0 {
             return 0;
         }
-        self.dist2(c).le(r2).bits()
+        let close = edges2(p, e1, e2, a1, a2).le(r2 + (pp + a1 + a2) * F4::splat(ROOM));
+        (near & (close | inside(p, e1, e2, n, nn, pp, a1 + a2))).bits()
     }
 
-    /// Two-sided Moeller-Trumbore. Returns the lanes hit within [0, t_max] and their distances.
-    /// The barycentric margin lets neighbours overlap a little: a ray through a shared edge must not slip between them.
+    /// Distance to each triangle, rounded down by whatever the arithmetic can be off. Unused lanes give inf or NaN.
     #[inline(always)]
-    fn ray(&self, q: &RayQ, t_max: F4) -> (u32, F4) {
+    fn distance(&self, c: V3x4) -> F4 {
         let (a, e1, e2) = self.load();
-        let p = q.d.cross(e2);
-        let inv = F4::splat(1.0).div(e1.dot(p));
-        let s = q.o.sub(a);
-        let u = s.dot(p) * inv;
-        let c = s.cross(e1);
-        let v = q.d.dot(c) * inv;
-        let t = e2.dot(c) * inv;
-        let lo = F4::splat(-2e-6);
-        let hit = lo.le(u) & lo.le(v) & (u + v).le(F4::splat(1.000002)) & F4::splat(0.0).le(t) & t.le(t_max);
-        (hit.bits(), t)
+        let p = c.sub(a);
+        let n = e1.cross(e2);
+        let (nn, pp, a1, a2) = (n.dot(n), p.dot(p), e1.dot(e1), e2.dot(e2));
+        let noise = F4::splat(NOISE);
+        let edge = edges2(p, e1, e2, a1, a2).sqrt();
+        let height = nn.sqrt();
+        // no point of a triangle is further from its edges than it is high
+        let plane = (p.dot(n).abs() - (pp * a1 * a2).sqrt() * noise).div(height).max(edge - height.div(a1.max(a2).sqrt()));
+        let over = inside(p, e1, e2, n, nn, pp, a1 + a2) & F4::splat(0.0).lt(nn);
+        over.select(plane, edge).min(edge) - (pp + a1 + a2).sqrt() * noise
+    }
+
+    /// Lanes that `hit` has to look at: the ray passes through the triangle, or next to it by no more than rounding, and some part of
+    /// the triangle is within [0, t_max].
+    #[inline(always)]
+    fn ray(&self, q: &RayQ, t_max: F4) -> u32 {
+        let [u, v, w] = q.axes;
+        let corner = |i: usize| {
+            let p = V3x4::load(&self.v[i]).sub(q.o).0;
+            (p[u] - q.shear4[0] * p[w], p[v] - q.shear4[1] * p[w], p[w])
+        };
+        let ((ax, ay, az), (bx, by, bz), (cx, cy, cz)) = (corner(0), corner(1), corner(2));
+        let (ea, eb, ec) = (cx * by - cy * bx, ax * cy - ay * cx, bx * ay - by * ax);
+        let size = ax.abs() + ay.abs() + bx.abs() + by.abs() + cx.abs() + cy.abs();
+        let deep = az.abs().max(bz.abs()).max(cz.abs());
+        let room = size * ((size + deep) * F4::splat(NOISE) + q.slack);
+        let low = F4::splat(0.0) - room;
+        let through = (low.le(ea) & low.le(eb) & low.le(ec)) | (ea.le(room) & eb.le(room) & ec.le(room));
+        let (ta, tb, tc) = (az * q.scale4, bz * q.scale4, cz * q.scale4);
+        let slack = (deep * F4::splat(NOISE) + q.slack) * q.scale4.abs();
+        let reach = (F4::splat(0.0) - slack).le(ta.max(tb).max(tc)) & ta.min(tb).min(tc).le(t_max + slack);
+        (through & reach).bits()
+    }
+
+    /// Distance at which the ray crosses the triangle, two-sided.
+    ///
+    /// Woop, Benthin, Wald: Watertight Ray/Triangle Intersection (2013). The triangle is sheared so that the ray becomes an axis, then
+    /// the signs of three edge functions decide. Neighbours compute the function of their shared edge from the same numbers, so a ray
+    /// cannot slip between them.
+    #[inline]
+    fn hit(&self, lane: usize, q: &RayQ) -> Option<f64> {
+        let l = lane & 3;
+        let from = [q.from.x, q.from.y, q.from.z];
+        let [a, b, c] = [0, 1, 2].map(|i| {
+            let p = |k: usize| self.v[i][k][l] as f64 - from[k];
+            let w = p(q.axes[2]);
+            [p(q.axes[0]) - q.shear[0] * w, p(q.axes[1]) - q.shear[1] * w, w]
+        });
+        let (ea, eb, ec) = (c[0] * b[1] - c[1] * b[0], a[0] * c[1] - a[1] * c[0], b[0] * a[1] - b[1] * a[0]);
+        let through = (ea >= 0.0 && eb >= 0.0 && ec >= 0.0) || (ea <= 0.0 && eb <= 0.0 && ec <= 0.0);
+        let sum = ea + eb + ec;
+        (through && sum != 0.0).then(|| (ea * a[2] + eb * b[2] + ec * c[2]) / sum * q.scale)
     }
 
     /// Calls `f` for the lanes closer than sqrt(r2).
@@ -178,6 +235,31 @@ impl Tri4 {
         let [a, b, c] = self.v.map(|v| vec3(v[0][l] as f64, v[1][l] as f64, v[2][l] as f64));
         Tri { a, e1: b - a, e2: c - a }
     }
+}
+
+/// Rounding of an f32 length after a handful of operations, relative to the largest length involved.
+const NOISE: f32 = 5e-7;
+
+/// Squared distance from `p` (relative to the first corner) to the nearest edge. a1, a2: squared lengths of e1, e2.
+#[inline(always)]
+fn edges2(p: V3x4, e1: V3x4, e2: V3x4, a1: F4, a2: F4) -> F4 {
+    let (zero, one) = (F4::splat(0.0), F4::splat(1.0));
+    let seg = |p: V3x4, e: V3x4, ee: F4| {
+        let q = p.sub(e.scale(p.dot(e).div(ee).max(zero).min(one)));
+        q.dot(q)
+    };
+    let e3 = e2.sub(e1);
+    seg(p, e1, a1).min(seg(p, e2, a2)).min(seg(p.sub(e1), e3, e3.dot(e3)))
+}
+
+/// Is the foot of `p` on the plane inside the triangle, or outside by no more than rounding? `ee`: squared length of the edges.
+#[inline(always)]
+fn inside(p: V3x4, e1: V3x4, e2: V3x4, n: V3x4, nn: F4, pp: F4, ee: F4) -> F4 {
+    let v = p.cross(e2).dot(n);
+    let w = e1.cross(p).dot(n);
+    let room = (pp * nn * ee).sqrt() * F4::splat(NOISE);
+    let low = F4::splat(0.0) - room;
+    low.le(v) & low.le(w) & (v + w).le(nn + room + room)
 }
 
 /// Sphere prepared for the SIMD kernels: centre and squared radius with the numeric margin on top.
@@ -237,6 +319,12 @@ impl Local {
             }
         }
     }
+    /// Is there a triangle closer than `r`? None when the region cannot answer.
+    pub fn near(&self, c: Vec3, r: f64) -> Option<bool> {
+        let n = self.len.filter(|_| self.covers(c, r))?;
+        let (cc, r2) = probe(c, r);
+        Some(self.packets.iter().take(n.div_ceil(4)).any(|p| p.within(cc, r2) != 0))
+    }
     /// Like `Bvh::overlap`. Returns false when the region cannot answer and the tree has to.
     #[inline]
     pub fn overlap(&self, c: Vec3, r: f64, mut f: impl FnMut(&Tri4, usize, u8)) -> bool {
@@ -283,14 +371,24 @@ impl Tri {
         if va <= 0.0 && d4 >= d3 && d5 >= d6 {
             return self.a + ab + (ac - ab) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
         }
-        let k = 1.0 / (va + vb + vc);
-        self.a + ab * (vb * k) + ac * (vc * k)
+        // Straight down onto the plane. The textbook weights (vb, vc) lose all their digits on a long thin triangle.
+        let n = self.normal();
+        p - n * (ap.dot(n) / n.len2().max(f64::MIN_POSITIVE))
     }
 }
 
 impl Bvh {
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
+    }
+    /// Number of triangles.
+    pub fn len(&self) -> usize {
+        self.count
+    }
+    /// All triangles, in the order of the tree.
+    pub fn prims(&self) -> impl Iterator<Item = Prim> + '_ {
+        let lane = |p: &Tri4, m: &[u8; 4], l: usize| Prim::new(p.v[0].map(|v| v[l]), p.v[1].map(|v| v[l]), p.v[2].map(|v| v[l]), m[l]);
+        self.packets.iter().zip(&self.mats).flat_map(move |(p, m)| (0..4).filter(|&l| p.v[0][0][l] < FAR).map(move |l| lane(p, m, l)))
     }
     pub fn material(&self, r: TriRef) -> u8 {
         self.mats.get(r as usize >> 2).map_or(0, |m| m[r as usize & 3])
@@ -331,8 +429,8 @@ impl Bvh {
 
     /// Distance to the nearest triangle, rounded down by the numeric margin, or `cap` when nothing is closer.
     pub fn distance(&self, c: Vec3, cap: f64) -> f64 {
-        let mut best = (cap * cap) as f32;
-        if self.nodes.is_empty() || best <= 0.0 {
+        let mut best = cap as f32;
+        if self.nodes.is_empty() || !(best > 0.0) {
             return cap;
         }
         let (cc, zero) = (V3x4::splat(c.to_f32()), F4::splat(0.0));
@@ -340,59 +438,58 @@ impl Bvh {
         stack.push((0, 0.0));
         let mut found = false;
         while let Some((at, d)) = stack.pop() {
-            if d >= best {
+            if d >= best * best {
                 continue;
             }
             if at & LEAF != 0 {
                 if let Some(p) = self.packets.get((at & !LEAF) as usize) {
-                    for d in p.dist2(cc).array() {
+                    for d in p.distance(cc).array() {
                         if d < best {
-                            best = d;
+                            best = d.max(0.0);
                             found = true;
                         }
                     }
                 }
             } else if let Some(n) = self.nodes.get(at as usize) {
                 let d = n.dist2(cc, zero);
-                push_sorted(&mut stack, d.lt(F4::splat(best)).bits(), &d.array(), &n.child);
+                push_sorted(&mut stack, d.lt(F4::splat(best * best)).bits(), &d.array(), &n.child);
             }
         }
         if found {
-            (best.sqrt() * 0.9999 - margin(c)).max(0.0) as f64
+            (best - margin(c)).max(0.0) as f64
         } else {
             cap
         }
     }
 
     /// Nearest triangle hit by the ray within `t_max`.
-    pub fn closest(&self, q: &RayQ, t_max: f32) -> Option<Hit> {
+    pub fn closest(&self, q: &RayQ, t_max: f64) -> Option<Hit> {
         let mut best = Hit { t: t_max, tri: u32::MAX };
         if self.nodes.is_empty() {
             return None;
         }
+        let mut limit = up(t_max);
         let mut stack = Stack::<(u32, f32)>::new();
         stack.push((0, 0.0));
         while let Some((at, near)) = stack.pop() {
-            if near > best.t {
+            if near > limit {
                 continue;
             }
             if at & LEAF != 0 {
                 let i = at & !LEAF;
                 if let Some(p) = self.packets.get(i as usize) {
-                    let (mut m, t) = p.ray(q, F4::splat(best.t));
-                    if m != 0 {
-                        let t = t.array();
-                        while m != 0 {
-                            let l = m.trailing_zeros();
-                            if t[l as usize & 3] <= best.t {
-                                best = Hit { t: t[l as usize & 3], tri: i * 4 + l };
-                            }
-                            m &= m - 1;
+                    let mut m = p.ray(q, F4::splat(limit));
+                    while m != 0 {
+                        let l = m.trailing_zeros();
+                        if let Some(t) = p.hit(l as usize, q).filter(|t| *t >= 0.0 && *t <= best.t) {
+                            best = Hit { t, tri: i * 4 + l };
+                            limit = up(t);
                         }
+                        m &= m - 1;
                     }
                 }
             } else if let Some(n) = self.nodes.get(at as usize) {
-                let (m, t) = n.ray(q, F4::splat(best.t));
+                let (m, t) = n.ray(q, F4::splat(limit));
                 push_sorted(&mut stack, m, &t.array(), &n.child);
             }
         }
@@ -400,20 +497,21 @@ impl Bvh {
     }
 
     /// Visits hits within `t_max` in no particular order until `f` returns true. Returns whether it did.
-    pub fn any(&self, q: &RayQ, t_max: f32, mut f: impl FnMut(TriRef) -> bool) -> bool {
+    pub fn any(&self, q: &RayQ, t_max: f64, mut f: impl FnMut(TriRef) -> bool) -> bool {
         if self.nodes.is_empty() {
             return false;
         }
-        let tm = F4::splat(t_max);
+        let tm = F4::splat(up(t_max));
         let mut stack = Stack::<u32>::new();
         stack.push(0);
         while let Some(at) = stack.pop() {
             if at & LEAF != 0 {
                 let i = at & !LEAF;
                 if let Some(p) = self.packets.get(i as usize) {
-                    let (mut m, _) = p.ray(q, tm);
+                    let mut m = p.ray(q, tm);
                     while m != 0 {
-                        if f(i * 4 + m.trailing_zeros()) {
+                        let l = m.trailing_zeros();
+                        if p.hit(l as usize, q).is_some_and(|t| t >= 0.0 && t <= t_max) && f(i * 4 + l) {
                             return true;
                         }
                         m &= m - 1;
@@ -429,6 +527,11 @@ impl Bvh {
         }
         false
     }
+}
+
+/// Never less than `t`.
+fn up(t: f64) -> f32 {
+    t as f32 * 1.000_000_2
 }
 
 /// How far an f32 distance computed around `c` can be off, metres.
@@ -473,7 +576,7 @@ impl Node {
     }
     #[inline(always)]
     fn ray(&self, q: &RayQ, t_max: F4) -> (u32, F4) {
-        let t = |a: usize, side: usize| (F4::load(&self.b[a][side & 1]) - q.o.0[a]) * q.inv[a];
+        let t = |a: usize, side: usize| (F4::load(&self.b[a][side & 1]) - q.sides[side & 1][a]) * q.inv[a];
         let near = t(0, q.near[0]).max(t(1, q.near[1])).max(t(2, q.near[2])).max(F4::splat(0.0));
         let far = t(0, 1 - q.near[0]).min(t(1, 1 - q.near[1])).min(t(2, 1 - q.near[2])) * F4::splat(1.000001);
         ((near.le(far) & near.le(t_max)).bits(), near)
@@ -481,7 +584,7 @@ impl Node {
     fn set(&mut self, lane: usize, b: &Aabb, child: u32) {
         let (lo, hi) = (b.lo.array(), b.hi.array());
         for a in 0..3 {
-            // room for the rounding of the origin and of the slab test
+            // room for the rounding of the slab test
             let pad = 1e-6 + 2.4e-7 * lo[a].abs().max(hi[a].abs());
             self.b[a][0][lane] = lo[a] - pad;
             self.b[a][1][lane] = hi[a] + pad;
@@ -492,19 +595,30 @@ impl Node {
 
 // ───────────────────────────── builder
 
-/// Exponent bits that turn a triangle index into an ordinary float: as a denormal it would slow down every SIMD operation it rides along with.
-const INDEX_TAG: u32 = 0x4000_0000;
+/// Exponent bits that turn a material into an ordinary float: as a denormal it would slow down every SIMD operation it rides along with.
+const TAG: u32 = 0x4000_0000;
 
-/// Box and index of one triangle, moved around instead of indexed so that every pass over a node is sequential.
-#[repr(C, align(16))]
+/// One triangle on its way into the tree: three corners and the tagged material. The builder moves triangles around instead of indices,
+/// so every pass over a node is sequential, and a map never exists in more than this and the finished tree.
 #[derive(Clone, Copy)]
-struct Prim {
-    lo: [f32; 4],
-    hi: [f32; 4],
-}
+pub struct Prim([f32; 10]);
 impl Prim {
-    fn index(&self) -> usize {
-        (self.lo[3].to_bits() & !INDEX_TAG) as usize
+    pub fn new(a: [f32; 3], b: [f32; 3], c: [f32; 3], material: u8) -> Prim {
+        Prim([a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], f32::from_bits(TAG | material as u32)])
+    }
+    fn material(&self) -> u8 {
+        self.0[9].to_bits() as u8
+    }
+    pub fn corners(&self) -> [[f32; 3]; 3] {
+        let v = &self.0;
+        [[v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8]]]
+    }
+    /// Lowest and highest corner. The fourth lane holds whatever comes next in memory.
+    #[inline(always)]
+    fn bounds(&self) -> (F4, F4) {
+        let v = &self.0;
+        let (a, b, c) = (F4::load(&[v[0], v[1], v[2], v[3]]), F4::load(&[v[3], v[4], v[5], v[6]]), F4::load(&[v[6], v[7], v[8], v[9]]));
+        (a.min(b).min(c), a.max(b).max(c))
     }
 }
 
@@ -544,7 +658,7 @@ struct Range {
 fn measure(prims: &[Prim], first: usize) -> Range {
     let mut r = Range { first, len: prims.len(), bounds: Aabb::empty(), centroids: Aabb::empty() };
     for p in prims {
-        let (lo, hi) = (F4::load(&p.lo), F4::load(&p.hi));
+        let (lo, hi) = p.bounds();
         r.bounds.grow(lo, hi);
         r.centroids.grow(lo + hi, lo + hi);
     }
@@ -567,7 +681,7 @@ fn split(prims: &mut [Prim], r: &Range, sah: bool) -> (Range, Range) {
         let mut boxes = [[Aabb::empty(); BINS]; 3];
         let mut count = [[0u32; BINS]; 3];
         for p in run.iter() {
-            let (pl, ph) = (F4::load(&p.lo), F4::load(&p.hi));
+            let (pl, ph) = p.bounds();
             let b = ((pl + ph - lo) * k).array();
             for a in 0..3 {
                 let i = (b[a] as usize).min(bins - 1);
@@ -596,14 +710,13 @@ fn split(prims: &mut [Prim], r: &Range, sah: bool) -> (Range, Range) {
         }
         if best.0.is_finite() {
             let (axis, plane) = (best.1, best.2);
-            let left = |p: &Prim| ((((F4::load(&p.lo) + F4::load(&p.hi) - lo) * k).array()[axis] as usize).min(bins - 1)) < plane;
             let (mut i, mut j) = (0, run.len());
             let empty = Range { first: r.first, len: 0, bounds: Aabb::empty(), centroids: Aabb::empty() };
             let (mut a, mut b) = (empty, empty);
             while i < j {
                 let p = run[i];
-                let (pl, ph) = (F4::load(&p.lo), F4::load(&p.hi));
-                let side = if left(&p) {
+                let (pl, ph) = p.bounds();
+                let side = if (((pl + ph - lo) * k).array()[axis] as usize).min(bins - 1) < plane {
                     i += 1;
                     &mut a
                 } else {
@@ -627,22 +740,24 @@ fn split(prims: &mut [Prim], r: &Range, sah: bool) -> (Range, Range) {
     (measure(a, r.first), measure(b, r.first + mid))
 }
 
-pub fn build(verts: &[[f32; 3]], tris: &[[u32; 3]], mats: &[u8]) -> Bvh {
+/// `push` that grows by an eighth instead of doubling: these lists are most of what a big map weighs, and wasm never gives memory back.
+fn push<T>(v: &mut Vec<T>, x: T) {
+    if v.len() == v.capacity() {
+        v.reserve_exact(v.len() / 8 + 16);
+    }
+    v.push(x);
+}
+
+pub fn build(mut prims: Vec<Prim>) -> Bvh {
     let mut out = Bvh::default();
-    if tris.is_empty() {
+    if prims.is_empty() {
         return out;
     }
-    let corner = |i: u32| verts[i as usize];
-    let mut prims: Vec<Prim> = Vec::with_capacity(tris.len());
-    for (i, t) in tris.iter().enumerate() {
-        let [a, b, c] = t.map(corner).map(|v| F4::load(&[v[0], v[1], v[2], 0.0]));
-        let (mut lo, hi) = (a.min(b).min(c).array(), a.max(b).max(c).array());
-        lo[3] = f32::from_bits(INDEX_TAG | i as u32);
-        prims.push(Prim { lo, hi });
-    }
-    out.packets.reserve_exact(tris.len() / 3 + 1);
-    out.mats.reserve_exact(tris.len() / 3 + 1);
-    out.nodes.reserve(tris.len() / 7 + 1);
+    // usual sizes with some room: more than three triangles per packet, three children per node
+    out.packets.reserve_exact(prims.len() * 5 / 16 + 1);
+    out.mats.reserve_exact(prims.len() * 5 / 16 + 1);
+    out.nodes.reserve_exact(prims.len() / 6 + 1);
+    out.count = prims.len();
 
     let mut todo = vec![(0usize, 0u32, measure(&prims, 0))];
     out.nodes.push(Node::EMPTY);
@@ -664,27 +779,26 @@ pub fn build(verts: &[[f32; 3]], tris: &[[u32; 3]], mats: &[u8]) -> Bvh {
                 let mut p = Tri4::EMPTY;
                 let mut m = [0u8; 4];
                 for (l, prim) in prims[k.first..k.first + k.len].iter().enumerate() {
-                    let t = prim.index();
-                    for (v, i) in p.v.iter_mut().zip(tris[t]) {
-                        let c = corner(i);
+                    for (v, c) in p.v.iter_mut().zip(prim.corners()) {
                         for x in 0..3 {
                             v[x][l] = c[x];
                         }
                     }
-                    m[l] = mats[t];
+                    m[l] = prim.material();
                 }
-                out.packets.push(p);
-                out.mats.push(m);
+                push(&mut out.packets, p);
+                push(&mut out.mats, m);
                 id | LEAF
             } else {
                 let id = out.nodes.len();
-                out.nodes.push(Node::EMPTY);
+                push(&mut out.nodes, Node::EMPTY);
                 todo.push((id, depth + 1, *k));
                 id as u32
             };
             out.nodes[at].set(lane, &k.bounds, child);
         }
     }
+    drop(prims);
     out.packets.shrink_to_fit();
     out.mats.shrink_to_fit();
     out.nodes.shrink_to_fit();

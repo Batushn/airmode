@@ -126,7 +126,8 @@ impl Imu {
                 (x, v) = (0.0, 0.0);
             }
             self.res[a] = (x, v);
-            let vib = 0.3 * f + x;
+            // the way around the resonance, a quarter turn out of phase so that the two never cancel
+            let vib = 0.3 * k * u[[1, 2, 1][a]] + x;
             e2 += vib * vib;
             // the sensor clips at 2000 deg/s
             let raw = clamp(rate[a] + vib + self.bias[a] + white * self.rng.normal(), -2000.0, 2000.0);

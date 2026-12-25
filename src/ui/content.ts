@@ -1,7 +1,7 @@
 // What the menus list: maps, drones, lessons. The modules that own the data are loaded after the first screen is up, so the start stays light.
 import { computed, signal } from '@preact/signals';
 import { app } from '../core/app';
-import { settings, userDrones, userMaps, go, back } from '../core/store';
+import { back, go, route, settings, userDrones, userMaps } from '../core/store';
 import { L, t } from '../core/i18n';
 import type { DroneConfig, DroneStats, MapDef, MapEntry, SessionRequest } from '../core/types';
 import type { Chapter, LessonMeta } from '../game/lessons/types';
@@ -45,7 +45,8 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     const def = 'load' in req.map ? null : req.map;
     hud.loading.value = { req: null, map: def, progress: 0, label: L('Opening the map', 'Harita açılıyor') };
     pendingMap.value = 'load' in req.map ? req.map : infoOf(req.map);
-    go('game', req.map.id, req.mode);
+    // From a running flight (next lesson, next course) the way back still leads to the menu.
+    if (route.peek().screen === 'game') route.value = { screen: 'game', arg: req.map.id, mode: req.mode }; else go('game', req.map.id, req.mode);
     const map = 'load' in req.map ? await req.map.load() : req.map;
     const full: SessionRequest = { ...req, map };
     hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };

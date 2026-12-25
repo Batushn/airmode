@@ -363,6 +363,7 @@ impl Rc {
         &self.curve
     }
     /// Smoothed packet rate estimate.
+    #[cfg(test)]
     pub fn packet_rate(&self) -> f32 {
         self.rate_hz
     }
@@ -394,8 +395,8 @@ mod tests {
             let mut rc = Rc::new(&PARAM_DEFAULTS, DT);
             fly(&mut rc, 8000, every, |_| 0.0, |_, _| {});
             assert!((rc.packet_rate() - hz).abs() < 0.01 * hz, "{hz}: {}", rc.packet_rate());
-            // 1.5 / (1 + 30 / 10) of the packet rate, at least 15 Hz
-            let want = pt3_gain((hz * 0.375).max(15.0), DT);
+            // 1.5 / (1 + 30 / 10) of the packet rate in whole Hz, at least 15 Hz
+            let want = pt3_gain((hz * 0.375).max(15.0).trunc(), DT);
             assert!((rc.setpoint_lpf[0].k - want).abs() < 0.02 * want);
         }
         // one dropped packet in ten changes nothing

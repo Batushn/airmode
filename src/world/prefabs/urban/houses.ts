@@ -314,13 +314,13 @@ function beamGeometry(s: number): THREE.BufferGeometry {
 const paintSel = (d: string) => pSel('paint', ['Paint', 'Boya'], d, { red: ['Falun red', 'Kırmızı'], yellow: ['Yellow', 'Sarı'], white: ['White', 'Beyaz'], blue: ['Blue', 'Mavi'], green: ['Green', 'Yeşil'], ochre: ['Ochre', 'Toprak'] });
 export const houses: PrefabDef[] = [
   def('townhouse', ['Town house', 'Sıra ev'], 'urban', [pNum('floors', ['Floors', 'Kat'], 3, 2, 5), pNum('width', ['Width', 'Genişlik'], 7, 5, 12, 0.5), pSel('style', ['Walls', 'Duvar'], 'plaster', { plaster: ['Plaster', 'Sıva'], brick: ['Brick', 'Tuğla'] }), pColor('color', ['Colour', 'Renk'], '#d9a877'), pSel('roof', ['Roof', 'Çatı'], 'gable', { gable: ['With dormers', 'Çatı pencereli'], low: ['Low', 'Alçak'] }), pLit(), pSeed()], townhouse, ['city']),
-  def('corner-shop', ['Corner shop', 'Köşe bakkal'], 'urban', [pColor('color', ['Colour', 'Renk'], '#e6d8bd'), pLit(), pSeed()], cornerShop, ['city']),
-  def('harbour-house', ['Harbour house', 'Liman evi'], 'urban', [paintSel('red'), pNum('length', ['Length', 'Uzunluk'], 8, 6, 14, 0.5), pNum('floors', ['Floors', 'Kat'], 2, 1, 3), pLit(), pSeed()], harbourHouse, ['harbour']),
+  def('corner_shop', ['Corner shop', 'Köşe bakkal'], 'urban', [pColor('color', ['Colour', 'Renk'], '#e6d8bd'), pLit(), pSeed()], cornerShop, ['city']),
+  def('harbour_house', ['Harbour house', 'Liman evi'], 'urban', [paintSel('red'), pNum('length', ['Length', 'Uzunluk'], 8, 6, 14, 0.5), pNum('floors', ['Floors', 'Kat'], 2, 1, 3), pLit(), pSeed()], harbourHouse, ['harbour']),
   def('farmhouse', ['Farmhouse', 'Çiftlik evi'], 'urban', [pColor('color', ['Colour', 'Renk'], '#efe6d2'), pLit(), pSeed()], farmhouse, ['farm']),
   def('barn', ['Barn with open doors', 'Kapıları açık ahır'], 'urban', [pNum('length', ['Length', 'Uzunluk'], 16, 10, 30), pSel('paint', ['Paint', 'Boya'], 'red', { red: ['Red', 'Kırmızı'], grey: ['Weathered', 'Eskimiş'], green: ['Green', 'Yeşil'] }), pLit(), pSeed()], barn, ['farm', 'freestyle']),
-  def('log-cabin', ['Log cabin', 'Kütük kulübe'], 'urban', [pLit(), pSeed()], (b, p) => cabin(b, p, false), ['forest']),
-  def('alpine-hut', ['Alpine hut in snow', 'Karlı dağ evi'], 'urban', [pNum('snow', ['Snow depth', 'Kar kalınlığı'], 0.5, 0.1, 1, 0.05), pLit(0.6), pSeed()], (b, p) => cabin(b, p, true), ['snow', 'mountain']),
+  def('log_cabin', ['Log cabin', 'Kütük kulübe'], 'urban', [pLit(), pSeed()], (b, p) => cabin(b, p, false), ['forest']),
+  def('alpine_hut', ['Alpine hut in snow', 'Karlı dağ evi'], 'urban', [pNum('snow', ['Snow depth', 'Kar kalınlığı'], 0.5, 0.1, 1, 0.05), pLit(0.6), pSeed()], (b, p) => cabin(b, p, true), ['snow', 'mountain']),
   def('greenhouse', ['Greenhouse', 'Sera'], 'urban', [pNum('length', ['Length', 'Uzunluk'], 12, 6, 36, 1.5), pNum('broken', ['Broken panes', 'Kırık cam'], 0.06, 0, 1, 0.02), pSeed()], greenhouse, ['farm', 'freestyle']),
-  def('old-tower', ['Old stone tower', 'Eski taş kule'], 'urban', [pNum('height', ['Height', 'Yükseklik'], 24, 16, 45), pSel('roof', ['Top', 'Tepe'], 'pyramid', { pyramid: ['Slate roof', 'Arduvaz çatı'], battlement: ['Battlements', 'Mazgal'] }), pLit(), pSeed()], oldTower, ['old town', 'freestyle']),
+  def('old_tower', ['Old stone tower', 'Eski taş kule'], 'urban', [pNum('height', ['Height', 'Yükseklik'], 24, 16, 45), pSel('roof', ['Top', 'Tepe'], 'pyramid', { pyramid: ['Slate roof', 'Arduvaz çatı'], battlement: ['Battlements', 'Mazgal'] }), pLit(), pSeed()], oldTower, ['old town', 'freestyle']),
   def('lighthouse', ['Lighthouse', 'Deniz feneri'], 'urban', [pNum('height', ['Height', 'Yükseklik'], 22, 12, 45), pColor('band', ['Bands', 'Şeritler'], '#a8281e'), pBool('on', ['Lamp on', 'Fener yanık'], true), pSeed()], lighthouse, ['harbour', 'freestyle']),
 ];

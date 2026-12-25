@@ -42,6 +42,9 @@ class Gate {
   }
 }
 
+/** Which block formats the transcoder may use, filled by detectSupport. The typings do not know it. */
+const config = (k: KTX2Loader): Record<string, boolean> => (k as unknown as { workerConfig: Record<string, boolean> }).workerConfig;
+
 const srgb8 = (linear: number): number => {
   const c = Math.min(1, Math.max(0, linear));
   return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055));
@@ -154,9 +157,10 @@ export class Assets {
   private readonly progress: AssetProgress = { done: 0, total: 0, bytes: 0, bytesTotal: 0, label: '' };
   private readonly anisotropy: number;
   private checker?: LoadedTextureSet;
+  private uniform?: KTX2Loader;
   private readonly warned = new Set<string>();
 
-  private constructor(private readonly renderer: THREE.WebGLRenderer, private readonly base: string, manifest: Manifest, private readonly ktx2: KTX2Loader, private readonly gltf: GLTFLoader) {
+  private constructor(private readonly renderer: THREE.WebGLRenderer, private readonly base: string, manifest: Manifest, private readonly ktx2: KTX2Loader, private readonly gltf: GLTFLoader, private readonly makeKtx2: (workers: number) => KTX2Loader) {
     this.manifest = manifest;
     this.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   }
@@ -170,10 +174,13 @@ export class Assets {
     if (!response.ok) throw new Error(`assets/manifest.json: HTTP ${response.status}`);
     const manifest = await response.json() as Manifest;
     const cores = navigator.hardwareConcurrency || 4;
-    const ktx2 = new KTX2Loader().setTranscoderPath(new URL('basis/', app).href).setWorkerLimit(cores >= 8 ? 4 : cores >= 4 ? 2 : 1).detectSupport(renderer);
+    const makeKtx2 = (workers: number) => new KTX2Loader().setTranscoderPath(new URL('basis/', app).href).setWorkerLimit(workers).detectSupport(renderer);
+    const ktx2 = makeKtx2(cores >= 8 ? 4 : cores >= 4 ? 2 : 1);
+    // With BC7 around, everything becomes BC7. Otherwise a Mac gets ETC2 for ETC1S files and ASTC for UASTC files, which cannot share an array.
+    if (config(ktx2).bptcSupported) Object.assign(config(ktx2), { astcSupported: false, etc1Supported: false, etc2Supported: false });
     MeshoptDecoder.useWorkers?.(cores >= 4 ? 2 : 1);
     const gltf = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-    return new Assets(renderer, folder, manifest, ktx2, gltf);
+    return new Assets(renderer, folder, manifest, ktx2, gltf, makeKtx2);
   }
 
   // ─── Lookups
@@ -230,7 +237,12 @@ export class Assets {
         const build = async (file: (i: TextureInfo) => string, maxSize: number) => {
           const unique = new Map<string, Promise<THREE.CompressedTexture>>();
           for (const i of infos) if (!unique.has(file(i))) unique.set(file(i), this.ktx2Texture(file(i)));
-          const layers = await Promise.all(infos.map((i) => unique.get(file(i))!));
+          let layers = await Promise.all(infos.map((i) => unique.get(file(i))!));
+          if (layers.some((l) => l.format !== layers[0].format)) {
+            // Phones: ETC1S files arrive as ETC2 and UASTC files as ASTC. Transcode all of them to ETC2 instead.
+            for (const f of unique.keys()) unique.set(f, this.ktx2Texture(f, this.uniformKtx2()));
+            layers = await Promise.all(infos.map((i) => unique.get(file(i))!));
+          }
           const t = stackLayers(layers, maxSize);
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.anisotropy = this.anisotropy;
@@ -318,6 +330,8 @@ export class Assets {
       for (const p of this.placeholders.values()) for (const t of [p.albedo, p.normal, p.arm]) t.dispose();
       this.placeholders.clear();
       this.ktx2.dispose();
+      this.uniform?.dispose();
+      this.uniform = undefined;
     }
   }
 
@@ -385,10 +399,21 @@ export class Assets {
     });
   }
 
-  private async ktx2Texture(path: string): Promise<THREE.CompressedTexture> {
+  /** A second transcoder that gives ETC1S and UASTC files the same block format. Only made when an array needs it. */
+  private uniformKtx2(): KTX2Loader {
+    if (!this.uniform) {
+      this.uniform = this.makeKtx2(1);
+      const c = config(this.uniform);
+      c.astcSupported = false;
+      if (c.etc2Supported) c.dxtSupported = false;
+    }
+    return this.uniform;
+  }
+
+  private async ktx2Texture(path: string, loader = this.ktx2): Promise<THREE.CompressedTexture> {
     const buffer = await this.fetchBytes(path);
     return new Promise((resolve, reject) => {
-      this.ktx2.parse(buffer, resolve, (e: unknown) => reject(e instanceof Error ? e : new Error(`${path}: ${String(e)}`)));
+      loader.parse(buffer, resolve, (e: unknown) => reject(e instanceof Error ? e : new Error(`${path}: ${String(e)}`)));
     });
   }
 
@@ -428,7 +453,11 @@ export class Assets {
       gltf.scene.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         this.memory.geometry += geometryBytes(o.geometry);
-        for (const v of Object.values(o.material as THREE.MeshStandardMaterial)) if (v instanceof THREE.Texture) textures.add(v);
+        const m = o.material as THREE.MeshStandardMaterial;
+        for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+        // Blended wire mesh would cast the shadow of a wall.
+        const cut = m.userData.shadowAlphaTest as number | undefined;
+        if (cut && m.map && !m.userData.depthMaterial) m.userData.depthMaterial = new THREE.MeshDepthMaterial({ map: m.map, alphaTest: cut, side: THREE.DoubleSide });
       });
       await Promise.all([...textures].map((t) => {
         t.anisotropy = Math.min(4, this.anisotropy);
@@ -446,6 +475,7 @@ export class Assets {
       o.geometry.dispose();
       const m = o.material as THREE.Material;
       for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+      (m.userData.depthMaterial as THREE.Material | undefined)?.dispose();
       m.dispose();
     });
     for (const t of textures) this.freeTexture(t);

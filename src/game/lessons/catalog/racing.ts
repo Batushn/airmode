@@ -1,6 +1,6 @@
 import { L } from '../../../core/i18n';
 import { CIRCUIT, GRID, LADDER, ladderGate, MOUNDS, TOWER } from '../field';
-import type { GateSpec, LessonDef, MarkerDef, PathSpec } from '../types';
+import type { DemoOp, GateSpec, LessonDef, MarkerDef, PathSpec } from '../types';
 import { ANIM } from './anims';
 
 const mark = (g: GateSpec): MarkerDef => ({ kind: 'ring', at: g.at, heading: g.heading, size: [g.size[0], g.size[1], 0] });
@@ -8,6 +8,8 @@ const race = { damage: 1 as const, wind: 0.5, battery: 0 as const };
 const grid: LessonDef['start'] = { at: GRID, heading: 0 };
 const corner = CIRCUIT.slice(4, 8);
 const flying: LessonDef['start'] = { at: [33, 1.7, -28], heading: 0, air: true, speed: 8 };
+/** Up and forward in one move, then flat out. */
+const jump: DemoOp[] = [{ do: 'arm' }, { do: 'punch', throttle: 0.6, s: 0.13 }, { do: 'race', gates: CIRCUIT.slice(0, 3), speed: 17 }, { do: 'level', s: 1 }];
 const [lx, , lz] = LADDER.at;
 
 export const RACING: LessonDef[] = [
@@ -18,7 +20,7 @@ export const RACING: LessonDef[] = [
     brief: L('The shortest way is rarely the fastest. Enter wide, touch the inside of the corner and let the drone run out towards the next gate.', 'En kısa yol nadiren en hızlısıdır. Virajı geniş aç, iç noktaya değ ve drone\'u sonraki kapıya doğru bırak.'),
     start: grid, steps: [
       { id: 'learn', title: L('Learn the track', 'Pisti öğren'), text: L('One slow lap through all eleven gates. Remember what comes next.', 'On bir kapının hepsinden yavaş bir tur. Sırada ne olduğunu aklında tut.'), sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
-      { id: 'push', title: L('Find the line', 'Çizgiyi bul'), text: L('Another lap from the start block, under forty seconds.', 'Kalkıştan bir tur daha, kırk saniyenin altında.'), start: grid, time_limit: 48, sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark), demo: [{ do: 'arm' }, { do: 'climb', to: 1.8 }] },
+      { id: 'push', title: L('Find the line', 'Çizgiyi bul'), text: L('Another lap from the start block, under forty seconds.', 'Kalkıştan bir tur daha, kırk saniyenin altında.'), start: grid, time_limit: 48, sticks: ANIM.weave, goal: { type: 'gates', gates: CIRCUIT }, markers: CIRCUIT.map(mark) },
     ],
     two: [{ m: 'best_split', max: 40 }, { m: 'resets', max: 4 }], three: [{ m: 'best_split', max: 28 }, { m: 'centring', min: 50 }, { m: 'resets', max: 1 }],
   },
@@ -28,10 +30,10 @@ export const RACING: LessonDef[] = [
     blurb: L('From the start block to the third gate before anybody else.', 'Kalkıştan üçüncü kapıya herkesten önce.'),
     brief: L('Lean before you lift: the first metre decides. Launch control holds the nose down while you wait with the throttle ready.', 'Kalkmadan önce yatır: ilk metre belirler. Launch control, sen gaz hazır beklerken burnu aşağıda tutar.'),
     start: grid, steps: [
-      { id: 'one', title: L('Clean start', 'Temiz kalkış'), text: L('Take off, lean forward at once and stay low. Three gates.', 'Kalk, hemen öne yatır ve alçak kal. Üç kapı.'), sticks: ANIM.launch, time_limit: 14, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark) },
-      { id: 'two', title: L('Faster', 'Daha hızlı'), text: L('Again. Full throttle until you are under the top edge of the first gate.', 'Bir daha. İlk kapının üst kenarının altına girene kadar tam gaz.'), start: grid, sticks: ANIM.launch, time_limit: 8, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark) },
+      { id: 'one', title: L('Clean start', 'Temiz kalkış'), text: L('Take off, lean forward at once and stay low. Three gates.', 'Kalk, hemen öne yatır ve alçak kal. Üç kapı.'), sticks: ANIM.launch, time_limit: 14, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark), demo: jump },
+      { id: 'two', title: L('Faster', 'Daha hızlı'), text: L('Again. Full throttle until you are under the top edge of the first gate.', 'Bir daha. İlk kapının üst kenarının altına girene kadar tam gaz.'), start: grid, sticks: ANIM.launch, time_limit: 8, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark), demo: jump },
     ],
-    two: [{ m: 'time', max: 13 }, { m: 'resets', max: 4 }], three: [{ m: 'time', max: 9 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 14 }, { m: 'resets', max: 5 }], three: [{ m: 'time', max: 10 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'gate-stack', category: 'racing', minutes: 5, level: 4, drone: 'race-5', gameplay: race, after: ['ladder', 'split-s'],
@@ -53,7 +55,7 @@ export const RACING: LessonDef[] = [
       { id: 'look', title: L('Smooth first', 'Önce akıcı'), text: L('Through the four gates around the hairpin. Watch your lowest speed.', 'Virajın etrafındaki dört kapıdan geç. En düşük hızına dikkat et.'), sticks: ANIM.turn, goal: { type: 'gates', gates: corner }, markers: corner.map(mark) },
       { id: 'fast', title: L('Never below eight', 'Sekizin altına düşme'), text: L('Again. At least eight metres per second in every gate.', 'Bir daha. Her kapıda en az saniyede sekiz metre.'), start: flying, sticks: ANIM.turn, goal: { type: 'gates', gates: corner.map((g) => ({ ...g, min_speed: 8 })) }, markers: corner.map(mark), demo: [{ do: 'race', gates: corner, speed: 14 }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'time', max: 22 }, { m: 'min_speed', min: 5 }], three: [{ m: 'time', max: 17 }, { m: 'min_speed', min: 7.5 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 36 }, { m: 'min_speed', min: 5 }], three: [{ m: 'time', max: 27 }, { m: 'min_speed', min: 7.5 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'consistency', category: 'racing', minutes: 7, level: 4, drone: 'race-5', gameplay: race, after: ['racing-line'],

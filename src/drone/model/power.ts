@@ -59,7 +59,7 @@ export function motorBell(b: Build): Geo {
   const y0 = small ? 1.6 : 2.9, top = D.height - (small ? 1.2 : D.d < 20 ? 2.2 : 4), seg = b.n(72, 24, 10), wall = small ? 0.55 : D.d < 20 ? 0.9 : 1.25;
   const crown = small ? 0.7 : 1.3;
   g.s = col;
-  if (q === 2) { g.lathe([[R, D.height * 0.28], [R, top], [r * 0.4, D.height], [0, D.height]], seg); g.cyl(D.shaft / 2 + 0.6, l.hubHeight + 3, 5, 0, D.height); return g; }
+  if (q === 2) { g.lathe([[R, D.height * 0.28], [R, top], [R * 0.9, top + 0.1], [r * 0.45, D.height], [0, D.height]], seg); g.cyl(D.shaft / 2 + 0.6, l.hubHeight + 3, 5, 0, D.height); return g; }
   // Flux ring with two diamond cut edges
   g.lathe([[R - wall, y0], [R - 0.3, y0], [R, y0 + 0.3], [R, top - 0.9]], seg);
   g.s = raw; g.lathe([[R, top - 0.9], [R - 0.55, top - 0.25]], seg);
@@ -108,8 +108,8 @@ export interface BladeCut { /** Remaining length 0..1 per blade. */ len: number[
  */
 export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): Geo {
   const g = new Geo(), p = l.prop, R = l.propRadius, hubR = p.design.hub_mm / 2, hub = l.hubHeight, carbon = !!p.design.carbon;
-  const base = carbon ? surf([0.05, 0.05, 0.053], 0.3, 0, PAT.twill) : surf(l.config.appearance.prop_color, 0.16, 0, PAT.plain);
-  const alphaAt = (th: number) => (carbon ? 1 : 1 - Math.exp(-(0.75 + th * 1.05)));
+  const base = carbon ? surf([0.05, 0.05, 0.053], 0.3, 0, PAT.twill) : tint(surf(l.config.appearance.prop_color, 0.13, 0, PAT.plain), 0.42);
+  const alphaAt = (th: number) => (carbon ? 1 : 1 - Math.exp(-(0.26 + th * 0.52)));
   const setA = (a: number) => { g.raw.col[(g.nv - 1) * 4 + 3] = Math.round(255 * a); };
   g.s = base;
   // Hub with a stepped bore
@@ -134,7 +134,7 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
     const jag = Array.from({ length: nc + 1 }, () => (rand() - 0.5) * 0.09);
     const nick = Array.from({ length: nr + 1 }, () => (dmg && rand() < dmg.nick ? 0.06 + rand() * 0.16 : 0));
     const sect = (i: number, c: number, side: 1 | -1): V3 => {
-      const f = i / nr, root = hubR * 0.72, cs = c / nc;
+      const f0 = i / nr, f = 0.52 * f0 + 0.48 * (1 - (1 - f0) ** 2.4), root = hubR * 0.72, cs = c / nc;
       const end = len < 1 ? len + jag[c] : 1;
       const t = f * end, r = root + (R - root) * t;
       const chord = p.chord_mm * shape(t) * (1 + 0.55 * Math.max(0, 0.16 - t) / 0.16 * 0);
@@ -162,7 +162,7 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
           nx += lean;
           const X = P[0] * ca + P[2] * sa, Z = -P[0] * sa + P[2] * ca;
           row.push(g.vert(X, P[1], Z, nx * ca + nz * sa, ny, -nx * sa + nz * ca, P[0], P[2]));
-          const t = i / nr; setA(alphaAt(p.chord_mm * 0.115 * (1 - 0.6 * t) * edge));
+          const t0 = i / nr, t = 0.52 * t0 + 0.48 * (1 - (1 - t0) ** 2.4); setA(alphaAt(p.chord_mm * 0.115 * (1 - 0.6 * t) * edge));
         }
         grid.push(row);
       }
@@ -211,7 +211,7 @@ export function buildBattery(b: Build): void {
       g.at([0, 0, 0], () => g.box(w * 0.985 - cd * 0.55, h + 0.5, len * 0.62, 0.6, { top: { uv: F.wide, s: lab, turn: 1 }, bottom: { uv: F.wide, s: lab, turn: 1 } }));
       g.s = base;
       g.box(w + 0.4, h * 0.5, len * 0.6, 0.4);
-    } else if (q === 2) { g.s = surf(d.base, 0.4); g.box(w, h, len, 1); } else {
+    } else if (q === 2) { g.s = surf(d.base, 0.4); g.box(w, h, len, 0, { top: { uv: F.wide, s: lab, turn: 1 }, left: { uv: F.side, s: lab }, right: { uv: F.side, s: lab } }); } else {
       g.s = surf(d.base, 0.36, 0, PAT.plain, 0.5);
       // Pouch cells bulge a little; two stacked boxes with big bevels read as shrink wrap.
       g.box(w, h, len - 3, Math.min(2.2, h * 0.2), { top: { uv: F.wide, s: lab, turn: 1 }, bottom: { uv: F.wide, s: lab, turn: 1 }, left: { uv: F.side, s: lab }, right: { uv: F.side, s: lab }, front: { uv: F.end, s: endS } });

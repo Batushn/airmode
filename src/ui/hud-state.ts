@@ -133,6 +133,11 @@ export const hud = {
 /** True while the sticks belong to the drone: menus over the game take the navigation back. */
 export const flying = computed(() => !hud.loading.value && !hud.result.value && !hud.photo.value && !hud.lostController.value);
 
+const coarse = signal(false);
+if (typeof matchMedia === 'function') { const m = matchMedia('(pointer: coarse)'); coarse.value = m.matches; m.addEventListener('change', () => { coarse.value = m.matches; }); }
+/** Thumbs fly, or will fly: a touch screen on which no other device has been used. */
+export const touching = computed(() => hud.source.value === 'touch' || (hud.source.value === 'none' && coarse.value));
+
 let serial = 0;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 function later(key: string, ms: number, fn: () => void): void { clearTimeout(timers.get(key)); timers.set(key, setTimeout(fn, ms)); }

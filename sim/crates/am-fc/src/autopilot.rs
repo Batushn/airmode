@@ -1,6 +1,10 @@
 //! Port of `alt_hold_multirotor.c`, `pos_hold_multirotor.c` and the hold part of `autopilot_multirotor.c` with Betaflight's
 //! default gains. Lengths in centimetres; horizontal vectors are `[east, north]`. The estimates of barometer, GPS and
 //! compass come from the simulation, so the parts that guard against broken sensors are not here.
+//!
+//! The hover throttle is a setting on a real quad (`ap_hover_throttle`), which its owner measures once, and he adjusts the gains
+//! to it. Here it is measured in flight and scales the altitude gains, so that every craft holds its height as if it had been set
+//! up with care. The altitude hold also brakes before it picks its height, like Betaflight's position hold does.
 use crate::filter::{pt3_gain, Pt3};
 use crate::maths::{scale_range, wrap_180, DEG_TO_RAD};
 use crate::rc::{Rc, MIN_CHECK, YAW};
@@ -16,11 +20,20 @@ const ALT_KF: f32 = 0.6;
 const ALT_I_LIMIT: f32 = 150.0;
 const ALT_DEADBAND: f32 = 0.2;
 const MAX_CLIMB_CM_S: f32 = 500.0;
+const ALT_BRAKING_EXIT: f32 = 30.0;
 /// Throttle values of the altitude controller are in microseconds above 1000.
 const THROTTLE_MIN: f32 = 100.0;
 const THROTTLE_MAX: f32 = 900.0;
 const HOVER_MIN: f32 = 100.0;
 const HOVER_MAX: f32 = 700.0;
+/// `ap_hover_throttle` of the craft that the default gains were made for. A heavier one needs larger changes of its throttle for
+/// the same acceleration.
+const HOVER_DEFAULT: f32 = 275.0;
+const HOVER_LEARN_S: f32 = 0.4;
+/// Thrust grows roughly with this power of the throttle.
+const THRUST_EXPONENT: f32 = 1.7;
+/// The motors follow the throttle this much later.
+const MOTOR_LAG_S: f32 = 0.03;
 
 const POS_KP: f32 = 0.12;
 const POS_KI: f32 = 0.0051;
@@ -42,6 +55,7 @@ const YAW_RAMP_S: f32 = 1.0;
 const YAW_STICK_DEADBAND: f32 = 0.1;
 
 pub struct NavInput {
+    pub armed: bool,
     pub alt_hold: bool,
     pub pos_hold: bool,
     /// False while the sticks hold failsafe values.
@@ -56,6 +70,10 @@ pub struct NavInput {
     /// Estimated heading, degrees clockwise from north.
     pub heading: f32,
     pub cos_tilt: f32,
+    /// Smoothed accelerometer value along the thrust, g.
+    pub load: f32,
+    /// Throttle that the motors get at the moment.
+    pub collective: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -72,8 +90,12 @@ pub struct Autopilot {
 
     alt_active: bool,
     alt_target: f32,
+    /// Seconds left to stop a climb or a descent before its height is held.
+    alt_braking: f32,
     alt_i: f32,
     hover: f32,
+    collective: f32,
+    learned_hover: Option<f32>,
 
     pos_active: bool,
     sticks_active: bool,
@@ -120,8 +142,27 @@ impl Autopilot {
         }
         let dt = clampf(self.wait, PERIOD_S * 0.25, PERIOD_S * 4.0);
         self.wait = 0.0;
+        self.learn_hover(dt, c);
         self.altitude(dt, c, rc);
         self.position(dt, c, rc);
+    }
+
+    /// Works back from throttle and load to the throttle that gives a load of 1 g.
+    fn learn_hover(&mut self, dt: f32, c: &NavInput) {
+        if !c.armed {
+            self.learned_hover = None;
+            self.collective = 0.0;
+            return;
+        }
+        self.collective += (c.collective - self.collective) * (dt / MOTOR_LAG_S).min(1.0);
+        if self.collective < 0.05 || c.load < 0.3 {
+            return;
+        }
+        let hover = self.collective * c.load.powf(-1.0 / THRUST_EXPONENT);
+        // the closer to a hover, the less the exponent matters
+        let trust = c.load.min(1.0 / c.load);
+        let known = self.learned_hover.unwrap_or(hover);
+        self.learned_hover = Some(known + (hover - known) * (dt / HOVER_LEARN_S).min(1.0) * trust * trust);
     }
 
     fn altitude(&mut self, dt: f32, c: &NavInput, rc: &Rc) {
@@ -134,10 +175,13 @@ impl Autopilot {
             self.alt_active = true;
             self.alt_i = 0.0;
             self.alt_target = c.height;
-            self.hover = clampf(rc.throttle() * 1000.0, HOVER_MIN, HOVER_MAX);
+            self.alt_braking = BRAKING_TIMEOUT_S;
+            // without an estimate the throttle of the moment has to do, as in Betaflight without the setting
+            let hover = self.learned_hover.map_or(rc.throttle() * 1000.0, |h| (MIN_CHECK + h * (1.0 - MIN_CHECK)) * 1000.0);
+            self.hover = clampf(hover, HOVER_MIN, HOVER_MAX);
         }
 
-        // the stick asks for a climb rate outside a deadband around the throttle of the moment the mode was switched on
+        // the stick asks for a climb rate outside a deadband around the hover throttle
         let mut factor = 0.0;
         if c.sticks_live && c.throttle_stick >= MIN_CHECK {
             let hover = self.hover / 1000.0;
@@ -150,6 +194,14 @@ impl Autopilot {
             }
         }
         let target_vel = clampf(factor, -1.0, 1.0) * MAX_CLIMB_CM_S;
+        // Stops first and holds the height where that happened, like the position hold does. Betaflight goes back to the height
+        // where the switch was flipped or the stick let go, which after a fast climb looks like a mistake.
+        if factor != 0.0 {
+            self.alt_braking = BRAKING_TIMEOUT_S;
+        } else if self.alt_braking > 0.0 {
+            self.alt_target = c.height;
+            self.alt_braking = if c.climb.abs() < ALT_BRAKING_EXIT { 0.0 } else { self.alt_braking - dt };
+        }
         if (c.height - self.alt_target).abs() < MAX_CLIMB_CM_S {
             self.alt_target += target_vel * dt;
         }
@@ -168,7 +220,8 @@ impl Autopilot {
         let d = -c.climb * ALT_KD * boost;
         let a = -c.accel[2] * ALT_KA;
         let f = target_vel * ALT_KF;
-        let offset = (p + self.alt_i + d + a + f + self.hover) / c.cos_tilt.max(0.5);
+        let scale = clampf(self.hover / HOVER_DEFAULT, 0.4, 3.0);
+        let offset = ((p + self.alt_i + d + a + f) * scale + self.hover) / c.cos_tilt.max(0.5);
         let us = clampf(offset, THROTTLE_MIN, THROTTLE_MAX);
         self.throttle = Some(clampf((us - MIN_CHECK * 1000.0) / (1000.0 - MIN_CHECK * 1000.0), 0.0, 1.0));
     }

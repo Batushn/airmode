@@ -217,7 +217,7 @@ export class TrickDetector {
         this.miss('split_s', 'no_height', a.y0 - lo, f.t);
       }
       if (a.axis === P && a.sign < 0 && b.axis === R && a.u0 > 0) {
-        if (hi - a.y0 > 1 && reversed) { this.emit('immelmann', q, i, i + 1, f, 1, 0); return 2; }
+        if (hi - a.y0 > 1 && b.y1 > a.y0 - 0.5 && reversed) { this.emit('immelmann', q, i, i + 1, f, 1, 0); return 2; }
       }
       // Onto the back, a look behind, and the same way back
       if (a.axis === P && b.axis === P && a.sign !== b.sign && a.u0 > 0 && b.u1 > 0) { this.emit('juicy_flick', q, i, i + 1, f, 1, b.t0 - a.t1); return 2; }

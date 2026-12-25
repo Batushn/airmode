@@ -1,11 +1,11 @@
 // Renderer test page.
 //   ?sky=noon_clouds&quality=low|medium|high|ultra&feed=clean|digital|analog&signal=1&fov=120&fisheye=0.5&aspect=1.333&probes=0
-//   &view=wide|balls|room|room2|window|tree|gate|far|close|top&wet=0..1&fog=0.002&rain=1&hud=0&still=1&spin=60 (deg/s yaw)&props=1
+//   &view=wide|balls|room|room2|window|tree|gate|far|close|top&wet=0..1&fog=0.002&rain=1&drops=0..1&hud=0&still=1&spin=60 (deg/s yaw)&props=1
 //   window.__app.set({...same keys}) changes the running page, window.__app.bench(seconds) measures it.
 import * as THREE from 'three';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
 import type { EnvDef, GraphicsSettings, QualityLevel } from '../src/core/types';
-import { Engine } from '../src/render/engine';
+import { Engine, type MapLight } from '../src/render/engine';
 import { bakeRoom, buildScene } from './render.scene';
 
 type Opt = Record<string, string | number | undefined>;
@@ -43,23 +43,21 @@ async function env(): Promise<void> {
     grade: { contrast: num('contrast', 1), saturation: num('sat', 1), temperature: num('temp', 0) },
   };
   await engine.setEnvironment(e);
-  engine.setGround(new THREE.Color(0.11, 0.13, 0.055));
+  engine.setGround(new THREE.Color(0.17, 0.135, 0.085));
   const lamps = num('lamps', 1);
-  engine.setLights(lamps ? [
+  const list: MapLight[] = lamps ? [
     { type: 'point', pos: new THREE.Vector3(2, 2.0, -3.8), color: new THREE.Color('#18a0ff').multiplyScalar(0.8), range: 9 },
     { type: 'point', pos: new THREE.Vector3(6, 1.4, -13.6), color: new THREE.Color('#ff2a18').multiplyScalar(0.8), range: 9 },
     { type: 'spot', pos: new THREE.Vector3(9, 5.5, -2), dir: new THREE.Vector3(-0.35, -1, -0.8), color: new THREE.Color('#ffe2b0').multiplyScalar(6), range: 24, angle: 70 },
     { type: 'point', pos: new THREE.Vector3(-9, 2.6, -3), color: new THREE.Color('#ffd9a8').multiplyScalar(1.2), range: 8 },
-  ] : []);
-  if (num('probes', 1)) {
-    const rot = new THREE.Matrix4(); void rot;
-    engine.setProbes(bakeRoom(engine, scene.boxes, engine.environmentSh));
-  } else engine.setProbes(null);
+  ] : [];
+  engine.setLights(list);
+  engine.setProbes(num('probes', 1) ? await bakeRoom(engine, scene.solids, list) : null);
 }
 function apply(): void {
   engine.setLens(opt.fov ? { fovDeg: num('fov', 120), fisheye: num('fisheye', 0), aspect: opt.aspect ? num('aspect', 1.777) : undefined } : null);
   engine.camera.fov = num('vfov', 62);
-  engine.setFeed({ style: String(opt.feed ?? 'clean') as 'clean', signal: num('signal', 1), vignette: num('vignette', 0.35), grain: num('grain', 0.25), sharpen: num('sharpen', 0.3), multipath: opt.multipath === undefined ? undefined : num('multipath', 0) });
+  engine.setFeed({ style: String(opt.feed ?? 'clean') as 'clean', signal: num('signal', 1), vignette: num('vignette', 0.35), grain: num('grain', 0.25), sharpen: num('sharpen', 0.3), multipath: opt.multipath === undefined ? undefined : num('multipath', 0), drops: num('drops', 0) });
   rig.visible = num('props', 0) > 0;
   hud.style.display = num('hud', 0) ? '' : 'none';
 }
@@ -71,7 +69,8 @@ function frame(dt: number): void {
   const [p, t] = VIEWS[String(opt.view ?? 'wide')] ?? VIEWS.wide!;
   engine.camera.position.set(...p); engine.camera.lookAt(target.set(...t));
   yaw += THREE.MathUtils.degToRad(num('spin', 0)) * dt;
-  engine.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), num('spin', 0) ? Math.sin(yaw * 2) * 0.2 : 0);
+  // Sweeps back and forth at a constant rate, so every picture shows the same speed.
+  engine.camera.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), num('spin', 0) ? Math.abs(((yaw / 0.5) % 2) - 1) * 0.5 - 0.25 : 0);
   engine.camera.rotateZ(THREE.MathUtils.degToRad(num('roll', 0)));
   rig.position.copy(engine.camera.position); rig.quaternion.copy(engine.camera.quaternion); blade.rotation.y = time * 90;
   engine.render(dt);

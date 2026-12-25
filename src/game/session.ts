@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { bus } from '../core/events';
 import { L } from '../core/i18n';
 import { bestFor, paused, setSetting, settings, submitTime } from '../core/store';
-import type { BestTime, BuiltWorld, CourseDef, DroneConfig, DroneModel, InputFrame, L10n, Quat, Recording, ResolvedGate, SessionRequest, Settings, TuneParams, Vec3 } from '../core/types';
+import type { BestTime, BuiltWorld, CourseDef, DroneConfig, DroneModel, GameplaySettings, InputFrame, L10n, Quat, Recording, ResolvedGate, SessionRequest, Settings, TuneParams, Vec3 } from '../core/types';
 import type { GameAudio } from '../audio/index';
 import { buildDroneModel, part, toSimParams } from '../drone/index';
 import type { Input } from '../input/index';
@@ -37,13 +37,16 @@ export interface SessionDeps {
 
 /** Lessons and freestyle plug in here. They see every simulated frame and may move the drone through the session. */
 export interface SessionExtension {
-  /** The extension handles crashes and resets itself. */
+  /** The extension judges crashes and places the drone itself. */
   readonly ownsReset: boolean;
+  /** Settings that hold for this flight only, e.g. calm air in the first lessons. */
+  readonly gameplay?: Partial<GameplaySettings>;
   /** Drives recording, time and prompts. */
   update(dt: number, input: InputFrame): void;
   /** 3D markers, ghosts. Called with the camera of this frame. */
   draw?(dt: number, camera: Vector3): void;
-  reset(): void;
+  /** `again` after a crash: the drone comes back, a running task goes on. Without it everything starts over. */
+  reset(again: boolean): void;
   dispose(): void;
 }
 export type ExtensionFactory = (s: Session) => SessionExtension;
@@ -169,6 +172,7 @@ export class Session {
     const { world } = this;
     onProgress(0.93, L('Getting the drone ready', 'Drone hazırlanıyor'));
     engine.scene.add(this.model.root, this.guide.root);
+    if (req.autopilot) this.botLevel = typeof req.autopilot === 'number' ? req.autopilot : 0.6;
     this.setupDrone();
 
     const { map } = req;
@@ -190,8 +194,8 @@ export class Session {
     this.applySettings(settings.value);
     this.hudBridge.begin(this.race);
     this.extension = extension?.(this) ?? null;
-    if (!this.extension) this.reset();
-    if (req.autopilot) this.engage(typeof req.autopilot === 'number' ? req.autopilot : 0.6);
+    if (this.extension?.gameplay) { this.compileParams(); sim.setParams(this.params); }
+    this.reset();
 
     // Shaders are compiled and the first pictures drawn behind the loading screen, so that the first seconds of flight do not stutter.
     onProgress(0.95, L('Preparing the picture', 'Görüntü hazırlanıyor'));
@@ -219,7 +223,7 @@ export class Session {
     this.applyLens();
   }
   private compileParams(): void {
-    const g = settings.value.gameplay;
+    const g = { ...settings.value.gameplay, ...this.extension?.gameplay };
     const base = toSimParams(this.drone, g);
     applyEnvironment(base, this.req.map.env, this.req.map.water, g.wind);
     if (this.inPool) base[P['env.water_y']] = this.req.map.water!.y;
@@ -350,7 +354,6 @@ export class Session {
     this.botLevel = level;
   }
   private botLevel = 0;
-  disengage(): void { this.bot = null; this.botLevel = 0; }
   private flyBot(dt: number): InputFrame {
     const f = this.botFrame;
     const st = this.deps.sim.state;
@@ -400,20 +403,23 @@ export class Session {
   // ───────────────────────────── Placing the drone
 
   /** Back to the start block. Everything that has to happen is synchronous, the next picture shows the new position. */
-  reset(): void {
+  reset(again = false): void {
+    if (!again) {
+      this.finishAge = -1;
+      this.pendingResult = null;
+      hud.result.value = null;
+      if (!this.demo) this.bot = null;
+    }
+    if (this.extension?.ownsReset) { this.extension.reset(again); return; }
     this.place(this.start.pos, this.start.quat);
-    this.recorder.clear();
-    this.time = 0;
-    this.finishAge = -1;
-    this.pendingResult = null;
-    hud.result.value = null;
+    if (!again) { this.recorder.clear(); this.time = 0; }
     if (this.race) {
       this.race.restart(this.attempts++ > 0);
       this.guide.seek(0);
       this.recorder.clear();
     }
-    if (this.bot) this.engage(this.botLevel || 0.6);
-    this.extension?.reset();
+    if (this.demo) this.engage(this.botLevel || 0.6);
+    this.extension?.reset(again);
   }
   /** Puts a fresh drone somewhere. With `hold` it hangs in the air until the pilot gives throttle. */
   place(pos: Vector3, quat: Quaternion, hold?: { vel: Vector3 }, soc = 1): void {
@@ -452,14 +458,13 @@ export class Session {
 
   /** R: start block, or the last gate in a race that is under way. */
   private userReset(): void {
-    if (this.extension?.ownsReset) { this.extension.reset(); return; }
     if (this.race && this.race.passed > 0 && this.race.state.phase === 'running' && this.crash) this.respawn(); else this.restart();
   }
   restart(): void { this.reset(); }
 
   /** T: at the last gate with the clock running, or a few seconds back in free flight. */
   respawn(): void {
-    if (this.extension?.ownsReset) { this.extension.reset(); return; }
+    if (this.extension?.ownsReset) { this.extension.reset(true); return; }
     const gate = this.race?.lastGate;
     const soc = this.deps.sim.state[S.soc];
     if (this.race) {
@@ -683,8 +688,8 @@ export class Session {
   };
 
   private setCrash(kind: CrashView['kind'], impulse = 0): void {
-    if (this.crash) return;
-    if (this.race?.state.phase === 'finished') return;
+    if (this.crash || this.finishAge >= 0) return;
+    if (this.extension?.ownsReset) { bus.emit('drone:crash', { pos: v3(this.at), impulse }); return; }
     this.crash = kind;
     this.crashAge = 0;
     bus.emit('drone:crash', { pos: v3(this.at), impulse });
@@ -730,13 +735,13 @@ export class Session {
     const high = s[S.py] - map.bounds.ceiling;
     const lost = s[S.py] < this.world.groundHeight(s[S.px], s[S.pz]) - 6;
     this.outside = far > 0 || high > 0 || lost ? this.outside + dt : Math.max(0, this.outside - 3 * dt);
-    if (this.outside > OUT_SECONDS || far > map.bounds.radius * 0.25 + 40 || lost) { this.outside = 0; if (this.race?.passed) this.respawn(); else this.reset(); return; }
+    if (this.outside > OUT_SECONDS || far > map.bounds.radius * 0.25 + 40 || lost) { this.outside = 0; if (this.race?.passed) this.respawn(); else this.reset(true); return; }
 
     if (this.crash) {
       this.crashAge += dt;
       const g = settings.peek().gameplay;
       const wait = this.bot ? 1.5 : g.reset_delay_s;
-      if ((g.auto_reset || this.bot) && !f.turtle && this.crashAge >= wait) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(); }
+      if ((g.auto_reset || this.bot) && !f.turtle && this.crashAge >= wait) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(true); }
     }
     this.finishRace(dt);
   }
@@ -757,7 +762,7 @@ export class Session {
       switch (x) {
         case 'reset': this.userReset(); break;
         case 'reset_checkpoint': this.respawn(); break;
-        case 'restart_race': if (this.extension?.ownsReset) this.extension.reset(); else this.restart(); break;
+        case 'restart_race': this.restart(); break;
         case 'rewind': this.rewind(); break;
         case 'camera': this.setCamera(CAMERAS[(CAMERAS.indexOf(this.wantedCamera) + 1) % CAMERAS.length]); break;
         case 'look_back': this.rig.fpv.back = !this.rig.fpv.back; break;
@@ -873,21 +878,26 @@ export class Session {
 
   // ───────────────────────────── Race finish
 
+  /** Ends the flight with a result: the bot stops the drone, then the result page opens. */
+  finish(result: ResultView): void {
+    if (this.finishAge >= 0) return;
+    this.finishAge = 0;
+    this.pendingResult = result;
+  }
   private finished(time: number, laps: number[], best: boolean): void {
     const { race, course } = this;
     if (!race || !course || this.replay) return;
-    this.finishAge = 0;
     const { map } = this.req;
     const recording = this.recorder.finish({ drone: this.drone, map: map.id, course: course.id, time });
     const previous = bestFor(map.id, course.id)?.time;
     // The replay has to exist before the result closes: the interface looks for it in that moment.
     const watch = (): void => { this.startReplay(recording); hud.result.value = null; };
-    this.pendingResult = {
+    this.finish({
       kind: 'race', map, drone: this.drone.name, course, time, laps, medal: race.state.medal, previous, best,
       save: async () => { await saveRecording(recording); },
       watch,
-    };
-    if (this.bot && this.botLevel) return; // demo flights do not set records
+    });
+    if (this.demo) return; // the bot sets no records
     const key = bestKey(map.id, course.id);
     if (previous === undefined || time < previous) { void saveRecording(recording, key); void this.setGhost('best', recording); }
     void submitTime({ map: map.id, course: course.id, drone: this.drone.id, time, laps, date: new Date().toISOString(), recording: key, splits: race.state.splits.slice() });
@@ -902,7 +912,6 @@ export class Session {
       const h = this.deps.sim.raycast(v3(this.subject.pos), [0, -1, 0], 40);
       a.y = Math.max(a.y, this.subject.pos.y - (h ? h.t : 0) + 1.6);
       this.bot.hover(a.clone(), b.set(0, 0, -1).applyQuaternion(this.subject.quat).setY(0).normalize());
-      this.botLevel = 0;
     }
     if (this.finishAge > 1.3 && this.pendingResult && !this.demo) { hud.result.value = this.pendingResult; this.pendingResult = null; }
   }

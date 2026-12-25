@@ -31,7 +31,7 @@ function scuffs(key: string, data: boolean, level: number, dark: number, scratch
     for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(58,48,36,${dark * 2 * r()})`; c.beginPath(); c.arc(r(), r(), 0.0008 + r() * r() * 0.004, 0, 7); c.fill(); }
   }, { data, repeat: true });
 }
-const wearMap = () => scuffs('scuffs', false, 0.93, 0.16, 'rgba(70,64,58,0.55)');
+const wearMap = () => scuffs('scuffs', false, 0.94, 0.1, 'rgba(70,64,58,0.55)');
 const wearRough = () => scuffs('scuffs-r', true, 0.72, 0.28, 'rgba(235,235,235,0.9)');
 
 /** Painted or moulded surface with scuffs. UVs are metres on boxes and along pipes. */
@@ -63,8 +63,8 @@ export const foam = (ctx: PrefabContext, color: string): THREE.MeshStandardMater
 
 const brushed = () => normalTexture('brushed', 128, (x, y) => tileNoise(x, y, 3, 1) * 0.4 + tileNoise(x, y * 1, 64, 2) * 0.3, 0.004);
 /** Mill-finish aluminium, stained by weather and hands. */
-export const alu = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'alu', () => new THREE.MeshStandardMaterial({ color: '#b4b8bc', map: wearMap(), roughnessMap: wearRough(), normalMap: brushed(), roughness: 0.62, metalness: 0.92 }));
-export const steel = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'steel', () => new THREE.MeshStandardMaterial({ color: '#8e9296', map: wearMap(), roughnessMap: wearRough(), normalMap: brushed(), roughness: 0.78, metalness: 0.85 }));
+export const alu = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'alu', () => new THREE.MeshStandardMaterial({ color: '#d3d6d8', map: wearMap(), roughnessMap: wearRough(), normalMap: brushed(), roughness: 0.6, metalness: 0.62 }));
+export const steel = (ctx: PrefabContext): THREE.MeshStandardMaterial => custom(ctx, 'steel', () => new THREE.MeshStandardMaterial({ color: '#b3b6b7', map: wearMap(), roughnessMap: wearRough(), normalMap: brushed(), roughness: 0.74, metalness: 0.5 }));
 export const rubber = (ctx: PrefabContext): THREE.MeshStandardMaterial => coat(ctx, '#1c1c1d', { rough: 0.78, repeat: 2 });
 export const canvasCloth = (ctx: PrefabContext, color: string): THREE.MeshStandardMaterial => custom(ctx, `canvas ${color}`, () => {
   const m = wearMap().clone(); m.repeat.setScalar(1.4);

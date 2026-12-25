@@ -90,7 +90,6 @@ struct Row {
 /// Finished touch or periodic scrape, turned into an event by the vehicle.
 #[derive(Clone, Copy, Debug)]
 pub struct Touch {
-    pub part: Part,
     pub point: Vec3,
     pub normal: Vec3,
     pub impulse: f64,
@@ -208,6 +207,8 @@ impl Contacts {
             s.release();
         }
         self.active = 0;
+        self.tick = 0;
+        self.scrape_timer = 0.0;
         self.touching = false;
         self.n = 0;
     }
@@ -438,15 +439,14 @@ impl Contacts {
     pub fn touches(&mut self, b: &Body, dt: f64, sink: &mut dyn FnMut(bool, Touch)) {
         self.scrape_timer -= dt;
         let mut best: Option<Touch> = None;
-        for k in 0..self.n {
-            let q = &self.rows[k];
+        for q in &self.rows[..self.n] {
             if q.ln <= 0.0 {
                 continue;
             }
             let v = b.v + b.w.cross(q.r) - q.vs;
             let slip = (v - q.n * v.dot(q.n)).len();
             if slip > 0.4 && best.is_none_or(|t| t.impulse * t.speed < q.ln * slip) {
-                best = Some(Touch { part: self.spheres[q.sphere].part, point: q.point, normal: q.nw, impulse: q.ln, speed: slip, material: q.material });
+                best = Some(Touch { point: q.point, normal: q.nw, impulse: q.ln, speed: slip, material: q.material });
             }
         }
         if let Some(mut t) = best {
@@ -461,7 +461,7 @@ impl Contacts {
             if s.touching && !s.reported && (s.age > 0.005 || s.gap > 0.0) {
                 s.reported = true;
                 if s.entry > 0.25 && s.impulse > 0.0 {
-                    sink(true, Touch { part: s.part, point: s.point, normal: s.normal, impulse: s.impulse, speed: s.entry, material: s.material });
+                    sink(true, Touch { point: s.point, normal: s.normal, impulse: s.impulse, speed: s.entry, material: s.material });
                 }
             }
             if s.gap > 0.01 {

@@ -4,8 +4,8 @@ use crate::maths::sin_cos_approx;
 use am_core::clampf;
 use core::f32::consts::PI;
 
-const CUTOFF_CORRECTION_PT2: f32 = 1.553773974;
-const CUTOFF_CORRECTION_PT3: f32 = 1.961459177;
+const CUTOFF_CORRECTION_PT2: f32 = 1.553_774;
+const CUTOFF_CORRECTION_PT3: f32 = 1.961_459_2;
 
 pub fn pt1_gain(hz: f32, dt: f32) -> f32 {
     let omega = 2.0 * PI * hz * dt;
@@ -253,7 +253,7 @@ impl Notch3 {
             0.0
         };
         // a cutoff at or above the centre has no meaning and gives a negative Q
-        let on = hz > 0.0 && cutoff > 0.0 && cutoff < hz;
+        let on = cutoff >= 1.0 && cutoff < hz;
         if on {
             let q = notch_q(hz, cutoff);
             for n in &mut self.n {
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn golden_values_from_the_c_source() {
         // printed by the compiled filter.c for a 125 us loop
-        assert!((pt1_gain(100.0, DT) - 0.072_820_507).abs() < 1e-7);
+        assert!((pt1_gain(100.0, DT) - 0.072_820_51).abs() < 1e-7);
         assert!((pt2_gain(20.0, DT) - 0.023_825_135).abs() < 1e-7);
         assert!((pt3_gain(20.0, DT) - 0.029_889_617).abs() < 1e-7);
         assert_eq!(pt1_gain_from_delay(0.0, 0.004), 1.0);

@@ -29,7 +29,6 @@ export class Mirror {
     if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h);
 
     c.near = main.near; c.far = main.far; c.fov = Math.min(150, main.fov * 1.08); c.aspect = main.aspect;
-    c.up.set(0, -1, 0).transformDirection(main.matrixWorld); c.up.y *= -1; c.up.negate();
     this.look.set(0, 0, -1).transformDirection(main.matrixWorld); this.look.y *= -1;
     c.position.set(this.at.x, 2 * this.y - this.at.y, this.at.z);
     // up of the mirrored picture: the real one with y turned around, so left and right stay where they are

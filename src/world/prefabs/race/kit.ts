@@ -26,8 +26,9 @@ class Buffer3 {
 
 interface Bucket { material: Mat; buffer: Buffer3; cast: boolean; receive: boolean; node: number }
 export interface TubeOpts { radial?: number; caps?: boolean; closed?: boolean; /** metres of pipe per texture repeat */ uv?: number; r1?: number; dirt?: (t: number) => number }
-export interface ClothOpts { uv?: [number, number, number, number]; wind?: (u: number, v: number) => [sway: number, flutter: number]; flip?: boolean; phase?: number; dirt?: (u: number, v: number) => number }
+export interface ClothOpts { uvAt?: (u: number, v: number) => P2; uv?: [number, number, number, number]; wind?: (u: number, v: number) => [sway: number, flutter: number]; flip?: boolean; phase?: number; dirt?: (u: number, v: number) => number }
 
+const turn = new THREE.Quaternion();
 const v0 = new THREE.Vector3();
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -158,7 +159,7 @@ export class Kit {
       const a = i > 0 ? dir(i - 1) : closed ? dir(n - 1) : null;
       const c = i < n - 1 || closed ? dir(i) : null;
       const t = a && c ? a.clone().add(c).normalize() : (a ?? c)!;
-      if (i === 0) { x.set(0, 1, 0); if (Math.abs(t.y) > 0.9) x.set(1, 0, 0); }
+      if (i === 0) { x.set(0, 1, 0); if (Math.abs(t.y) > 0.9) x.set(1, 0, 0); } else x = x.clone().applyQuaternion(turn.setFromUnitVectors(frames[i - 1]!.t, t));
       x = x.clone().addScaledVector(t, -x.dot(t)).normalize();
       const cos = a && c ? Math.max(0.35, a.dot(t)) : 1;
       const bis = a && c && cos < 0.9999 ? c.clone().sub(a).normalize() : null;
@@ -320,8 +321,8 @@ export class Kit {
       v2.set(pv[0] - mv[0], pv[1] - mv[1], pv[2] - mv[2]);
       v1.cross(v2).normalize().multiplyScalar(sg);
       const w = o.wind?.(u, v) ?? [0, 0];
-      const nx = v1.x, ny = v1.y, nz = v1.z;
-      this.vertex(b, p[0], p[1], p[2], nx, ny, nz, s0 + (s1 - s0) * u, t0 + (t1 - t0) * v, o.dirt?.(u, v) ?? 0, 0, w[0], w[1], Math.abs((o.phase ?? 0) + u * 0.31 + v * 0.17) % 1);
+      const nx = v1.x, ny = v1.y, nz = v1.z, q = o.uvAt?.(u, v);
+      this.vertex(b, p[0], p[1], p[2], nx, ny, nz, q ? q[0] : s0 + (s1 - s0) * u, q ? q[1] : t0 + (t1 - t0) * v, o.dirt?.(u, v) ?? 0, 0, w[0], w[1], Math.abs((o.phase ?? 0) + u * 0.31 + v * 0.17) % 1);
     }
     for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
       const a = base + j * (U + 1) + i, c = a + 1, d = a + U + 1, g = d + 1;

@@ -24,7 +24,7 @@ mod wind;
 pub use trim::{bench, bench_at, performance, BenchPoint, Performance};
 
 use battery::Battery;
-use contact::{Body, Contacts, Part};
+use contact::{Body, Contacts};
 use craft::{sanitize, Craft, Wrench};
 use imu::Imu;
 use motor::{Demand, Motor};
@@ -89,7 +89,7 @@ pub struct Vehicle {
     motors: [Motor; 4],
     rotors: [Rotor; 4],
     held: [Held; 4],
-    /// Factor on the induced velocity from ground and ceiling, and wake disturbance of each rotor.
+    /// Thrust gain from ground and ceiling, and wake disturbance of each rotor.
     surface: [f64; 4],
     old_wake: [(Vec3, f32); 4],
     eddies: [Eddy; 4],
@@ -117,6 +117,8 @@ pub struct Vehicle {
     flipped_rest: f64,
     crash_impulse: f64,
     crash_quiet: f64,
+    /// Recent velocity change through each corner of the craft, m/s.
+    knock: [f64; 4],
     strike_quiet: [f64; 4],
     events: Vec<EventRecord>,
 }
@@ -164,6 +166,7 @@ impl Vehicle {
             flipped_rest: 0.0,
             crash_impulse: 0.0,
             crash_quiet: 0.0,
+            knock: [0.0; 4],
             strike_quiet: [0.0; 4],
             events: Vec::with_capacity(MAX_EVENTS),
         };
@@ -225,7 +228,15 @@ impl Vehicle {
         self.contacts.reset();
         self.flipped_rest = 0.0;
         self.crash_impulse = 0.0;
+        self.knock = [0.0; 4];
         self.imu.settle(self.specific);
+    }
+
+    /// Overrides the velocity and keeps everything else: towing the craft through the air for measurements.
+    pub fn hold_velocity(&mut self, vel: Vec3) {
+        if vel.is_finite() {
+            self.vel = vel;
+        }
     }
 
     /// Advance by `dt` seconds (1/8000 nominal). `cmd` is the ESC duty 0..1. When `frozen` the body is held in place but rotors spin.
@@ -263,7 +274,7 @@ impl Vehicle {
             let (d, rev) = self.motors[i].command(&c.motor, cmd[i], reverse[i], dt);
             let on = powered && !self.lost[i];
             self.duty[i] = if on { cmd[i] } else { 0.0 };
-            demand[i] = self.motors[i].demand(&c.motor, if on { d } else { 0.0 }, rev);
+            demand[i] = self.motors[i].demand(&c.motor, if on { d } else { 0.0 }, rev, self.battery.volts);
             sa += demand[i].a;
             sb += demand[i].b;
         }
@@ -276,7 +287,7 @@ impl Vehicle {
             let (i, limited) = m.phase_current(&c.motor, d, volts);
             if limited {
                 pinned = true;
-                lb -= d.bus(i);
+                lb -= d.bus(i, volts);
             } else {
                 la += d.a;
                 lb += d.b;
@@ -297,8 +308,7 @@ impl Vehicle {
             let h = &mut self.held[i];
             h.advance();
             let w2 = m.omega * m.omega + OMEGA_EPS * OMEGA_EPS;
-            let sign = if m.omega < 0.0 { -1.0 } else { 1.0 };
-            let load = h.now.torque * w2 * sign;
+            let load = h.now.torque * w2;
             let slope = 2.0 * h.now.torque.abs() * m.omega.abs();
             let reaction = m.advance(&c.motor, &demand[i], volts, load, slope, dt);
             amps += m.bus;
@@ -331,18 +341,17 @@ impl Vehicle {
             if self.in_water {
                 self.water(&mut vel, &mut rate, dt);
             }
-            let c = &self.craft;
             self.contacts.broadphase(self.pos, self.att, self.vel.len(), dt, world);
             let mut touched = false;
             if !self.contacts.idle() {
-                let mut b = Body { mass: c.mass, inv_i: c.inv_inertia, v: self.att.unrotate(vel), w: rate };
+                let mut b = Body { mass: self.craft.mass, inv_i: self.craft.inv_inertia, v: self.att.unrotate(vel), w: rate };
                 self.contacts.solve(&mut b, self.pos, self.att, dt, world);
+                self.after_contact(&mut b, dt);
                 if self.contacts.touching {
                     touched = true;
                     vel = self.att.rotate(b.v);
                     rate = b.w;
                 }
-                self.after_contact(&b, dt);
             }
             if !(vel.is_finite() && rate.is_finite()) {
                 vel = Vec3::ZERO;
@@ -358,7 +367,7 @@ impl Vehicle {
             self.att = self.att.integrate_body((self.rate + rate) * 0.5, dt);
             self.vel = vel;
             self.rate = rate;
-            self.specific = if c.g > 1e-6 { self.att.unrotate((vel - old_vel) / dt - gravity) / 9.80665 } else { self.att.unrotate((vel - old_vel) / dt) / 9.80665 };
+            self.specific = self.att.unrotate((vel - old_vel) / dt - gravity) / 9.80665;
         }
 
         let spec = &self.craft.imu;
@@ -386,7 +395,7 @@ impl Vehicle {
         // air from below pushes the rotor's own wake back into the disc; edgewise flow carries it away
         let (x, m) = (axial / (vh + 0.3), edge / (vh + 0.3));
         let reingest = smoothstep(-0.12, -1.0, x) * (1.0 - smoothstep(-1.7, -3.2, x)) / (1.0 + (m / 1.7).powi(4));
-        let own = 0.27 * vh * reingest;
+        let own = 0.65 * vh * reingest;
         let old = sigma as f64;
         let rms = (own * own + old * old).sqrt() * c.propwash;
         // eddies of about the rotor's size pass at the relative speed: 10 to 80 Hz
@@ -409,6 +418,8 @@ impl Vehicle {
         }
         let k = 1.0 / (omega * omega + OMEGA_EPS * OMEGA_EPS);
         if w.force.is_finite() && w.moment.is_finite() && w.torque.is_finite() {
+            // from here on the torque is signed in the normal direction of the motor, so that it stays continuous when the rotor reverses
+            w.torque *= sign;
             self.held[i].aim(&w, k, 4);
         } else {
             self.rotors[i] = Rotor::default();
@@ -514,64 +525,60 @@ impl Vehicle {
     }
 
     /// Damage, rotor braking and events from the contacts of this step.
-    fn after_contact(&mut self, b: &Body, dt: f64) {
+    fn after_contact(&mut self, b: &mut Body, dt: f64) {
         let mass = self.craft.mass;
         let level = self.params[p::OPT_DAMAGE];
         let guards = self.params[p::COL_GUARDS] > 0.5;
         let tough = self.params[p::COL_TOUGHNESS].max(0.05) as f64;
-        let quiet_impulse = 4.0 * self.craft.g * dt;
+        // velocity change that a resting or slowly tumbling craft needs anyway
+        let rest = 4.0 * self.craft.g * dt;
+        let fade = (dt / 0.02).min(1.0);
         for i in 0..4 {
             self.strike_quiet[i] -= dt;
-            // specific impulse beyond what a resting or slowly tumbling craft needs, m/s
-            let hit = (self.contacts.prop_impulse[i] / mass - quiet_impulse).max(0.0);
-            let foot = (self.contacts.foot_impulse[i] / mass - quiet_impulse).max(0.0);
-            if level > 1.5 && (hit + foot) > 0.0 {
-                // arms and motors: a hard hit on one corner, m/s of velocity change
-                self.crash_part(i, hit + foot, tough, dt);
+            let n = self.contacts.prop_impulse[i];
+            let hit = (n / mass - rest).max(0.0);
+            let foot = (self.contacts.foot_impulse[i] / mass - rest).max(0.0);
+            // velocity change through this corner within about 20 ms: impact stress depends on speed, not on size
+            self.knock[i] += hit + foot - self.knock[i] * fade;
+            if level > 1.5 && self.knock[i] > 11.0 * tough && !self.lost[i] {
+                self.lose_arm(i);
             }
             let Some((point, normal, material)) = self.contacts.prop_hit[i] else { continue };
-            let omega = self.motors[i].omega;
-            let tip = omega.abs() * self.craft.radius;
-            if guards || tip < 4.0 {
+            if guards {
                 continue;
             }
-            let n = self.contacts.prop_impulse[i];
             let surf = &MATERIALS[(material as usize).min(MATERIAL_COUNT - 1)];
-            // Blade tips drag over the surface. They bounce and bend away, so only part of the normal force acts on them.
-            let drag = 0.3 * surf.friction as f64 * n * self.craft.radius;
-            let j = self.craft.motor.inertia;
-            let dw = (drag / j).min(0.3 * omega.abs() * (dt / 0.002).min(1.0));
-            self.motors[i].omega -= dw * omega.signum();
-            // the tip pushes the craft the other way round
-            let mount = &self.craft.mounts[i];
-            self.rate += (mount.axis * (mount.spin * dw * j * omega.signum())).mul(self.craft.inv_inertia);
-
-            if self.strike_quiet[i] <= 0.0 && (hit > 0.0 || n > 0.0) {
-                self.strike_quiet[i] = 0.06;
-                emit(&mut self.events, ev::PROP_STRIKE, point, normal, n, material, i as f64);
-            }
-            if level > 0.5 && self.health[i] > GONE {
-                let hard = surf.hardness as f64;
-                let energy = 0.35 + (tip / 95.0).powi(2);
-                // A 5 m/s knock at flight rpm on concrete breaks a blade, grass barely marks it. Rubbing wears slowly.
-                let wear = hard * hard * energy * (hit / (5.0 * tough) + 0.015 * dt * (n / dt / (mass * 9.81)).min(4.0));
-                self.damage_prop(i, wear, point, normal, material);
-            }
-        }
-        // a stopped propeller breaks too when the craft lands on it hard
-        if level > 0.5 && !guards {
-            for i in 0..4 {
-                let hit = self.contacts.prop_impulse[i] / mass - quiet_impulse;
-                if let (Some((point, normal, material)), true) = (self.contacts.prop_hit[i], hit > 0.0) {
-                    let hard = MATERIALS[(material as usize).min(MATERIAL_COUNT - 1)].hardness as f64;
-                    self.damage_prop(i, hard * hard * hit * hit / (0.4 * tough * tough), point, normal, material);
+            let hard = (surf.hardness as f64).powi(2);
+            let omega = self.motors[i].omega;
+            let tip = omega.abs() * self.craft.radius;
+            // bending: a blade that lands on hard ground creases, spinning or not
+            let mut wear = hard * hit * (self.knock[i] - 5.0 * tough).max(0.0) / (18.0 * tough * tough);
+            if tip > 4.0 {
+                // Blade tips drag over the surface. They bounce and bend away, so only part of the normal force acts on them.
+                let (r, j) = (self.craft.radius, self.craft.motor.inertia);
+                let dw = (0.3 * surf.friction as f64 * n * r / j).min(0.3 * omega.abs() * (dt / 0.002).min(1.0));
+                self.motors[i].omega -= dw * omega.signum();
+                // the bearing passes no torque, but the hub feels the tangential force: the craft is kicked sideways
+                let mount = &self.craft.mounts[i];
+                let arm = self.att.unrotate(point - self.pos) - mount.at;
+                let kick = (mount.axis * (mount.spin * omega.signum())).cross(arm).normalized() * (-dw * j / r);
+                b.v += kick / mass;
+                b.w += mount.at.cross(kick).mul(self.craft.inv_inertia);
+                if self.strike_quiet[i] <= 0.0 && n > 0.0 {
+                    self.strike_quiet[i] = 0.06;
+                    emit(&mut self.events, ev::PROP_STRIKE, point, normal, n, material, i as f64);
                 }
+                // A 5 m/s knock at flight rpm on concrete breaks a blade, grass barely marks it. Rubbing wears slowly.
+                let energy = 0.35 + (tip / 95.0).powi(2);
+                wear += hard * energy * (hit / (5.0 * tough) + 0.015 * dt * (n / dt / (mass * 9.81)).min(4.0));
+            }
+            if level > 0.5 {
+                self.damage_prop(i, wear, point, normal, material);
             }
         }
 
         // ---- crash: velocity change by contacts within about 20 ms
-        self.crash_impulse *= 1.0 - (dt / 0.02).min(1.0);
-        self.crash_impulse += (self.contacts.total_impulse / mass - self.craft.g * dt).max(0.0);
+        self.crash_impulse += (self.contacts.total_impulse / mass - self.craft.g * dt).max(0.0) - self.crash_impulse * fade;
         self.crash_quiet -= dt;
         if self.crash_impulse > 4.0 && self.crash_quiet <= 0.0 {
             if let Some((point, normal, material)) = self.contacts.worst {
@@ -587,7 +594,7 @@ impl Vehicle {
     }
 
     fn damage_prop(&mut self, i: usize, wear: f64, point: Vec3, normal: Vec3, material: u8) {
-        if !(wear > 0.0) || self.health[i] <= GONE {
+        if wear <= 0.0 || self.health[i] <= GONE {
             return;
         }
         let before = self.health[i];
@@ -599,19 +606,13 @@ impl Vehicle {
         }
     }
 
-    /// Full damage mode: bend or tear off an arm with a hard hit.
-    fn crash_part(&mut self, i: usize, hit: f64, tough: f64, dt: f64) {
-        if self.lost[i] {
-            return;
-        }
-        // hit is per step: compare the mean deceleration over the step, 1500 g on one corner breaks 5 mm carbon
-        if hit / dt > 15000.0 * tough {
-            self.lost[i] = true;
+    /// Full damage mode: a hard hit on one corner breaks the arm or bends the motor shaft.
+    fn lose_arm(&mut self, i: usize) {
+        self.lost[i] = true;
+        if self.health[i] > GONE {
+            self.health[i] = 0.05;
             let at = self.pos + self.att.rotate(self.craft.mounts[i].at);
-            if self.health[i] > GONE {
-                self.health[i] = 0.05;
-                emit(&mut self.events, ev::PROP_BREAK, at, Vec3::Y, hit, 0, i as f64);
-            }
+            emit(&mut self.events, ev::PROP_BREAK, at, Vec3::Y, self.knock[i] * self.craft.mass, 0, i as f64);
         }
     }
 
@@ -714,8 +715,7 @@ impl Vehicle {
         out[s::AOA] = if speed > 0.5 { (clamp(-air.y / speed, -1.0, 1.0)).asin().to_degrees() as f32 } else { 0.0 };
         out[s::PROPWASH] = (self.disturbed.iter().sum::<f64>() * 0.25) as f32;
         out[s::VRS] = self.rotors.iter().map(|r| r.vrs).sum::<f32>() * 0.25;
-        // thrust ratio at constant power that belongs to the inflow factor
-        out[s::GROUND_EFFECT] = self.surface.iter().map(|f| f.powf(-2.0 / 3.0) - 1.0).sum::<f64>() as f32 * 0.25;
+        out[s::GROUND_EFFECT] = self.surface.iter().map(|f| f - 1.0).sum::<f64>() as f32 * 0.25;
         out[s::VIBRATION] = self.imu.vibration as f32;
     }
 
@@ -736,5 +736,94 @@ fn emit(events: &mut Vec<EventRecord>, kind: u32, at: Vec3, n: Vec3, impulse: f6
     if events.len() < MAX_EVENTS {
         let (a, n) = (at.to_f32(), n.to_f32());
         events.push([kind as f32, a[0], a[1], a[2], n[0], n[1], n[2], impulse as f32, material as f32, aux as f32]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub struct Void;
+    pub const VOID: Void = Void;
+    impl CollisionWorld for Void {
+        fn sphere_contacts(&self, _: Vec3, _: f64, _: &mut Vec<Contact>) {}
+        fn raycast(&self, _: Vec3, _: Vec3, _: f64) -> Option<RayHit> {
+            None
+        }
+        fn near_anything(&self, _: Vec3, _: f64) -> bool {
+            false
+        }
+    }
+
+    fn space() -> Params {
+        let mut q = PARAM_DEFAULTS;
+        q[p::ENV_RHO] = 0.05;
+        q[p::ENV_G] = 0.0;
+        q[p::ENV_TURBULENCE] = 0.0;
+        for i in [p::AERO_CDA_X, p::AERO_CDA_Y, p::AERO_CDA_Z, p::AERO_ROT_DRAG] {
+            q[i] = 0.0;
+        }
+        q
+    }
+
+    /// Two rotors that turn counter clockwise carry angular momentum H along +Y. Tilting it with the rate w needs the torque w x H,
+    /// the frame feels the opposite: nose down makes the craft roll left.
+    #[test]
+    fn precession() {
+        let mut v = Vehicle::new(&space());
+        for _ in 0..4000 {
+            v.step(BASE_DT, &[0.6, 0.0, 0.0, 0.6], &[false; 4], true, &Void);
+        }
+        assert!(v.craft.mounts[0].spin > 0.0 && v.craft.mounts[3].spin > 0.0);
+        let h = v.craft.motor.inertia * (v.motors[0].omega + v.motors[3].omega);
+        // nose down is a negative rotation about +X, roll left a positive one about +Z
+        v.rate = vec3(-6.0, 0.0, 0.0);
+        let n = 40;
+        for _ in 0..n {
+            v.step(BASE_DT, &[0.6, 0.0, 0.0, 0.6], &[false; 4], false, &Void);
+        }
+        let got = v.rate.z / (n as f64 * BASE_DT);
+        let want = 6.0 * h * v.craft.inv_inertia.z;
+        assert!(got > 0.0 && (got / want - 1.0).abs() < 0.1, "roll acceleration {got}, expected {want}");
+    }
+
+    /// Torque free tumbling about the unstable axis: angular momentum in the world and energy stay.
+    #[test]
+    fn tumbling_conserves_momentum_and_energy() {
+        let mut v = Vehicle::new(&space());
+        v.rate = vec3(12.0, 0.4, 3.0);
+        let i = v.craft.inertia;
+        let l = |v: &Vehicle| v.att.rotate(v.rate.mul(i));
+        let e = |v: &Vehicle| 0.5 * v.rate.dot(v.rate.mul(i));
+        let (l0, e0) = (l(&v), e(&v));
+        for _ in 0..16000 {
+            v.step(BASE_DT, &[0.0; 4], &[false; 4], false, &Void);
+        }
+        let (dl, de) = ((l(&v) - l0).len() / l0.len(), e(&v) / e0 - 1.0);
+        // what is left is the drag of the propellers in the thin air
+        assert!(dl < 0.03 && de < 1e-6 && de > -0.06, "momentum {dl}, energy {de}");
+    }
+}
+#[cfg(test)]
+mod timing {
+    use super::*;
+    fn best(name: &str, n: usize, mut f: impl FnMut()) { let mut b=f64::MAX; for _ in 0..30 { let t=std::time::Instant::now(); for _ in 0..n {f();} b=b.min(t.elapsed().as_secs_f64()/n as f64*1e9);} println!("{name}: {b:.0} ns"); }
+    #[test]
+    fn parts() {
+        let mut q = PARAM_DEFAULTS; q[p::ENV_TURBULENCE]=0.3; let c = Craft::new(&q);
+        let mut r = Rotor::default();
+        best("rotor_wrench", 2000, || { std::hint::black_box(c.rotor_wrench(1,&mut r,1200.0,vec3(1.0,0.5,-3.0),vec3(0.1,0.2,0.3),1.0,1.0,0.0005)); });
+        let mut rs: [Rotor;4]=Default::default(); for x in rs.iter_mut(){*x=r.clone();}
+        best("interference", 2000, || { std::hint::black_box(c.interference(1,&rs,vec3(1.0,0.5,-3.0))); });
+        let mut w = Wake::new(); for k in 0..96 { w.emit(vec3(0.0,k as f64*0.01,0.0),vec3(0.0,-1.0,0.0),8.0,0.1);} 
+        best("wake advect", 2000, || { w.advect(vec3(0.1,0.0,0.0),-5.0,0.1,0.001); });
+        best("wake sample", 2000, || { std::hint::black_box(w.sample(vec3(0.0,0.1,0.0))); });
+        let mut i = Imu::new(1);
+        best("imu", 2000, || { i.update(&c.imu, vec3(0.1,0.2,0.3), Vec3::Y, &[(1.0,1200.0,1.0);4], 0.000125); });
+        let mut wd = Wind::new(&q,1);
+        best("wind", 2000, || { wd.update(5.0,3.0,0.001); });
+        best("frame_aero", 2000, || { std::hint::black_box(c.frame_aero(vec3(1.0,0.5,-3.0),vec3(0.1,0.2,0.3))); });
+        let mut v = Vehicle::new(&q); 
+        best("step", 2000, || { v.step(BASE_DT,&[0.3;4],&[false;4],true,&tests::VOID); });
     }
 }

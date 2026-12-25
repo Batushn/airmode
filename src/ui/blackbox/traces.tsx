@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { AXES, duration, type Channel } from '../../core/analysis/log';
+import { AXES, duration, type Channel, type MarkerKind } from '../../core/analysis/log';
 import { L, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import { Button, IconButton } from '../kit';
@@ -16,6 +16,8 @@ export const clock = (v: number, span: number): string => {
   return `${m}:${(r - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 };
 
+const KIND: Partial<Record<MarkerKind, L10n>> = { crash: L('Crash', 'Çarpma'), chop: L('Throttle chop', 'Gaz kesme'), arm: L('Armed', 'Arm edildi') };
+
 type PaneId = 'gyro' | 'pid' | 'motors' | 'throttle' | 'rpm' | 'battery' | 'current';
 const OPTIONAL: { id: PaneId; label: L10n; on: boolean }[] = [
   { id: 'pid', label: L('PID terms', 'PID terimleri'), on: true }, { id: 'motors', label: L('Motors', 'Motorlar'), on: true }, { id: 'throttle', label: L('Throttle', 'Gaz'), on: true },
@@ -31,7 +33,7 @@ export function Traces({ a, b, match }: { a: Entry; b: Entry | null; match: Matc
     const name = AXES[ax];
     const s = (c: Channel, id: string, label: string, color: string, o: Partial<Trace> = {}): Trace[] => (ch[c] ? [{ id, label, color, data: ch[c], rate: hz, ...o }] : []);
     const out: Pane[] = [];
-    const ghost: Trace[] = b && match && match.same && b.log.ch[`gyro_${name}`] ? [{ id: 'b', label: b.log.name, color: COLOR.b, data: b.log.ch[`gyro_${name}`]!, rate: b.log.hz, x0: match.offset }] : [];
+    const ghost: Trace[] = b && match && match.same && b.log.ch[`gyro_${name}`] ? [{ id: 'b', label: b.log.name, color: COLOR.b, data: b.log.ch[`gyro_${name}`]!, rate: b.log.hz, x0: match.offset, back: true }] : [];
     out.push({
       id: 'gyro', title: `${t(AXIS_NAME[ax])}`, unit: t(L('deg/s', 'derece/sn')), scale: 'sym', weight: 1.7, digits: 0,
       traces: [...s(`gyro_raw_${name}`, 'raw', t(L('Raw gyro', 'Ham gyro')), COLOR.raw, { dim: true }), ...s(`sp_${name}`, 'sp', t(L('Setpoint', 'Setpoint')), COLOR.target), ...s(`gyro_${name}`, 'gyro', t(L('Gyro', 'Gyro')), COLOR.a), ...ghost],
@@ -45,7 +47,7 @@ export function Traces({ a, b, match }: { a: Entry; b: Entry | null; match: Matc
     if (isOn('current') && ch.ibat) out.push({ id: 'current', title: t(L('Current', 'Akım')), unit: 'A', scale: 'zero', digits: 0, weight: 0.7, traces: s('ibat', 'a', t(L('Pack', 'Pil')), COLOR.target) });
     return out.filter((p) => p.traces.length);
   }, [a, b, match, ax, chosen, t(L('en', 'tr'))]);
-  const markers = useMemo<StackMarker[]>(() => a.markers.map((m) => ({ x: m.t, kind: m.kind, label: m.label ?? (m.kind === 'crash' ? L('Crash', 'Çarpma') : undefined) })), [a]);
+  const markers = useMemo<StackMarker[]>(() => a.markers.map((m) => ({ x: m.t, kind: m.kind, label: m.label ?? KIND[m.kind] })), [a]);
   const whole: [number, number] = [0, duration(a.log)];
   const zoom = (k: number): void => { const [x, y] = view.value; const c = cursor.value ?? (x + y) / 2; view.value = clampView([c - (c - x) * k, c + (y - c) * k], whole, 0.02); };
   const flip = (id: PaneId): void => { const n = new Set(extraPanes.value); if (n.has(id)) n.delete(id); else n.add(id); extraPanes.value = n; };

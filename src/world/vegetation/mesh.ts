@@ -95,6 +95,9 @@ export class Canopy {
 
 // ───────────────────────────── Wood
 
+/** Share of the missing sky light that is stored as dirt on wood. */
+export const CROWN_SHADE = 0.78;
+
 export interface WoodOpts {
   /** Chains thinner than this at their base are left out. */
   minRadius: number;
@@ -166,7 +169,8 @@ function tube(b: Buf, c: Chain, o: WoodOpts, roll: number): void {
     const h = p[1];
     const flare = trunk && o.flare ? o.flare * Math.exp(-Math.max(0, h) / 0.32) : 0;
     const sky = o.canopy ? o.canopy.light(p).sky : 1;
-    const dirt = clamp((o.dirt?.(p, r) ?? 0) + (1 - sky) * 0.35, 0, 1);
+    // inside the crown it is dark: the ambient light of the engine knows nothing about leaves
+    const dirt = clamp((o.dirt?.(p, r) ?? 0) + (1 - sky) * CROWN_SHADE, 0, 1);
     const bend = c.bend[i]!;
     const sway = swayAt(h, bend, o.sway);
     const start = b.count;
@@ -174,7 +178,7 @@ function tube(b: Buf, c: Chain, o: WoodOpts, roll: number): void {
       const a = (j / sides) * Math.PI * 2;
       const lobe = o.ridges ? 1 + flare * (0.5 + 0.8 * Math.max(0, Math.sin(a * o.ridges + roll))) + 0.035 * Math.sin(a * 3 + h * 1.7 + roll) : 1 + flare;
       const n: V3 = [s[0] * Math.cos(a) + t[0] * Math.sin(a), s[1] * Math.cos(a) + t[1] * Math.sin(a), s[2] * Math.cos(a) + t[2] * Math.sin(a)];
-      b.vertex(add(p, n, r * lobe), flare > 0.02 ? norm([n[0], n[1] + flare * 0.6, n[2]]) : n, (j / sides) * around, along * vScale, sway, 0, c.phase * smooth(0, 0.35, bend), dirt, 0, 0.5);
+      b.vertex(add(p, n, r * lobe), flare > 0.02 ? norm([n[0], n[1] + flare * 0.6, n[2]]) : n, (j / sides) * around, along * vScale, sway, 0, c.phase * smooth(0, 0.35, bend), dirt, 0, 0.5, sky);
     }
     if (first >= 0) for (let j = 0; j < sides; j++) {
       const p0 = start - (sides + 1) + j, p1 = start + j;

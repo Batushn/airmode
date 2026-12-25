@@ -24,6 +24,14 @@ pub fn configure_lowpass(f: &mut Lowpass3, kind: f32, hz: f32, dt: f32) -> bool 
     on
 }
 
+/// Sets up a lowpass whose cutoff moves with the throttle in `range`. The fixed cutoff counts when there is no valid range.
+pub fn configure_dynamic_lowpass(f: &mut Lowpass3, kind: f32, fixed_hz: f32, range: [f32; 2], expo: f32, dt: f32) -> DynLpf {
+    let [min, max] = range;
+    let min = if min > max { 0.0 } else { min };
+    configure_lowpass(f, kind, if min > 0.0 { min } else { fixed_hz }, dt);
+    DynLpf { min, max, expo: clampf(expo, 0.0, 10.0) }
+}
+
 pub fn configure_notch(f: &mut Notch3, hz: f32, cutoff: f32, dt: f32) {
     f.configure(hz, cutoff, nyquist95(dt), dt);
 }
@@ -36,10 +44,7 @@ pub struct DynLpf {
     expo: f32,
 }
 impl DynLpf {
-    /// `min` 0 turns the dynamic part off.
-    pub fn new(min: f32, max: f32, expo: f32) -> Self {
-        DynLpf { min, max, expo }
-    }
+    /// Does nothing when `min` is 0, the dynamic part is off then.
     pub fn update(&self, f: &mut Lowpass3, throttle: f32, dt: f32) {
         if self.min <= 0.0 {
             return;
@@ -87,8 +92,10 @@ impl RpmFilter {
                 n.set(clampf(self.min_hz * (h + 1) as f32, self.min_hz, self.max_hz), dt, self.q, 0.0);
             }
         }
-        self.motor = 0;
-        self.harmonic = 0;
+        if old != self.harmonics {
+            self.motor = 0;
+            self.harmonic = 0;
+        }
     }
 
     fn update(&mut self, motor_hz: &[f32; MOTORS]) {
@@ -202,10 +209,9 @@ impl Gyro {
         self.motor_k = pt1_gain(q[p::FC_RPM_LPF_HZ].max(1.0), dt);
         configure_notch(&mut self.notch1, q[p::FC_GYRO_NOTCH1_HZ], q[p::FC_GYRO_NOTCH1_CUTOFF], dt);
         configure_notch(&mut self.notch2, q[p::FC_GYRO_NOTCH2_HZ], q[p::FC_GYRO_NOTCH2_CUTOFF], dt);
-        let dyn_min = q[p::FC_GYRO_LPF1_DYN_MIN];
-        let hz = if dyn_min > 0.0 { dyn_min } else { q[p::FC_GYRO_LPF1_STATIC_HZ] };
-        configure_lowpass(&mut self.lpf1, q[p::FC_GYRO_LPF1_TYPE], hz, dt);
-        self.lpf1_dyn = DynLpf::new(dyn_min, q[p::FC_GYRO_LPF1_DYN_MAX], GYRO_LPF1_DYN_EXPO);
+        let range = [q[p::FC_GYRO_LPF1_DYN_MIN], q[p::FC_GYRO_LPF1_DYN_MAX]];
+        let (kind, fixed) = (q[p::FC_GYRO_LPF1_TYPE], q[p::FC_GYRO_LPF1_STATIC_HZ]);
+        self.lpf1_dyn = configure_dynamic_lowpass(&mut self.lpf1, kind, fixed, range, GYRO_LPF1_DYN_EXPO, dt);
         self.dyn_notch.configure(
             q[p::FC_DYN_NOTCH_COUNT],
             q[p::FC_DYN_NOTCH_Q],
@@ -265,7 +271,8 @@ impl Gyro {
         if self.yaw_spin {
             if rate < self.yaw_spin_threshold - 100.0 {
                 self.yaw_spin_quiet_s += self.dt;
-                if self.yaw_spin_quiet_s > 0.02 {
+                // half a loop of tolerance, because the sum of the loop times is not exact
+                if self.yaw_spin_quiet_s > 0.02 + 0.5 * self.dt {
                     self.yaw_spin = false;
                 }
             } else {
@@ -284,10 +291,6 @@ impl Gyro {
     /// Slowest motor in Hz, after the telemetry lowpass.
     pub fn min_motor_hz(&self) -> f32 {
         self.motor_lpf.iter().copied().fold(f32::MAX, f32::min)
-    }
-
-    pub fn dyn_notch_centers(&self, axis: usize) -> &[f32] {
-        self.dyn_notch.centers(axis)
     }
 }
 
@@ -401,7 +404,7 @@ mod tests {
 
     #[test]
     fn dynamic_lowpass_opens_with_throttle() {
-        let d = DynLpf::new(250.0, 500.0, 5.0);
+        let d = DynLpf { min: 250.0, max: 500.0, expo: 5.0 };
         let mut f = Lowpass3::default();
         f.configure(LpfKind::Pt1, 250.0, 1.25e-4);
         d.update(&mut f, 0.0, 1.25e-4);

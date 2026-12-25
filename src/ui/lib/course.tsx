@@ -1,6 +1,7 @@
 // Pictures and drawings of maps: photo with fallback, plan of the course like on a race programme, medal scale.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { CSSProperties } from 'preact';
+import { db } from '../../core/db';
 import { L, t } from '../../core/i18n';
 import type { CourseDef, MapDef, Vec3 } from '../../core/types';
 import { pictures } from '../content';
@@ -48,9 +49,17 @@ export function CoursePlan({ map, course, gate, class: cls }: { map: Pick<MapDef
 
 /** Photo of a map. Without a picture the plain graphite ground stays, the name is always beside it. */
 export function MapPicture({ id, small, class: cls, lazy }: { id: string; small?: boolean; class?: string; lazy?: boolean }) {
-  const [bad, setBad] = useState(false);
-  useEffect(() => setBad(false), [id]);
-  return bad ? <span class={`pic pic-none ${cls ?? ''}`} aria-hidden="true" /> : <img class={`pic ${cls ?? ''}`} src={pictures.url(id, !!small)} alt="" loading={lazy ? 'lazy' : undefined} decoding="async" draggable={false} onError={() => setBad(true)} />;
+  const own = id.startsWith('user-');
+  const [bad, setBad] = useState(own), [mine, setMine] = useState<string | null>(null);
+  // Maps of the pilot have a picture that the designer took and stored in the browser
+  useEffect(() => {
+    setBad(own); setMine(null);
+    if (!own) return undefined;
+    let url: string | null = null, live = true;
+    db.get<Blob>('cache', `map-thumb/${id}`).then((b) => { if (b && live) { setMine((url = URL.createObjectURL(b))); setBad(false); } }, () => undefined);
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [id]);
+  return bad ? <span class={`pic pic-none ${cls ?? ''}`} aria-hidden="true" /> : <img class={`pic ${cls ?? ''}`} src={mine ?? pictures.url(id, !!small)} alt="" loading={lazy ? 'lazy' : undefined} decoding="async" draggable={false} onError={() => setBad(true)} />;
 }
 
 /** Medal disc: a colour, a ring and a letter free shape per rank, so it can be told apart without colour. */
@@ -83,7 +92,7 @@ export function MedalScale({ medals, best, now }: { medals: CourseDef['medals'];
       <ul class="mscale-rows">
         {[...MEDALS].reverse().map((k) => <li key={k} class={mine !== undefined && mine <= medals[k] ? 'done' : ''}><MedalMark medal={k} size={1.35} /><span>{t(MEDAL[k])}</span><span class="t-num">{time(medals[k], 2)}</span></li>)}
       </ul>
-      <p class="t-small t-muted">{mine === undefined ? t(L('No time yet. Finish the course to set one.', 'Henüz süren yok. Parkuru bitir, süren yazılsın.')) : next ? t(L('{d} s to {m}', '{m} için {d} s'), { d: (mine - medals[next]).toFixed(2), m: t(MEDAL[next]).toLowerCase() }) : t(L('You beat the author time.', 'Yapımcı süresini geçtin.'))}</p>
+      <p class="t-small t-muted">{mine === undefined ? t(L('No time yet. Finish the course to set one.', 'Henüz süren yok. Parkuru bitir, süren yazılsın.')) : next === 'author' ? t(L('{d} s to the author time', 'Yapımcı süresine {d} s kaldı'), { d: (mine - medals.author).toFixed(2) }) : next ? t(L('{d} s to {m}', '{m} için {d} s'), { d: (mine - medals[next]).toFixed(2), m: t(MEDAL[next]).toLowerCase() }) : t(L('You beat the author time.', 'Yapımcı süresini geçtin.'))}</p>
     </div>
   );
 }

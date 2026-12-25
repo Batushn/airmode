@@ -76,6 +76,13 @@ fn sane(v: f32, limit: f32) -> f32 {
     }
 }
 
+/// Takes over what can be used: a broken value becomes the default, a huge one is cut before products of it overflow.
+fn copy_params(to: &mut Params, from: &Params) {
+    for ((v, new), default) in to.iter_mut().zip(from).zip(&PARAM_DEFAULTS) {
+        *v = if new.is_finite() { clampf(*new, -1e6, 1e6) } else { *default };
+    }
+}
+
 /// Loop time in seconds and PID denominator.
 fn timing(q: &Params) -> (f32, u32) {
     (1.0 / loop_hz(q) as f32, clampf(q[p::FC_PID_DENOM].round(), 1.0, 16.0) as u32)
@@ -86,12 +93,8 @@ fn loop_hz(q: &Params) -> u32 {
 
 impl FlightController {
     pub fn new(params: &Params) -> Self {
-        let mut q = Box::new(*params);
-        for (v, d) in q.iter_mut().zip(&PARAM_DEFAULTS) {
-            if !v.is_finite() {
-                *v = *d;
-            }
-        }
+        let mut q = Box::new(PARAM_DEFAULTS);
+        copy_params(&mut q, params);
         let (gyro_dt, pid_denom) = timing(&q);
         let dt = gyro_dt * pid_denom as f32;
         let rc = Rc::new(&q, dt);
@@ -117,9 +120,7 @@ impl FlightController {
 
     /// Apply new parameters while running (live tuning). Filter state, I terms, arming state and attitude survive.
     pub fn apply(&mut self, params: &Params) {
-        for ((v, new), d) in self.params.iter_mut().zip(params).zip(&PARAM_DEFAULTS) {
-            *v = if new.is_finite() { *new } else { *d };
-        }
+        copy_params(&mut self.params, params);
         let q = &*self.params;
         let (gyro_dt, pid_denom) = timing(q);
         if (gyro_dt, pid_denom) != (self.gyro_dt, self.pid_denom) {
@@ -238,6 +239,7 @@ impl FlightController {
     fn navigate(&mut self, input: &FcInput, flying: bool) {
         let limit = 1e7;
         let nav = NavInput {
+            armed: flying,
             alt_hold: flying && matches!(self.mode, mode::ALT_HOLD | mode::POS_HOLD),
             pos_hold: flying && self.mode == mode::POS_HOLD,
             sticks_live: self.arming.sticks_live(),
@@ -250,6 +252,8 @@ impl FlightController {
             accel: self.imu.earth_acceleration().map(|a| a * 100.0),
             heading: self.imu.attitude[2],
             cos_tilt: self.imu.cos_tilt(),
+            load: self.imu.load(),
+            collective: self.mixer.collective,
         };
         self.autopilot.update(self.gyro_dt, &nav, &self.rc);
     }

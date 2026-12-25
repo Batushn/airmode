@@ -1,6 +1,8 @@
 //! Hydraulic erosion in two stages. Rivers: implicit stream power incision with sediment deposition on a pyramid of grids, which grows
 //! dendritic valleys over the whole map in a few dozen steps. Gullies: droplets at full resolution, which add the fine rills and fans.
 use crate::masks::smoothstep;
+use crate::noise::{Fractal, Noise};
+use crate::simd::F4;
 use crate::Grid;
 use am_core::Rng;
 
@@ -17,6 +19,8 @@ pub struct Flow {
     pub receiver: Vec<u32>,
     pub filled: Vec<f32>,
     pub area: Vec<f32>,
+    /// Lowest points of deep basins, which swallow their water like the border does.
+    pub sinks: Vec<u32>,
     head: Vec<u32>,
     tail: Vec<u32>,
     next: Vec<u32>,
@@ -26,7 +30,7 @@ const BUCKETS: usize = 1 << 15;
 
 impl Flow {
     pub fn new(n: usize) -> Self {
-        Flow { n, order: Vec::with_capacity(n * n), receiver: vec![0; n * n], filled: vec![0.0; n * n], area: vec![0.0; n * n], head: vec![NONE; BUCKETS], tail: vec![NONE; BUCKETS], next: vec![NONE; n * n], state: vec![0; n * n] }
+        Flow { n, order: Vec::with_capacity(n * n), receiver: vec![0; n * n], filled: vec![0.0; n * n], area: vec![0.0; n * n], sinks: Vec::new(), head: vec![NONE; BUCKETS], tail: vec![NONE; BUCKETS], next: vec![NONE; n * n], state: vec![0; n * n] }
     }
     /// Priority flood with a bucket queue: O(n), fills pits and yields a topological order in one sweep. The border is the outlet.
     /// `salt` randomises the choice between neighbours of similar slope, which averages out the eight directions of the grid.
@@ -60,6 +64,14 @@ impl Flow {
                     self.filled[i] = h[i];
                     push!(i, h[i]);
                 }
+            }
+        }
+        for q in 0..self.sinks.len() {
+            let i = self.sinks[q] as usize;
+            if self.state[i] == 0 {
+                self.state[i] = 1;
+                self.filled[i] = h[i];
+                push!(i, h[i]);
             }
         }
         let off: [isize; 8] = std::array::from_fn(|k| DZ[k] * n as isize + DX[k]);
@@ -110,6 +122,39 @@ impl Flow {
             }
             self.receiver[i] = if border { i as u32 } else { rec as u32 };
         }
+        for &i in &self.sinks {
+            self.receiver[i as usize] = i;
+        }
+    }
+    /// Keeps basins that are deeper than `limit`: a quarry, a crater or a plain within a ring of hills must not be filled up to its rim.
+    /// Needs a finished route, returns whether another one is necessary.
+    fn keep_basins(&mut self, h: &[f32], limit: f32) -> bool {
+        let n = self.n;
+        let mut seen = vec![false; n * n];
+        let mut stack = Vec::new();
+        let before = self.sinks.len();
+        for s in 0..n * n {
+            if seen[s] || self.filled[s] - h[s] <= limit {
+                continue;
+            }
+            let mut low = s;
+            seen[s] = true;
+            stack.push(s);
+            while let Some(i) = stack.pop() {
+                if h[i] < h[low] {
+                    low = i;
+                }
+                // the border is never flooded, so all neighbours exist
+                for j in [i - 1, i + 1, i - n, i + n] {
+                    if !seen[j] && self.filled[j] - h[j] > 1e-3 {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+            self.sinks.push(low as u32);
+        }
+        self.sinks.len() > before
     }
     /// Upstream area with one receiver per cell.
     fn accumulate(&mut self, cell_area: f32) {
@@ -180,22 +225,41 @@ struct Level {
 
 /// `kt` is the total incision "distance" factor: a knick point travels sqrt(area) * kt metres upstream.
 /// `uplift` pushes the ground back towards its original height every step. Rivers win where they carry a lot of water, crests stay up:
-/// that balance is what organises a slope into spurs and branching valleys instead of just wearing it down.
-fn incise(l: &mut Level, iterations: u32, kt: f32, uplift: f32, seed: u32) {
+/// that balance is what organises a slope into spurs and branching valleys instead of just wearing it down. It belongs to the coarsest
+/// level, which is also where deep basins are found: their outlets come back in `sinks`, and finer levels take them from there.
+fn incise(l: &mut Level, iterations: u32, kt: f32, uplift: f32, sinks: &mut Vec<u32>, seed: u32) {
     if iterations == 0 || kt <= 0.0 {
         return;
     }
     let n = l.n;
     let mut flow = Flow::new(n);
+    // the lowest point of a basin moves a little from level to level
+    flow.sinks.extend(sinks.iter().map(|&s| lowest_near(&l.h, n, s as usize) as u32));
+    // the drainage changes slowly and routing is the expensive part: one routing serves several steps, more where the grid is finer
+    let every = match n {
+        0..=299 => 2,
+        300..=599 => 3,
+        _ => 4,
+    };
     let mut load = vec![0.0f32; n * n];
     let mut delta = vec![0.0f32; n * n];
     let k = kt / iterations as f32;
     let mut origin = Vec::new();
     let cell_area = l.cell * l.cell;
     for it in 0..iterations {
-        // the drainage changes slowly: one routing serves two steps
-        if it % 2 == 0 {
+        if it % every == 0 {
             flow.route(&l.h, l.cell, seed.wrapping_add(it.wrapping_mul(0x9E37_79B9)));
+            if it == 0 && uplift > 0.0 {
+                let (lo, hi) = l.h.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+                let limit = ((hi - lo) * 0.2).max(1.5);
+                // a basin may hide smaller ones that show once it drains
+                for _ in 0..3 {
+                    if !flow.keep_basins(&l.h, limit) {
+                        break;
+                    }
+                    flow.route(&l.h, l.cell, seed);
+                }
+            }
             flow.accumulate(cell_area);
         }
         if it == 0 && uplift > 0.0 {
@@ -267,46 +331,56 @@ fn incise(l: &mut Level, iterations: u32, kt: f32, uplift: f32, seed: u32) {
             }
         }
         if it % 2 == 1 || it + 1 == iterations {
-            slump(l, &mut delta, 1.35, 0.35);
+            slump(l, 1.35, it % 4 == 1);
         }
         if it % 4 == 3 {
             creep(l, &mut delta, 0.03);
         }
     }
+    *sinks = flow.sinks;
 }
 
-/// One step of mass wasting: whatever is steeper than `talus` (rise over run) slides down.
-fn slump(l: &mut Level, delta: &mut [f32], talus: f32, rate: f32) -> f32 {
+fn lowest_near(h: &[f32], n: usize, i: usize) -> usize {
+    let (x, z) = ((i % n).clamp(2, n - 3), (i / n).clamp(2, n - 3));
+    let mut best = z * n + x;
+    for dz in 0..5 {
+        for dx in 0..5 {
+            let j = (z + dz - 2) * n + x + dx - 2;
+            if h[j] < h[best] {
+                best = j;
+            }
+        }
+    }
+    best
+}
+
+/// One sweep of mass wasting: whatever is steeper than `talus` (rise over run) slides down. Every pair is settled in place, which cannot
+/// overshoot on any ground; sweeps in alternating directions keep the scree symmetric. Returns the largest excess.
+fn slump(l: &mut Level, talus: f32, backwards: bool) -> f32 {
     let n = l.n;
-    delta.fill(0.0);
     let off: [usize; 4] = [1, n, n + 1, n - 1];
     let lim: [f32; 4] = std::array::from_fn(|k| talus * l.cell * DIST[k]);
-    let mut moved = 0.0f32;
+    let mut worst = 0.0f32;
     for z in 0..n - 1 {
+        let z = if backwards { n - 2 - z } else { z };
         for x in 1..n - 1 {
-            let i = z * n + x;
-            let h = l.h[i];
+            let i = z * n + if backwards { n - 1 - x } else { x };
             for k in 0..4 {
                 let j = i + off[k];
-                let d = h - l.h[j];
+                let d = l.h[i] - l.h[j];
                 let over = d.abs() - lim[k];
                 if over > 0.0 {
-                    let m = (over * 0.5 * rate).copysign(d);
-                    delta[i] -= m;
-                    delta[j] += m;
-                    moved = moved.max(over);
+                    let m = (over * 0.4).copysign(d);
+                    l.h[i] -= m;
+                    l.h[j] += m;
+                    l.sed[i] = (l.sed[i] - m).max(0.0);
+                    l.sed[j] = (l.sed[j] + m).max(0.0);
+                    worst = worst.max(over);
                 }
             }
         }
     }
-    for i in 0..n * n {
-        let d = delta[i];
-        if d != 0.0 {
-            l.h[i] += d;
-            l.sed[i] = (l.sed[i] + d).max(0.0);
-        }
-    }
-    moved
+    worst
 }
 
 /// Slow diffusion of soil rounds crests and softens single-cell noise. Soil-covered gentle ground creeps faster than rock.
@@ -394,6 +468,7 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
     };
     let mut carry: Option<(Vec<f32>, Vec<f32>, usize)> = None;
     let mut done = None;
+    let mut sinks = Vec::new();
     for i in (0..levels).rev() {
         let n = sizes[i];
         let mut l = Level { n, cell: g.size / (n - 1) as f32, h: pyramid[i].clone(), sed: vec![0.0; n * n] };
@@ -406,8 +481,12 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
             }
         }
         let (k, its) = share[i.min(share.len() - 1)];
-        incise(&mut l, ((iterations as f32 * its) as u32).max(4), kt * k, if i + 1 == levels { 0.09 } else { 0.0 }, seed.wrapping_add(i as u32 * 7919));
+        incise(&mut l, ((iterations as f32 * its) as u32).max(4), kt * k, if i + 1 == levels { 0.09 } else { 0.0 }, &mut sinks, seed.wrapping_add(i as u32 * 7919));
         if i > 0 {
+            for s in sinks.iter_mut() {
+                let (x, z) = (*s as usize % n, *s as usize / n);
+                *s = (z * 2 * sizes[i - 1] + x * 2) as u32;
+            }
             for (h, o) in l.h.iter_mut().zip(&pyramid[i]) {
                 *h -= o;
             }
@@ -417,13 +496,75 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
         }
     }
     let mut l = done.unwrap();
-    let count = ((l.n * l.n) as f32 * 0.1 * (iterations as f32 / 60.0).min(1.6)) as u32;
+    blunt(&mut l);
+    let count = ((l.n * l.n) as f32 * 0.075 * (iterations as f32 / 60.0).min(1.6)) as u32;
     droplets(&mut l, count, strength.min(1.5), seed);
     settle(&mut l);
     for (a, b) in g.sediment.iter_mut().zip(&l.sed) {
         *a += b;
     }
+    let sed = l.sed;
     g.h = l.h;
+    crags(g, &sed, strength, seed);
+}
+
+/// Bare steep rock breaks along joints and layers: buttresses, gullies and ledges down to the size of a few cells. Soil and scree stay smooth.
+fn crags(g: &mut Grid, sed: &[f32], strength: f32, seed: u32) {
+    let (n, cell, half) = (g.n, g.cell(), g.size * 0.5);
+    let (lo, hi) = g.range();
+    let amp = 8.5 * strength.min(1.2) * ((hi - lo) / 300.0).sqrt().clamp(0.2, 1.1);
+    let noise = Noise::new(seed ^ 0xC4A6);
+    let fr = Fractal { freq: 1.0 / (cell * 26.0).max(58.0), octaves: 6.0, gain: 0.56, lacunarity: 2.03, warp: 0.35 }.limited(cell * 1.4);
+    let layer = (cell * 5.0).max(9.0);
+    let src = g.h.clone();
+    for z in 1..n - 1 {
+        let wz = F4::splat(z as f32 * cell - half);
+        for x in (1..n - 1).step_by(4) {
+            let count = 4.min(n - 1 - x);
+            let mut w = [0.0f32; 4];
+            for (k, w) in w.iter_mut().enumerate().take(count) {
+                let i = z * n + x + k;
+                let slope = ((src[i + 1] - src[i - 1]).powi(2) + (src[i + n] - src[i - n]).powi(2)).sqrt() / (2.0 * cell);
+                *w = smoothstep(0.62, 1.15, slope) * (1.0 - (sed[i] * 1.5).min(1.0));
+            }
+            if w == [0.0; 4] {
+                continue;
+            }
+            let wx = (x as f32) * cell - half;
+            let px = F4::new([wx, wx + cell, wx + 2.0 * cell, wx + 3.0 * cell]);
+            let r = fr.ridged(&noise, px, wz, 0.55).array();
+            let slow = noise.at4(px * (1.0 / 170.0), wz * (1.0 / 170.0), 60).v.array();
+            for k in 0..count {
+                if w[k] > 0.0 {
+                    let i = z * n + x + k;
+                    // layers of hard and soft rock, slightly tilted, come out as ledges where the slow noise allows
+                    let t = (src[i] + 0.14 * (wx + k as f32 * cell) + slow[k] * 14.0) / layer;
+                    let f = t - t.floor();
+                    let ledge = (smoothstep(0.2, 0.8, f) - f) * layer * 0.55 * smoothstep(-0.25, 0.35, slow[k]);
+                    g.h[i] += w[k] * ((r[k] - 0.42) * amp + ledge * strength.min(1.0));
+                }
+            }
+        }
+    }
+}
+
+/// Rivers leave rows of needles, one cell wide, along low crests. Frost would have taken them: whatever stands out too far from the mean of
+/// its neighbours is brought down, while faces and valleys are not touched.
+fn blunt(l: &mut Level) {
+    let n = l.n;
+    let limit = 0.22 * l.cell;
+    for _ in 0..6 {
+        for z in 1..n - 1 {
+            let (up, rest) = l.h[(z - 1) * n..(z + 2) * n].split_at_mut(n);
+            let (row, down) = rest.split_at_mut(n);
+            for x in 1..n - 1 {
+                let over = row[x] - 0.25 * (row[x - 1] + row[x + 1] + up[x] + down[x]) - limit;
+                if over > 0.0 {
+                    row[x] -= over;
+                }
+            }
+        }
+    }
 }
 
 /// Loose material forms smooth fans and flats, bare rock keeps its rills.
@@ -513,10 +654,9 @@ fn droplets(l: &mut Level, count: u32, strength: f32, seed: u32) {
 pub fn thermal(g: &mut Grid, iterations: u32, angle_deg: f32) {
     let (n, cell) = (g.n, g.cell());
     let mut l = Level { n, cell, h: std::mem::take(&mut g.h), sed: std::mem::take(&mut g.sediment) };
-    let mut delta = vec![0.0; n * n];
     let talus = angle_deg.to_radians().tan();
-    for _ in 0..iterations {
-        if slump(&mut l, &mut delta, talus, 0.7) < cell * 0.02 {
+    for it in 0..iterations {
+        if slump(&mut l, talus, it % 2 == 1) < cell * 0.02 {
             break;
         }
     }

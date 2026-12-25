@@ -17,7 +17,6 @@ import { aId, axis, bId, busy, capture, deleteLog, entries, entry, exportCsv, im
 import { Step } from './step';
 import { AXIS_NAME, clock, throttleOf, Traces } from './traces';
 import { Tuning } from './tuning';
-import './blackbox.css';
 
 export { addLog, aId, bId, capture, importFiles, select, tab } from './state';
 

@@ -19,14 +19,15 @@ const SOIL = [0.15, 0.14, 0.1], SNOW = [0.72, 0.75, 0.8], SAND = [0.36, 0.28, 0.
  * kind, ev: exposure intent. lux: rough real illuminance, to scale artificial light. haze: degrees above the horizon that fade into haze.
  * wb: white balance multipliers. ground: albedo of the lower half in the lighting copy.
  * sun.ratio: the photograph hides or clips the sun, so its strength is given as a fraction of the sky irradiance.
+ * milk: aerosol near the horizon, [strength, e-folding height in degrees]. The photographs were taken in very clean air and look like dusk there.
  * sun.boost: thin cloud in front of the sun took too much of its light for the crisp shadows this sky is meant for.
  */
 const LOOK = {
-  noon_clouds: { kind: 'day', ev: 0, lux: 90000, sun: { boost: 2.1 } },
-  clear_morning: { kind: 'day', ev: 0, lux: 70000, sun: { boost: 1.8 } },
-  summer_field: { kind: 'day', ev: 0, lux: 80000, wb: [1.02, 1, 1.05], sun: { boost: 1.7 } },
+  noon_clouds: { kind: 'day', ev: 0, lux: 90000, milk: [0.75, 6], sun: { boost: 2.1 } },
+  clear_morning: { kind: 'day', ev: 0, lux: 70000, milk: [0.75, 7], sun: { boost: 1.8 } },
+  summer_field: { kind: 'day', ev: 0, lux: 80000, milk: [0.6, 5], wb: [1.02, 1, 1.05], sun: { boost: 1.7 } },
   high_clouds: { kind: 'day', ev: 0, lux: 30000 },
-  autumn: { kind: 'day', ev: 0, lux: 50000 },
+  autumn: { kind: 'day', ev: 0, lux: 50000, milk: [0.35, 6] },
   golden_hour: { kind: 'golden', ev: -0.35, lux: 12000, wb: [1.18, 1, 0.92] },
   sunset: { kind: 'golden', ev: -0.7, lux: 2500, wb: [1.12, 1, 0.84], sun: { ratio: 0.9 } },
   red_sunset: { kind: 'golden', ev: -0.9, lux: 900, wb: [1.14, 0.98, 0.84], sun: { ratio: 0.45 } },
@@ -39,14 +40,14 @@ const LOOK = {
   cloudy_night: { kind: 'night', ev: -2.3, lux: 2 },
   moonrise: { kind: 'night', ev: -2.4, lux: 0.4, stars: true },
   snow: { kind: 'overcast', ev: 0, lux: 25000, ground: SNOW },
-  desert: { kind: 'day', ev: 0, lux: 60000, haze: 9, ground: SAND },
+  desert: { kind: 'day', ev: 0, lux: 60000, haze: 9, milk: [0.7, 6], ground: SAND },
 };
 const ROOM_LOOK = {
   indoor_day: { ev: -0.1, lux: 600 },
   indoor_warm: { ev: -0.4, lux: 180 },
-  indoor_night: { ev: -1.5, lux: 25, wb: [0.8, 1, 1.7] },
+  indoor_night: { ev: -1.5, lux: 25, saturation: 0.42, tint: [1.12, 0.97, 0.72] },
   indoor_hall: { ev: -0.3, lux: 500 },
-  indoor_parking: { ev: -0.6, lux: 120 },
+  indoor_parking: { ev: -0.6, lux: 120, saturation: 0.75, tint: [1.04, 0.985, 1.02] },
 };
 
 /**
@@ -235,6 +236,18 @@ async function buildSky(id, slug, key) {
   const horizon = [0, 0, 0];
   for (let i = 0; i < hz.length; i++) horizon[i % 3] += hz[i] / w;
   const skyE = irradiance(shrink(painted, w, h, 16), w / 16, h / 16, [0, 1, 0]);
+  if (look.milk) {
+    const [strength, height] = look.milk, up = skyE.map((v) => v / Math.PI), grey = lum(...up);
+    // Aerosol scatters white light: brighter than the mean sky, with a trace of its blue. The side of the sun is brighter.
+    const milk = (d) => { const c = sun ? Math.max(0, d[0] * sun.dir[0] + d[1] * sun.dir[1] + d[2] * sun.dir[2]) : 0, g = 1.75 * (1 + 0.7 * c ** 3); return up.map((v, k) => (v * 0.35 + grey * [0.63, 0.65, 0.69][k]) * g); };
+    const rows = Math.ceil(((height * 5) / 180) * h);
+    for (let x = 0; x < w; x++) { const m = milk(direction(x, Math.floor(h / 2) - 1, w, h)); for (let k = 0; k < 3; k++) hz[x * 3 + k] += (m[k] - hz[x * 3 + k]) * strength; }
+    for (let y = Math.floor(h / 2) - rows; y < h / 2; y++) {
+      const t = strength * Math.exp(-((0.5 - (y + 0.5) / h) * 180) / height) * smooth(0, rows * 0.4, y - (Math.floor(h / 2) - rows));
+      for (let x = 0; x < w; x++) { const m = milk(direction(x, y, w, h)), i = (y * w + x) * 3; for (let k = 0; k < 3; k++) for (const p of [data, painted]) if (p[i + k] < m[k] * 6) p[i + k] += (m[k] - p[i + k]) * t; }
+    }
+    for (let k = 0; k < 3; k++) { horizon[k] = 0; for (let x = 0; x < w; x++) horizon[k] += hz[x * 3 + k] / w; }
+  }
   if (sun) {
     const color = look.kind === 'night' ? MOONLIGHT : sunlight(Math.asin(sun.dir[1]) * DEG);
     const e = (look.sun?.ratio ? lum(...skyE) * look.sun.ratio : lum(...sun.e) * (look.sun?.boost ?? 1)) / lum(...color);
@@ -274,7 +287,7 @@ async function buildSky(id, slug, key) {
   let sunInfo = null;
   if (sun) {
     const e = sun.e.map((v) => v * scale), top = Math.max(...e);
-    sunInfo = { dir: sun.dir.map(round), color: e.map((v) => round(v / top)), intensity: round(top) };
+    if (top > 0.02) sunInfo = { dir: sun.dir.map(round), color: e.map((v) => round(v / top)), intensity: round(top) };
   }
   const info = {
     kind: look.kind, sun: sunInfo, sh: projectSH(light.data, light.w, light.h).map((c) => c.map(round)), horizon: horizon.map((v) => round(v * scale)),
@@ -288,8 +301,9 @@ async function writeRoom(id, img, lightW, look, { credits, tags, key }) {
   const small = { w: lightW, h: lightW / 2, data: shrink(img.data, img.w, img.h, img.w / lightW) };
   const e = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map((n) => lum(...irradiance(small.data, small.w, small.h, n)));
   const scale = Math.PI / (0.5 * e[0] + 0.125 * (e[1] + e[2] + e[3] + e[4]));
-  for (const p of [img, small]) for (let i = 0; i < p.data.length; i += 3) {
-    const m = Math.max(p.data[i], p.data[i + 1], p.data[i + 2]) * scale, f = m > 40 ? (scale * 40) / m : scale;
+  // The picture is clamped much lower than the light: dark walls next to a lamp need the 8 bits for themselves.
+  for (const [p, top] of [[img, look.top ?? 10], [small, 40]]) for (let i = 0; i < p.data.length; i += 3) {
+    const m = Math.max(p.data[i], p.data[i + 1], p.data[i + 2]) * scale, f = m > top ? (scale * top) / m : scale;
     p.data[i] *= f; p.data[i + 1] *= f; p.data[i + 2] *= f;
   }
   const horizon = [0, 0, 0];
@@ -302,15 +316,18 @@ async function buildRoom(id, slug, key) {
   const look = ROOM_LOOK[id];
   const [facts, files] = await Promise.all([api('info', slug), api('files', slug)]);
   const img = readHdr(await download(files.hdri['2k'].hdr, `skies/${slug}_2k.hdr`));
-  if (look.wb) for (let i = 0; i < img.data.length; i++) img.data[i] *= look.wb[i % 3];
+  if (look.saturation) for (let i = 0; i < img.data.length; i += 3) {
+    const l = lum(img.data[i], img.data[i + 1], img.data[i + 2]);
+    for (let k = 0; k < 3; k++) img.data[i + k] = (l + (img.data[i + k] - l) * look.saturation) * look.tint[k];
+  }
   return writeRoom(id, img, LIGHT_W, look, { credits: [credit(slug, facts)], tags: ['indoor', ...facts.categories.filter((t) => t !== 'indoor')], key });
 }
 
 export async function buildSkies(only, { force } = {}) {
   const jobs = [
     ...Object.entries(SKIES).map(([id, slug]) => ({ id, settings: [VERSION, slug, LOOK[id]], run: (key) => buildSky(id, slug, key) })),
-    ...Object.entries(ROOMS).map(([id, slug]) => ({ id, settings: [VERSION, slug, ROOM_LOOK[id]], run: (key) => buildRoom(id, slug, key) })),
-    { id: 'studio', settings: [VERSION, 'studio'], run: (key) => writeRoom('studio', renderStudio(2048, 1024), 1024, { ev: 0, lux: 1500 }, { credits: [], tags: ['studio', 'garage'], key }) },
+    ...Object.entries(ROOMS).map(([id, slug]) => ({ id, settings: [VERSION, slug, ROOM_LOOK[id], 2], run: (key) => buildRoom(id, slug, key) })),
+    { id: 'studio', settings: [VERSION, 'studio', 2], run: (key) => writeRoom('studio', renderStudio(2048, 1024), 1024, { ev: 0, lux: 1500, top: 3 }, { credits: [], tags: ['studio', 'garage'], key }) },
   ];
   for (const j of jobs) {
     if (only && !only.has(j.id)) continue;

@@ -1,10 +1,15 @@
 // Test scene of the renderer page: ground, material balls, a room with a window, foliage, lamps, a moving object and far markers.
 import * as THREE from 'three';
-import type { Engine } from '../src/render/engine';
-import type { ProbeVolumeData } from '../src/sim/api';
+import type { Vec3 } from '../src/core/types';
+import type { Engine, MapLight } from '../src/render/engine';
 import { rng } from '../src/render/noise';
+import type { ProbeVolumeData } from '../src/sim/api';
+import { MATERIAL_ID } from '../src/sim/gen';
+import { simTools } from '../src/sim/tools';
 
-export interface TestScene { root: THREE.Group; boxes: THREE.Box3[]; update(t: number): void }
+/** Box that takes part in the light bake. */
+export interface Solid { box: THREE.Box3; material: number }
+export interface TestScene { root: THREE.Group; solids: Solid[]; update(t: number): void }
 
 /** Cutout leaf cluster drawn on a canvas, with real alpha. */
 function leafAtlas(): THREE.CanvasTexture {
@@ -30,12 +35,12 @@ function leafAtlas(): THREE.CanvasTexture {
 }
 
 export function buildScene(engine: Engine, pick: (...ids: string[]) => string): TestScene {
-  const m = engine.materials, root = new THREE.Group(), boxes: THREE.Box3[] = [];
+  const m = engine.materials, root = new THREE.Group(), solids: Solid[] = [];
   const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
     const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.castShadow = !mat.transparent; root.add(o); return o;
   };
-  const box = (sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, solid = false): THREE.Mesh => {
-    if (solid) boxes.push(new THREE.Box3(new THREE.Vector3(x - sx / 2, y - sy / 2, z - sz / 2), new THREE.Vector3(x + sx / 2, y + sy / 2, z + sz / 2)));
+  const box = (sx: number, sy: number, sz: number, mat: THREE.Material, x: number, y: number, z: number, solid?: keyof typeof MATERIAL_ID): THREE.Mesh => {
+    if (solid) solids.push({ material: MATERIAL_ID[solid], box: new THREE.Box3(new THREE.Vector3(x - sx / 2, y - sy / 2, z - sz / 2), new THREE.Vector3(x + sx / 2, y + sy / 2, z + sz / 2)) });
     return mesh(new THREE.BoxGeometry(sx, sy, sz), mat, x, y, z);
   };
 
@@ -59,24 +64,24 @@ export function buildScene(engine: Engine, pick: (...ids: string[]) => string): 
   // Room: 6 x 3 x 5 m, door towards +z, window towards +x, white plaster and a red wall that should colour the light.
   const plaster = m.material(pick('white_plaster_02', 'painted_plaster_wall', 'beige_wall_001', concrete), { variation: 0.5, scale: 2 }), red = m.plain({ color: '#a03024', roughness: 0.85 });
   const X = -9, Z = -3, W = 6, H = 3, D = 5, T = 0.22;
-  box(W, 0.1, D, m.material(pick('oak_planks', 'laminate_floor_02', 'wood_floor', concrete), { scale: 1.5 }), X, 0.05, Z, true);
-  box(W + 2 * T, T, D + 2 * T, plaster, X, H + T / 2, Z, true);
-  box(T, H, D, red, X - W / 2 - T / 2, H / 2, Z, true);
-  box(W + 2 * T, H, T, plaster, X, H / 2, Z - D / 2 - T / 2, true);
-  box(2.2, H, T, plaster, X - W / 2 + 1.1 - T, H / 2, Z + D / 2 + T / 2, true); box(2.6, H, T, plaster, X + W / 2 - 1.3 + T, H / 2, Z + D / 2 + T / 2, true); box(W, 0.8, T, plaster, X, H - 0.4, Z + D / 2 + T / 2, true);
-  box(T, 0.9, D, plaster, X + W / 2 + T / 2, 0.45, Z, true); box(T, 0.6, D, plaster, X + W / 2 + T / 2, H - 0.3, Z, true);
-  box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z - D / 2 + 0.7, true); box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z + D / 2 - 0.7, true);
-  box(1.6, 0.06, 0.8, m.material(pick('oak_veneer_01', 'plywood', concrete), { scale: 1 }), X - 0.6, 0.78, Z - 1.2, true);
+  box(W, 0.1, D, m.material(pick('oak_planks', 'laminate_floor_02', 'wood_floor', concrete), { scale: 1.5 }), X, 0.05, Z, 'wood');
+  box(W + 2 * T, T, D + 2 * T, plaster, X, H + T / 2, Z, 'concrete');
+  box(T, H, D, red, X - W / 2 - T / 2, H / 2, Z, 'brick');
+  box(W + 2 * T, H, T, plaster, X, H / 2, Z - D / 2 - T / 2, 'concrete');
+  box(2.2, H, T, plaster, X - W / 2 + 1.1 - T, H / 2, Z + D / 2 + T / 2, 'concrete'); box(2.6, H, T, plaster, X + W / 2 - 1.3 + T, H / 2, Z + D / 2 + T / 2, 'concrete'); box(W, 0.8, T, plaster, X, H - 0.4, Z + D / 2 + T / 2, 'concrete');
+  box(T, 0.9, D, plaster, X + W / 2 + T / 2, 0.45, Z, 'concrete'); box(T, 0.6, D, plaster, X + W / 2 + T / 2, H - 0.3, Z, 'concrete');
+  box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z - D / 2 + 0.7, 'concrete'); box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z + D / 2 - 0.7, 'concrete');
+  box(1.6, 0.06, 0.8, m.material(pick('oak_veneer_01', 'plywood', concrete), { scale: 1 }), X - 0.6, 0.78, Z - 1.2, 'wood');
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) box(0.05, 0.75, 0.05, m.plain({ color: '#222', metalness: 1, roughness: 0.4 }), X - 0.6 + a * 0.74, 0.4, Z - 1.2 + b * 0.34);
   mesh(new THREE.SphereGeometry(0.16, 32, 20), looks[4]!, X - 0.9, 0.97, Z - 1.2); mesh(new THREE.SphereGeometry(0.16, 32, 20), looks[1]!, X - 0.45, 0.97, Z - 1.1);
-  box(0.6, 0.6, 0.6, m.plain({ color: '#3b6ea8', roughness: 0.6 }), X + 1.8, 0.4, Z - 1.4, true);
+  box(0.6, 0.6, 0.6, m.plain({ color: '#3b6ea8', roughness: 0.6 }), X + 1.8, 0.4, Z - 1.4, 'fabric');
   box(0.02, 1.5, 2.2, m.plain({ color: '#cfe4e8', roughness: 0.02, transparent: true, opacity: 0.08 }), X + W / 2 + T / 2, 1.65, Z);
 
   // Wall with vertex dirt, containers and a gate with LED tube.
   const back = new THREE.BoxGeometry(10, 3.2, 0.3, 40, 12, 1), n = back.attributes.position!.count, wear = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const y = back.attributes.position!.getY(i) + 1.6, x = Math.abs(back.attributes.position!.getX(i)); wear.set([Math.max(0, 1 - y / 0.5), Math.max(y > 3.15 ? 1 : 0, x > 4.95 ? 1 : 0), 0.5], i * 3); }
   back.setAttribute('aWear', new THREE.BufferAttribute(wear, 3));
-  mesh(back, m.material(wall, {}), 5, 1.6, -7); boxes.push(new THREE.Box3(new THREE.Vector3(0, 0, -7.15), new THREE.Vector3(10, 3.2, -6.85)));
+  mesh(back, m.material(wall, {}), 5, 1.6, -7); solids.push({ material: MATERIAL_ID.brick, box: new THREE.Box3(new THREE.Vector3(0, 0, -7.15), new THREE.Vector3(10, 3.2, -6.85)) });
   for (let i = 0; i < 3; i++) box(6, 2.6, 2.4, m.plain({ color: ['#2c5a78', '#a8482a', '#d5d2c8'][i]!, roughness: 0.55, metalness: 0.2 }), 16 + (i % 2) * 1.2, 1.3 + (i > 1 ? 2.6 : 0), -8 - (i % 2) * 3.4);
   const led = m.plain({ color: '#101010', emissive: '#18a0ff', emissiveIntensity: 7 }), hot = m.plain({ color: '#101010', emissive: '#ff2a18', emissiveIntensity: 7 });
   const gate = (x: number, z: number, mat: THREE.Material) => {
@@ -128,56 +133,50 @@ export function buildScene(engine: Engine, pick: (...ids: string[]) => string): 
   spinner.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.7, 12).translate(0, -0.85, 0), steel));
 
   engine.scene.add(root);
-  return { root, boxes, update: (t) => { bar.rotation.y = t * 1.6; } };
+  return { root, solids, update: (t) => { bar.rotation.y = t * 1.6; } };
 }
 
-/** Small probe baker for this page: rays against the boxes of the room, sky from its SH, sun with shadow, two bounces. */
-export function bakeRoom(engine: Engine, boxes: THREE.Box3[], sh: number[][]): ProbeVolumeData {
-  const min: [number, number, number] = [-12.4, 0.15, -6], max: [number, number, number] = [-5.4, 3.0, 0.2], dims: [number, number, number] = [15, 7, 14];
-  const N = dims[0] * dims[1] * dims[2], s3 = new THREE.SphericalHarmonics3(), sun = engine.sun;
-  sh.forEach((c, i) => s3.coefficients[i]!.set(c[0]!, c[1]!, c[2]!));
-  const rays: THREE.Vector3[] = [], K = 160;
-  for (let i = 0; i < K; i++) { const y = 1 - (2 * i + 1) / K, r = Math.sqrt(1 - y * y), a = i * 2.399963; rays.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r)); }
-  const hit = (o: THREE.Vector3, d: THREE.Vector3): [number, number] => { // distance, axis * 2 + side
-    let best = 1e9, f = -1;
-    const O = [o.x, o.y, o.z], V = [d.x, d.y, d.z];
+/** Bounce light of the room from the real baker. */
+export async function bakeRoom(engine: Engine, solids: Solid[], lamps: MapLight[]): Promise<ProbeVolumeData> {
+  // Samples fall into the middle of the walls, where the baker marks them. A sample close to a surface would step out to the wrong side.
+  const cell: Vec3 = [0.4147, 0.395, 0.4015], dims: Vec3 = [20, 10, 18], min: Vec3 = [-12.11 - 2 * cell[0], -0.05, -5.61 - 2 * cell[2]];
+  const byMaterial = new Map<number, THREE.Box3[]>();
+  for (const s of solids) byMaterial.set(s.material, [...(byMaterial.get(s.material) ?? []), s.box]);
+  byMaterial.set(MATERIAL_ID.dirt, [new THREE.Box3(new THREE.Vector3(-60, -1, -60), new THREE.Vector3(60, 0, 60))]);
+  const meshes = [...byMaterial].map(([material, boxes]) => {
+    const positions: number[] = [], indices: number[] = [];
     for (const b of boxes) {
-      const lo = [b.min.x, b.min.y, b.min.z], hi = [b.max.x, b.max.y, b.max.z];
-      let t0 = 1e-3, t1 = best, face = -1;
-      for (let k = 0; k < 3 && t0 < t1; k++) { const i = 1 / V[k]!; let a = (lo[k]! - O[k]!) * i, c = (hi[k]! - O[k]!) * i, side = 0; if (a > c) { const s = a; a = c; c = s; side = 1; } if (a > t0) { t0 = a; face = k * 2 + side; } if (c < t1) t1 = c; }
-      if (t0 < t1 && face >= 0 && t0 < best) { best = t0; f = face; }
+      const base = positions.length / 3;
+      for (let i = 0; i < 8; i++) positions.push(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z);
+      indices.push(...[0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5].map((v) => v + base));
     }
-    if (d.y < 0) { const t = -o.y / d.y; if (t > 1e-3 && t < best) { best = t; f = 2; } }
-    return [best, f];
-  };
-  let cur = new Float32Array(N * 12);
-  const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), rad = new THREE.Vector3();
-  const at = (v: Float32Array, w: THREE.Vector3, nn: THREE.Vector3, out: number[]): void => {
-    const i = [w.x, w.y, w.z].map((x, k) => Math.round(THREE.MathUtils.clamp((x - min[k]!) / (max[k]! - min[k]!), 0, 1) * (dims[k]! - 1)));
-    const o = ((i[2]! * dims[1] + i[1]!) * dims[0] + i[0]!) * 12;
-    for (let c = 0; c < 3; c++) out[c] = Math.max(0, v[o + c * 4]! + v[o + c * 4 + 1]! * nn.x + v[o + c * 4 + 2]! * nn.y + v[o + c * 4 + 3]! * nn.z);
-  };
-  const e = [0, 0, 0];
-  for (let pass = 0; pass < 3; pass++) {
-    const next = new Float32Array(N * 12);
-    for (let z = 0, i = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++, i++) {
-      p.set(min[0] + ((max[0] - min[0]) * x) / (dims[0] - 1), min[1] + ((max[1] - min[1]) * y) / (dims[1] - 1), min[2] + ((max[2] - min[2]) * z) / (dims[2] - 1));
-      for (const d of rays) {
-        const [t, f] = hit(p, d);
-        if (f < 0) { s3.getAt(d, rad); rad.max(new THREE.Vector3()); } else {
-          n.set(0, 0, 0).setComponent(f >> 1, f & 1 ? 1 : -1); if (f === 2) n.set(0, 1, 0);
-          q.copy(p).addScaledVector(d, t - 0.02);
-          const alb = Math.abs(q.x + 12) < 0.1 ? [0.35, 0.03, 0.017] : q.y < 0.12 ? [0.28, 0.2, 0.13] : [0.6, 0.58, 0.53];
-          at(cur, q.addScaledVector(n, 0.2), n, e);
-          const c = n.dot(sun.dir), lit = sun.visible && c > 0 && hit(q, sun.dir)[1] < 0 ? c / Math.PI : 0;
-          rad.set(alb[0]! * (e[0]! + sun.color.r * lit), alb[1]! * (e[1]! + sun.color.g * lit), alb[2]! * (e[2]! + sun.color.b * lit));
-        }
-        // Irradiance / pi from radiance: L0 mean, L1 weighted with 2.
-        for (let c = 0; c < 3; c++) { const r = rad.getComponent(c) / K, o = i * 12 + c * 4; next[o]! += r; next[o + 1]! += 2 * r * d.x; next[o + 2]! += 2 * r * d.y; next[o + 3]! += 2 * r * d.z; }
+    return { material, positions: new Float32Array(positions), indices: new Uint32Array(indices) };
+  });
+  const sun = engine.sun, k = engine.lampScale;
+  const volume = await simTools().bake({ meshes, dynamics: [] }, {
+    min, cell, dims, rays: 512, bounces: 3, sunDir: sun.dir.toArray(), sunColor: sun.visible ? (sun.color.toArray() as Vec3) : [0, 0, 0], skySh: engine.environmentSh,
+    // A negative range says that the renderer draws the direct light itself.
+    points: lamps.filter((l) => l.type === 'point').map((l) => ({ pos: l.pos.toArray(), color: [l.color.r * k, l.color.g * k, l.color.b * k], range: -l.range })),
+  });
+  fillMarked(volume);
+  return volume;
+}
+
+/** Probes inside walls that the baker left marked (negative L0) take the darkest valid neighbour, so no light leaks through. */
+function fillMarked(v: ProbeVolumeData): void {
+  const [X, Y, Z] = v.dims, bad = (i: number): boolean => v.r[i * 4]! > 0x8000, { fromHalfFloat: unpack } = THREE.DataUtils;
+  for (let round = 0; round < 8; round++) {
+    const next: [number, number][] = [];
+    for (let z = 0, i = 0; z < Z; z++) for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++, i++) {
+      if (!bad(i)) continue;
+      let best = -1, low = Infinity;
+      for (let c = 0; c < 27; c++) {
+        const a = x + (c % 3) - 1, b = y + (Math.floor(c / 3) % 3) - 1, d = z + Math.floor(c / 9) - 1, j = (d * Y + b) * X + a;
+        if (a >= 0 && b >= 0 && d >= 0 && a < X && b < Y && d < Z && !bad(j) && unpack(v.g[j * 4]!) < low) { best = j; low = unpack(v.g[j * 4]!); }
       }
+      if (best >= 0) next.push([i, best]);
     }
-    cur = next;
+    if (!next.length) return;
+    for (const [i, j] of next) for (const t of [v.r, v.g, v.b]) t.copyWithin(i * 4, j * 4, j * 4 + 4);
   }
-  const pack = (c: number): Uint16Array => { const a = new Uint16Array(N * 4); for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) a[i * 4 + k] = THREE.DataUtils.toHalfFloat(cur[i * 12 + c * 4 + k]!); return a; };
-  return { min, max, dims, r: pack(0), g: pack(1), b: pack(2) };
 }

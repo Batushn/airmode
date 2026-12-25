@@ -16,9 +16,8 @@ export const PRESETS: Record<string, Preset> = {
       ],
       layers: [
         { texture: 'leafy_grass', grass: 1 },
-        { texture: 'sparse_grass', mask: 'noise', noise: 0.5, grass: 0.6 },
-        { texture: 'withered_grass', mask: 'noise', noise: 0.3, grass: 0.7 },
-        { texture: 'forrest_ground_01', mask: 'flow', noise: 0.5 },
+        { texture: 'sparse_grass', mask: 'noise', noise: 0.5, grass: 0.8 },
+        { texture: 'withered_grass', mask: 'noise', noise: 0.15, grass: 0.7, tint: '#c3c08c' },
         { texture: 'gravel_ground_01', mask: 'path', noise: 0.6 },
       ],
     },
@@ -38,7 +37,6 @@ export const PRESETS: Record<string, Preset> = {
         { op: 'ridged', amp: 520, freq: 0.0011, octaves: 9, gain: 0.5, sharpness: 1.3, seed: 7, warp: 0.35 },
         { op: 'fbm', amp: 60, freq: 0.0024, octaves: 7, seed: 12, warp: 0.3 },
         { op: 'erode', iterations: 60, strength: 0.8, seed: 3 },
-        { op: 'thermal', iterations: 12, angle: 44 },
       ],
       layers: [
         { texture: 'sparse_grass', grass: 0.6 },
@@ -165,7 +163,7 @@ export const PRESETS: Record<string, Preset> = {
   },
   snow: {
     env: { sky: 'overcast', weather: { type: 'snow', amount: 0.5 } },
-    water: { y: 0, wave: 0, kind: 'lake', color: '#1d3f4a', clarity: 5, frozen: true } as WaterDef,
+    water: { y: 0, wave: 0, kind: 'lake', color: '#1d3f4a', clarity: 5, frozen: true },
     terrain: {
       size: 512, resolution: 513, horizon: 'forest',
       ops: [

@@ -1,27 +1,27 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
 import { app } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
-import { flying, hud } from '../hud-state';
+import { flying, hud, touching } from '../hud-state';
 import { IconButton, navEnabled } from '../kit';
 import { Countdown, Crash, Freestyle, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Warnings } from './flight';
 import { Loading } from './loading';
 import { LostController, PauseMenu, PhotoBar, ReplayBar, Result, TouchButtons } from './menus';
 
 /** The in-game interface. The engine canvas is behind it. */
-export function GameLayer({ tune }: { tune?: () => ComponentChildren }) {
+export function GameLayer() {
   const touch = useRef<HTMLDivElement>(null);
   const isFlying = flying.value && !paused.value, loading = !!hud.loading.value, replay = loading ? null : app.replayer;
   useEffect(() => { navEnabled.value = !isFlying || !!replay; return () => { navEnabled.value = true; }; }, [isFlying, replay]);
-  const wantsTouch = !loading && !replay && matchMedia('(pointer: coarse)').matches;
+  // Menus and the photo camera need the whole screen for themselves.
+  const wantsTouch = !replay && isFlying && matchMedia('(any-pointer: coarse)').matches;
   useEffect(() => { if (!wantsTouch || !touch.current) return; app.input.touch.attach(touch.current); return () => app.input.touch.detach(); }, [wantsTouch]);
   if (loading) return <Loading />;
   if (replay) return <ReplayBar r={replay} />;
   const show = hud.visible.value && settings.value.interface.hud && !hud.result.value && !hud.photo.value;
   return (
-    <div class="hud" data-paused={paused.value || undefined}>
-      <div ref={touch} class="hud-touch" />
+    <div class="hud" data-paused={paused.value || !!hud.result.value || undefined}>
+      {wantsTouch && <div ref={touch} class="hud-touch" />}
       {show && <>
         <div class="hud-top"><RaceClock /><LapToast /><Freestyle /><RaceHint /></div>
         <LessonPanel />
@@ -30,9 +30,9 @@ export function GameLayer({ tune }: { tune?: () => ComponentChildren }) {
       </>}
       {hud.visible.value && <Warnings />}
       <StatsOverlay />
-      <TouchButtons />
+      {touching.value && isFlying && <TouchButtons />}
       {hud.source.value === 'mouse' && isFlying && <IconButton class="hud-pause" icon="pause" label={t(L('Pause', 'Duraklat'))} onClick={() => app.input.trigger('pause')} />}
-      {paused.value && !hud.result.value && !hud.lostController.value && <PauseMenu tune={tune} />}
+      {paused.value && !hud.result.value && !hud.lostController.value && <PauseMenu />}
       {hud.result.value && <Result />}
       {hud.photo.value && <PhotoBar />}
       <LostController />

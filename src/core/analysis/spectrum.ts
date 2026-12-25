@@ -103,6 +103,8 @@ export function throttleMap(log: FlightLog, x: Float32Array, mask: Uint8Array | 
 export interface OrderAnalysis {
   /** Average spectrum of the bins that were not near a motor harmonic: frame resonances and sensor noise stay visible here. */
   residual: Spectrum;
+  /** Average power in the bins the first motor harmonic was in: what the frame makes of the shaking of the motors. NaN where they never turned at that speed. */
+  driven: Float64Array;
   /** Noise power above `from` Hz near motor harmonics as a share of all noise power there, 0..1. */
   motorShare: number;
   /** RMS near harmonic 1, 2 and 3. */
@@ -122,6 +124,8 @@ export function orders(log: FlightLog, x: Float32Array, mask: Uint8Array | null,
   const df = log.hz / size;
   const sum = new Float64Array(half + 1);
   const cnt = new Float64Array(half + 1);
+  const driven = new Float64Array(half + 1);
+  const passes = new Float64Array(half + 1);
   const seen: number[] = [];
   const h = [0, 0, 0];
   let all = 0;
@@ -143,12 +147,13 @@ export function orders(log: FlightLog, x: Float32Array, mask: Uint8Array | null,
       all += p[k];
       if (hit[k]) { near += p[k]; h[hit[k] - 1] += p[k]; }
     }
-    for (let k = 0; k <= half; k++) if (!hit[k]) { sum[k] += p[k]; cnt[k]++; }
+    for (let k = 0; k <= half; k++) { if (!hit[k]) { sum[k] += p[k]; cnt[k]++; } else if (hit[k] === 1) { driven[k] += p[k]; passes[k]++; } }
     segments++;
   });
   if (!segments) return null;
+  for (let k = 0; k <= half; k++) driven[k] = passes[k] >= 3 ? driven[k] / passes[k] : NaN;
   // Bins that are nearly always covered by a harmonic have no honest residual value: interpolate from the neighbours.
-  const need = Math.max(1, segments * 0.05);
+  const need = Math.max(1, segments * 0.12);
   let last = 0;
   for (let k = 0; k <= half; k++) {
     if (cnt[k] >= need) {
@@ -161,7 +166,37 @@ export function orders(log: FlightLog, x: Float32Array, mask: Uint8Array | null,
   seen.sort((a, b) => a - b);
   const q = (f: number): number => seen[Math.min(seen.length - 1, Math.floor(f * seen.length))];
   const rms = (v: number): number => Math.sqrt((v / segments) * df);
-  return { residual: { df, psd: sum, segments }, motorShare: all > 0 ? near / all : 0, harmonicRms: [rms(h[0]), rms(h[1]), rms(h[2])], range: [q(0.1), q(0.9)] };
+  return { residual: { df, psd: sum, segments }, driven, motorShare: all > 0 ? near / all : 0, harmonicRms: [rms(h[0]), rms(h[1]), rms(h[2])], range: [q(0.1), q(0.9)] };
+}
+
+/**
+ * Frequencies the frame answers to. The motors sweep through them with every throttle move: where the line of the motors swells and fades
+ * again there is a resonance, no matter how long the pilot stayed at that throttle.
+ */
+export function drivenPeaks(o: OrderAnalysis, f0: number, f1: number, prominence = 5): { hz: number; prominence: number }[] {
+  const { df } = o.residual;
+  const n = o.driven.length;
+  const y = new Float64Array(n).fill(NaN);
+  const wide = Math.max(1, Math.round(8 / df));
+  for (let k = Math.ceil(f0 / df); k < n && k * df <= f1; k++) {
+    let s = 0;
+    let c = 0;
+    for (let j = k - wide; j <= k + wide; j++) if (o.driven[j] > 0) { s += db(o.driven[j]); c++; }
+    if (c > wide) y[k] = s / c;
+  }
+  const out: { hz: number; prominence: number }[] = [];
+  const reach = Math.round(70 / df);
+  for (let k = 1; k < n - 1; k++) {
+    if (!(y[k] >= y[k - 1]) || !(y[k] >= y[k + 1])) continue;
+    // Both flanks have to be seen: how far does the line fall before it rises above this top again?
+    let left = 0;
+    let right = 0;
+    for (let j = k - 1; j >= k - reach && y[j] <= y[k]; j--) left = Math.max(left, y[k] - y[j]);
+    for (let j = k + 1; j <= k + reach && y[j] <= y[k]; j++) right = Math.max(right, y[k] - y[j]);
+    const p = Math.min(left, right);
+    if (p >= prominence) out.push({ hz: k * df, prominence: p });
+  }
+  return out.sort((a, b) => b.prominence - a.prominence);
 }
 
 export interface Peak { hz: number; /** density at the top, dB */ db: number; /** height over the surrounding noise floor, dB */ prominence: number; /** RMS of the peak */ rms: number }

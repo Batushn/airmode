@@ -5,7 +5,7 @@ import { bestFor, bestTimes, route, setSetting, settings } from '../../core/stor
 import { allDrones, allMaps, currentDrone, launch, type MapInfo } from '../content';
 import { Button, EmptyState, List, SegmentedControl, Select, Tag, Toggle } from '../kit';
 import { CoursePlan, MapPicture, MedalMark, MedalScale } from '../lib/course';
-import { CATEGORY, date, delta, medalFor, MEDALS, time } from '../lib/format';
+import { CATEGORY, date, delta, medalFor, MEDAL, MEDALS, time } from '../lib/format';
 import { Screen } from '../shell';
 import { useMapDef } from './maps';
 
@@ -24,7 +24,7 @@ export function Races() {
         <div class="races-list" data-hit>
           <List label={t(L('Courses', 'Parkurlar'))} items={rows} value={row.id} onChange={setId} onActivate={(_, r) => start(r)} render={(r) => {
             const b = bestFor(r.map.id, r.course.id)?.time, medal = medalFor(b, r.course.medals), next = [...MEDALS].reverse().find((k) => b === undefined || b > r.course.medals[k]);
-            return <span class="race-row"><MedalMark medal={medal} size={1.5} /><span><b>{t(r.map.name)}</b><small>{t(r.course.name)}</small></span><span class="t-num race-best">{b === undefined ? '' : time(b)}</span><span class="t-num race-gap">{b !== undefined && next ? delta(r.course.medals[next] - b, 2) : ''}</span></span>;
+            return <span class="race-row"><MedalMark medal={medal} size={1.5} /><span><b>{t(r.map.name)}</b><small>{t(r.course.name)}</small></span><span class="t-num race-best">{b === undefined ? '' : time(b)}</span><span class="race-gap" title={next && t(L('To {m}', '{m} için'), { m: t(MEDAL[next]).toLowerCase() })}>{b !== undefined && next && <><span class="t-num">{delta(r.course.medals[next] - b, 2)}</span><MedalMark medal={next} size={.9} /></>}</span></span>;
           }} />
         </div>
         <Detail key={row.id} row={row} start={() => start()} />

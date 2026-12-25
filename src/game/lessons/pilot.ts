@@ -45,7 +45,13 @@ function speedProfile(t: Track, speed: number, lat: number, accel: number, start
 }
 
 export interface PilotOut extends Sticks { arm: boolean }
-export interface AutoPilotOptions { rates?: RateInverse; hover: number; /** INPUT.mode */ mode?: number; angle_limit?: number; ground?: GroundFn }
+export interface AutoPilotOptions {
+  rates?: RateInverse; hover: number;
+  /** Stick for a specific thrust in m/s2 along the body axis. Without it the simple model of the demo craft is used. */
+  thrust?: (a: number) => number;
+  /** INPUT.mode */
+  mode?: number; angle_limit?: number; ground?: GroundFn;
+}
 
 export class AutoPilot {
   readonly out: PilotOut = { roll: 0, pitch: 0, yaw: 0, throttle: 0, arm: false };
@@ -54,10 +60,11 @@ export class AutoPilot {
   private index = 0;
   private opT = 0;
   private fresh = true;
-  private hover: number;
-  private readonly rates: RateInverse;
-  private readonly limit: number;
+  private hover = 0.3;
+  private rates: RateInverse = defaultRateInverse;
+  private limit = 60;
   private readonly ground: GroundFn;
+  private lift: (a: number) => number = (a) => this.hover * Math.pow(a / G, 1 / 1.6);
   // op state
   private track: Track | null = null;
   private profile: Float32Array | null = null;
@@ -69,15 +76,26 @@ export class AutoPilot {
   private spin = 0;
   private readonly plane: Vec3 = [0, 0, 0];
   private vint = 0;
+  /** Real thrust relative to the table: air from the side, a sagging battery and drag all end up here. Learned in flight. */
+  private gain = 1;
+  private asked = G;
+  private want = 0;
+  private readonly before: Vec3 = [0, 0, 0];
   private readonly a: Vec3 = [0, 0, 0];
   private readonly q: Vec3 = [0, 0, 0];
   private readonly q2: Vec3 = [0, 0, 0];
   private readonly tan: Vec3 = [0, 0, 0];
   private readonly tan2: Vec3 = [0, 0, 0];
 
-  constructor(o: AutoPilotOptions) {
-    this.rates = o.rates ?? defaultRateInverse; this.hover = o.hover; this.mode = o.mode ?? 0; this.limit = o.angle_limit ?? 60; this.ground = o.ground ?? (() => 0);
+  constructor(o: AutoPilotOptions) { this.mode = o.mode ?? 0; this.ground = o.ground ?? (() => 0); this.configure(o); }
+  /** Another drone or another tune under the same program. */
+  configure(o: Partial<AutoPilotOptions>): void {
+    if (o.rates) this.rates = o.rates;
+    if (o.hover) this.hover = o.hover;
+    if (o.thrust) this.lift = o.thrust;
+    if (o.angle_limit) this.limit = o.angle_limit;
   }
+  get hoverThrottle(): number { return this.hover; }
   get done(): boolean { return this.index >= this.ops.length; }
   /** Current operation, for diagnostics. */
   get op(): DemoOp | undefined { return this.ops[this.index]; }
@@ -86,6 +104,7 @@ export class AutoPilot {
 
   update(f: Flight, dt: number): PilotOut {
     const op = this.ops[this.index];
+    this.learn(f, dt);
     if (!op) {
       if (this.out.arm && !f.landed && f.agl > 0.12) this.station(f, this.hold, this.heading, dt);
       else { this.out.roll = this.out.pitch = this.out.yaw = this.out.throttle = 0; }
@@ -93,13 +112,28 @@ export class AutoPilot {
     }
     if (this.fresh) { this.begin(op, f); this.fresh = false; }
     this.opT += dt;
-    if (this.fly(op, f, dt)) {
+    const o = this.out, r0 = o.roll, p0 = o.pitch, y0 = o.yaw, t0 = o.throttle, done = this.fly(op, f, dt);
+    // Fingers have inertia. Without it the radio sends spikes and the motors answer them
+    if (op.do !== 'sticks' && f.armed) {
+      const k = Math.min(1, dt / 0.022);
+      o.roll = r0 + (o.roll - r0) * k; o.pitch = p0 + (o.pitch - p0) * k; o.yaw = y0 + (o.yaw - y0) * k; o.throttle = t0 + (o.throttle - t0) * Math.min(1, dt / 0.03);
+    }
+    if (done) {
       this.index++; this.opT = 0; this.fresh = true;
       if (this.done) { this.hold[0] = f.x; this.hold[1] = f.y; this.hold[2] = f.z; this.heading = f.heading; }
     }
     return this.out;
   }
 
+  /** Compares the thrust it asked for with the acceleration that came. */
+  private learn(f: Flight, dt: number): void {
+    const b = this.before, ax = (f.vx - b[0]) / dt, ay = (f.vy - b[1]) / dt + G, az = (f.vz - b[2]) / dt, got = ax * f.ux + ay * f.uy + az * f.uz;
+    b[0] = f.vx; b[1] = f.vy; b[2] = f.vz;
+    if (this.want > 3) this.asked += (this.want - this.asked) * Math.min(1, dt / 0.05);
+    if (f.contact || !f.armed) this.gain = 1;
+    else if (this.want > 3 && got > 0 && got < 150 && Math.abs(f.wr) + Math.abs(f.wp) < 160) this.gain = clamp(this.gain + (clamp((this.gain * got) / this.asked, 0.4, 2.5) - this.gain) * Math.min(1, dt / 0.35), 0.6, 1.9);
+    this.want = 0;
+  }
   private begin(op: DemoOp, f: Flight): void {
     this.acc = 0; this.phase = 0; this.s = 0; this.spin = 0;
     this.heading = f.heading;
@@ -110,6 +144,7 @@ export class AutoPilot {
       this.phase = d < 1.2 || f.hspeed > 3 ? 1 : 0;
       this.profile = speedProfile(t, op.speed, Math.max(5, op.speed * 1.35), (op.do === 'fly' ? op.accel : 9) ?? 5, this.phase ? f.speed : 1.5, op.do === 'fly' && (op.stop ?? false));
     }
+    if (op.do === 'follow') this.track = makeTrack(op.path, this.ground);
     if (op.do === 'loop') { const [x, z] = headingDir(op.heading); this.plane[0] = -z; this.plane[1] = 0; this.plane[2] = x; this.heading = op.heading; }
   }
 
@@ -117,7 +152,8 @@ export class AutoPilot {
     const o = this.out;
     switch (op.do) {
       case 'wait': if (o.arm && f.agl > 0.12) this.station(f, this.hold, this.heading, dt); else o.roll = o.pitch = o.yaw = o.throttle = 0; return this.opT >= op.s;
-      case 'arm': o.arm = true; o.roll = o.pitch = o.yaw = o.throttle = 0; return f.armed && this.opT > 0.3;
+      // The switch has to go off once when an attempt was refused
+      case 'arm': o.arm = f.armed || this.opT % 0.8 > 0.1; o.roll = o.pitch = o.yaw = o.throttle = 0; return f.armed && this.opT > 0.3;
       case 'disarm': o.arm = false; o.roll = o.pitch = o.yaw = o.throttle = 0; return this.opT > 0.3;
       case 'sticks': {
         const v = sampleKeys(op.keys, this.opT, o);
@@ -139,7 +175,7 @@ export class AutoPilot {
       }
       case 'recover': {
         // Upright first, and only as much throttle as helps
-        this.a[0] = clamp(-f.vx * 0.8, -4, 4); this.a[2] = clamp(-f.vz * 0.8, -4, 4); this.a[1] = G + clamp((op.do === 'recover' ? -f.vy : 0) * 3, -3, 26);
+        this.a[0] = clamp(-f.vx * 0.8, -4, 4); this.a[2] = clamp(-f.vz * 0.8, -4, 4); this.a[1] = G + clamp(-f.vy * 3, -3, 26);
         this.attitude(f, this.a, f.heading, dt);
         if (f.uy < 0.3) o.throttle = 0;
         return this.opT >= op.s;
@@ -159,8 +195,8 @@ export class AutoPilot {
         this.thrust(Math.abs(f.uy) > 0.97 ? 0.5 : op.accel);
         return this.opT >= op.s;
       }
-      case 'punch': this.a[0] = 0; this.a[1] = 1; this.a[2] = 0; this.attitude(f, this.a, this.heading, dt); o.throttle = op.throttle; return this.opT >= op.s;
-      case 'rates': o.roll = this.rates(0, op.roll ?? 0); o.pitch = this.rates(1, op.pitch ?? 0); o.yaw = this.rates(2, op.yaw ?? 0); o.throttle = op.throttle; return this.opT >= op.s;
+      case 'punch': this.a[0] = 0; this.a[1] = 1; this.a[2] = 0; this.attitude(f, this.a, this.heading, dt); o.throttle = this.raw(op.throttle); return this.opT >= op.s;
+      case 'rates': o.roll = this.rates(0, op.roll ?? 0); o.pitch = this.rates(1, op.pitch ?? 0); o.yaw = this.rates(2, op.yaw ?? 0); o.throttle = this.raw(op.throttle); return this.opT >= op.s;
       case 'rotate': {
         const w = op.axis === 'roll' ? f.wr : op.axis === 'pitch' ? f.wp : f.wy;
         this.acc += w * dt;
@@ -168,9 +204,10 @@ export class AutoPilot {
         const lead = Math.abs(w) * 0.045;
         const r = Math.sign(op.deg) * clamp((left - lead) * 14, 60, op.rate);
         o.roll = op.axis === 'roll' ? this.rates(0, r) : 0; o.pitch = op.axis === 'pitch' ? this.rates(1, r) : 0; o.yaw = op.axis === 'yaw' ? this.rates(2, r) : this.rates(2, op.yaw ?? 0);
-        o.throttle = op.throttle;
+        o.throttle = this.raw(op.throttle);
         return left <= lead + 4;
       }
+      case 'follow': return this.chase(op, f, dt);
       case 'race': case 'fly': return this.follow(op.do === 'fly' ? op.look : undefined, f, dt);
       case 'loop': return this.loop(op, f, dt);
       case 'land': {
@@ -185,14 +222,14 @@ export class AutoPilot {
     }
   }
 
-  /** Position hold with the given vertical speed. */
+  /** Flies to a point and holds it, with the given vertical speed. */
   private station(f: Flight, at: Vec3, heading: number, dt: number, vy = 0): void {
-    let ex = at[0] - f.x, ez = at[2] - f.z;
-    const d = Math.hypot(ex, ez), m = 2.2;
-    if (d > m) { ex *= m / d; ez *= m / d; }
+    const ex = at[0] - f.x, ez = at[2] - f.z, d = Math.hypot(ex, ez);
+    // Far away: as fast as it can still stop; close: proportional
+    const k = d > 0.01 ? Math.min(d * 1.15, Math.sqrt(d * 6), this.mode === 1 ? 5 : 7) / d : 0;
     this.vint = clamp(this.vint + (at[1] - f.y + (vy - f.vy) * 0.3) * dt * 1.2, -3, 3);
-    this.a[0] = ex * 2.6 - f.vx * 2.7;
-    this.a[2] = ez * 2.6 - f.vz * 2.7;
+    this.a[0] = clamp((ex * k - f.vx) * 2.6, -9, 9);
+    this.a[2] = clamp((ez * k - f.vz) * 2.6, -9, 9);
     this.a[1] = G + clamp((at[1] - f.y) * 4, -5, 7) + (vy - f.vy) * 3.2 + this.vint;
     this.attitude(f, this.a, heading, dt);
   }
@@ -226,10 +263,25 @@ export class AutoPilot {
     if (look === undefined || look === 'path') { const q = t.tangent(this.s + Math.max(1, v * 0.22), this.tan2); if (Math.hypot(q[0], q[2]) > 0.25) head = compass(q[0], q[2]); }
     else if (typeof look === 'number') head = look;
     else head = compass(look[0] - f.x, look[2] - f.z);
-    this.spin = clamp(wrap180(head - this.heading) / Math.max(dt, 1e-3), -250, 250);
+    const turn = wrap180(head - this.heading) / Math.max(dt, 1e-3);
+    if (Math.abs(turn) < 600) this.spin += (clamp(turn, -250, 250) - this.spin) * Math.min(1, dt / 0.12);
     this.heading = head;
-    this.attitude(f, this.a, head, dt, Math.abs(this.spin) < 240 ? this.spin * 0.7 : 0);
+    this.attitude(f, this.a, head, dt, this.spin * 0.8);
     return this.s >= t.length - 0.6 || this.opT > 240;
+  }
+  /** Behind a moving target, nose on it. The target starts like the one of the tracking goal. */
+  private chase(op: Extract<DemoOp, { do: 'follow' }>, f: Flight, dt: number): boolean {
+    const t = this.track!;
+    this.s += op.speed * dt * clamp(this.s / 6 + 0.25, 0, 1);
+    const m = t.at(this.s, this.q), b = t.at(Math.max(0, this.s - op.gap), this.q2), tn = t.tangent(Math.max(0, this.s - op.gap), this.tan), v = this.s > op.gap ? op.speed : 0;
+    this.a[0] = clamp((tn[0] * v + (b[0] - f.x) * 1.2 - f.vx) * 2.4, -9, 9);
+    this.a[2] = clamp((tn[2] * v + (b[2] - f.z) * 1.2 - f.vz) * 2.4, -9, 9);
+    this.a[1] = G + clamp((b[1] + op.height - f.y) * 4, -5, 7) - f.vy * 3.2;
+    const head = compass(m[0] - f.x, m[2] - f.z);
+    this.spin += (clamp(wrap180(head - this.heading) / Math.max(dt, 1e-3), -200, 200) - this.spin) * Math.min(1, dt / 0.12);
+    this.heading = head;
+    this.attitude(f, this.a, head, dt, this.spin * 0.6);
+    return this.opT > op.s;
   }
   private speedAt(p: Float32Array, t: Track, s: number): number {
     const i = clamp(Math.round((clamp(s, 0, t.length) / t.length) * (t.n - 1)), 0, t.n - 1);
@@ -293,8 +345,9 @@ export class AutoPilot {
 
   /** Turns a wanted specific force (world, m/s^2) and heading into sticks. */
   private attitude(f: Flight, a: Vec3, heading: number, dt: number, yawRate = 0): void {
-    const o = this.out, l = Math.hypot(a[0], a[1], a[2]) || 1;
-    let ux = a[0] / l, uy = a[1] / l, uz = a[2] / l;
+    // Too high in a fast turn means less thrust, not more bank
+    const o = this.out, ay = Math.max(a[1], 0.55 * Math.min(G, Math.hypot(a[0], a[2]))), l = Math.hypot(a[0], ay, a[2]) || 1;
+    let ux = a[0] / l, uy = ay / l, uz = a[2] / l;
     const maxTilt = this.mode === 1 ? 32 : 78, tilt = Math.acos(clamp(uy, -1, 1)) * DEG;
     if (tilt > maxTilt) { const h = Math.hypot(ux, uz) || 1, s = Math.sin(maxTilt / DEG); ux = (ux / h) * s; uz = (uz / h) * s; uy = Math.cos(maxTilt / DEG); }
     const [hx, hz] = headingDir(heading);
@@ -328,8 +381,11 @@ export class AutoPilot {
     o.yaw = this.rates(2, clamp(-eu * 5 + yawRate * f.uy, -380, 380));
   }
   private thrust(a: number): void {
-    this.out.throttle = clamp(this.hover * Math.pow(a / G, 1 / 1.6), 0, 1);
+    this.want = a;
+    this.out.throttle = clamp(this.lift(a / this.gain), 0, 1);
   }
+  /** Programs give the throttle for a craft with 8.5 times its weight in thrust; others get the stick that pushes as hard. */
+  private raw(k: number): number { return k <= 0.02 ? 0 : k >= 0.99 ? 1 : clamp(this.lift(8.5 * G * Math.pow(k, 1.6)), 0, 1); }
 }
 
 /** Linear interpolation of stick keyframes with a soft in and out. Returns false past the end. */

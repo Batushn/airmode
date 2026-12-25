@@ -8,6 +8,8 @@ export { ATLAS, CELLS, type Cell };
 
 export interface Surfaces {
   steel: THREE.Material; galv: THREE.Material; matte: THREE.Material;
+  /** Painted steel with the folds of a container wall in the shader: pitch 278 mm along u, 36 mm deep. */
+  ribbed: THREE.Material;
   decals: THREE.Material; glass: THREE.Material; puddle: THREE.Material;
   mesh: THREE.Material; grating: THREE.Material; net: THREE.Material; solar: THREE.Material;
   /** Lamp glass by colour, HDR emissive. */
@@ -105,6 +107,12 @@ const WEAR_GLSL = /* glsl */ `
 	diffuseColor.rgb = iCol;
 `;
 
+/** Trapezoid folds, box filtered over the pixel footprint so they fade into the right average instead of a moire. */
+const RIB_GLSL = /* glsl */ `
+	float iRibAt( float x ) { float f = fract( x ), i = floor( x ); float s = f < 0.26 ? f : f < 0.5 ? 0.26 + ( f - 0.26 ) - ( f - 0.26 ) * ( f - 0.26 ) / 0.48 : f < 0.76 ? 0.38 : 0.38 + ( f - 0.76 ) * ( f - 0.76 ) / 0.48; return i * 0.5 + s; }
+	float iRibH( float x ) { float f = fract( x ); return f < 0.26 ? 1.0 : f < 0.5 ? 1.0 - ( f - 0.26 ) / 0.24 : f < 0.76 ? 0.0 : ( f - 0.76 ) / 0.24; }
+`;
+
 /** Puts code around the shader of a patched material without disturbing the patch. */
 function extend(m: THREE.MeshStandardMaterial, key: string, edit: (s: string) => string): void {
   const before = m.onBeforeCompile, keyBefore = m.customProgramCacheKey;
@@ -112,16 +120,26 @@ function extend(m: THREE.MeshStandardMaterial, key: string, edit: (s: string) =>
   m.customProgramCacheKey = function () { return `${keyBefore.call(this)}|${key}`; };
 }
 
-function wearMaterial(patch: Patch, t: ReturnType<typeof wearTextures>, o: { rough: number; rustRough: number; metal: number; rust: number; normal: number; double?: boolean }): THREE.Material {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: o.rough, metalness: o.metal, vertexColors: true, map: t.map, normalMap: t.normal, side: o.double ? THREE.DoubleSide : THREE.FrontSide });
+function wearMaterial(patch: Patch, t: ReturnType<typeof wearTextures>, o: { rough: number; rustRough: number; metal: number; rust: number; normal: number; rib?: boolean }): THREE.Material {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: o.rough, metalness: o.metal, vertexColors: true, map: t.map, normalMap: t.normal });
   m.normalScale.setScalar(o.normal);
-  extend(m, `wear${o.rust}|${o.rustRough}`, (s) => s
+  extend(m, `wear${o.rust}|${o.rustRough}|${o.rib ? 1 : 0}`, (s) => (o.rib ? rib(s) : s)
     .replace('#include <map_fragment>', '')
     .replace('#include <color_fragment>', WEAR_GLSL.replace('WEAR_RUST', o.rust.toFixed(2)))
     .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp( mix( roughness * ( 0.78 + 0.5 * iw1.g * iw2.a ) + iHalo * 0.15, ${o.rustRough.toFixed(2)}, iRust ) + iDust * 0.3, 0.05, 1.0 );`)
     .replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * ( 1.0 - iRust * ${o.rust.toFixed(2)} ) * ( 1.0 - iDust );`));
   return patch(m, { triplanar: false, vertexColors: true });
 }
+
+const rib = (s: string): string => s
+  .replace(/void\s+main\s*\(/, (m) => `${RIB_GLSL}\n${m}`)
+  .replace('#include <roughnessmap_fragment>', `
+	float iRx = vMapUv.x * ${(WEAR_M / 0.278).toFixed(4)}, iRw = max( fwidth( iRx ), 0.02 );
+	float iRibLit = ( iRibAt( iRx + iRw * 0.5 ) - iRibAt( iRx - iRw * 0.5 ) ) / iRw;
+	float iRibTilt = ( iRibH( iRx - iRw * 0.5 ) - iRibH( iRx + iRw * 0.5 ) ) / iRw * ${(0.036 / 0.278).toFixed(4)};
+	diffuseColor.rgb *= mix( 0.66, 1.04, clamp( iRibLit, 0.0, 1.0 ) );
+	#include <roughnessmap_fragment>`)
+  .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n\ttbn[2] = normalize( tbn[2] + tbn[0] * iRibTilt );');
 
 type Patch = <T extends THREE.Material>(m: T, opts?: MaterialOpts & { wind?: boolean }) => T;
 // One set per material library: the shared white material identifies it, whatever context object asks.
@@ -145,6 +163,7 @@ export function surfaces(ctx: PrefabContext): Surfaces {
   const lamps = new Map<string, THREE.Material>();
   const s: Surfaces = {
     steel: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.5 }),
+    ribbed: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.5, rib: true }),
     galv: wearMaterial(patch, wear, { rough: 0.52, rustRough: 0.9, metal: 0.72, rust: 1, normal: 0.35 }),
     matte: wearMaterial(patch, wear, { rough: 0.82, rustRough: 0.95, metal: 0, rust: 0.12, normal: 0.4 }),
     decals: std({ map: canvasTexture(drawAtlas), roughness: 0.9, metalness: 0, ...overlay }),

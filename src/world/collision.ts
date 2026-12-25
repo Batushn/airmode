@@ -70,6 +70,40 @@ export function localColliders(defs: ColliderDef[]): LocalCollider[] {
   return [...soups.values()].map((s) => ({ positions: new Float32Array(s.p), indices: new Uint32Array(s.i), material: s.material, node: s.node }));
 }
 
+/** Rectangle of a floor, mat or foundation that lies on the ground, in the local frame of the prefab. */
+export interface Floor { x: number; y: number; z: number; hx: number; hz: number; yaw: number }
+/** Blades lean over the edge of what lies on the ground, so the clear area is a little larger. */
+const LOW = 0.3, WIDE = 0.35, EDGE = 0.16;
+export function floorsOf(defs: ColliderDef[]): Floor[] {
+  const out: Floor[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const d of defs) {
+    if (d.node !== undefined && d.node >= 0) continue;
+    if (d.shape === 'box') {
+      const [rx, ry, rz] = d.rot ?? [0, 0, 0];
+      if (Math.abs(rx) > 8 || Math.abs(rz) > 8 || d.pos[1] - d.half[1] > LOW || d.half[0] < WIDE || d.half[2] < WIDE) continue;
+      out.push({ x: d.pos[0], y: d.pos[1] - d.half[1], z: d.pos[2], hx: d.half[0] + EDGE, hz: d.half[2] + EDGE, yaw: (ry * Math.PI) / 180 });
+    } else if (d.shape === 'cylinder') {
+      const [rx, , rz] = d.rot ?? [0, 0, 0];
+      if (Math.abs(rx) > 8 || Math.abs(rz) > 8 || d.pos[1] - d.h / 2 > LOW || d.r < WIDE) continue;
+      // an octagon out of two squares
+      for (const yaw of [0, Math.PI / 4]) out.push({ x: d.pos[0], y: d.pos[1] - d.h / 2, z: d.pos[2], hx: d.r * 0.74 + EDGE, hz: d.r * 0.74 + EDGE, yaw });
+    } else {
+      const pos = d.geometry.getAttribute('position'), idx = d.geometry.index, count = idx ? idx.count : pos.count;
+      const at = (k: number, v: THREE.Vector3) => { v.fromBufferAttribute(pos, idx ? idx.getX(k) : k); if (d.matrix) v.applyMatrix4(d.matrix); };
+      for (let k = 0; k + 2 < count && out.length < 400; k += 3) {
+        at(k, a); at(k + 1, b); at(k + 2, c);
+        if (Math.max(a.y, b.y, c.y) > LOW + 0.2 || Math.min(a.y, b.y, c.y) < -0.6) continue;
+        n.subVectors(b, a).cross(c.clone().sub(a));
+        if (n.length() < 0.6 || Math.abs(n.y) < n.length() * 0.9) continue;
+        const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
+        out.push({ x: (x0 + x1) / 2, y: a.y, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, yaw: 0 });
+      }
+    }
+  }
+  return out;
+}
+
 /** Collects static geometry per surface material and moving geometry per dynamic id. */
 export class CollisionBuilder {
   private readonly items: { mesh: LocalCollider; matrix: THREE.Matrix4 }[] = [];

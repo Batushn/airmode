@@ -248,8 +248,8 @@ const mast = prefab({
   },
 });
 
-const pylon = prefab({
-  id: 'pylon', en: 'Power pylon', tr: 'Enerji nakil hattı direği', cat: 'industrial', tags: ['tower', 'lattice', 'cable'],
+const pylonDef = prefab({
+  id: 'power_pylon', en: 'Power pylon', tr: 'Enerji nakil hattı direği', cat: 'industrial', tags: ['tower', 'lattice', 'cable'],
   params: [num('height', 'Height (m)', 'Yükseklik (m)', 38, 18, 70), num('span', 'Cable span (m, 0 = none)', 'Tel açıklığı (m, 0 = yok)', 160, 0, 400, 10), num('sag', 'Sag (m)', 'Sehim (m)', 6, 0, 20, 0.5), wear(0.25), seed(1)],
   tex: [...TEX.conc],
   build(k, p) {
@@ -347,4 +347,4 @@ const floodmast = prefab({
   },
 });
 
-export const towers = [silo, tank, cooling, chimney, water, mast, pylon, turbine, solar, floodmast];
+export const towers = [silo, tank, cooling, chimney, water, mast, pylonDef, turbine, solar, floodmast];

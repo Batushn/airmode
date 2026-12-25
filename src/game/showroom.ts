@@ -74,6 +74,12 @@ export class Showroom {
     on(view, 'wheel', (e) => { if (this.visible) { this.zoom = clamp(this.zoom * Math.exp(e.deltaY * 0.0008), 0.55, 1.6); this.still = 0; } });
   }
 
+  /** Resolves when the stage and its drone are on screen. */
+  async settled(): Promise<void> {
+    while (this.visible && (!this.ready || (this.config && !this.model))) await new Promise((r) => { setTimeout(r, 30); });
+    await this.engine.materials.settled();
+  }
+
   /** Menus over the picture move or the window changed: draw again. */
   dirty(): void { this.still = 0; }
 

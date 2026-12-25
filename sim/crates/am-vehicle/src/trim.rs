@@ -58,6 +58,8 @@ struct Trim {
     battery: Battery,
     volts: f64,
     amps: f64,
+    /// Rotor speed and torque of the last round.
+    last: [(f64, f64); 4],
 }
 
 #[derive(Clone, Copy, Default)]
@@ -77,7 +79,7 @@ impl Trim {
         let battery = Battery::new(&c.battery, soc, q[p::BATT_TEMP] as f64);
         let t = c.temp;
         let volts = battery.volts;
-        Trim { motors: core::array::from_fn(|_| Motor::new(t)), rotors: Default::default(), battery, volts, amps: 0.0, c }
+        Trim { motors: core::array::from_fn(|_| Motor::new(t)), rotors: Default::default(), battery, volts, amps: 0.0, last: [(0.0, 0.0); 4], c }
     }
 
     fn weight(&self) -> f64 {
@@ -91,29 +93,32 @@ impl Trim {
             net = Net::default();
             let (mut sa, mut sb) = (0.0, 0.0);
             for i in 0..4 {
-                let d = self.motors[i].demand(&self.c.motor, duty, false);
+                let d = self.motors[i].demand(&self.c.motor, duty, false, self.volts);
                 let hub = v + self.c.mounts[i].axis * self.c.interference(i, &self.rotors, v);
                 let w = self.c.rotor_wrench(i, &mut self.rotors[i], self.motors[i].omega, hub, Vec3::ZERO, 1.0, 1.0, 0.03);
                 net.force += w.force;
                 net.thrust[i] = w.thrust;
                 net.torque[i] = w.torque;
-                // Newton on torque balance with the load growing with speed squared
+                // Newton on the torque balance. Near windmilling the load changes much faster than speed squared, so its slope comes from the last round.
                 let s = &self.c.motor;
                 let w0 = self.motors[i].omega.max(1.0);
-                let q = w.torque / (w0 * w0);
+                let last = &mut self.last[i];
+                let square = 2.0 * w.torque.abs() / w0 + 1e-12;
+                let dw = w0 - last.0;
+                let slope = if dw.abs() > 1e-4 * w0 { clamp((w.torque - last.1) / dw, square, 30.0 * square + s.kt * s.kt) } else { square };
+                *last = (w0, w.torque);
                 let mut om = w0;
                 for _ in 0..4 {
                     let r = s.resistance(self.motors[i].temp, om);
-                    let f = |om: f64| s.torque((duty * self.volts - s.kt * om) / r) - s.drag(om) - q * om * om;
+                    let f = |om: f64| s.torque((d.duty() * self.volts - s.kt * om) / r) - s.drag(om) - w.torque - slope * (om - w0);
                     let h = 1e-3 * om + 0.1;
                     let df = (f(om + h) - f(om - h)) / (2.0 * h);
                     om = clamp(om - f(om) / df.min(-1e-12), 0.3 * om, 2.0 * om + 100.0);
                 }
-                // the first rounds start from rest, later ones only polish
                 self.motors[i].omega += 0.8 * (om - self.motors[i].omega);
                 let (cur, _) = self.motors[i].phase_current(s, &d, self.volts);
                 self.motors[i].current = cur;
-                self.motors[i].bus = d.bus(cur);
+                self.motors[i].bus = d.bus(cur, self.volts);
                 sa += d.a;
                 sb += d.b;
             }
@@ -136,11 +141,12 @@ impl Trim {
     }
 
     /// Winding temperature after holding the current state for `HOLD` seconds on a stand.
-    fn heat(&mut self, seconds: f64) {
+    fn heat(&mut self, duty: f64, seconds: f64) {
         let c = &self.c;
         for (m, r) in self.motors.iter_mut().zip(&self.rotors) {
             let flow = r.v_mean.abs() as f64 / c.v_hover;
-            m.temp = m.steady_heat(&c.motor, c.temp, flow, seconds);
+            let d = m.demand(&c.motor, duty, false, self.volts);
+            m.temp = m.steady_heat(&c.motor, &d, self.volts, c.temp, flow, seconds);
         }
     }
 
@@ -213,7 +219,7 @@ fn stand(params: &Params, throttle: f32, supply: Supply) -> BenchPoint {
     }
     let mut net = t.settle(d, Vec3::ZERO, supply, 25);
     for _ in 0..3 {
-        t.heat(HOLD);
+        t.heat(d, HOLD);
         net = t.settle(d, Vec3::ZERO, supply, 10);
     }
     point(&t, &net, d)
@@ -314,12 +320,13 @@ pub fn performance(params: &Params) -> Performance {
     let idle = 0.055f32.min(h);
     let dt = 1.0 / 8000.0;
     let no = [false; 4];
+    // 100 ms are several time constants of rotor and inflow
     let hold = |v: &mut Vehicle, steps: usize| {
         for _ in 0..steps {
             v.step(dt, &[h; 4], &no, true, &Void);
         }
     };
-    hold(&mut v, 3200);
+    hold(&mut v, 1600);
     let (w0, mut t63) = (v.rpm()[0], 0.0);
     // full throttle: 63 % of the way to the final speed
     let mut log = [0.0f32; 1600];
@@ -340,7 +347,7 @@ pub fn performance(params: &Params) -> Performance {
     // which motors speed up for roll, pitch and yaw
     let groups = [[false, false, true, true], [true, false, true, false], [true, false, false, true]];
     for (a, g) in groups.iter().enumerate() {
-        hold(&mut v, 2400);
+        hold(&mut v, 800);
         let cmd: [f32; 4] = core::array::from_fn(|i| if g[i] { 1.0 } else { idle });
         for _ in 0..640 {
             v.step(dt, &cmd, &no, true, &Void);

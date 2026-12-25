@@ -13,7 +13,7 @@ export const ledParams = (c1: string, c2: string, pattern = 'chase'): ParamSpec[
 ];
 
 /** Radiance of a tube at brightness 1, in the units of the material emissive. */
-const GLOW = 5;
+const GLOW = 3.2;
 
 /** Emissive material whose map scrolls along u. One metre of tube is one unit of u, the pattern repeats every 2 m. */
 export function tubeMaterial(ctx: PrefabContext, p: PrefabParams): THREE.MeshStandardMaterial {
@@ -138,7 +138,7 @@ function lights(k: Kit, o: Outline, p: PrefabParams, z: number, real: boolean, p
     const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
     k.light({ type: 'point', pos: [x + (cx - x) * 0.12, y + (cy - y) * 0.12, z], color: l.color, intensity: each, range: 9, bake: true });
   }
-  if (real) k.light({ type: 'point', pos: [cx, cy, z], color: l.color, intensity: (l.k * power * len) / 2.2, range: 8, bake: false, realtime: true });
+  if (real) k.light({ type: 'point', pos: [cx, cy, z], color: l.color, intensity: (l.k * power * len) / 4, range: 9, bake: false, realtime: true });
 }
 
 const RAISE = num('raise', 'Height above ground (m)', 'Yerden yükseklik (m)', 0.1, 0.03, 12, 0.05);

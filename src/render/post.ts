@@ -19,7 +19,8 @@ type Uniforms = Record<string, THREE.IUniform>;
 
 /** Draws full screen shaders. */
 export class Screen {
-  private camera = new THREE.Camera();
+  /** Never used by the shaders, but three expects a projection. */
+  private camera = new THREE.OrthographicCamera();
   private geometry = new THREE.BufferGeometry();
   private mesh: THREE.Mesh;
   constructor(readonly renderer: THREE.WebGLRenderer, private frame: FrameBlock) {
@@ -42,12 +43,6 @@ export class Screen {
     if (!target && rect) this.renderer.setViewport(rect.x, rect.y, rect.w, rect.h);
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.mesh, this.camera);
-  }
-  /** Material compiled without being drawn, for precompile(). */
-  compile(m: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): Promise<unknown> {
-    this.mesh.material = m;
-    this.renderer.setRenderTarget(target);
-    return this.renderer.compileAsync(this.mesh, this.camera);
   }
   dispose(): void { this.geometry.dispose(); }
 }
@@ -143,11 +138,14 @@ varying highp vec2 vUv; uniform highp sampler2D tAo; uniform vec2 uStep;
 void main() {
   vec2 c = textureLod(tAo, vUv, 0.0).rg;
   float s = c.r * 0.28, w = 0.28;
+  // 1 / z is linear across a flat surface: follow its slope, so that floors and ceilings at a grazing angle are smoothed too.
+  float r0 = 1.0 / c.g, rp = 1.0 / textureLod(tAo, vUv + uStep, 0.0).g - r0, rm = r0 - 1.0 / textureLod(tAo, vUv - uStep, 0.0).g;
+  float slope = abs(rp) < abs(rm) ? rp : rm;
   for (int i = 1; i <= 3; i++) {
     float g = i == 1 ? 0.24 : i == 2 ? 0.17 : 0.09;
     for (int k = -1; k <= 1; k += 2) {
       vec2 a = textureLod(tAo, vUv + uStep * float(i * k), 0.0).rg;
-      float q = g * max(0.0, 1.0 - abs(a.g - c.g) / (0.02 * c.g + 0.02));
+      float q = g * max(0.0, 1.0 - abs(1.0 / a.g - r0 - slope * float(i * k)) * c.g * 40.0);
       s += a.r * q; w += q;
     }
   }
@@ -166,7 +164,7 @@ void main() {
     vec3 c = amDecode(sceneColor(uv, v).rgb);
     float m = max(max(c.r, c.g), c.b);
     // Only what is brighter than white scatters visibly. Averages are weighted against single hot pixels.
-    c *= smoothstep(0.75, 3.0, m) * min(1.0, 60.0 / max(m, 1e-3));
+    c *= smoothstep(0.9, 3.5, m) * min(1.0, 60.0 / max(m, 1e-3));
     float k = 1.0 / (1.0 + m * 0.35);
     sum += c * k; w += k;
     sky += FAR_DEPTH(sceneDepth(uv, v)) ? 0.25 : 0.0;
@@ -245,7 +243,7 @@ ${LENS_GLSL}
 ${LUT_GLSL}
 uniform highp sampler3D tLut;
 uniform vec4 uFx; // bloom, vignette, grain, chromatic aberration
-uniform vec4 uOut; // 1 / size, size
+uniform vec2 uWater; // drops on the lens 0..1, aspect
 #ifdef AO
   uniform highp sampler2D tAo0; uniform highp sampler2D tAo1; uniform vec4 uAoSize;
   float occlusion(vec2 uv, int v, float z) {
@@ -270,8 +268,30 @@ uniform vec4 uOut; // 1 / size, size
   uniform mat4 uMotion; uniform float uShutter;
 #endif
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// Water on the front glass is far out of focus: soft patches that bend the picture (xy) and smear it (z). They land, shrink and dry up.
+vec3 lensWater(vec2 p) {
+  vec3 o = vec3(0.0);
+  for (int l = 0; l < 2; l++) {
+    float n = l == 0 ? 1.9 : 4.3;
+    vec2 q = p * vec2(uWater.y, 1.0) * n + float(l) * 11.3, ic = floor(q);
+    float h = hash12(ic + 3.1), life = amCam.w * (0.10 + 0.12 * h) + h * 9.0, k = fract(life), gen = floor(life);
+    vec3 r = vec3(hash12(ic + gen * 1.7), hash12(ic.yx + gen * 2.3 + 5.0), hash12(ic + gen * 3.1 + 9.0));
+    if (r.x > uWater.x * 0.55) continue;
+    vec2 d = fract(q) - 0.5 - (r.yz - 0.5) * 0.36;
+    d.y += k * 0.08;
+    // Never quite round: the outline wobbles with the direction from the middle.
+    float w = atan(d.y, d.x), size = (0.15 + 0.17 * r.y) * (1.0 - 0.6 * k * k) * (1.0 + 0.10 * sin(w * 2.0 + r.z * 20.0) + 0.07 * sin(w * 3.0 + r.y * 40.0));
+    float a = (1.0 - smoothstep(0.0, 1.0, length(d) / size)) * smoothstep(0.0, 0.03, k) * (1.0 - smoothstep(0.7, 1.0, k));
+    a = a * (2.0 - a);
+    o.xy -= d / n / vec2(uWater.y, 1.0) * a * 1.35;
+    o.z = max(o.z, a);
+  }
+  return o;
+}
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
+  float smear = 0.0;
+  if (uWater.x > 0.004) { vec3 o = lensWater(p); p += o.xy; smear = o.z; }
   vec3 d = lensDir(p);
   int v; vec2 uv = viewUv(d, v);
   float depth = sceneDepth(uv, v);
@@ -293,10 +313,11 @@ void main() {
     vec3 q1 = uView[v] * (P + D), q0 = uView[v] * P;
     float px = q1.z < -1e-3 ? length((q1.xy / -q1.z - q0.xy / -q0.z) * uExt[v].zw * vec2(textureSize(tColor0, 0))) : 40.0;
     int n = clamp(int(px * 0.6) + 1, 1, TAPS);
-    n = max(n, 3);
+    n = smear > 0.02 ? TAPS : max(n, 3);
     float jitter = amIgn(gl_FragCoord.xy) - 0.5;
     D *= min(1.0, 90.0 / max(px, 1.0));
     vec3 wsum = vec3(0.0);
+    float turn = hash12(gl_FragCoord.xy + 3.0) * 6.2832;
     for (int i = 0; i < TAPS; i++) {
       if (i >= n) break;
       float t = (float(i) + 0.5 + jitter * 0.9) / float(n);
@@ -304,6 +325,7 @@ void main() {
       vec3 r = P + D * t;
       // Colour fringes ride on the same samples: outer ones carry more red, inner ones more blue.
       r.xy *= 1.0 + s * uFx.w * edge;
+      if (smear > 0.0) { float a = float(i) * 2.39996 + turn; r.xy += vec2(cos(a), sin(a)) * (sqrt((float(i) + 0.5) / float(n)) * 0.02 * smear * -r.z); }
       int rv; vec2 ruv = viewUv(r, rv);
       vec4 h = sceneColor(ruv, rv);
       vec3 w = vec3(1.0 - 0.75 * max(-s, 0.0) , 1.0 - 0.5 * abs(s), 1.0 - 0.75 * max(s, 0.0));
@@ -324,7 +346,7 @@ void main() {
     c += textureLod(tBloom, vUv, 0.0).rgb * uFx.x;
   #endif
   // Natural light fall-off of a lens.
-  float fall = 1.0 - uFx.y * 0.62 * smoothstep(0.0, 1.0, edge * (0.75 + 0.25 * edge));
+  float fall = 1.0 - uFx.y * 0.5 * smoothstep(0.0, 1.0, edge * (0.75 + 0.25 * edge));
   c *= fall;
   c = amGrade(tLut, c);
   float t = amCam.w;
@@ -382,7 +404,7 @@ void main() {
     vec3 lo = min(o, min(min(n, s), min(e, w))), hi = max(o, max(max(n, s), max(e, w)));
     vec3 a = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0));
     vec3 k = a * (-1.0 / mix(9.0, 4.8, uSharp));
-    o = clamp((o + (n + s + e + w) * k) / (1.0 + 4.0 * k), lo - 0.03, hi + 0.03);
+    o = clamp((o + (n + s + e + w) * k) / (1.0 + 4.0 * k), lo - 0.015, hi + 0.015);
   }
   gl_FragColor = vec4(o, 1.0);
 }`;
@@ -410,6 +432,8 @@ export interface PostInput {
   aberration: number;
   sharpen: number;
   aoRadius: number;
+  /** 0..1 water on the lens. */
+  drops: number;
   /** Colour of the shafts, black switches them off. */
   shaftTint: THREE.Color;
   sunDir: THREE.Vector3;
@@ -443,6 +467,8 @@ export class Post {
   private ldr: THREE.WebGLRenderTarget[] = [];
   readonly meterTarget = new THREE.WebGLRenderTarget(48, 18, LDR);
   private sunUv = new THREE.Vector2();
+  /** Combination of features the composite shader was last built for. */
+  private variant = -1;
   private tmp = new THREE.Vector3();
 
   constructor(private screen: Screen, private timer: GpuTimer, private mode: DepthMode) {
@@ -453,13 +479,13 @@ export class Post {
     this.mAoBlur = s.material('OcclusionBlur', AO_BLUR, { tAo: { value: null }, uStep: { value: new THREE.Vector2() } });
     this.mFirst = s.material('BloomFirst', BLOOM_FIRST(mode), { ...this.lensU, uTexel: { value: new THREE.Vector2() } }, { VIEWS: 1 });
     this.mDown = s.material('BloomDown', BLOOM_DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
-    const up = () => ({ tSrc: { value: null }, tBig: { value: null }, tShaft: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 0.6 } });
+    const up = () => ({ tSrc: { value: null }, tBig: { value: null }, tShaft: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 0.7 } });
     this.mUp = s.material('BloomUp', BLOOM_UP, up());
     this.mUpShaft = s.material('BloomUpShafts', BLOOM_UP, up(), { SHAFTS: 1 });
     this.mShaft = s.material('LightShafts', SHAFTS, { tMask: { value: null }, uSun: { value: new THREE.Vector3() }, uTint: { value: new THREE.Color() }, uAspect: { value: 1 } });
     this.mMeter = s.material('Meter', METER, this.lensU, { VIEWS: 1 });
     this.mComposite = s.material('Composite', COMPOSITE(mode), {
-      ...this.lensU, tLut: { value: null }, uFx: { value: new THREE.Vector4() }, uOut: { value: new THREE.Vector4() },
+      ...this.lensU, tLut: { value: null }, uFx: { value: new THREE.Vector4() }, uWater: { value: new THREE.Vector2() },
       tAo0: { value: null }, tAo1: { value: null }, uAoSize: { value: new THREE.Vector4() }, tBloom: { value: null }, uMotion: { value: new THREE.Matrix4() }, uShutter: { value: 0 },
     }, { VIEWS: 1, TAPS: 8 });
     this.mFinish = s.material('Finish', FINISH, { tSrc: { value: null }, uOut: { value: new THREE.Vector4() }, uSharp: { value: 0 } });
@@ -488,20 +514,25 @@ export class Post {
   render(i: PostInput, target: THREE.WebGLRenderTarget | null, rect: { x: number; y: number; w: number; h: number }): void {
     const { screen, timer, q } = this;
     this.setup(i);
-    const n = i.targets.length;
+    const n = i.targets.length, m = this.mComposite, u = m.uniforms, bloom = q.bloomLevels > 0 && i.bloom > 0;
+    // Without a previous picture the path has no length. The shader stays the same, so a cut never waits for a compiler.
+    const motion = q.motionTaps > 0;
+    const variant = n + (q.ao ? 4 : 0) + (bloom ? 8 : 0) + (motion ? 16 : 0) + q.motionTaps * 32;
+    if (variant !== this.variant) {
+      this.variant = variant;
+      this.define(m, { VIEWS: n, AO: q.ao ? 1 : undefined, BLOOM: bloom ? 1 : undefined, MOTION: motion ? 1 : undefined, TAPS: Math.max(q.motionTaps, 3) });
+      for (const o of [this.mFirst, this.mMeter]) this.define(o, { VIEWS: n });
+    }
     if (q.ao) { timer.begin('ao'); i.targets.forEach((t, k) => { this.occlusion(t, k, i); }); }
-    const bloom = q.bloomLevels > 0 && i.bloom > 0;
-    if (bloom) { timer.begin('bloom'); this.bloom(i, n); }
-    timer.begin('composite');
-    const m = this.mComposite, u = m.uniforms;
-    const motion = q.motionTaps > 0 && i.shutter > 0 && !!i.motion;
-    this.define(m, { VIEWS: n, AO: q.ao ? 1 : undefined, BLOOM: bloom ? 1 : undefined, MOTION: motion ? 1 : undefined, TAPS: Math.max(q.motionTaps, 3) });
+    if (bloom) { timer.begin('bloom'); this.bloom(i); }
     u.tLut!.value = this.lut;
     u.uFx!.value.set(i.bloom, i.vignette, i.grain, i.aberration);
-    u.uOut!.value.set(1 / this.width, 1 / this.height, this.width, this.height);
+    u.uWater!.value.set(i.drops, this.width / this.height);
     if (q.ao) { u.tAo0!.value = this.aoT[0]!.a.texture; u.tAo1!.value = (this.aoT[1] ?? this.aoT[0])!.a.texture; u.uAoSize!.value.set(this.aoT[0]!.a.width, this.aoT[0]!.a.height, 0, 0); }
     u.tBloom!.value = bloom ? this.up[0]!.texture : null;
-    if (motion) { u.uMotion!.value.copy(i.motion); u.uShutter!.value = i.shutter; }
+    if (i.motion) u.uMotion!.value.copy(i.motion); else u.uMotion!.value.identity();
+    u.uShutter!.value = i.shutter;
+    timer.begin('composite');
     const finish = q.aa !== 'off' || i.sharpen > 0.01;
     if (!finish) { screen.draw(m, target, rect); return; }
     let src = this.ldrTarget(0);
@@ -532,14 +563,13 @@ export class Post {
 
   private setup(i: PostInput): void {
     const u = this.lensU, lens = i.lens, cam = i.camera;
-    const views = i.targets.length;
-    for (const m of [this.mFirst, this.mMeter]) this.define(m, { VIEWS: views });
     const near = cam.near, far = cam.far, d = u.uDepth!.value as THREE.Vector4;
     if (this.mode === 'reversed') d.set(near / (far - near), 1, (far * near) / (far - near), 0);
     else d.set(far / (far - near), -1, (far * near) / (far - near), Math.log2(far + 1));
     const l = u.uLens!.value as THREE.Vector4;
-    i.targets.forEach((t, k) => { u[`tColor${k}`]!.value = t.texture; u[`tDepth${k}`]!.value = t.depthTexture; });
-    if (views === 1) { u.tColor1!.value = null; u.tDepth1!.value = null; }
+    const a = i.targets[0]!, b = i.targets[1];
+    u.tColor0!.value = a.texture; u.tDepth0!.value = a.depthTexture;
+    u.tColor1!.value = b?.texture ?? null; u.tDepth1!.value = b?.depthTexture ?? null;
     const mats = u.uView!.value as THREE.Matrix3[], ext = u.uExt!.value as THREE.Vector4[];
     if (lens.flat) {
       const ty = 1 / cam.projectionMatrix.elements[5]!, tx = 1 / cam.projectionMatrix.elements[0]!;
@@ -572,7 +602,7 @@ export class Post {
     u.tZ!.value = s.z.texture;
     u.uExt!.value.copy(ext);
     u.uSize!.value.set(1 / w, 1 / h, w, h);
-    u.uAo!.value.set(i.aoRadius, h * ext.w, 1.35);
+    u.uAo!.value.set(i.aoRadius, h * ext.w, 1.0);
     this.screen.draw(this.mAo, s.b);
     const b = this.mAoBlur.uniforms;
     b.tAo!.value = s.b.texture; b.uStep!.value.set(1 / w, 0);
@@ -591,7 +621,7 @@ export class Post {
     return this.swap;
   }
 
-  private bloom(i: PostInput, views: number): void {
+  private bloom(i: PostInput): void {
     const q = this.q, s = this.screen;
     if (this.down.length !== q.bloomLevels) {
       for (const t of [...this.down, ...this.up]) t.dispose();
@@ -603,7 +633,6 @@ export class Post {
         w = Math.max(4, w >> 1); h = Math.max(4, h >> 1);
       }
     }
-    void views;
     const d = this.down, up = this.up;
     this.mFirst.uniforms.uTexel!.value.set(1 / d[0]!.width, 1 / d[0]!.height);
     s.draw(this.mFirst, d[0]!);

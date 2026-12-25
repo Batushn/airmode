@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { deflateSync } from 'fflate';
 import type { CourseDef, MapDef, ObjectDef, ResolvedGate, Vec3 } from '../src/core/types';
@@ -10,6 +10,13 @@ import * as X from '../src/editor/xform';
 import * as ops from '../src/editor/ops';
 import * as C from '../src/editor/course';
 import * as B from '../src/editor/brush';
+import { fold, searchPrefabs } from '../src/editor/search';
+import { MOODS, SHAPES, mixes } from '../src/editor/presets';
+import { duplicateMap, TEMPLATES } from '../src/editor/templates';
+import { Autosave, loadVersions, openVersion, pushVersion, VERSIONS } from '../src/editor/storage';
+import { userMaps } from '../src/core/store';
+import { allPrefabs, getPrefab, loadPrefabModules } from '../src/world/prefabs/registry';
+import { validateMap } from '../src/world/validate';
 import { MapFormatError, clipText, formatMap, inflateCapped, packMap, parseClip, parseMapText, parseShareHash, sanitizeMap, shareUrl, toBase64Url } from '../src/editor/codec';
 
 const flat = (): number => 0;
@@ -292,5 +299,70 @@ describe('terrain brushes', () => {
     const big = B.resampleSculpt(g.heights, g, { n: 257, size: 256 });
     expect(Math.abs(big[128 * 257 + 128] - B.sampleHeight(g, 0, 0))).toBeLessThan(1e-4);
     expect(big[0]).toBe(0);
+  });
+});
+
+describe('templates and presets', () => {
+  beforeAll(loadPrefabModules, 60_000);
+  it('every template is a sound map that survives a link', () => {
+    for (const t of TEMPLATES) {
+      const m = t.make('Pilot');
+      expect(validateMap(m).filter((p) => p.level === 'error'), t.id).toEqual([]);
+      expect(sanitizeMap(JSON.parse(formatMap(m))), t.id).toEqual(m);
+      expect(shareUrl(m, 'https://x.example/').length, t.id).toBeLessThan(8000);
+    }
+  });
+  it('terrain shapes and moods stay inside the limits of the format', () => {
+    const base = TEMPLATES[0].make('Pilot');
+    for (const s of SHAPES) for (const size of [64, 300, 1600]) { const m = { ...base, terrain: { ...base.terrain!, size, ops: s.ops(size, 2, 7) } }; expect(sanitizeMap(JSON.parse(JSON.stringify(m))).terrain, `${s.id} ${size}`).toEqual(m.terrain); }
+    for (const x of MOODS) expect(sanitizeMap(JSON.parse(JSON.stringify({ ...base, env: x.env }))).env, x.id).toEqual(x.env);
+  });
+  it('planting mixes only use pieces that exist', () => {
+    expect(mixes().length).toBeGreaterThan(3);
+    for (const m of mixes()) for (const i of m.recipe.items) expect(getPrefab(i.prefab), i.prefab).toBeDefined();
+  });
+  it('a copy never shares data with the original', () => {
+    const a = TEMPLATES[0].make('Pilot'), b = duplicateMap(a, 'Copycat');
+    b.env.sky = 'night'; b.terrain!.ops.length = 0;
+    expect([a.env.sky, a.terrain!.ops.length > 0, a.id === b.id, b.author]).toEqual(['noon_clouds', true, false, 'Copycat']);
+  });
+});
+
+describe('library', () => {
+  beforeAll(loadPrefabModules, 60_000);
+  it('finds pieces in both languages, with and without accents', () => {
+    expect(fold('AĞAÇ Işık')).toBe('agac isik');
+    const all = allPrefabs();
+    expect(searchPrefabs('agac', all).every((d) => d.category === 'tree' || fold(`${d.name.tr} ${d.tags}`).includes('agac'))).toBe(true);
+    expect(searchPrefabs('agac', all).length).toBeGreaterThan(3);
+    expect(searchPrefabs('dive gate', all).map((d) => d.id)).toContain('gate_dive');
+    expect(searchPrefabs('zzzz', all)).toEqual([]);
+    expect(searchPrefabs('  ', all)).toHaveLength(all.length);
+  });
+  it('stores only options that differ from the defaults', () => {
+    const d = getPrefab('hangar')!, k = d.params!.find((s) => s.type === 'number')!;
+    const o = ops.withParams({ id: 'o1', prefab: 'hangar', pos: [0, 0, 0] }, d, { [k.key]: k.max! });
+    expect(o.params).toEqual({ [k.key]: k.max });
+    expect(ops.withParams(o, d, { [k.key]: k.default }).params).toBeUndefined();
+  });
+});
+
+describe('saving', () => {
+  it('keeps the last 20 versions, newest first, without repeats', async () => {
+    const m = map([], { id: 'user-v' });
+    for (let i = 0; i < VERSIONS + 5; i++) await pushVersion({ ...m, difficulty: ((i % 5) + 1) as 1, tags: [String(i)] }, 'auto');
+    const list = await loadVersions('user-v');
+    expect(list).toHaveLength(VERSIONS);
+    expect(openVersion(list[0]).tags).toEqual([String(VERSIONS + 4)]);
+    expect(await pushVersion(openVersion(list[0]), 'save')).toHaveLength(VERSIONS);
+    expect((await loadVersions('user-v'))[1].at <= list[0].at).toBe(true);
+  });
+  it('saves the newest document once and reports its state', async () => {
+    const states: string[] = [], save = new Autosave((s) => states.push(s));
+    save.touch(map([], { id: 'user-a', tags: ['1'] })); save.touch(map([], { id: 'user-a', tags: ['2'] }));
+    await save.flush();
+    expect(userMaps.value.find((m) => m.id === 'user-a')?.tags).toEqual(['2']);
+    expect(states[0]).toBe('dirty');
+    expect(states.at(-1)).toBe('saved');
   });
 });

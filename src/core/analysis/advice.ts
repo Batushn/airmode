@@ -43,15 +43,29 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     const x = r.axes[a];
     const axis = AXES[a];
     const n = NAME[axis];
-    const s = x.step;
+    const s = x.step?.flick;
     const P: ParamKey = `fc.p_${axis}`;
     const I: ParamKey = `fc.i_${axis}`;
     const D: ParamKey = `fc.d_${axis}`;
     const DMAX: ParamKey = `fc.d_max_${axis}`;
     const F: ParamKey = `fc.f_${axis}`;
     const noisy = x.dNoise > 2.5;
-    const sure = s && s.confidence > 0.6 && s.segments >= 4;
-    if (sure && s.overshoot > 12 && s.peakMs < 130) {
+    const sure = s && x.step!.confidence > 0.6 && x.step!.segments >= 4;
+    // The P term cannot answer before the motors have changed speed. A quad that is quicker than that is pushed by feedforward.
+    const pushed = sure && s.latencyMs < 0.4 * lag && value(F) > 40;
+    if (pushed && s.overshoot > 14) {
+      const os = Math.round(s.overshoot);
+      const pct = os < 25 ? 15 : os < 40 ? 20 : 30;
+      add({
+        id: `ahead-${axis}`, level: os < 25 ? 'info' : os < 40 ? 'warn' : 'bad', axis: a,
+        title: { en: `${cap(n.en)} feedforward down ${pct} %`, tr: `${n.tr} feedforward %${pct} aşağı` },
+        text: {
+          en: `After a quick stick move the quad shoots ${os} % past the target, and it answers within ${Math.max(0, Math.round(s.latencyMs))} ms. That is quicker than P and D can be, so the extra push comes from feedforward. Racers may like it, for smooth lines it is too much.`,
+          tr: `Hızlı bir stick hareketinden sonra drone hedefi %${os} aşıyor ve ${Math.max(0, Math.round(s.latencyMs))} ms içinde cevap veriyor. P ve D bu kadar hızlı olamaz, fazla itiş feedforward’dan geliyor. Yarışta işe yarayabilir, akıcı çizgiler için fazla.`,
+        },
+        changes: list(scaled(F, 1 - pct / 100)),
+      });
+    } else if (sure && s.overshoot > 12 && s.peakMs < 130) {
       const os = Math.round(s.overshoot);
       const pct = os < 20 ? 10 : os < 28 ? 15 : 20;
       if (a < 2 && !noisy && value(D) > 0) {

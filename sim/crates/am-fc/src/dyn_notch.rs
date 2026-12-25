@@ -162,7 +162,8 @@ impl DynNotch {
         self.cfg.count > 0
     }
 
-    /// Notch frequencies of an axis, for tests and diagnostics.
+    /// Notch frequencies of an axis.
+    #[cfg(test)]
     pub fn centers(&self, axis: usize) -> &[f32] {
         &self.center[axis][..self.cfg.count]
     }

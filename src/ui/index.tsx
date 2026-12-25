@@ -3,16 +3,17 @@
 //   import { mountUi, bootProgress, bootError } from './ui';
 //   mountUi(document.getElementById('ui')!);      // right away: shows the start screen
 //   bootProgress(0.4, L('Loading textures', ...)) // while the engine starts
-//   await loadStore(); installApp(...);           // `booted` in the store opens the first screen
-import { effect } from '@preact/signals';
-import { render, type ComponentType } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+//   installApp(...); await loadContent(...);       // maps, drones and lessons for the menus
+//   await loadStore();                            // `booted` in the store opens the first screen
+import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { app } from '../core/app';
 import { L, t } from '../core/i18n';
 import { back, booted, route, settings, userMaps } from '../core/store';
-import { loadContent, mapInfo, type ContentSource } from './content';
+import { mapInfo } from './content';
 import { GameLayer } from './hud';
-import { inputDevice, installNav, KitHost, Progress, toast } from './kit';
+import { inputDevice, installNav, KitHost, toast } from './kit';
+import { Blackbox, Garage, Tune } from './lib/modules';
 import { Boot, bootFailed } from './screens/boot';
 import { Credits } from './screens/credits';
 import { Home } from './screens/home';
@@ -22,34 +23,12 @@ import { Replays } from './screens/replays';
 import { Settings } from './screens/settings/index';
 import { Setup } from './screens/setup';
 import { Training } from './screens/train';
-import { source } from './source';
 import './screens/screens.css';
 import './hud/hud.css';
 
 export { bootError, bootProgress, type BootError } from './screens/boot';
 export { hud, sticks, flying, resetHud, showLap, showSplit, pushTrick, note } from './hud-state';
 export { launch, loadContent, type ContentSource } from './content';
-
-/** Loads a screen of another module on first use. */
-function lazy(load: () => Promise<ComponentType>): ComponentType {
-  let got: ComponentType | undefined;
-  return function Lazy() {
-    const [C, set] = useState<ComponentType | undefined>(() => got);
-    useEffect(() => { if (!C) load().then((x) => { got = x; set(() => x); }, (e) => { console.error('screen failed to load', e); toast(L('This screen could not be loaded. Check the connection.', 'Bu ekran yüklenemedi. Bağlantını kontrol et.'), { kind: 'error' }); back(); }); }, []);
-    return C ? <C /> : <main class="screen scrim-soft"><div class="screen-wait"><Progress label={t(L('Loading', 'Yükleniyor'))} /></div></main>;
-  };
-}
-
-type Mod = Record<string, unknown>;
-const screenModules = import.meta.glob<Mod>(['./garage/index.{ts,tsx}', './blackbox/index.{ts,tsx}', './replays/index.{ts,tsx}']);
-/** Screens of other modules, by export name. */
-const from = (dir: string, name: string) => async (): Promise<ComponentType> => {
-  const load = Object.entries(screenModules).find(([k]) => k.startsWith(`./${dir}/`))?.[1];
-  const C = load && (await load())[name];
-  if (!C) throw new Error(`${dir} has no ${name}`);
-  return C as ComponentType;
-};
-const Garage = lazy(from('garage', 'Garage')), Tune = lazy(from('garage', 'Tune')), Blackbox = lazy(from('blackbox', 'Blackbox'));
 
 /** The designer brings its own interface over the scene. */
 function Designer() {
@@ -89,10 +68,9 @@ function View({ screen }: { screen: typeof route.value.screen }) {
   }
 }
 
-/** Mounts the interface. It shows the start screen until the store is ready, then loads what the menus list. */
-export function mountUi(root: HTMLElement, content: ContentSource = source): () => void {
+/** Mounts the interface. It shows the start screen until `booted` is set, menus list what loadContent() brings. */
+export function mountUi(root: HTMLElement): () => void {
   const off = installNav();
-  const stop = effect(() => { if (booted.value) void loadContent(content); });
   render(<Root />, root);
-  return () => { off(); stop(); render(null, root); };
+  return () => { off(); render(null, root); };
 }

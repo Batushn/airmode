@@ -25,5 +25,5 @@ export function Boot() {
     const w = WHY[s.error.kind];
     return <main class="screen boot boot-error"><Wordmark class="boot-logo" /><section data-hit role="alert"><h1 class="t-title">{t(w.title)}</h1><p>{t(w.text)}</p>{s.error.detail && <pre data-hit>{s.error.detail}</pre>}<Button variant="primary" size="l" icon="reset" onClick={() => location.reload()} autoFocus>{t(L('Load again', 'Yeniden yükle'))}</Button></section></main>;
   }
-  return <main class="screen boot"><Wordmark class="boot-logo" /><Progress value={s.progress} label={t(s.label)} /><p>{t(s.label)}</p></main>;
+  return <main class="screen boot"><Wordmark class="boot-logo" /><div class="boot-state"><Progress value={s.progress} label={t(s.label)} /><p>{t(s.label)}</p></div></main>;
 }

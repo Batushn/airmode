@@ -1,10 +1,11 @@
 // What the pilot sees while flying. Kept out of the corners, they belong to the OSD.
 import type { ComponentChildren } from 'preact';
 import { useComputed } from '@preact/signals';
+import { useEffect, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
 import { settings } from '../../core/store';
 import type { L10n } from '../../core/types';
-import { hud, sticks, type PromptKind } from '../hud-state';
+import { hud, sticks, touching, type PromptKind } from '../hud-state';
 import { Button, Icon, type IconName } from '../kit';
 import { delta, int, pct, time } from '../lib/format';
 import { StickView, type StickSource } from '../lib/sticks';
@@ -84,7 +85,7 @@ const PROMPT: Record<PromptKind, Record<'radio' | 'gamepad' | 'keyboard' | 'touc
 function all(s: Say): Record<'radio' | 'gamepad' | 'keyboard' | 'touch', Say> { return { radio: s, gamepad: s, keyboard: s, touch: s }; }
 
 export function Prompt() {
-  const p = hud.prompt.value, src = hud.source.value;
+  const p = hud.prompt.value, src = touching.value ? 'touch' : hud.source.value;
   if (!p || hud.crash.value) return null;
   const s = PROMPT[p][src === 'radio' || src === 'gamepad' || src === 'touch' ? src : 'keyboard'];
   const hint = src === 'touch' ? undefined : p === 'arm' ? <ActionHint action="arm_toggle" /> : p === 'turtle' || p === 'tilted' ? <span class="keys-pair"><ActionHint action="turtle">Turtle</ActionHint><ActionHint action="reset">Reset</ActionHint></span> : p === 'battery' ? <ActionHint action="reset">Reset</ActionHint> : undefined;
@@ -104,7 +105,9 @@ export function Crash() {
 }
 
 export function Warnings() {
-  const b = hud.battery.value, o = hud.bounds.value, f = hud.failsafe.value;
+  const o = hud.bounds.value, f = hud.failsafe.value;
+  // The OSD has its own battery warning in the same place: once is enough.
+  const b = settings.value.osd.elements.some((e) => e.id === 'warnings' && e.on) && hud.battery.value?.level !== 'critical' ? null : hud.battery.value;
   return (
     <div class="warnings">
       {o && <div class="bounds" role="alert"><b class="t-num t-wide">{Math.ceil(o.seconds)}</b><div><strong>{t(L('Turn back', 'Geri dön'))}</strong><span>{t(L('You are leaving the map.', 'Haritanın dışına çıkıyorsun.'))}</span></div></div>}
@@ -133,10 +136,13 @@ export function sampleAnim(a: StickAnim, s: number): StickSource {
 }
 
 export function LessonPanel() {
-  const l = hud.lesson.value;
+  const l = hud.lesson.value, [open, setOpen] = useState(false), small = touching.value;
+  useEffect(() => setOpen(false), [l?.id, l?.step]);
   if (!l) return null;
+  // Between two thumbs there is only room for the goals. The text comes back with a tap.
+  const brief = small && !l.waiting && !open;
   return (
-    <section class="lesson" data-hit aria-label={t(l.title)}>
+    <section class={`lesson ${small ? 'lesson-touch' : ''}`} data-brief={brief || undefined} data-hit aria-label={t(l.title)} onClick={small ? () => setOpen(!open) : undefined}>
       <div class="lesson-steps" role="img" aria-label={t(L('Step {n} of {m}', 'Adım {n} / {m}'), { n: l.step + 1, m: l.steps })}>{Array.from({ length: l.steps }, (_, i) => <i key={i} class={i < l.step ? 'done' : ''}>{i === l.step && <u style={{ transform: `scaleX(${l.progress ?? 0})` }} />}</i>)}</div>
       <h2>{t(l.stepTitle)}</h2>
       <p>{t(l.text)}</p>
@@ -171,7 +177,7 @@ export function Freestyle() {
 // ───────────────────────── instruments
 
 export function StickOverlay() {
-  if (!hud.showSticks.value || hud.source.value === 'touch' || hud.lesson.value?.anim) return null;
+  if (!hud.showSticks.value || touching.value || hud.lesson.value?.anim) return null;
   return <StickView class="hud-sticks" read={() => sticks} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} />;
 }
 

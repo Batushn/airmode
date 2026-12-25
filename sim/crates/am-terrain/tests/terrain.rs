@@ -135,11 +135,36 @@ fn thermal_limits_the_slope() {
     let cell = SIZE / (N - 1) as f32;
     let steep = (0..N - 1).map(|x| (o[128 * N + x + 1] - o[128 * N + x]).abs() / cell).fold(0.0, f32::max);
     // the cone starts at 1.5
-    assert!(steep < 0.9, "{steep}");
+    assert!(steep < 0.85, "{steep}");
+}
+
+#[test]
+fn thermal_is_stable_on_rough_ground() {
+    let rough = [op(3, &[160.0, 0.02, 9.0, 0.6, 1.5, 7.0, 0.3])];
+    let before = run(&rough);
+    let after = run(&[rough[0].clone(), op(13, &[40.0, 44.0])]);
+    let range = |o: &[f32]| o[..N * N].iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
+    let ((lo, hi), (a, b)) = (range(&before), range(&after));
+    assert!(a >= lo - 1e-3 && b <= hi + 1e-3, "{a} {b} left {lo} {hi}");
+    let sum = |o: &[f32]| o[..N * N].iter().map(|&v| v as f64).sum::<f64>() / (N * N) as f64;
+    assert!((sum(&before) - sum(&after)).abs() < 0.01, "material was lost");
 }
 
 #[test]
 fn unknown_and_short_records_are_harmless() {
     let o = generate(&[99.0, 3.0, 1.0, 2.0, 3.0, 1.0, 1.0, 5.0, 6.0, 40.0, 1.0], 33, 100.0);
     assert!(o[..33 * 33].iter().all(|v| (*v - 5.0).abs() < 1e-3));
+}
+
+#[test]
+fn erosion_keeps_deep_basins_open() {
+    // a plain inside a ring of hills and a quarry in it: neither may be filled up to its rim
+    let n = 257;
+    let size = 4096.0;
+    let spec = [14.0, 10.0, 500.0, 1900.0, 20.0, 300.0, 1.0 / 900.0, 7.0, 0.5, 0.5, 3.0, 0.3, 7.0, 6.0, 0.0, 0.0, 250.0, -60.0, 2.0, 0.0, 12.0, 3.0, 40.0, 0.7, 5.0];
+    let h = am_terrain::generate(&spec, n, size);
+    let mid = (n / 2) * n + n / 2;
+    assert!(h[mid] < -40.0, "the pit was filled to {}", h[mid]);
+    let plain = (n / 2) * n + n / 2 + 25;
+    assert!(h[plain] < 30.0, "the plain was filled to {}", h[plain]);
 }

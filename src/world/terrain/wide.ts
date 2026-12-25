@@ -22,14 +22,14 @@ export function wideLayers(def: TerrainDef, relief: number): TerrainLayer[] {
   const out = def.layers.slice(0, 6);
   if (relief < 200) return out;
   const theme = themeOf(def);
-  if (out.length < 6 && !out.some(isRock)) out.push({ texture: theme === 'arid' ? 'red_sandstone_wall' : 'rock_face_03', slope: [30, 43, 90, 91], noise: 0.6 });
+  if (out.length < 6 && !out.some(isRock)) out.push({ texture: theme === 'arid' ? 'red_sandstone_wall' : 'rock_face_03', slope: [30, 43, 90, 91], noise: 0.6, ...(theme === 'arid' ? {} : { tint: '#c4c4c0' }) });
   if (relief > 900 && theme !== 'arid' && out.length < 6 && !out.some(isSnow)) out.push({ texture: 'snow_02', height: [relief * 0.34, relief * 0.52, 1e5, 1e5], slope: [0, 0, 44, 58], noise: 0.6 });
   return out;
 }
 
 export class Wide {
   readonly field: Field;
-  /** Distance over which the mirrored terrain gives way to the wide map. */
+  /** Distance over which the difference at the border fades out. */
   readonly blend: number;
   /** Three RGBA8 slices: layer weights like the terrain itself, then forest, farmland, settlement, free. */
   readonly splat: Uint8Array;
@@ -62,7 +62,7 @@ export class Wide {
       const t = (i / 127) * 2 - 1;
       for (const [x, z] of [[t * h, -h], [t * h, h], [-h, t * h], [h, t * h]]) sum += Math.abs(inner.height(x, z) - this.field.height(x, z));
     }
-    return Math.min(inner.size * 0.62, Math.max(45, 30 + (sum / 512) * 11));
+    return Math.min(inner.size * 0.8, Math.max(45, 30 + (sum / 512) * 12));
   }
 
   private plant(kind: string, theme: Theme): void {
@@ -91,19 +91,30 @@ export class Wide {
     }
   }
 
-  /** Height beyond the playable square, the same function as in the vertex shader. */
-  height(x: number, z: number, inner: Field): number {
-    const half = inner.size / 2;
-    const od = Math.hypot(Math.max(Math.abs(x) - half, 0), Math.max(Math.abs(z) - half, 0));
-    const t = Math.min(1, od / this.blend), k = t * t * (3 - 2 * t);
-    const mirror = (v: number, s: number) => { const u = v / s + 0.5, m = ((u % 2) + 2) % 2; return (1 - Math.abs(m - 1) - 0.5) * s; };
-    const a = k < 1 ? inner.height(mirror(x, inner.size), mirror(z, inner.size)) : 0;
-    const b = k > 0 ? this.field.height(mirror(x, this.field.size), mirror(z, this.field.size)) : 0;
-    return a + (b - a) * k;
+  /** Height of the wide map alone, the same function as terWideH in the shader without the canopy. */
+  height(x: number, z: number): number {
+    const { n, size, heights: h } = this.field, m = n - 1;
+    const at = (v: number) => { const u = v / size + 0.5, q = ((u % 2) + 2) % 2; return Math.min(m - 0.001, Math.max(0, (1 - Math.abs(q - 1)) * m)); };
+    const ease = (t: number) => t * t * (3 - 2 * t) * 0.35 + t * 0.65;
+    const fx = at(x), fz = at(z), ix = Math.floor(fx), iz = Math.floor(fz), u = ease(fx - ix), v = ease(fz - iz), i = iz * n + ix;
+    const a = h[i] + (h[i + 1] - h[i]) * u, b = h[i + n] + (h[i + n + 1] - h[i + n]) * u;
+    return a + (b - a) * v;
+  }
+  /** Distance to the nearest border of the fields the ground shader draws at this place, or -1 where there is no farmland. */
+  fieldBorder(x: number, z: number): number {
+    if (!this.farmland) return -1;
+    const wx = x + 16 * Math.sin(z / 310), wz = z + 16 * Math.sin(x / 270), bx = Math.floor(wx / 900), bz = Math.floor(wz / 900);
+    const h = bx * 0.7548 + bz * 0.5698 + 0.31, a = 0.35 + 0.9 * (h - Math.floor(h)), c = Math.cos(a), s = Math.sin(a);
+    // the columns of the matrix in the shader are (cos, -sin) and (sin, cos)
+    const v = (-s * wx + c * wz) / 220, row = Math.floor(v), u = (c * wx + s * wz) / 90 + 0.4 * row;
+    const cu = Math.floor(u) + 0.5 - 0.4 * row, cv = row + 0.5, mx = c * cu * 90 - s * cv * 220, mz = s * cu * 90 + c * cv * 220;
+    if (this.at(mx, mz, 1) < 0.4) return -1;
+    return Math.min((0.5 - Math.abs(u - Math.floor(u) - 0.5)) * 90, (0.5 - Math.abs(v - row - 0.5)) * 220);
   }
   /** Share of forest 0..1. */
-  forestAt(x: number, z: number): number {
+  forestAt(x: number, z: number): number { return this.at(x, z, 0); }
+  private at(x: number, z: number, use: 0 | 1): number {
     const u = Math.floor((x / this.field.size + 0.5) * this.res), v = Math.floor((z / this.field.size + 0.5) * this.res);
-    return u < 0 || v < 0 || u >= this.res || v >= this.res ? 0 : this.splat[this.res * this.res * 8 + (v * this.res + u) * 4] / 255;
+    return u < 0 || v < 0 || u >= this.res || v >= this.res ? 0 : this.splat[this.res * this.res * 8 + (v * this.res + u) * 4 + use] / 255;
   }
 }

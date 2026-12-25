@@ -262,7 +262,7 @@ function pipeGate(k: Kit, w: number, heights: number[], raise: number, colorTape
     for (const b of bars.slice(0, -1)) k.rod(m, [-x, b, 0], [x, b, 0], r, 12);
     if (k.detail < 2) for (const s of [-1, 1]) {
       // elbows and tees
-      k.tube(fit, bend([[s * x, top - 0.05, 0], [s * x, top, 0], [s * (x - 0.05), top, 0]], 0.028, 3), r * 1.27, { radial: 14 });
+      k.tube(fit, bend([[s * x, top - 0.075, 0], [s * x, top, 0], [s * (x - 0.075), top, 0]], 0.034, 3), r * 1.27, { radial: 14 });
       for (const b of bars.slice(0, -1)) { k.rod(fit, [s * x, b - 0.045, 0], [s * x, b + 0.045, 0], r * 1.27, 14); k.rod(fit, [s * x, b, 0], [s * (x - 0.05), b, 0], r * 1.27, 14); }
       tape(k, [s * x, top - 0.36, 0], [0, 1, 0], 0.26, r, t1);
       tape(k, [s * (x - 0.36), top, 0], [s, 0, 0], 0.26, r, t1);
@@ -425,17 +425,17 @@ export const GATES: PrefabDef[] = [
       const w = N(p, 'width'), h = N(p, 'height'), r = 0.03; // a pool noodle
       const R = w / 2 + r, side = Math.max(0.02, h + r - R);
       const pts: Vec3[] = [];
-      const n = 16;
+      const n = 32;
       if (side > 0.05) pts.push([-R, 0, 0]);
       for (let i = 0; i <= n; i++) { const a = Math.PI - (i / n) * Math.PI; pts.push([Math.cos(a) * R, side + Math.sin(a) * Math.min(R, h + r), 0]); }
       if (side > 0.05) pts.push([R, 0, 0]);
       k.lods(() => {
         const a = foam(ctx, S(p, 'color')), b = coat(ctx, S(p, 'accent'), { rough: 0.35 });
         k.tube(a, k.detail === 0 ? pts : pts.filter((_, i) => i % (k.detail * 2) === 0 || i === pts.length - 1), r, { radial: 14, uv: 0.3 });
-        if (k.detail < 2) for (let i = 2; i < pts.length - 2; i += 4) k.tube(b, [pts[i]!, mid(pts[i]!, pts[i + 1]!, 0.45)], r * 1.02, { radial: 14, caps: false });
+        if (k.detail < 2) for (let i = 3; i < pts.length - 3; i += 7) k.tube(b, [pts[i]!, mid(pts[i]!, pts[i + 1]!, 0.9)], r * 1.02, { radial: 14, caps: false });
         for (const s of [-1, 1]) k.box(coat(ctx, '#3a3d41', { rough: 0.8 }), [0.16, 0.022, 0.2], [s * R, 0.011, 0], 0.006);
       }, 5, 15);
-      k.solidPath('foam', pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1), r);
+      k.solidPath('foam', pts.filter((_, i) => i % 4 === 0 || i === pts.length - 1), r);
       for (const s of [-1, 1]) k.solidBox('wood', [0.16, 0.022, 0.2], [s * R, 0.011, 0]);
       k.opening([0, h / 2, 0], [w, h]);
       return k.finish();

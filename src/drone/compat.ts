@@ -5,7 +5,8 @@ import { hasPart } from './parts/index';
 import { L } from './parts/util';
 
 type Issue = DroneStats['issues'][number];
-const VOLTS = { lipo: 3.7, lihv: 3.8, liion: 3.6 };
+/** Cell voltage of a pack fresh from the charger. */
+const FULL = { lipo: 4.19, lihv: 4.34, liion: 4.17 };
 
 /**
  * Rough static thrust of one motor in grams and its bus current at full throttle, from the motor equation and momentum theory.
@@ -13,19 +14,23 @@ const VOLTS = { lipo: 3.7, lihv: 3.8, liion: 3.6 };
  */
 export function estimateThrust(l: Layout): { thrust_g: number; current_a: number; rpm: number } {
   const D = l.prop.diameter_in * 0.0254, rho = 1.225;
-  const pd = Math.min(1.1, l.prop.pitch_in / l.prop.diameter_in);
+  const pd = Math.min(1.25, l.prop.pitch_in / l.prop.diameter_in);
   const solidity = l.prop.blades * l.prop.chord_mm * 1e-3 / (Math.PI * D / 2);
-  const ct = (0.045 + 0.1 * pd) * Math.min(1.5, Math.sqrt(solidity / 0.2)) * l.prop.ct_scale * (l.duct ? 1.1 : 1);
-  const cp = (0.012 + 0.058 * pd ** 1.6) * (solidity / 0.2) ** 0.8 * l.prop.cq_scale + 0.004;
-  const kt = 60 / (2 * Math.PI * l.motor.kv), rCell = l.battery.r_cell_ohm * l.battery.cells;
-  const v0 = VOLTS[l.battery.chem] * l.battery.cells * 1.08;
+  // Power laws fitted to the blade element model of am-vehicle over every prop near the size of every preset (5 % rms).
+  const ct = 0.218 * (pd / 0.7) ** 0.6 * (solidity / 0.2) ** 0.69 * l.prop.ct_scale * (l.duct ? 1.128 : 1);
+  const cp = 0.121 * (pd / 0.7) ** 1.144 * (solidity / 0.2) ** 0.931 * l.prop.cq_scale * (l.duct ? 0.937 : 1);
+  const kt = 60 / (2 * Math.PI * l.motor.kv), rPack = l.battery.r_cell_ohm * l.battery.cells;
+  const v0 = FULL[l.battery.chem] * l.battery.cells;
+  // Warm copper, the FETs and the commutation reactance that grows with speed.
+  const warm = l.motor.r_ohm * 1.2 + l.esc.r_on_ohm, react = l.motor.r_ohm * 0.45e-4 * (l.motor.mass_g / 33) ** 0.14 * l.motor.poles * 2 * Math.PI;
   let lo = 0, hi = l.motor.kv * v0 / 60;
   let i = 0;
   // Find the speed where motor torque equals prop torque; four motors share the pack.
   for (let k = 0; k < 40; k++) {
     const n = (lo + hi) / 2, q = cp * rho * n * n * D ** 5 / (2 * Math.PI);
     i = q / kt + l.motor.i0_a;
-    const v = v0 - 4 * i * rCell - i * (l.motor.r_ohm + 2 * l.esc.r_on_ohm);
+    i *= 1 + (i / (4 * l.motor.i_max_a)) ** 2;
+    const v = v0 - 4 * i * rPack - i * (warm + react * n);
     if (v > n * 60 / l.motor.kv) lo = n; else hi = n;
   }
   const n = (lo + hi) / 2;

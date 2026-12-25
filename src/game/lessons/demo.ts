@@ -3,7 +3,6 @@ import type { Vec3 } from '../../core/types';
 import type { TrickId } from '../tricks';
 import type { Flight } from './flight';
 import { zoneCentre } from './goals';
-import { gateLine } from './track';
 import type { DemoOp, GateSpec, Goal, StepDef } from './types';
 import { BAR } from './field';
 
@@ -18,8 +17,8 @@ export function trickProgram(id: string, near?: Vec3): DemoOp[] {
     case 'back_flip': return [up, { do: 'rotate', axis: 'pitch', deg: -360, rate: 600, throttle: 0.12 }, level];
     case 'yaw_spin': return [{ do: 'rotate', axis: 'yaw', deg: 360, rate: 420, throttle: 0.27 }, level];
     case 'inverted': return [{ do: 'punch', throttle: 0.8, s: 0.5 }, { do: 'rotate', axis: 'roll', deg: 180, rate: 560, throttle: 0.04 }, { do: 'rates', throttle: 0.03, s: 1.3 }, { do: 'rotate', axis: 'roll', deg: 180, rate: 600, throttle: 0.04 }, level];
-    case 'split_s': return [{ do: 'rotate', axis: 'roll', deg: 180, rate: 560, throttle: 0.08 }, { do: 'rotate', axis: 'pitch', deg: -180, rate: 230, throttle: 0.42 }, level];
-    case 'immelmann': return [{ do: 'rotate', axis: 'pitch', deg: -180, rate: 280, throttle: 0.75 }, { do: 'rotate', axis: 'roll', deg: 180, rate: 560, throttle: 0.05 }, level];
+    case 'split_s': return [{ do: 'rotate', axis: 'roll', deg: 180, rate: 560, throttle: 0.08 }, { do: 'rotate', axis: 'pitch', deg: -95, rate: 420, throttle: 0.12 }, { do: 'rotate', axis: 'pitch', deg: -85, rate: 300, throttle: 0.5 }, { do: 'recover', s: 1.4 }];
+    case 'immelmann': return [{ do: 'rotate', axis: 'pitch', deg: -95, rate: 300, throttle: 0.85 }, { do: 'rotate', axis: 'pitch', deg: -85, rate: 400, throttle: 0.12 }, { do: 'rotate', axis: 'roll', deg: 180, rate: 620, throttle: 0.05 }, { do: 'recover', s: 1.4 }];
     case 'juicy_flick': return [up, { do: 'rotate', axis: 'pitch', deg: -180, rate: 640, throttle: 0.05 }, { do: 'rates', throttle: 0.03, s: 0.35 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 640, throttle: 0.05 }, level];
     case 'rubiks_cube': return [{ do: 'punch', throttle: 0.8, s: 0.45 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 660, throttle: 0.05 }, { do: 'rotate', axis: 'roll', deg: 360, rate: 660, throttle: 0.05 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 660, throttle: 0.05 }, level];
     case 'trippy_spin': return [{ do: 'punch', throttle: 0.95, s: 0.55 }, { do: 'cone', tilt: 124, spin: 165, accel: 13, s: 2.35 }, { do: 'level', s: 2.4 }];
@@ -46,7 +45,11 @@ export function goalProgram(g: Goal, f: Flight): DemoOp[] {
     case 'visit': return (g.dwell ?? 0) > 0.4
       ? g.zones.map((z) => ({ do: 'hover', at: zoneCentre(z), heading: g.heading?.deg, look: g.facing?.at, s: (g.dwell ?? 0) + 0.3 }) as DemoOp)
       : [{ do: 'fly', path: { kind: 'points', points: [[f.x, Math.max(1, f.y), f.z], ...g.zones.map(zoneCentre)] }, speed: g.speed ? mid(g.speed, 5) : 5, look: g.heading?.deg ?? g.facing?.at ?? 'path' }, { do: 'level', s: 1 }];
-    case 'gates': return [{ do: 'fly', path: { kind: 'points', points: gateLine(g.gates, g.laps ?? 1, here) }, speed: Math.max(g.gates.length > 8 ? 13 : 8, ...g.gates.map((x) => (x.min_speed ?? 0) * 1.3)), accel: 7 }, { do: 'level', s: 1 }];
+    case 'gates': {
+      // Small openings and tight turns are flown slowly
+      const w = Math.min(...g.gates.map((x) => Math.min(...x.size))), speed = w < 1.2 ? 2.6 : g.gates.length > 8 ? 15 : 9;
+      return [{ do: 'race', gates: g.gates, laps: g.laps, speed: Math.max(speed, ...g.gates.map((x) => (x.min_speed ?? 0) * 1.35)) }, { do: 'level', s: 1 }];
+    }
     case 'course': case 'spots': return [];
     case 'path': return [{ do: 'fly', path: g.path, speed: g.speed ? mid(g.speed, 7) : 7, look: g.heading?.deg ?? g.facing?.at ?? 'path' }, { do: 'level', s: 1 }];
     case 'orbit': {
@@ -56,7 +59,7 @@ export function goalProgram(g: Goal, f: Flight): DemoOp[] {
     case 'trick': return Array.from({ length: (g.count ?? 1) + 1 }, () => trickProgram(g.any[0], g.near?.at)).flat();
     case 'recover': return [{ do: 'recover', s: 120 }];
     case 'land': return [{ do: 'land', at: [g.at[0], g.at[1] + (g.h ?? 0), g.at[2]] }, ...(g.disarm ? [{ do: 'disarm' } as DemoOp] : [])];
-    case 'track': return [{ do: 'fly', path: g.path, speed: g.speed, look: 'path' }];
+    case 'track': return [{ do: 'follow', path: g.path, speed: g.speed, gap: (g.dist[0] + g.dist[1]) / 2 - 1.5, height: 2.4, s: g.seconds + 12 }];
     case 'freefall': return [{ do: 'climb', to: g.from + 1.5 }, { do: 'rates', throttle: 0, s: g.seconds + 0.12 }, { do: 'level', s: 2.5 }];
     case 'snaps': return Array.from({ length: g.count + 1 }, (_, i): DemoOp[] => {
       const r = g.rate * 1.25 * (i % 2 ? -1 : 1), move = (x: number): DemoOp => ({ do: 'rates', throttle: 0.27, s: 0.16, [g.axis]: x });

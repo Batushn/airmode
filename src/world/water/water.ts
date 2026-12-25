@@ -29,8 +29,7 @@ function disc(): THREE.BufferGeometry {
   for (let s = 0; s < SEGMENTS; s++) { idx[k++] = 0; idx[k++] = at(0, s + 1); idx[k++] = at(0, s); }
   for (let r = 0; r + 1 < RINGS; r++) for (let s = 0; s < SEGMENTS; s++) {
     const a = at(r, s), b = at(r, s + 1), odd = r % 2, c = at(r + 1, s + odd), d = at(r + 1, s + odd + 1);
-    if (odd) { idx[k++] = a; idx[k++] = b; idx[k++] = c; idx[k++] = b; idx[k++] = d; idx[k++] = c; }
-    else { idx[k++] = a; idx[k++] = b; idx[k++] = c; idx[k++] = b; idx[k++] = d; idx[k++] = c; }
+    idx[k++] = a; idx[k++] = b; idx[k++] = c; idx[k++] = b; idx[k++] = d; idx[k++] = c;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -86,7 +85,7 @@ export class Water {
       terWide: terrain ? terrain.uniforms.terWide : { value: new THREE.Vector4(1, 2, 1, 0) },
       watTop: { value: 0 },
     };
-    const m = new THREE.ShaderMaterial({ name: 'water', vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, extensions: { clipCullDistance: false, multiDraw: false } });
+    const m = new THREE.ShaderMaterial({ name: 'water', vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     m.defines = { ...(terrain ? { WAT_GROUND: 1 } : {}), ...(kind === 'sea' && !ice ? { WAT_SEA: 1 } : {}), ...(ice ? { WAT_ICE: 1 } : {}), ...(b && kind === 'pool' ? { WAT_PLATE: 1 } : {}) };
     this.mesh = new THREE.Mesh(b && kind === 'pool' ? plate(b) : disc(), m);
     engine.materials.patch(m, { glass: true });
@@ -97,7 +96,7 @@ export class Water {
     this.root.add(this.mesh);
     this.configure(tier);
     if (terrain) {
-      terrain.setWater(ice ? null : { y: def.y, sigma, clarity: clear, still: kind === 'pool' });
+      terrain.setWater(ice ? null : { y: def.y, sigma, still: kind === 'pool' });
       this.outer = depthMap(terrain.wide.field.heights, terrain.wide.field.n, def.y);
       this.u.watOut!.value = this.outer;
       this.u.watCol!.value = terrain.colorMap();
@@ -114,7 +113,7 @@ export class Water {
     d.WAT_LAYERS = tier === 'low' ? 2 : 3;
     this.mirror?.dispose();
     this.mirror = null;
-    if (tier === 'ultra' && this.def.wave < 0.55) { this.mirror = new Mirror(this.engine, this.def.y); d.WAT_MIRROR = 1; this.u.watMirror!.value = this.mirror.texture; this.u.watMirrorM = { value: this.mirror.matrix }; m.uniforms.watMirrorM = this.u.watMirrorM; }
+    if (tier === 'ultra' && this.def.wave < 0.55) { this.mirror = new Mirror(this.engine, this.def.y); d.WAT_MIRROR = 1; this.u.watMirror!.value = this.mirror.texture; this.u.watMirrorM!.value = this.mirror.matrix; }
     m.needsUpdate = true;
   }
 
@@ -133,7 +132,7 @@ export class Water {
     const q = this.engine.settings.quality;
     if (q !== this.quality) this.configure(q);
     this.eye.setFromMatrixPosition(camera.matrixWorld);
-    const { def, u } = this, wind = this.engine.env.wind, wx = wind?.x ?? 1.2, wz = wind?.z ?? 0.5, speed = Math.hypot(wx, wz);
+    const { def, u } = this, wind = this.engine.env?.wind, wx = wind?.x ?? 1.2, wz = wind?.z ?? 0.5, speed = Math.hypot(wx, wz);
     const flow = def.flow;
     if (flow) this.drift.set((this.drift.x + flow[0] * dt) % 1840, (this.drift.y + flow[1] * dt) % 1840);
     const run = flow ? Math.hypot(flow[0], flow[1]) : 0;

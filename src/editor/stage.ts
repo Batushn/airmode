@@ -283,6 +283,7 @@ export class Stage {
   async lend(spawn?: MapDef['spawns'][number]): Promise<LiveWorld> {
     this.setGhost(null); this.flushGhost();
     await this.settle();
+    await new Promise((r) => { setTimeout(r, 0); }); // objects that were hidden arrive a moment later
     if (spawn) { this.world.def.spawns = [spawn]; this.world.refreshCourses(); }
     this.world.syncPhysics();
     return this.world;

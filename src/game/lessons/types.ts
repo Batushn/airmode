@@ -193,6 +193,8 @@ export type DemoOp =
   | { do: 'fly'; path: PathSpec; speed: number; look?: 'path' | Vec3 | number; accel?: number; stop?: boolean }
   /** Through gates at speed, optionally several laps. */
   | { do: 'race'; gates: GateSpec[]; speed: number; laps?: number }
+  /** Behind a target that moves along the path, `gap` metres back and `height` above it. */
+  | { do: 'follow'; path: PathSpec; speed: number; gap: number; height: number; s: number }
   | { do: 'climb'; to: number }
   /** Rotate about one pilot axis by `deg` at `rate`, throttle fixed. `level`: finish wings level. */
   | { do: 'rotate'; axis: 'roll' | 'pitch' | 'yaw'; deg: number; rate: number; throttle: number; yaw?: number }

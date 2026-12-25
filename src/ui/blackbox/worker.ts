@@ -1,7 +1,7 @@
 // Heavy analysis off the main thread. The worker keeps a copy of every open log.
 import { align } from '../../core/analysis/compare';
 import { CsvError, parseCsv, parseHeaders, toCsv } from '../../core/analysis/csv';
-import { fingerprint, suggestPhysics, type PhysicalSuggestion } from '../../core/analysis/fit';
+import { fingerprint, fitPhysics, type PhysicalFit } from '../../core/analysis/fit';
 import { slice, type Channel, type FlightLog } from '../../core/analysis/log';
 import { analyse, analysisMask, derivedMarkers, type Report } from '../../core/analysis/report';
 import { refly } from '../../core/analysis/refly';
@@ -9,7 +9,6 @@ import { throttleMap, type ThrottleMap } from '../../core/analysis/spectrum';
 import { stepResponse, type StepResponse } from '../../core/analysis/step';
 import { AXES, type Marker } from '../../core/analysis/log';
 import type { L10n } from '../../core/types';
-import { P } from '../../sim/gen';
 import { instantiate } from '../../sim/wasm';
 
 export interface Jobs {
@@ -22,11 +21,14 @@ export interface Jobs {
   export: [{ id: string }, Blob];
   align: [{ a: string; b: string }, { offset: number; r: number }];
   refly: [{ id: string; t0: number; t1: number; params: Float32Array; module: WebAssembly.Module; name: string }, { log: FlightLog; markers: Marker[] }];
-  physics: [{ real: string; sim: string; params: Float32Array }, PhysicalSuggestion[]];
+  physics: [{ id: string; t0: number; t1: number; params: Float32Array; module: WebAssembly.Module }, PhysicalFit];
 }
 export type JobKind = keyof Jobs;
 export interface Reply { id: number; result?: unknown; error?: string; text?: L10n; progress?: number }
 
+/** Half a minute measures everything the fit needs, and it is flown several times. */
+const FIT_S = 30;
+const ROUNDS = 3;
 const logs = new Map<string, FlightLog>();
 const get = (id: string): FlightLog => { const l = logs.get(id); if (!l) throw new Error(`log ${id} is not loaded`); return l; };
 const scope = self as unknown as { postMessage(m: Reply): void; onmessage: ((e: MessageEvent) => void) | null };
@@ -55,7 +57,12 @@ async function run(kind: JobKind, a: never, progress: (p: number) => void): Prom
       logs.set(log.id, log);
       return { log, markers: derivedMarkers(log) };
     }
-    case 'physics': { const params = q.params as Float32Array; return suggestPhysics(fingerprint(get(q.real)), fingerprint(get(q.sim)), (k) => params[P[k]]); }
+    case 'physics': {
+      const sim = await instantiate(q.module);
+      const real = slice(get(q.id), q.t0, Math.min(q.t1, q.t0 + FIT_S));
+      const flights = ROUNDS + 1;
+      return fitPhysics(fingerprint(real), (params, round) => fingerprint(refly(sim, real, params, '', (p) => progress((round + p) / flights))), q.params, ROUNDS);
+    }
   }
 }
 

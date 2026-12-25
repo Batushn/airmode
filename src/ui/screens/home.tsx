@@ -48,8 +48,8 @@ export function Home() {
       </nav>
       <div class="home-top">
         <DeviceStatus />
-        <IconButton icon="replay" label={t(L('Replays', 'Tekrarlar'))} variant="solid" onClick={() => go('replays')} />
-        <IconButton icon="settings" label={t(L('Settings', 'Ayarlar'))} variant="solid" onClick={() => go('settings')} />
+        <Button icon="replay" onClick={() => go('replays')}>{t(L('Replays', 'Tekrarlar'))}</Button>
+        <Button icon="settings" onClick={() => go('settings')}>{t(L('Settings', 'Ayarlar'))}</Button>
         <IconButton icon="info" label={t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))} variant="solid" onClick={() => go('credits')} />
       </div>
       <DronePlate />

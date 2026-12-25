@@ -19,6 +19,10 @@ interface PlantKind {
   bend: number;
   /** 1: height follows the grass height of the map, 0: always its own. */
   scale: number;
+  /** Share of single blades that grow between the tufts right in front of the lens. */
+  blades?: number;
+  /** Picture that lies flat under the tuft and hides the soil: 0 none, 1 green, 2 straw. */
+  floor?: 0 | 1 | 2;
   draw: (s: TwigSheet, cell: number, rng: Rng, w: number, h: number) => void;
 }
 
@@ -47,7 +51,7 @@ function blades(s: TwigSheet, rng: Rng, w: number, h: number, n: number, tint: R
     const lean = q * 0.32 + rng.spread(0.2), over = (q * 0.8 + rng.spread(0.7)) * (o.over ?? 1);
     const dry = rng.chance(o.dry ?? 0.08);
     const z = rng.spread(0.3) + (o.z ?? 0);
-    const r = h * rng.range(0.0075, 0.0125) * (o.width ?? 1);
+    const r = Math.max(0.0032, h * rng.range(0.012, 0.021)) * (o.width ?? 1);
     const pts = arc([x, -0.01, z], l, lean, over, 7, rng);
     s.blade(rng.pick(dry && rng.chance(0.4) ? DRY : BLADES), pts, dry ? r * 0.8 : r, vary(dry ? (o.dryTint ?? [0.8, 0.72, 0.5]) : tint, rng, 0.24), { trans: dry ? 0.4 : 0.85 });
   }
@@ -79,13 +83,13 @@ function meadow(tint: Rgb, dry: number) {
   return (s: TwigSheet, c: number, rng: Rng, w: number, h: number): void => {
     s.cell(c, w, h);
     clumps(s, rng, w, h * 0.62, 3, [tint[0] * 1.12, tint[1] * 1.12, tint[2] * 1.1]);
-    blades(s, rng, w, h * 0.97, 44, tint, { dry });
+    blades(s, rng, w, h * 0.97, 58, tint, { dry, low: 0.4 });
   };
 }
 const lawn = (s: TwigSheet, c: number, rng: Rng, w: number, h: number): void => {
   s.cell(c, w, h);
   clumps(s, rng, w, h * 1.05, 4, [0.72, 0.8, 0.6]);
-  blades(s, rng, w, h * 0.9, 30, GREEN, { dry: 0.06, width: 1.7, low: 0.5 });
+  blades(s, rng, w, h * 0.9, 30, GREEN, { dry: 0.06, width: 1.2, low: 0.5 });
 };
 const straw = (seeds: number) => (s: TwigSheet, c: number, rng: Rng, w: number, h: number): void => {
   s.cell(c, w, h);
@@ -95,6 +99,17 @@ const straw = (seeds: number) => (s: TwigSheet, c: number, rng: Rng, w: number, 
     const x = rng.spread(w * 0.3), top: V3 = [x * 1.25, h * rng.range(0.72, 0.8), 0.2];
     stalk(s, [x * 0.5, 0, 0.1], top, h * 0.0032, vary([0.42, 0.33, 0.17], rng), rng.spread(w * 0.15));
     s.leaf(rng.pick(['seed_a', 'seed_b', 'seed_c'] as const), add(top, [0, -h * 0.04, 0]), norm([x * 1.2 + rng.spread(0.15), 1, 0]), [1, 0, 0.1], h * rng.range(0.18, 0.25), vary([0.95, 0.85, 0.66], rng), { fold: 0, curl: 0 });
+  }
+};
+/** Seen from above: blades that lean out from a crown, thinning towards the rim. */
+const thatch = (tint: Rgb, dry: number) => (s: TwigSheet, c: number, rng: Rng, w: number, h: number): void => {
+  s.cell(c, w, h);
+  for (let i = 0; i < 330; i++) {
+    const a = rng.range(0, 6.283), q = Math.sqrt(rng.next()) * 0.3, b = a + rng.spread(1.1), z = rng.spread(0.55);
+    const l = rng.range(0.12, 0.2), x = Math.cos(a) * q, y = 0.5 + Math.sin(a) * q, bow = rng.spread(0.7);
+    const pts: V3[] = [0, 1, 2, 3, 4].map((k): V3 => { const t = k / 4, d = b + bow * t; return [x + Math.cos(d) * l * t, y + Math.sin(d) * l * t, z]; });
+    const old = rng.chance(dry), k = 0.62 + 0.4 * (z + 0.55) / 1.1;
+    s.blade(rng.pick(old && rng.chance(0.4) ? DRY : BLADES), pts, rng.range(0.005, 0.009), vary(old ? [0.92 * k, 0.8 * k, 0.52 * k] : [tint[0] * k, tint[1] * k, tint[2] * k], rng), { trans: 0.5, dark: 0.55 });
   }
 };
 const DAISY: Rgb = [0.78, 0.77, 0.72], YOLK: Rgb = [0.72, 0.42, 0.02];
@@ -144,9 +159,9 @@ function wheat(s: TwigSheet, c: number, rng: Rng, w: number, h: number): void {
 }
 function reeds(s: TwigSheet, c: number, rng: Rng, w: number, h: number): void {
   s.cell(c, w, h);
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 34; i++) {
     const q = rng.spread(1), z = rng.spread(0.3), old = rng.chance(0.28);
-    s.blade(rng.pick(['blade_a', 'blade_c', 'blade_d'] as const), arc([q * w * 0.26, -0.01, z], h * rng.range(0.55, 0.98), q * 0.16 + rng.spread(0.08), (q * 0.5 + rng.spread(0.5)) * 0.9, 8, rng), rng.range(0.006, 0.0105), vary(old ? [1.1, 0.88, 0.58] : [0.62, 0.72, 0.42], rng), { trans: 0.6, dark: 0.5 });
+    s.blade(rng.pick(['blade_a', 'blade_c', 'blade_d'] as const), arc([q * w * 0.26, -0.01, z], h * rng.range(0.55, 0.98), q * 0.16 + rng.spread(0.08), (q * 0.5 + rng.spread(0.5)) * 0.9, 8, rng), rng.range(0.011, 0.019), vary(old ? [1.1, 0.88, 0.58] : [0.62, 0.72, 0.42], rng), { trans: 0.6, dark: 0.5 });
   }
   for (let i = 0; i < 4; i++) {
     const x = rng.spread(w * 0.24), y = h * rng.range(0.7, 0.86), z = 0.25 + i * 0.02;
@@ -163,10 +178,11 @@ const sunflower = (view: 0 | 1 | 2) => (s: TwigSheet, c: number, rng: Rng, w: nu
   for (let i = 0; i < 9; i++) {
     const t = 0.16 + (i / 8) * 0.72, side = i % 2 ? 1 : -1, a = side * rng.range(1.05, 1.55), size = lerp(0.3, 0.17, t);
     const p: V3 = [0, h * 0.84 * t, view === 2 ? 0.05 : rng.spread(0.2)];
-    const mid: V3 = add(p, [Math.sin(a) * 0.08, Math.cos(a) * 0.08 + 0.03, 0]);
-    s.stem([p, mid], 0.0045, 0.0035, [0.12, 0.17, 0.06]);
-    const drop = a + side * rng.range(0.2, 0.6);
-    s.leaf('nettle_a', mid, [Math.sin(drop), Math.cos(drop), rng.spread(0.4)], [Math.cos(drop), -Math.sin(drop), rng.spread(0.5)], size, vary([0.72, 0.86, 0.62], rng), { fold: 0.2, curl: 0.4 });
+    const mid: V3 = add(p, [Math.sin(a) * 0.1, Math.cos(a) * 0.1 + 0.035, 0]);
+    s.stem([p, mid], 0.006, 0.005, [0.12, 0.17, 0.06]);
+    // the petiole in the photograph starts inside ours
+    const drop = a + side * rng.range(0.15, 0.55), dx = Math.sin(drop), dy = Math.cos(drop), back = size * 0.42;
+    s.leaf('nettle_a', [mid[0] - dx * back, mid[1] - dy * back, mid[2]], [dx, dy, rng.spread(0.4)], [dy, -dx, rng.spread(0.5)], size * 1.5, vary([0.72, 0.86, 0.62], rng), { fold: 0.2, curl: 0.3 });
   }
   const petal: Rgb = [0.83, 0.47, 0.018];
   if (view === 0) {
@@ -181,21 +197,21 @@ const sunflower = (view: 0 | 1 | 2) => (s: TwigSheet, c: number, rng: Rng, w: nu
   }
 };
 
-const FLOWER = { match: 0.3, bend: 0.8, scale: 0.35 };
+const FLOWER = { match: 0.3, bend: 0.8, scale: 0.35, blades: 0.7, floor: 1 as const };
 /** Order defines the cell of the atlas. */
 const KINDS = {
-  grass_a: { w: 0.44, h: 0.34, match: 0.85, bend: 1, scale: 1, draw: meadow(GREEN, 0.07) },
-  grass_b: { w: 0.44, h: 0.36, match: 0.85, bend: 1, scale: 1, draw: meadow([0.7, 0.74, 0.46], 0.13) },
-  grass_c: { w: 0.46, h: 0.3, match: 0.8, bend: 1, scale: 1, draw: meadow([0.54, 0.66, 0.5], 0.05) },
-  grass_d: { w: 0.42, h: 0.38, match: 0.8, bend: 1, scale: 1, draw: meadow([0.78, 0.76, 0.48], 0.24) },
-  lawn_a: { w: 0.42, h: 0.17, match: 0.9, bend: 0.5, scale: 1, draw: lawn },
-  lawn_b: { w: 0.4, h: 0.15, match: 0.9, bend: 0.5, scale: 1, draw: lawn },
-  dry_a: { w: 0.46, h: 0.42, match: 0.5, bend: 1, scale: 1, draw: straw(2) },
-  dry_b: { w: 0.44, h: 0.48, match: 0.5, bend: 1, scale: 1, draw: straw(5) },
+  grass_a: { w: 0.44, h: 0.34, match: 0.85, bend: 1, scale: 1, blades: 1, floor: 1, draw: meadow(GREEN, 0.07) },
+  grass_b: { w: 0.44, h: 0.36, match: 0.85, bend: 1, scale: 1, blades: 1, floor: 1, draw: meadow([0.7, 0.74, 0.46], 0.13) },
+  grass_c: { w: 0.46, h: 0.3, match: 0.8, bend: 1, scale: 1, blades: 1, floor: 1, draw: meadow([0.54, 0.66, 0.5], 0.05) },
+  grass_d: { w: 0.42, h: 0.38, match: 0.8, bend: 1, scale: 1, blades: 1, floor: 1, draw: meadow([0.78, 0.76, 0.48], 0.24) },
+  lawn_a: { w: 0.42, h: 0.17, match: 0.9, bend: 0.5, scale: 1, blades: 1, floor: 1, draw: lawn },
+  lawn_b: { w: 0.4, h: 0.15, match: 0.9, bend: 0.5, scale: 1, blades: 1, floor: 1, draw: lawn },
+  dry_a: { w: 0.46, h: 0.42, match: 0.5, bend: 1, scale: 1, blades: 0.7, floor: 2, draw: straw(2) },
+  dry_b: { w: 0.44, h: 0.48, match: 0.5, bend: 1, scale: 1, blades: 0.7, floor: 2, draw: straw(5) },
   seeds: {
-    w: 0.42, h: 0.62, match: 0.4, bend: 1.3, scale: 0.8, draw: (s, c, rng, w, h) => {
+    w: 0.42, h: 0.62, match: 0.4, bend: 1.3, scale: 0.8, blades: 0.8, floor: 1, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
-      blades(s, rng, w, h * 0.5, 18, [0.76, 0.78, 0.5], { dry: 0.25, width: 0.6 });
+      blades(s, rng, w, h * 0.5, 34, [0.76, 0.78, 0.5], { dry: 0.25, width: 0.62 });
       bouquet(s, rng, w, h * 0.92, 7, (p) => s.leaf(rng.pick(['seed_a', 'seed_b', 'seed_c'] as const), add(p, [0, -0.02, 0]), norm([p[0] * 1.4, 1, 0]), [rng.chance(0.5) ? 1 : -1, 0, 0], h * rng.range(0.13, 0.2), vary([0.86, 0.76, 0.62], rng), { fold: 0, curl: 0 }));
     },
   },
@@ -216,20 +232,20 @@ const KINDS = {
   daisies: {
     w: 0.34, h: 0.3, ...FLOWER, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
-      blades(s, rng, w, h * 0.62, 20, GREEN, { width: 0.8 });
+      blades(s, rng, w, h * 0.62, 34, GREEN, { width: 0.8 });
       bouquet(s, rng, w, h * 0.95, 8, (p) => s.flower(add(p, [0, 0, 0.15]), rng.range(0.017, 0.024), 15, 1.15, DAISY, YOLK, 0.36, rng.range(0.35, 0.9), rng.spread(0.4), rng));
     },
   },
   poppies: {
     w: 0.36, h: 0.52, ...FLOWER, bend: 1.2, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
-      blades(s, rng, w, h * 0.42, 18, [0.6, 0.72, 0.52], { width: 0.7 });
+      blades(s, rng, w, h * 0.46, 32, [0.6, 0.72, 0.52], { width: 0.7 });
       rosette(['nettle_b'], 7, [0.72, 0.88, 0.8], 1.3, 0.5)(s, rng, w, h * 0.7);
-      bouquet(s, rng, w, h * 0.96, 6, (p) => s.flower(add(p, [0, 0, 0.15]), rng.range(0.028, 0.04), 5, 1.75, [0.62, 0.028, 0.012], [0.02, 0.018, 0.02], 0.2, rng.range(0.4, 0.85), rng.spread(0.5), rng, 2));
+      bouquet(s, rng, w, h * 0.96, 6, (p) => s.flower(add(p, [0, 0, 0.15]), rng.range(0.022, 0.032), 5, 1.75, [0.4, 0.022, 0.01], [0.02, 0.018, 0.02], 0.2, rng.range(0.4, 0.85), rng.spread(0.5), rng, 2));
     },
   },
   clover: {
-    w: 0.36, h: 0.14, match: 0.45, bend: 0.4, scale: 0.4, draw: (s, c, rng, w, h) => {
+    w: 0.36, h: 0.14, match: 0.45, bend: 0.4, scale: 0.4, blades: 0.4, floor: 1, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
       for (let i = 0; i < 54; i++) {
         const x = rng.spread(w * 0.42), y = h * rng.range(0.15, 0.86) * (1 - 0.5 * (x / (w * 0.42)) ** 2), z = rng.spread(0.4), a = rng.spread(3.1), l = rng.range(0.022, 0.036);
@@ -239,9 +255,9 @@ const KINDS = {
       for (let i = 0; i < 4; i++) { const p: V3 = [rng.spread(w * 0.34), h * rng.range(0.75, 0.9), 0.4]; stalk(s, [p[0] * 0.7, 0, 0.3], p, 0.001, STEM); s.flower(p, 0.011, 12, 1.6, [0.62, 0.52, 0.55], [0.6, 0.48, 0.5], 0.5, 0.8, 0, rng, 2); }
     },
   },
-  nettle: { w: 0.42, h: 0.72, match: 0.3, bend: 0.6, scale: 0.25, draw: nettle },
+  nettle: { w: 0.36, h: 0.56, floor: 1, match: 0.3, bend: 0.6, scale: 0.25, draw: nettle },
   dock: {
-    w: 0.56, h: 0.4, match: 0.25, bend: 0.5, scale: 0.3, draw: (s, c, rng, w, h) => {
+    w: 0.42, h: 0.27, match: 0.4, bend: 0.5, scale: 0.3, floor: 1, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
       rosette(['dock_a', 'dock_a', 'dock_b', 'dock_y'], 9, [0.74, 0.82, 0.66], 1.2, 1)(s, rng, w, h);
     },
@@ -266,32 +282,35 @@ const KINDS = {
   },
   reeds: { w: 0.62, h: 1.75, match: 0.2, bend: 1.1, scale: 0, draw: reeds },
   weeds: {
-    w: 0.34, h: 0.34, match: 0.4, bend: 0.8, scale: 0.6, draw: (s, c, rng, w, h) => {
+    w: 0.32, h: 0.3, match: 0.5, bend: 0.8, scale: 0.6, blades: 0.5, floor: 1, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
       for (let i = 0; i < 6; i++) s.leaf(rng.pick(['tuft_a', 'tuft_b', 'tuft_c', 'tuft_d', 'tuft_e', 'tuft_f'] as const), [rng.spread(w * 0.22), 0, i * 0.05], [rng.spread(0.3), 1, 0], [rng.chance(0.5) ? 1 : -1, 0, rng.spread(0.3)], h * rng.range(0.55, 0.92), vary([0.72, 0.84, 0.66], rng), { fold: 0.05, curl: 0 });
     },
   },
-  wheat_a: { w: 0.4, h: 0.88, match: 0, bend: 1.2, scale: 0, draw: wheat },
-  wheat_b: { w: 0.4, h: 0.84, match: 0, bend: 1.2, scale: 0, draw: wheat },
+  wheat_a: { w: 0.4, h: 0.88, match: 0, bend: 1.2, scale: 0, floor: 2, draw: wheat },
+  wheat_b: { w: 0.4, h: 0.84, match: 0, bend: 1.2, scale: 0, floor: 2, draw: wheat },
   sun_front: { w: 0.66, h: 1.72, match: 0, bend: 0.5, scale: 0, draw: sunflower(0) },
   sun_side: { w: 0.66, h: 1.72, match: 0, bend: 0.5, scale: 0, draw: sunflower(1) },
   sun_back: { w: 0.66, h: 1.72, match: 0, bend: 0.5, scale: 0, draw: sunflower(2) },
   dune: {
     w: 0.6, h: 0.62, match: 0.35, bend: 1.3, scale: 0.5, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
-      blades(s, rng, w * 0.4, h * 0.98, 48, [0.82, 0.88, 0.62], { dry: 0.35, width: 0.42, over: 1.6, low: 0.5, dryTint: [0.95, 0.85, 0.62] });
+      blades(s, rng, w * 0.4, h * 0.98, 48, [0.82, 0.88, 0.62], { dry: 0.35, width: 0.55, over: 1.6, low: 0.5, dryTint: [0.95, 0.85, 0.62] });
     },
   },
   frost: {
     w: 0.44, h: 0.34, match: 0.1, bend: 0.4, scale: 0.8, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
       blades(s, rng, w, h * 0.95, 30, [0.95, 0.84, 0.66], { dry: 0.7, width: 0.8, over: 1.7, dryTint: [0.82, 0.72, 0.56] });
-      // snow caught by the bent blades
-      for (let i = 0; i < 26; i++) { const x = rng.spread(w * 0.34), y = h * rng.range(0.1, 0.7) * (1 - Math.abs(x) / w), l = rng.range(0.008, 0.022); s.stem([[x - l, y - 0.002, 0.4], [x, y + 0.003, 0.4], [x + l, y - 0.003, 0.4]], 0.0032, 0.002, [0.78, 0.82, 0.88], 0.2); }
+      // a drift around the foot, a little snow on what leans over
+      for (let i = 0; i < 7; i++) { const x = rng.spread(w * 0.2), l = rng.range(0.05, 0.1), y = rng.range(-0.012, 0.008), k = rng.range(0.92, 1.02); s.stem([[x - l, y - 0.03, 0.45], [x - l * 0.4, y, 0.45], [x + l * 0.3, y + 0.002, 0.45], [x + l, y - 0.03, 0.45]], 0.022, 0.018, [0.8 * k, 0.84 * k, 0.9 * k], 0.2); }
+      for (let i = 0; i < 40; i++) { const x = rng.spread(w * 0.34), y = h * rng.range(0.1, 0.6) * (1 - Math.abs(x) / w), l = rng.range(0.004, 0.011), up = rng.range(0.3, 1.2) * Math.sign(-x || 1); s.stem([[x - l, y - l * up, 0.4], [x, y + 0.001, 0.4], [x + l, y + l * up, 0.4]], 0.0022, 0.0015, [0.8, 0.84, 0.9], 0.2); }
     },
   },
+  floor_a: { w: 1, h: 1, match: 0.85, bend: 0, scale: 0, draw: thatch([0.62, 0.7, 0.46], 0.2) },
+  floor_b: { w: 1, h: 1, match: 0.5, bend: 0, scale: 0, draw: thatch([0.9, 0.8, 0.54], 0.6) },
   sprouts: {
-    w: 0.36, h: 0.24, match: 0.4, bend: 0.6, scale: 0.4, draw: (s, c, rng, w, h) => {
+    w: 0.3, h: 0.18, match: 0.45, bend: 0.6, scale: 0.4, draw: (s, c, rng, w, h) => {
       s.cell(c, w, h);
       rosette(['dleaf_a', 'dock_a', 'nettle_b'], 9, [0.66, 0.76, 0.58], 1.2, 0.8)(s, rng, w, h);
       blades(s, rng, w, h * 0.9, 12, GREEN, { width: 1 });
@@ -302,10 +321,11 @@ type KindId = keyof typeof KINDS;
 const IDS = Object.keys(KINDS) as KindId[];
 const LIST = Object.values(KINDS) as PlantKind[];
 export const SUN_BACK = IDS.indexOf('sun_back');
+export const FLOOR = IDS.indexOf('floor_a');
 
 /** w, h, colour match, bend | scale with the map. Two vec4 per cell for the shader. */
 export function kindTable(): { a: THREE.Vector4[]; b: THREE.Vector4[] } {
-  return { a: LIST.map((k) => new THREE.Vector4(k.w, k.h, k.match, k.bend)), b: LIST.map((k) => new THREE.Vector4(k.scale, 0, 0, 0)) };
+  return { a: LIST.map((k) => new THREE.Vector4(k.w, k.h, k.match, k.bend)), b: LIST.map((k) => new THREE.Vector4(k.scale, k.blades ?? 0, k.floor ?? 0, 0)) };
 }
 export const KIND_COUNT = LIST.length;
 
@@ -336,10 +356,10 @@ interface Cover {
 }
 const GRASS: Mix = { grass_a: 30, grass_b: 26, grass_c: 24, grass_d: 14 };
 export const COVERS: Record<GroundCover, Cover> = {
-  meadow: { common: { ...GRASS, seeds: 4, weeds: 2, clover: 2, dandelion: 0.7 }, patch: { ...GRASS, seeds: 12, daisies: 8, poppies: 3, dandelion: 5, clover: 10, weeds: 6, dock: 1.5, nettle: 2 }, density: 1, height: 1, rows: 0 },
+  meadow: { common: { ...GRASS, seeds: 5, weeds: 2, clover: 2, dandelion: 0.6 }, patch: { ...GRASS, grass_b: 34, seeds: 13, daisies: 5, poppies: 1.4, dandelion: 3, clover: 8, weeds: 5, dock: 1.4, nettle: 1.4 }, density: 1, height: 1, rows: 0 },
   lawn: { common: { lawn_a: 52, lawn_b: 46, clover: 1.5 }, patch: { lawn_a: 40, lawn_b: 40, clover: 12, celandine: 2, dandelion: 1.5 }, density: 1.25, height: 0.5, rows: 0 },
   dry: { common: { dry_a: 44, dry_b: 26, seeds: 14, grass_d: 10 }, patch: { dry_a: 30, dry_b: 40, seeds: 22, weeds: 5 }, density: 0.75, height: 1.1, rows: 0 },
-  forest: { common: { grass_c: 34, grass_a: 14, sprouts: 22, fern: 8, clover: 10, weeds: 6 }, patch: { fern: 26, fern_b: 18, nettle: 14, grass_c: 20, sprouts: 14, celandine: 12 }, density: 0.3, height: 0.7, rows: 0 },
+  forest: { common: { grass_c: 30, grass_a: 12, dry_b: 8, sprouts: 28, fern_b: 2, clover: 10, weeds: 4 }, patch: { fern: 11, fern_b: 13, nettle: 8, grass_c: 28, sprouts: 24, celandine: 6 }, density: 0.34, height: 0.7, rows: 0 },
   heath: { common: { dry_a: 22, grass_d: 26, weeds: 16, seeds: 16, grass_b: 20 }, patch: { weeds: 24, dock: 5, nettle: 14, seeds: 20, dry_b: 20, poppies: 5 }, density: 0.55, height: 1, rows: 0 },
   dune: { common: { dune: 80, dry_a: 14, weeds: 6 }, patch: { dune: 90, dry_b: 10 }, density: 0.22, height: 1, rows: 0 },
   wheat: { common: { wheat_a: 50, wheat_b: 50 }, patch: { wheat_a: 49, wheat_b: 49, poppies: 2 }, density: 1.1, height: 1, rows: 0 },

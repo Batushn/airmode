@@ -7,9 +7,10 @@ import { MATERIAL_ID, type SurfaceMaterial } from '../../sim/gen';
 import type { ISimTools } from '../../sim/api';
 import type { Engine } from '../../render/engine';
 import { LAYER_SHADOW_ONLY } from '../../render/shadows';
-import { Field, MAX_LAYERS, PAINT_N, pathField, splat, type Rect } from './fields';
+import { Edge } from './edge';
+import { Field, MAX_LAYERS, PAINT_N, pathField, splat, type Paths, type Rect } from './fields';
 import { PatchLod } from './lod';
-import { Scenery } from './scenery';
+import { Scenery, treeReach } from './scenery';
 import { injectDepth, injectFunctions, injectSurface, type TerrainUniforms } from './shader';
 import { encodeHorizon, encodeTerrain } from './spec';
 import { Wide, wideLayers } from './wide';
@@ -26,6 +27,8 @@ const LEVELS: Record<QualityLevel, Level> = {
 };
 /** Side of everything that is drawn. From 120 m the ground reaches the haze long before. */
 const EXTENT = 48000;
+/** Side of the colour map for reflections. */
+const COLORS = 512;
 
 function guessMaterial(l: TerrainLayer): SurfaceMaterial {
   if (l.material) return l.material;
@@ -46,6 +49,12 @@ function unpack(s: string | undefined, size: number): Uint8Array | null {
   if (!s) return null;
   try { const out = new Uint8Array(size); inflateSync(bytesOf(s), { out }); return out; } catch { console.warn('[terrain] damaged editor data is ignored'); return null; }
 }
+
+/**
+ * Mean albedo of scans that were photographed in special light or season, applied when the map gives no tint: grass between dead leaves becomes a
+ * summer meadow, snow taken in the shade gets the brightness of snow, the orange rock face the grey of most mountains.
+ */
+const NATURAL: Record<string, [number, number, number]> = { leafy_grass: [0.118, 0.138, 0.030], sparse_grass: [0.125, 0.132, 0.034], aerial_grass_rock: [0.128, 0.130, 0.036], rock_face_03: [0.205, 0.185, 0.160], snow_02: [0.76, 0.79, 0.83], snow_floor: [0.74, 0.77, 0.81], snow_field_aerial: [0.72, 0.76, 0.81] };
 
 const lin = (c: string | undefined): THREE.Vector3 => { const k = new THREE.Color(c ?? '#ffffff'); return new THREE.Vector3(k.r, k.g, k.b); };
 
@@ -73,10 +82,11 @@ export class Terrain {
   readonly field: Field;
   readonly wide: Wide;
   readonly mesh: THREE.Mesh;
+  private readonly edge: Edge;
 
   private layers: TerrainLayer[];
   private weights: Uint8Array;
-  private roads: Float32Array | null;
+  private roads: Paths | null;
   private readonly level: Level;
   private quality: QualityLevel;
   private viewDistance: number;
@@ -90,10 +100,13 @@ export class Terrain {
   private readonly sunDir = new THREE.Vector3();
   private wideShade: Float32Array | null = null;
   private sunStale = 0;
-  private readonly scenery: Scenery;
+  private scenery: Scenery;
   private readonly eye = new THREE.Vector3();
   private arrays: LoadedTextureArray;
+  private colors: THREE.DataArrayTexture | null = null;
   private disposed = false;
+  /** Counts changes of the heights. */
+  version = 0;
 
   static async create(def: TerrainDef, engine: Engine, env: EnvDef, sim: ISimTools): Promise<Terrain> {
     void env; // light arrives through the engine, see update()
@@ -144,6 +157,8 @@ export class Terrain {
 
     const wn = level.wide;
     this.wide = new Wide(def, far.slice(0, wn * wn), far.slice(wn * wn), wn, horizon.size, layers, horizon.relief, this.field, level.wideSplat);
+    this.edge = new Edge(n, def.size, this.wide.blend);
+    this.edge.build(this.heights, (x, z) => this.wide.height(x, z));
     this.packed = new Uint16Array(n * n * 4);
 
     const V4 = () => new THREE.Vector4();
@@ -154,13 +169,14 @@ export class Terrain {
       terCam: { value: new THREE.Vector3() },
       terH: { value: this.texture(this.heights, n, THREE.RedFormat, THREE.FloatType) },
       terHO: { value: this.texture(this.wide.field.heights, wn, THREE.RedFormat, THREE.FloatType) },
+      terEdge: { value: this.edge.texture },
       terF: { value: this.texture(this.packed, n, THREE.RGBAFormat, THREE.HalfFloatType) },
       terFO: { value: this.texture(new Uint16Array(wn * wn * 4), wn, THREE.RGBAFormat, THREE.HalfFloatType) },
       terS: { value: this.arrayTexture(this.weights, S, 2) },
       terSO: { value: this.arrayTexture(this.wide.splat, this.wide.res, 3) },
       terAlb: { value: null }, terNrm: { value: null }, terArm: { value: null },
       terLay: { value: Array.from({ length: MAX_LAYERS }, V4) }, terTint: { value: Array.from({ length: MAX_LAYERS }, () => new THREE.Vector3(1, 1, 1)) }, terAvg: { value: Array.from({ length: MAX_LAYERS }, V4) },
-      terRing: { value: V4() },
+      terRing: { value: V4() }, terWat: { value: V4() },
     };
     this.bindLayers();
     this.pack(this.field, this.packed);
@@ -208,7 +224,7 @@ export class Terrain {
   height(x: number, z: number): number {
     const n = this.n, m = n - 1, h = this.heights;
     const fx = (x / this.size + 0.5) * m, fz = (z / this.size + 0.5) * m;
-    if (fx < 0 || fz < 0 || fx > m || fz > m) return this.wide.height(x, z, this.field);
+    if (fx < 0 || fz < 0 || fx > m || fz > m) return this.wide.height(x, z) + this.edge.offset(x, z);
     const ix = Math.min(m - 1, Math.floor(fx)), iz = Math.min(m - 1, Math.floor(fz)), u = fx - ix, v = fz - iz, i = iz * n + ix;
     // two triangles, split from (ix, iz) to (ix + 1, iz + 1) like the collision mesh
     return u >= v ? h[i] + u * (h[i + 1] - h[i]) + v * (h[i + n + 1] - h[i + 1]) : h[i] + v * (h[i + n] - h[i]) + u * (h[i + n + 1] - h[i + n]);
@@ -249,7 +265,7 @@ export class Terrain {
 
   // ─── Frame
 
-  update(_dt: number, t: number, camera: THREE.Camera): void {
+  update(_dt: number, _t: number, camera: THREE.Camera): void {
     camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.uniforms.terCam.value.copy(this.eye);
@@ -266,14 +282,23 @@ export class Terrain {
     }
     if (this.sunStale > 0 && performance.now() > this.sunStale) this.lightInner();
     this.lod.update(camera, this.eye);
-    this.scenery.update(t, this.eye);
   }
   /** Patches drawn in the last frame, for statistics. */
   get patches(): number { return this.lod.patches; }
   get triangles(): number { return this.lod.patches * this.lod.quads ** 2 * 2; }
 
-  /** Level that wet ground and foam refer to. Set by Water. */
-  setWaterLevel(y: number | null): void { this.uniforms.terLod.value.w = y ?? -1e6; }
+  /** Set by Water: ground below the level is seen through it, sand just above it is wet. */
+  setWater(w: { y: number; sigma: THREE.Vector3; still: boolean } | null): void {
+    this.uniforms.terLod.value.w = w ? w.y : -1e6;
+    if (!w) return;
+    const s = w.sigma, clear = Math.min(s.x, s.y, s.z);
+    this.uniforms.terWat.value.set(s.x - clear, s.y - clear, s.z - clear, w.still ? 0.6 : 1);
+  }
+  /** Mean colour (square root of the albedo) and sunlight 0..1 on the ground as two slices, the square and the wide map. For reflections in water. */
+  colorMap(): THREE.DataArrayTexture {
+    if (!this.colors) { this.colors = this.arrayTexture(new Uint8Array(COLORS * COLORS * 8), COLORS, 2); this.paintColors(); }
+    return this.colors;
+  }
 
   // ─── Editing
 
@@ -289,6 +314,7 @@ export class Terrain {
     return r;
   }
   refreshHeights(rect?: Rect): void {
+    this.version++;
     const m = this.n - 1;
     const r: Rect = rect ? { x0: Math.max(0, rect.x0 - 1), z0: Math.max(0, rect.z0 - 1), x1: Math.min(m, rect.x1 + 1), z1: Math.min(m, rect.z1 + 1) } : { x0: 0, z0: 0, x1: m, z1: m };
     this.field.updateSlopes(r);
@@ -297,7 +323,7 @@ export class Terrain {
     this.upload(this.uniforms.terH.value!, this.heights, this.n, THREE.RedFormat, THREE.FloatType, r);
     this.upload(this.uniforms.terF.value!, this.packed, this.n, THREE.RGBAFormat, THREE.HalfFloatType, r);
     this.buildBlocks(r, this.blockN);
-    this.lod.invalidate(r.x0, r.z0, r.x1, r.z1);
+    if (r.x0 === 0 || r.z0 === 0 || r.x1 === m || r.z1 === m) { this.edge.build(this.heights, (x, z) => this.wide.height(x, z)); this.lod.invalidate(); } else this.lod.invalidate(r.x0, r.z0, r.x1, r.z1);
     this.resplat(r.x0 / m, r.z0 / m, r.x1 / m, r.z1 / m, 1);
     this.sunStale = performance.now() + 160;
   }
@@ -342,6 +368,8 @@ export class Terrain {
     this.root.removeFromParent();
     const u = this.uniforms;
     for (const t of [u.terH, u.terHO, u.terF, u.terFO, u.terS, u.terSO]) t.value?.dispose();
+    this.colors?.dispose();
+    this.edge.dispose();
     this.lod.dispose();
     this.material.dispose();
     this.depth.dispose();
@@ -355,6 +383,7 @@ export class Terrain {
     const lod = new PatchLod({ n: this.n, cell: this.field.cell, bounds: (x, z, s, out) => this.bounds(x, z, s, out) }, Math.round(l.reach * Math.min(1.6, Math.max(0.7, this.engine.settings.view_distance))), EXTENT);
     this.uniforms.terLod.value.x = lod.near;
     this.uniforms.terLod.value.y = lod.morphStart;
+    this.uniforms.terLod.value.z = treeReach(this.quality);
     return lod;
   }
   private configure(): void {
@@ -366,7 +395,12 @@ export class Terrain {
     this.shadowMesh.geometry = this.lod.shadow;
     this.setDefines();
     this.material.needsUpdate = true;
+    this.scenery.dispose();
+    this.scenery = new Scenery(this, this.engine);
+    this.root.add(this.scenery.root);
   }
+  /** Resolves when the woods around the map are planted. */
+  get ready(): Promise<void> { return this.scenery.ready; }
   private setDefines(): void {
     const l = LEVELS[this.quality];
     this.material.defines = {
@@ -382,7 +416,8 @@ export class Terrain {
       const snow = /snow/.test(l.texture) ? 1 : 0;
       // parallax depth: a share of the repeat, stones and tufts of a 2 m texture are some centimetres high
       u.terLay.value[i].set(1 / scale, l.roughness ?? 1, Math.min(0.09, 0.022 * Math.min(scale, 4)) * (snow ? 0.6 : 1), snow);
-      u.terTint.value[i].copy(lin(l.tint));
+      const want = l.tint ? undefined : NATURAL[l.texture];
+      if (want) u.terTint.value[i].set(want[0] / info.avg[0], want[1] / info.avg[1], want[2] / info.avg[2]); else u.terTint.value[i].copy(lin(l.tint));
       u.terAvg.value[i].set(...info.avg, info.rough);
     });
   }
@@ -432,6 +467,27 @@ export class Terrain {
     this.field.castSun(this.sunDir, Math.max(1.6, this.field.cell * 2.5), shade ? (x, z) => wide.sample(shade, 1, 0, x, z) - 4 : undefined);
     this.pack(this.field, this.packed);
     this.uniforms.terF.value!.needsUpdate = true;
+    if (this.colors) this.paintColors();
+  }
+  private paintColors(): void {
+    const N = COLORS, out = this.colors!.image.data as Uint8Array, d = this.sunDir;
+    const u = this.uniforms, count = this.layers.length;
+    const col = this.layers.map((_, i) => { const a = u.terAvg.value[i], t = u.terTint.value[i]; return [a.x * t.x, a.y * t.y, a.z * t.z]; });
+    for (const [slice, f, w, S] of [[0, this.field, this.weights, this.level.splat], [1, this.wide.field, this.wide.splat, this.wide.res]] as const) {
+      const block = S * S * 4;
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+        const k = (Math.floor(((z + 0.5) / N) * S) * S + Math.floor(((x + 0.5) / N) * S)) * 4;
+        let r = 0, g = 0, b = 0, s = 0;
+        for (let i = 0; i < count; i++) { const q = i > 3 ? w[block + k + i - 4] : w[k + i]; if (q) { const c = col[i]; r += c[0] * q; g += c[1] * q; b += c[2] * q; s += q; } }
+        s = 1 / Math.max(s, 1); r *= s; g *= s; b *= s;
+        if (slice) { const t = w[block * 2 + k] / 255; r += (0.03 - r) * t; g += (0.045 - g) * t; b += (0.016 - b) * t; }
+        const n = f.n, i = Math.round((z / (N - 1)) * (n - 1)) * n + Math.round((x / (N - 1)) * (n - 1));
+        const gx = f.slope[i * 2], gz = f.slope[i * 2 + 1], lit = Math.max(0, (d.y - gx * d.x - gz * d.z) / Math.sqrt(1 + gx * gx + gz * gz)) * f.sun[i];
+        const o = (slice * N * N + z * N + x) * 4;
+        out[o] = Math.sqrt(r) * 255; out[o + 1] = Math.sqrt(g) * 255; out[o + 2] = Math.sqrt(b) * 255; out[o + 3] = lit * 255;
+      }
+    }
+    this.colors!.needsUpdate = true;
   }
 
   private pack(f: Field, out: Uint16Array, r: Rect = { x0: 0, z0: 0, x1: f.n - 1, z1: f.n - 1 }): void {

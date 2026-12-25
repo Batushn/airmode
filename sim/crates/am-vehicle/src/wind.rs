@@ -1,5 +1,6 @@
 //! Wind: logarithmic mean profile, Dryden turbulence (MIL-F-8785C, low altitude) and discrete gusts.
 use am_core::*;
+use core::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 /// Roughness length of open grass land, m.
 const Z0: f64 = 0.05;
@@ -77,7 +78,7 @@ impl Wind {
         self.w[0] += -tw * self.w[0] + (2.0 * tw).sqrt() * self.rng.normal();
         self.w[1] += tw * (self.w[0] - self.w[1]);
         // (1 + sqrt3 s T) / (1 + s T)^2 split into two first order parts, unit variance
-        let lat = |x: [f64; 2]| (1.7320508 * x[0] - 0.7320508 * x[1]) * core::f64::consts::FRAC_1_SQRT_2;
+        let lat = |x: [f64; 2]| (1.7320508 * x[0] - 0.7320508 * x[1]) * FRAC_1_SQRT_2;
         let dir = if speed10 > 0.1 { self.mean10 / speed10 } else { Vec3::X };
         let side = vec3(-dir.z, 0.0, dir.x);
         let turb = dir * (self.u * su) + side * (lat(self.v) * su) + Vec3::Y * (lat(self.w) * sw);
@@ -98,14 +99,14 @@ impl Wind {
                     self.gust_len = 0.0;
                     self.until_gust = self.rng.range(1.5, 7.0);
                 } else {
-                    gust = self.gust_vec * (0.5 - 0.5 * (core::f64::consts::TAU * k).cos());
+                    gust = self.gust_vec * (0.5 - 0.5 * (TAU * k).cos());
                 }
             } else {
                 self.until_gust -= dt;
                 if self.until_gust <= 0.0 {
                     self.gust_t = 0.0;
                     self.gust_len = self.rng.range(0.8, 3.0);
-                    let a = if speed10 > 0.1 { self.rng.range(-0.5, 0.5) } else { self.rng.range(-3.14, 3.14) };
+                    let a = if speed10 > 0.1 { self.rng.range(-0.5, 0.5) } else { self.rng.range(-PI, PI) };
                     let s = self.gust * self.rng.range(0.4, 1.0);
                     self.gust_vec = (dir * a.cos() + side * a.sin()) * s + Vec3::Y * (s * self.rng.range(-0.2, 0.2));
                 }

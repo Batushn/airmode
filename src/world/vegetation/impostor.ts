@@ -70,7 +70,7 @@ function drawSlot(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, slot:
     vertexShader: /* glsl */ `
       in vec4 aLeaf; in vec4 aWear; uniform float leaf;
       out vec2 vUv; out vec3 vN; out vec4 vL; out vec3 vP;
-      void main() { vUv = uv; vN = normalMatrix * normal; vL = leaf > 0.5 ? aLeaf : vec4(1.0 - aWear.x, 0.5, 0.0, 0.0); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
+      void main() { vUv = uv; vN = normalMatrix * normal; vL = leaf > 0.5 ? aLeaf : vec4(aWear.w, 0.5, 0.0, 0.0); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D map, data; uniform vec3 tint; uniform float leaf; uniform vec2 size;
       in vec2 vUv; in vec3 vN; in vec4 vL; in vec3 vP;
@@ -87,7 +87,7 @@ function drawSlot(r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, slot:
           c = t.rgb * tint * vec3(1.0 + hue * 0.22, 1.0 + hue * 0.08, 1.0 - hue * 0.1) * (1.0 + (fract(vL.y * 7.7) - 0.5) * 0.3);
           n = normalize(mix(g, n, 0.72));
           trans = texture(data, vUv).a;
-        } else if (n.z < 0.0) n = -n;
+        } else { if (n.z < 0.0) n = -n; c *= 0.5 + 0.5 * vL.x; }
         o0 = vec4(c, 1.0);
         // view space normal, sky visibility and share of leaves in one channel (0..0.5 wood, 0.5..1 leaf)
         o1 = vec4(n.xy * 0.5 + 0.5, vL.x, trans);

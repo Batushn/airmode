@@ -7,17 +7,35 @@ import { clamp, ease, smoothstep } from './maths';
 const ARROWS = 24;
 const CORNERS = 8;
 
-/** Unlit, a constant brightness in the picture whatever the exposure of the map is. */
-function glow(): ShaderMaterial {
+/** Unlit, a constant brightness in the picture whatever the exposure of the map is. `aFade` and `aTint` are per instance or per vertex. */
+export function glow(): ShaderMaterial {
   return new ShaderMaterial({
     name: 'guide', transparent: true, depthWrite: false, side: DoubleSide,
-    uniforms: { uLevel: { value: 1 } },
+    uniforms: { uLevel: { value: 1 }, uNear: { value: 0 } },
     vertexShader: /* glsl */ `
-      attribute float aFade; attribute vec3 aTint; varying float vFade; varying vec3 vTint;
-      void main() { vFade = aFade; vTint = aTint; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute float aFade; attribute vec3 aTint; varying float vFade; varying vec3 vTint; uniform float uNear;
+      void main() {
+        vec4 at = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          at = instanceMatrix * at;
+        #endif
+        vec4 mvPosition = modelViewMatrix * at;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <logdepthbuf_vertex>
+        // Nothing bright may hang right in front of the lens.
+        vFade = aFade * (uNear > 0.0 ? smoothstep(uNear * 0.3, uNear, length(mvPosition.xyz)) : 1.0); vTint = aTint;
+      }`,
     fragmentShader: /* glsl */ `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
       uniform float uLevel; varying float vFade; varying vec3 vTint;
-      void main() { if (vFade < 0.004) discard; gl_FragColor = vec4(vTint * uLevel, vFade); }`,
+      void main() {
+        if (vFade < 0.004) discard;
+        #include <logdepthbuf_fragment>
+        gl_FragColor = vec4(vTint * uLevel, vFade);
+      }`,
   });
 }
 class Marks {
@@ -57,9 +75,9 @@ const u = new Vector3();
 const s = new Vector3();
 const q = new Quaternion();
 const UP = new Vector3(0, 1, 0);
-const NEXT = new Color(0.16, 1.0, 0.62);
-const AFTER = new Color(0.85, 0.92, 1.0);
-const MISS = new Color(1.0, 0.36, 0.12);
+export const NEXT = new Color(0.16, 1.0, 0.62);
+export const AFTER = new Color(0.85, 0.92, 1.0);
+export const MISS = new Color(1.0, 0.36, 0.12);
 const LINE = new Color(0.55, 0.9, 1.0);
 
 export class RaceGuide {

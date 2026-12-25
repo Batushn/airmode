@@ -1,7 +1,7 @@
 //! Port of `flight/pid.c` and `flight/pid_init.c`: the PID controller with everything that shapes its terms, self levelling,
 //! acro trainer and launch control. Works in Betaflight's signs, where a positive yaw turns to the left.
 use crate::filter::{pt1_gain, pt2_gain, pt3_gain, Lowpass3, Notch3, Pt1, Pt2, Pt3};
-use crate::gyro::{configure_lowpass, configure_notch, DynLpf, Gyro};
+use crate::gyro::{configure_dynamic_lowpass, configure_lowpass, configure_notch, DynLpf, Gyro};
 use crate::maths::{apply_deadband, cos_approx, scale_range, sin_approx, DEG_TO_RAD};
 use crate::rc::{Rc, YAW};
 use am_core::{clampf, p, Params};
@@ -190,7 +190,7 @@ impl Pid {
         for (axis, (d, max)) in
             [(p::FC_D_ROLL, p::FC_D_MAX_ROLL), (p::FC_D_PITCH, p::FC_D_MAX_PITCH), (p::FC_D_YAW, p::FC_D_MAX_YAW)].into_iter().enumerate()
         {
-            g.d_max_percent[axis] = if q[d] > 0.0 && q[max] > q[d] { q[max] / q[d] } else { 1.0 };
+            g.d_max_percent[axis] = if q[d] > 0.0 && q[max] > q[d] { (q[max] / q[d]).min(255.0) } else { 1.0 };
         }
         g.d_max_gyro = D_MAX_GAIN_FACTOR * q[p::FC_D_MAX_GAIN].max(0.0) / D_MAX_LOWPASS_HZ;
         g.d_max_setpoint = D_MAX_GAIN_FACTOR * q[p::FC_D_MAX_ADVANCE].max(0.0) / D_MAX_LOWPASS_HZ;
@@ -216,10 +216,9 @@ impl Pid {
         g.launch_angle = q[p::FC_LAUNCH_ANGLE_LIMIT].max(0.0);
 
         configure_notch(&mut self.dterm_notch, q[p::FC_DTERM_NOTCH_HZ], q[p::FC_DTERM_NOTCH_CUTOFF], dt);
-        let dyn_min = q[p::FC_DTERM_LPF1_DYN_MIN];
-        let hz = if dyn_min > 0.0 { dyn_min } else { q[p::FC_DTERM_LPF1_STATIC_HZ] };
-        configure_lowpass(&mut self.dterm_lpf1, q[p::FC_DTERM_LPF1_TYPE], hz, dt);
-        self.dterm_lpf1_dyn = DynLpf::new(dyn_min, q[p::FC_DTERM_LPF1_DYN_MAX], q[p::FC_DTERM_LPF1_DYN_EXPO]);
+        let range = [q[p::FC_DTERM_LPF1_DYN_MIN], q[p::FC_DTERM_LPF1_DYN_MAX]];
+        let (kind, fixed, expo) = (q[p::FC_DTERM_LPF1_TYPE], q[p::FC_DTERM_LPF1_STATIC_HZ], q[p::FC_DTERM_LPF1_DYN_EXPO]);
+        self.dterm_lpf1_dyn = configure_dynamic_lowpass(&mut self.dterm_lpf1, kind, fixed, range, expo, dt);
         configure_lowpass(&mut self.dterm_lpf2, q[p::FC_DTERM_LPF2_TYPE], q[p::FC_DTERM_LPF2_HZ], dt);
 
         g.yaw_lowpass = q[p::FC_YAW_LOWPASS_HZ] > 0.0;

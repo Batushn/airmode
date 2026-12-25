@@ -2,7 +2,7 @@
 // Used by the bot, by the guide line and by map previews.
 import { Vector3 } from 'three';
 import type { ResolvedGate, Vec3 } from '../core/types';
-import { clamp, wrapPi } from './maths';
+import { clamp } from './maths';
 
 /** What the craft can do. Specific forces in m/s2, thrust includes the part that carries the weight. */
 export interface CraftLimits {
@@ -10,6 +10,13 @@ export interface CraftLimits {
   vmax: number;
   /** Quadratic drag, 1/m: deceleration = drag * v^2 */
   drag: number;
+  /** Drag of the turning rotors, 1/s: deceleration = rotorDrag * v */
+  rotorDrag?: number;
+  /** Thrust that is left at speed: full - unload * v. The propellers run out of pitch. */
+  full?: number;
+  unload?: number;
+  /** Share of the thrust planned for braking. */
+  brake?: number;
   /** Fastest turn of the thrust vector, rad/s */
   turn: number;
   g?: number;
@@ -275,7 +282,7 @@ export function planLine(spec: LineSpec): LinePath {
         if (loop.length > gates.length * 5) break;
         let best = hits;
         let found: Node | undefined;
-        const mid = curve(a, b, 0.5, new Vector3(), d1) > 0 ? new Vector3() : new Vector3();
+        const mid = new Vector3();
         curve(a, b, 0.5, mid, d1);
         const side = new Vector3().crossVectors(d1, UP).normalize();
         for (const r of [0.08, 0.16, 0.3, 0.5]) {
@@ -415,18 +422,21 @@ export function speedProfile(l: LinePath, lim: CraftLimits, startSpeed = 0, endS
   const push = (i: number, v2: number, sign: 1 | -1): number => {
     const kx = v2 * curv[i * 3], ky = v2 * curv[i * 3 + 1] + g, kz = v2 * curv[i * 3 + 2];
     const along = kx * tan[i * 3] + ky * tan[i * 3 + 1] + kz * tan[i * 3 + 2];
-    const room = along * along + lim.thrust * lim.thrust - (kx * kx + ky * ky + kz * kz);
-    const a = sign * Math.sqrt(Math.max(0, room)) - along - lim.drag * v2;
-    return sign > 0 ? Math.max(0, a) : Math.min(-0.5, a * 0.8);
+    const v = Math.sqrt(v2);
+    const thrust = sign > 0 ? Math.min(lim.thrust, (lim.full ?? Infinity) - (lim.unload ?? 0) * v) : lim.thrust;
+    const room = along * along + thrust * thrust - (kx * kx + ky * ky + kz * kz);
+    const drag = lim.drag * v2 + (lim.rotorDrag ?? 0) * v;
+    let a = sign * Math.sqrt(Math.max(0, room)) - along;
+    if (sign < 0) a *= lim.brake ?? 0.8;
+    // Neither braking a climb nor speeding up a dive may turn the craft upside down: some of the thrust has to stay above the horizon.
+    const slope = tan[i * 3 + 1];
+    if (sign * slope < -0.02 && ky > 0) a = sign * Math.min(sign * a, Math.max(0, ky - 0.2 * g) / Math.abs(slope));
+    return sign > 0 ? Math.max(0, a - drag) : Math.min(-0.5, a - drag);
   };
   // Direction of the force that bends the path. Acceleration along the line is left out: it switches between full thrust and braking at once,
   // which slowing down would not cure; it is smoothed below instead.
   const bend = new Float32Array(n * 3);
   const weak = new Uint8Array(n);
-  const turnOf = (a: number, b: number): number => {
-    a *= 3; b *= 3;
-    return Math.acos(clamp(bend[a] * bend[b] + bend[a + 1] * bend[b + 1] + bend[a + 2] * bend[b + 2], -1, 1));
-  };
   const unit = (out: Float32Array, i: number, along: number): number => {
     const o = i * 3;
     const x = w[i] * curv[o] + along * tan[o];
@@ -445,9 +455,10 @@ export function speedProfile(l: LinePath, lim: CraftLimits, startSpeed = 0, endS
     for (let i = n - 2; i >= 0; i--) w[i] = Math.min(w[i], w[i + 1] - 2 * ds * push(i + 1, w[i + 1], -1));
     for (let i = 0; i < n; i++) weak[i] = unit(bend, i, 0) < 0.3 * g ? 1 : 0;
   };
-  solve();
-  // The thrust vector turns with the body. Where the profile asks for more than the craft can rotate, everything around gets slower.
-  for (let round = 0; round < 40; round++) {
+  /** Lowers the caps around every stretch where `dir` turns faster than `limit`. `whole`: braking and accelerating are included, which
+   *  slowing down cures only in part, and not at all near standstill. */
+  const relax = (dir: (a: number, b: number) => number, limit: number, whole: boolean): boolean => {
+    const slow = whole ? 16 : floor * 1.05;
     let changed = false;
     let i = 0;
     while (i < n - 1) {
@@ -455,29 +466,63 @@ export function speedProfile(l: LinePath, lim: CraftLimits, startSpeed = 0, endS
       const v = Math.sqrt(Math.max(floor, w[i]));
       const m = Math.max(1, Math.round((v * 0.12) / ds));
       const j = Math.min(n - 1, i + m);
-      const t = ((j - i) * ds) / v;
-      const rate = turnOf(i, j) / Math.max(t, 1e-3);
-      const over = Math.max(rate / lim.turn, weak[i] ? 1.3 : 0);
-      if (over > 1.02 && w[i] > floor * 1.05) {
-        const f = clamp(1 / over, 0.8, 0.97);
+      const rate = dir(i, j) / Math.max(((j - i) * ds) / v, 1e-3);
+      const over = Math.max(rate / limit, !whole && weak[i] ? 1.3 : 0);
+      if (over > 1.02 && w[i] > slow) {
+        const f = clamp(1 / over, whole ? 0.9 : 0.8, 0.97);
         for (let k = Math.max(0, i - m); k <= Math.min(n - 1, j + m); k++) cap[k] = Math.max(floor, Math.min(cap[k], w[k] * f));
         changed = true;
         i = j + m;
       } else i += Math.max(1, m >> 2);
     }
-    if (!changed) break;
-    solve();
-  }
+    return changed;
+  };
+  // Full power and full braking point the thrust in opposite directions, and the body needs time to swing from one to the other: averaging over
+  // the stretch flown in that time makes the slope change gradually. In the slowest spots the average is too high, there everything is lowered.
+  const half = new Uint16Array(n);
+  const want = new Float64Array(n);
+  const excess = new Float64Array(n);
+  const smooth = (): void => {
+    want.set(w);
+    for (let i = 0; i < n; i++) half[i] = Math.min(i, n - 1 - i, Math.round((Math.sqrt(w[i]) * 0.9) / (lim.turn * ds)));
+    for (let round = 0; round < 6; round++) {
+      let worst = 0;
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let k = i - half[i]; k <= i + half[i]; k++) sum += want[k];
+        w[i] = sum / (2 * half[i] + 1);
+        excess[i] = Math.max(0, w[i] - cap[i]);
+        worst = Math.max(worst, excess[i] / Math.max(1, cap[i]));
+      }
+      if (worst < 0.03) break;
+      for (let i = 0; i < n; i++) {
+        let m = 0;
+        for (let k = i - half[i]; k <= i + half[i]; k++) m = Math.max(m, excess[k]);
+        want[i] = Math.max(Math.min(want[i], floor), want[i] - m);
+      }
+    }
+  };
+  const turnOf = (dir: Float32Array) => (a: number, b: number): number => {
+    a *= 3; b *= 3;
+    return Math.acos(clamp(dir[a] * dir[b] + dir[a + 1] * dir[b + 1] + dir[a + 2] * dir[b + 2], -1, 1));
+  };
+  // The thrust vector turns with the body. Where the profile asks for more than the craft can rotate, everything around gets slower:
+  // first for the curves alone, then for the finished profile with its braking and accelerating.
   const speed = new Float32Array(n);
   const time = new Float32Array(n);
-  for (let i = 0; i < n; i++) speed[i] = Math.sqrt(w[i]);
-  for (let i = 1; i < n; i++) time[i] = time[i - 1] + (2 * ds) / Math.max(0.05, speed[i] + speed[i - 1]);
-  // Braking and accelerating switch at once in the ideal profile, a body cannot.
-  for (let i = 0; i < n; i++) {
-    const r = Math.min(i, n - 1 - i, Math.max(1, Math.round((speed[i] * 0.1) / ds)));
-    accel[i] = r > 0 ? (w[i + r] - w[i - r]) / (4 * r * ds) : 0;
-    unit(thrust, i, accel[i] + lim.drag * w[i]);
+  for (let pass = 0; pass < 4; pass++) {
+    solve();
+    for (let round = 0; round < 40 && relax(turnOf(bend), lim.turn, false); round++) solve();
+    smooth();
+    for (let i = 0; i < n; i++) speed[i] = Math.sqrt(w[i]);
+    for (let i = 0; i < n; i++) {
+      const r = Math.min(i, n - 1 - i, Math.max(1, Math.round((speed[i] * 0.06) / ds)));
+      accel[i] = r > 0 ? (w[i + r] - w[i - r]) / (4 * r * ds) : 0;
+      unit(thrust, i, accel[i] + lim.drag * w[i] + (lim.rotorDrag ?? 0) * speed[i]);
+    }
+    if (!relax(turnOf(thrust), lim.turn * 1.8, true)) break;
   }
+  for (let i = 1; i < n; i++) time[i] = time[i - 1] + (2 * ds) / Math.max(0.05, speed[i] + speed[i - 1]);
   return { speed, accel, time, thrust };
 }
 
@@ -510,4 +555,3 @@ export function nearestOn(l: LinePath, p: Vector3, from: number, to: number): nu
   return clamp(at * l.ds + clamp(along, -l.ds, l.ds), 0, l.length);
 }
 export const headingOf = (d: Vector3): number => Math.atan2(d.x, -d.z);
-export { wrapPi };

@@ -16,6 +16,7 @@ const SLOTS_PER_ROW = WIDTH / SLOT_TEXELS;
 const FADE_BAND = 0.1; // share of the switch distance used for the cross-fade
 const OPAQUE = 254;
 const INF = 1e9;
+const SEAL_VERTICES = 60000;
 
 // ───────────────────────────── Shader chunks
 
@@ -105,7 +106,7 @@ function hookRenderer(renderer: THREE.WebGLRenderer): void {
 // ───────────────────────────── Batches
 
 interface Source { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 | null }
-interface Geo { id: number; batch: InstanceBatch; sources: Source[]; vertices: number; indices: number; start: number; count: number }
+interface Geo { id: number; batch: InstanceBatch; sources: Source[]; vertices: number; indices: number; start: number; count: number; key: string; uses: number }
 interface Layout { itemSize: number; normalized: boolean; ctor: 'f32' | 'i8' | 'u8' | 'other'; fill: number }
 
 const countOf = (g: THREE.BufferGeometry) => g.getAttribute('position').count;
@@ -126,6 +127,10 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
   geos: Geo[] = [];
   layout = new Map<string, Layout>();
   dirty = false;
+  /** The vertex buffers exist. From here on a big batch takes no more geometry, a sibling does: edits must not copy a whole map. */
+  sealed = false;
+  /** Vertices of removed geometry that still sit in the buffers. */
+  waste = 0;
   /** World bounds of all instances, for whole-batch culling. */
   readonly box = new THREE.Box3();
   private vertexUsed = 0;
@@ -167,6 +172,8 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
   flush(): void {
     if (!this.dirty) return;
     this.dirty = false;
+    this.sealed = true;
+    this.waste = 0;
     let vertices = 0, indices = 0;
     for (const g of this.geos) { vertices += g.vertices; indices += g.indices; }
     this.vertexUsed = this.indexUsed = 0;
@@ -251,6 +258,7 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
     this.indexUsed += cnt;
   }
 
+  get vertices(): number { return this.vertexUsed; }
   destroy(): void {
     this.geometry.dispose();
     this.removeFromParent();
@@ -324,7 +332,9 @@ export class InstanceSystem {
   private batches = new Map<string, InstanceBatch>();
   private geoCache = new Map<string, Geo>();
   private geos: (Geo | null)[] = [null];
-  private protos: Proto[] = [];
+  private freeGeos: number[] = [];
+  private protos: (Proto | null)[] = [];
+  private freeProtos: number[] = [];
   private readonly shadowMaterials = {
     single: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
     double: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
@@ -407,13 +417,34 @@ export class InstanceSystem {
     if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
     const sphere = bounds.getBoundingSphere(new THREE.Sphere());
     const proto: Proto = {
-      id: this.protos.length, parts, locals, nodes: result.nodes ?? [], nodeMatrices: (result.nodes ?? []).map(() => new THREE.Matrix4()),
+      id: this.freeProtos.pop() ?? this.protos.length, parts, locals, nodes: result.nodes ?? [], nodeMatrices: (result.nodes ?? []).map(() => new THREE.Matrix4()),
       center: sphere.center, radius: sphere.radius, far: parts.reduce((m, p) => Math.max(m, p.far), 0), bounds, result, movers: new Set(), uses: 0,
     };
     proto.nodes.forEach((n, i) => n.animate(0, proto.nodeMatrices[i]!));
     if (proto.nodes.length) this.growForMotion(proto);
-    this.protos.push(proto);
+    this.protos[proto.id] = proto;
     return proto;
+  }
+  /** Frees the geometry of a prototype without objects. Its place in the vertex buffers is reused at the next rebuild of the batch. */
+  removeProto(proto: Proto): void {
+    if (proto.uses > 0 || this.protos[proto.id] !== proto) return;
+    this.protos[proto.id] = null;
+    this.freeProtos.push(proto.id);
+    for (const p of proto.parts) {
+      if (p.geo) this.release(p.geo);
+      if (p.shadow && p.shadow !== p.geo) this.release(p.shadow);
+    }
+    this.version++;
+  }
+  private release(geo: Geo): void {
+    if (--geo.uses > 0) return;
+    const b = geo.batch;
+    b.geos.splice(b.geos.indexOf(geo), 1);
+    b.waste += geo.vertices;
+    if (b.waste > b.vertices / 2) b.dirty = true;
+    this.geos[geo.id] = null;
+    this.freeGeos.push(geo.id);
+    if (geo.key) this.geoCache.delete(geo.key);
   }
 
   /** The culling sphere has to hold every pose of the moving parts. */
@@ -436,31 +467,32 @@ export class InstanceSystem {
   }
 
   private geo(material: THREE.Material, sources: Source[], own: boolean, receive: boolean): Geo {
-    const batch = this.batch(`${material.uuid}|${own}|${receive}`, () => {
+    return this.addGeo(`${material.uuid}|${own}|${receive}`, sources, () => {
       const b = new InstanceBatch(this, material, false, own, false);
       b.receiveShadow = receive;
       return b;
     });
-    return this.addGeo(batch, sources);
   }
   private shadowGeo(material: THREE.Material, sources: Source[]): Geo {
     const double = material.side === THREE.DoubleSide;
-    const batch = this.batch(double ? 'shadow2' : 'shadow1', () => new InstanceBatch(this, double ? this.shadowMaterials.double : this.shadowMaterials.single, true, true, true));
-    return this.addGeo(batch, sources);
+    return this.addGeo(double ? 'shadow2' : 'shadow1', sources, () => new InstanceBatch(this, double ? this.shadowMaterials.double : this.shadowMaterials.single, true, true, true));
   }
   private batch(key: string, make: () => InstanceBatch): InstanceBatch {
-    let b = this.batches.get(key);
-    if (!b) { this.batches.set(key, (b = make())); b.name = key; this.root.add(b); }
+    let k = key;
+    let b = this.batches.get(k);
+    while (b && b.sealed && b.vertices > SEAL_VERTICES) b = this.batches.get((k += '+'));
+    if (!b) { this.batches.set(k, (b = make())); b.name = k; this.root.add(b); }
     return b;
   }
-  private addGeo(batch: InstanceBatch, sources: Source[]): Geo {
+  private addGeo(batchKey: string, sources: Source[], make: () => InstanceBatch): Geo {
     const plain = sources.length === 1 && !sources[0]!.matrix;
-    const key = plain ? `${batch.id}|${sources[0]!.geometry.uuid}` : '';
+    const key = plain ? `${batchKey}|${sources[0]!.geometry.uuid}` : '';
     const hit = plain ? this.geoCache.get(key) : undefined;
-    if (hit) return hit;
-    const geo: Geo = { id: this.geos.length, batch, sources, vertices: 0, indices: 0, start: 0, count: 0 };
+    if (hit) { hit.uses++; return hit; }
+    const batch = this.batch(batchKey, make);
+    const geo: Geo = { id: this.freeGeos.pop() ?? this.geos.length, batch, sources, vertices: 0, indices: 0, start: 0, count: 0, key, uses: 1 };
     for (const s of sources) { geo.vertices += countOf(s.geometry); geo.indices += indexCount(s.geometry); batch.addLayout(s.geometry); }
-    this.geos.push(geo);
+    this.geos[geo.id] = geo;
     batch.geos.push(geo);
     if (plain) this.geoCache.set(key, geo);
     return geo;
@@ -468,7 +500,7 @@ export class InstanceSystem {
 
   /** Uploads new geometry. Called once after a build and after each edit. */
   flush(): void {
-    for (const b of this.batches.values()) b.flush();
+    for (const [k, b] of this.batches) if (b.geos.length) b.flush(); else { b.destroy(); this.batches.delete(k); }
     this.updateBatchBounds();
     this.version++;
   }
@@ -623,7 +655,7 @@ export class InstanceSystem {
     this.lodCenter.copy(eye);
     this.clock++;
     for (const proto of this.protos) {
-      if (!proto.movers.size) continue;
+      if (!proto?.movers.size) continue;
       proto.nodes.forEach((n, i) => n.animate(t, proto.nodeMatrices[i]!));
       for (const o of proto.movers) {
         const dx = this.px[o]! - eye.x, dy = this.py[o]! - eye.y, dz = this.pz[o]! - eye.z;
@@ -778,12 +810,16 @@ export class InstanceSystem {
     for (let g = 1; g < G; g++) { words[g] = at; at += counts[g]!; }
     // Transparent geometry is filled from the back so that far instances come first
     const { pairGeo, pairWord } = this;
-    const cursor = this.cursorFor(G);
-    for (let g = 1; g < G; g++) cursor[g] = this.geos[g]!.batch.material.transparent ? words[g]! + counts[g]! - 1 : words[g]!;
+    const cursor = this.cursorFor(G), step = this.steps;
+    for (let g = 1; g < G; g++) {
+      const back = this.geos[g]?.batch.material.transparent === true;
+      step[g] = back ? -1 : 1;
+      cursor[g] = back ? words[g]! + counts[g]! - 1 : words[g]!;
+    }
     for (let i = 0; i < pairs; i++) {
       const g = pairGeo[i]!;
       words[cursor[g]!] = pairWord[i]!;
-      cursor[g]! += this.geos[g]!.batch.material.transparent ? -1 : 1;
+      cursor[g]! += step[g]!;
     }
     const t = view.texture;
     t.clearUpdateRanges();
@@ -792,7 +828,11 @@ export class InstanceSystem {
     t.needsUpdate = true;
   }
   private cursors = new Uint32Array(64);
-  private cursorFor(n: number): Uint32Array { return this.cursors.length >= n ? this.cursors : (this.cursors = new Uint32Array(n * 2)); }
+  private steps = new Int8Array(64);
+  private cursorFor(n: number): Uint32Array {
+    if (this.cursors.length < n) { this.cursors = new Uint32Array(n * 2); this.steps = new Int8Array(n * 2); }
+    return this.cursors;
+  }
   private growPairs(): void {
     const g = new Uint16Array(this.pairGeo.length * 2); g.set(this.pairGeo); this.pairGeo = g;
     const w = new Uint32Array(this.pairWord.length * 2); w.set(this.pairWord); this.pairWord = w;
@@ -856,7 +896,7 @@ export class InstanceSystem {
   }
 
   stats(): { objects: number; visible: number; batches: number; geometries: number; protos: number; slots: number } {
-    return { objects: this.objectCount, visible: this.visible, batches: this.batches.size, geometries: this.geos.length - 1, protos: this.protos.length, slots: this.slotCount };
+    return { objects: this.objectCount, visible: this.visible, batches: this.batches.size, geometries: this.geos.length - 1 - this.freeGeos.length, protos: this.protos.length - this.freeProtos.length, slots: this.slotCount };
   }
 
   dispose(): void {
@@ -869,7 +909,9 @@ export class InstanceSystem {
     this.shadowMaterials.single.dispose();
     this.shadowMaterials.double.dispose();
     this.protos = [];
+    this.freeProtos = [];
     this.geos = [null];
+    this.freeGeos = [];
     this.geoCache.clear();
     this.cells.clear();
     this.cellList = [];

@@ -35,7 +35,7 @@ const PERIOD: f64 = 0.008;
 const DECAY: f32 = 16.0;
 const SPREAD: f32 = 0.13;
 /// Turbulence intensity of the decaying jet relative to its speed.
-const INTENSITY: f32 = 0.38;
+const INTENSITY: f32 = 1.0;
 
 impl Wake {
     pub fn new() -> Box<Wake> {
@@ -45,6 +45,8 @@ impl Wake {
     pub fn clear(&mut self) {
         self.w = [0.0; N];
         self.path = [0.0; N];
+        self.head = 0;
+        self.timer = 0.0;
     }
 
     /// True when it is time to shed the next puff.

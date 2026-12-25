@@ -147,7 +147,7 @@ impl Craft {
 
     /// Blade element loads of rotor `i`. `omega` is signed (negative while reversed), `hub` is the velocity of the hub through the air.
     #[allow(clippy::too_many_arguments)]
-    pub fn rotor_wrench(&self, i: usize, r: &mut Rotor, omega: f64, hub: Vec3, w: Vec3, induced: f64, health: f64, dt: f64) -> Wrench {
+    pub fn rotor_wrench(&self, i: usize, r: &mut Rotor, omega: f64, hub: Vec3, w: Vec3, boost: f64, health: f64, dt: f64) -> Wrench {
         let m = &self.mounts[i];
         let sign = if omega < 0.0 { -1.0 } else { 1.0 };
         let a = m.axis * sign;
@@ -164,7 +164,7 @@ impl Craft {
             vt: vt as f32,
             dc: (w.cross(e1).dot(a) * self.radius) as f32,
             ds: (w.cross(e2).dot(a) * self.radius) as f32,
-            induced: induced as f32,
+            boost: boost as f32,
             health: health as f32,
             reversed: omega < 0.0,
         };
@@ -212,7 +212,7 @@ impl Craft {
         sum
     }
 
-    /// Cheeseman and Bennett's image rotor plus the neighbours (Sanchez-Cuevas et al. 2017): the factor on the induced velocity at height `z` over ground.
+    /// Cheeseman and Bennett's image rotor plus the neighbours (Sanchez-Cuevas et al. 2017): thrust gain at constant power at height `z` over ground.
     pub fn ground_factor(&self, z: f64, cos: f64) -> f64 {
         let r = self.radius;
         let z = z.max(0.45 * r);
@@ -223,13 +223,11 @@ impl Craft {
             let d2 = (m.at - a).len2();
             near += r * r * z / (d2 + 4.0 * z * z).powf(1.5);
         }
-        let x = clamp((single + near) * self.ground_effect * cos.max(0.0), 0.0, 0.55);
-        // thrust ratio 1 / (1 - x) at constant power
-        (1.0 - x).powf(1.5)
+        1.0 / (1.0 - clamp((single + near) * self.ground_effect * cos.max(0.0), 0.0, 0.4))
     }
 
     pub fn ceiling_factor(&self, z: f64, cos: f64) -> f64 {
         let k = (z / self.radius).max(0.05) + 0.25;
-        1.0 - clamp(0.08 / (k * k) * cos.max(0.0) * self.ground_effect, 0.0, 0.35)
+        1.0 + clamp(0.08 / (k * k) * cos.max(0.0) * self.ground_effect, 0.0, 0.5)
     }
 }

@@ -5,7 +5,7 @@ import { settings } from '../../core/store';
 import { sprites } from './bake';
 import { barkMaterial } from './bark';
 import { type LeafLookup, leafMaterial } from './foliage';
-import { growPlant } from './growth';
+import { growHedge, growPlant } from './growth';
 import { ImpostorAtlas } from './impostor';
 import { Canopy, leafGeometry, woodCollider, woodGeometry } from './mesh';
 import { SPECIES, type Season, type Species, rgb } from './species';
@@ -17,11 +17,11 @@ const kits = new Map<string, Kit>();
 let recent: object[] = [];
 
 function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): Kit {
-  // A new context means a new map. Atlases of maps before the previous one are given back.
+  // A new context means a new map. Atlases of maps before the previous one are given back, bark belongs to the shared materials.
   if (recent[0] !== ctx) {
     recent = [ctx, ...recent.filter((c) => c !== ctx)].slice(0, 2);
     for (const [key, k] of kits) if (!recent.some((c) => k.users.has(c))) {
-      k.leaves.target.dispose(); k.leafMaterial.dispose(); k.bark.dispose();
+      k.leaves.target.dispose(); k.leafMaterial.dispose();
       for (const f of k.far) f.dispose();
       kits.delete(key);
     }
@@ -43,6 +43,27 @@ function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): K
 
 const TILE_SCALE = { low: 0.5, medium: 0.75, high: 1, ultra: 1 } as const;
 const PER_ATLAS = 4;
+
+/** Hedges are long: a picture from one side cannot stand for them, so far away they are drawn with few large cards. */
+function buildHedge(ctx: PrefabContext, p: PrefabParams): PrefabResult {
+  const s = SPECIES.hedge!, kit = kitFor(ctx, s, 'summer', 0);
+  const height = Number(p.height ?? 1.4), length = Number(p.length ?? 3), width = Number(p.width ?? 0.7);
+  const plant = growHedge(Number(p.variant ?? 1) * 7919 + 13, height, length, width);
+  const canopy = new Canopy(plant.cards, s.leaf.area, 0.2), cells = kit.leaves.cells, sway = s.sway;
+  const leaves = (keep: number, grow: number): THREE.BufferGeometry => leafGeometry(plant, { cells, canopy, sway, keep, grow, segments: 1, droop: 0 });
+  const wood = woodGeometry(plant, { minRadius: 0.002, repeat: s.repeat, sway, canopy, sides: () => 4 });
+  const near = leaves(1, 1);
+  return {
+    parts: [
+      { geometry: wood, material: kit.bark, castShadow: false, receiveShadow: true, range: [0, 14] },
+      { geometry: near, material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [0, 14] },
+      { geometry: leaves(s.mid, 1.42), material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [14, 45] },
+      { geometry: leaves(0.13, 2.5), material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [45, Infinity] },
+    ],
+    colliders: woodCollider(plant, 0.012, 0.5),
+    bounds: new THREE.Box3(new THREE.Vector3(-length / 2, 0, -width / 2), new THREE.Vector3(length / 2, height, width / 2)),
+  };
+}
 
 /** Distances are measured from the bounding sphere of the plant and scaled by the quality settings of the world. */
 interface Lod { near: number; mid: number; shadows: boolean }
@@ -104,12 +125,13 @@ function prefab(id: string, s: Species, o: { height?: [number, number, number]; 
   if (s.snow) params.push(SNOW);
   return {
     id, name: o.name ?? s.name, category: 'tree', tags: ['vegetation', 'variants', ...(o.tags ?? [])], params,
-    needs: () => { void sprites('leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
+    needs: () => { void sprites(s.habit === 'palm' ? 'ground' : 'leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
     build: (ctx, q: PrefabParams) => buildTree(ctx, s, { variant: Number(q.variant ?? 1), height: Number(q.height ?? def), season: (q.season as Season | undefined) ?? 'summer', snow: q.snow === true ? 1 : 0 }),
   };
 }
 
-const S = SPECIES as Record<'pine' | 'spruce' | 'birch' | 'oak' | 'broadleaf' | 'poplar' | 'willow' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'blossom' | 'scrub', Species>;
+const S = SPECIES as Record<'pine' | 'spruce' | 'birch' | 'oak' | 'broadleaf' | 'poplar' | 'willow' | 'olive' | 'acacia' | 'palm' | 'dead' | 'snag' | 'bush' | 'hazel' | 'blossom' | 'scrub', Species>;
+const metres = (key: string, en: string, tr: string, def: number, min: number, max: number, step: number): ParamSpec => ({ key, label: { en: `${en} (m)`, tr: `${tr} (m)` }, type: 'number', default: def, min, max, step });
 export const TREE_PREFABS: PrefabDef[] = [
   prefab('tree_pine', S.pine, { tags: ['conifer', 'forest'] }),
   prefab('tree_spruce', S.spruce, { tags: ['conifer', 'forest', 'mountain'] }),
@@ -120,6 +142,7 @@ export const TREE_PREFABS: PrefabDef[] = [
   prefab('tree_willow', S.willow, { tags: ['deciduous', 'river'] }),
   prefab('tree_olive', S.olive, { tags: ['dry', 'mediterranean'] }),
   prefab('tree_acacia', S.acacia, { tags: ['dry', 'savanna'] }),
+  prefab('tree_palm', S.palm, { tags: ['tropical', 'coast', 'street'] }),
   prefab('tree_dead', S.dead, { tags: ['dead'] }),
   prefab('tree_snag', S.snag, { tags: ['dead', 'conifer'] }),
   prefab('sapling_pine', S.pine, { height: [3, 1.6, 6], step: 0.5, name: { en: 'Young pine', tr: 'Genç çam' }, tags: ['young'] }),
@@ -130,4 +153,13 @@ export const TREE_PREFABS: PrefabDef[] = [
   prefab('bush_b', S.hazel, { tags: ['shrub', 'forest'] }),
   prefab('bush_flower', S.blossom, { tags: ['shrub', 'garden'] }),
   prefab('bush_dry', S.scrub, { tags: ['shrub', 'dry'] }),
+  {
+    id: 'hedge_clipped', name: SPECIES.hedge!.name, category: 'tree', tags: ['vegetation', 'variants', 'garden', 'shrub'],
+    params: [
+      { key: 'variant', label: { en: 'Variant', tr: 'Varyant' }, type: 'number', default: 1, min: 1, max: SPECIES.hedge!.variants, step: 1 },
+      metres('length', 'Length', 'Uzunluk', 3, 0.6, 8, 0.2), metres('height', 'Height', 'Boy', 1.4, 0.5, 3, 0.1), metres('width', 'Width', 'Genişlik', 0.7, 0.4, 2, 0.1),
+    ],
+    needs: () => { void sprites('leaf'); return { textures: ['bark_willow'] }; },
+    build: buildHedge,
+  },
 ];

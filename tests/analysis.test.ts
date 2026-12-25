@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FFT, plan } from '../src/core/analysis/fft';
 import { bandRms, correlationLag, peaks, phaseDelay, throttleMap, welch, orders } from '../src/core/analysis/spectrum';
-import { measure, stepResponse } from '../src/core/analysis/step';
+import { FLICK_MS, flickShape, measure, stepResponse } from '../src/core/analysis/step';
 import { flyingMask, fromSim, slice, snapRate, type FlightLog } from '../src/core/analysis/log';
 import { MinMax } from '../src/core/analysis/minmax';
 import { analyse, detectCrashes, packResistance, throttleChops, washScore, type Report } from '../src/core/analysis/report';
@@ -128,6 +128,29 @@ describe('step response', () => {
       expect(Math.abs(r.steady - e.steady)).toBeLessThan(0.015);
     }
   });
+  it('predicts the answer to a quick flick, checked with a flick through the same system', () => {
+    const k = flickShape(HZ);
+    expect(k.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+    expect(k.length).toBe(Math.round((FLICK_MS / 1000) * HZ) + 1);
+    const x = new Float32Array(HZ);
+    for (let i = 1, v = 0; i < HZ; i++) { v += k[i - 1] ?? 0; x[i] = v; }
+    for (const [wn, z, delay] of [[120, 0.45, 0.004], [95, 0.6, 0.006], [70, 0.8, 0.003]] as const) {
+      const e = measure(secondOrder(x, HZ, wn, z, delay).subarray(1, HZ / 2 + 2), HZ);
+      const sp = pilotSetpoint(HZ, 60, 21, 600);
+      const g = gaussian(rng(2));
+      const f = stepResponse(sp, secondOrder(sp, HZ, wn, z, delay).map((v) => v + 4 * g()), HZ)!.flick;
+      expect(Math.abs(f.overshoot - e.overshoot)).toBeLessThan(1);
+      expect(Math.abs(f.latencyMs - (e.latencyMs - FLICK_MS / 2))).toBeLessThan(0.7);
+      expect(Math.abs(f.riseMs - e.riseMs)).toBeLessThan(0.7);
+      expect(Math.abs(f.settleMs - (e.settleMs - FLICK_MS / 2))).toBeLessThan(4);
+    }
+  });
+  it('never answers before the stick moves', () => {
+    const sp = pilotSetpoint(HZ, 40, 3, 600);
+    const r = stepResponse(sp, secondOrder(sp, HZ, 300, 0.7, 0.001), HZ)!;
+    expect(r.curve[0]).toBe(0);
+    expect(Number.isFinite(r.riseMs) && Number.isFinite(r.latencyMs) && r.latencyMs > 0).toBe(true);
+  });
   it('needs stick movement and says so', () => {
     expect(stepResponse(new Float32Array(HZ * 5), new Float32Array(HZ * 5), HZ)).toBeNull();
     expect(stepResponse(new Float32Array(100), new Float32Array(100), HZ)).toBeNull();
@@ -223,7 +246,9 @@ describe('report', () => {
 });
 
 describe('advice', () => {
-  const step = { dt: 0.5, curve: new Float32Array(1), sigma: new Float32Array(1), peak: 1, peakMs: 40, steady: 1, overshoot: 4, riseMs: 18, latencyMs: 16, settleMs: 40, undershoot: 0, segments: 40, confidence: 0.97 };
+  const numbers = { curve: new Float32Array(1), sigma: new Float32Array(1), peak: 1, peakMs: 40, steady: 1, overshoot: 4, riseMs: 18, latencyMs: 16, settleMs: 40, undershoot: 0 };
+  const stepOf = (o: Partial<typeof numbers> = {}) => ({ ...numbers, dt: 0.5, segments: 40, confidence: 0.97, flick: { ...numbers, ...o } });
+  const step = stepOf();
   const axis = { step, raw: null, filtered: { df: 1, psd: new Float64Array(1), segments: 1 }, dterm: null, noiseRaw: 5, noiseFiltered: 1.4, attenuation: 12, dNoise: 1.2, filterDelayMs: 1.2, tracking: 6, drift: 1, propwash: { rms: 5, calm: 2, score: 73 }, resonances: [], orders: null };
   const good: Report = { hz: 2000, duration: 60, flight: 58, axes: [axis, axis, { ...axis, dNoise: 0 }], chops: [3, 6], propwash: 73, motors: { high: 0.01, low: 0.02, noise: 1, mean: [0.3, 0.3, 0.3, 0.3], lagMs: 18 }, battery: null };
   const of = (r: Partial<Report>, value = defaults) => advise({ ...good, ...r }, value);
@@ -233,20 +258,20 @@ describe('advice', () => {
     expect(a[0].id).toBe('good');
   });
   it('raises D against overshoot, on both D gains', () => {
-    const a = of({ axes: [{ ...axis, step: { ...step, overshoot: 17.6 } }, axis, good.axes[2]] });
+    const a = of({ axes: [{ ...axis, step: stepOf({ overshoot: 17.6 }) }, axis, good.axes[2]] });
     expect(a[0].title).toEqual({ en: 'Roll D up 10 %', tr: 'Roll D %10 yukarı' });
     expect(a[0].text.en).toContain('18 %');
     expect(a[0].changes).toEqual([{ key: 'fc.d_roll', from: 30, to: 33 }, { key: 'fc.d_max_roll', from: 40, to: 44 }]);
   });
   it('takes P instead when D is noisy, and filters more', () => {
-    const a = of({ axes: [{ ...axis, dNoise: 3.4, step: { ...step, overshoot: 22 } }, axis, good.axes[2]] });
+    const a = of({ axes: [{ ...axis, dNoise: 3.4, step: stepOf({ overshoot: 22 }) }, axis, good.axes[2]] });
     expect(a.map((x) => x.id)).toEqual(['overshoot-roll', 'd-noise']);
     expect(a[0].changes).toEqual([{ key: 'fc.p_roll', from: 45, to: 38 }]);
     expect(a[1].changes.map((c) => c.to)).toEqual([64, 128, 128]);
   });
   it('knows a slow I overshoot, a sluggish loop and a weak I term', () => {
-    expect(of({ axes: [{ ...axis, step: { ...step, overshoot: 16, peakMs: 190 } }, axis, good.axes[2]] })[0].changes).toEqual([{ key: 'fc.i_roll', from: 80, to: 68 }]);
-    expect(of({ axes: [axis, { ...axis, step: { ...step, overshoot: 1, latencyMs: 34 } }, good.axes[2]] })[0].changes.map((c) => c.key)).toEqual(['fc.p_pitch', 'fc.d_pitch', 'fc.d_max_pitch']);
+    expect(of({ axes: [{ ...axis, step: stepOf({ overshoot: 16, peakMs: 190 }) }, axis, good.axes[2]] })[0].changes).toEqual([{ key: 'fc.i_roll', from: 80, to: 68 }]);
+    expect(of({ axes: [axis, { ...axis, step: stepOf({ overshoot: 1, latencyMs: 34 }) }, good.axes[2]] })[0].changes.map((c) => c.key)).toEqual(['fc.p_pitch', 'fc.d_pitch', 'fc.d_max_pitch']);
     expect(of({ axes: [axis, axis, { ...good.axes[2], drift: 11 }] })[0].changes).toEqual([{ key: 'fc.i_yaw', from: 80, to: 92 }]);
   });
   it('switches dynamic idle on against propwash, matched to the prop size', () => {
@@ -377,7 +402,7 @@ describe('physical fit', () => {
     expect(Math.abs(to('batt.r_cell') - (0.0042 + 0.002))).toBeLessThan(0.0002);
     expect(to('motor.j') / 2.6e-6).toBeGreaterThan(1.2);
     expect(to('veh.i_roll') / 0.0031).toBeGreaterThan(1.15);
-    expect(suggestPhysics(sim, sim, defaults).filter((x) => x.key !== 'imu.frame_res_hz')).toEqual([]);
+    expect(suggestPhysics(sim, sim, defaults)).toEqual([]);
   });
 });
 

@@ -5,11 +5,12 @@ import { app, type ReplayCamera, type ReplayControls } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { back, paused, route } from '../../core/store';
 import type { InputAction, L10n } from '../../core/types';
-import { pendingMap } from '../content';
+import { allMaps, currentDrone, launch, pendingMap } from '../content';
 import { hud, resetHud, type ResultView } from '../hud-state';
 import { Button, clickSound, Dialog, hoverSound, Icon, IconButton, pushLayer, SegmentedControl, Stars, toast } from '../kit';
 import { download } from '../lib/backup';
 import { CoursePlan, MedalMark, MedalScale } from '../lib/course';
+import { BlackboxActions, BlackboxView, moduleExport } from '../lib/modules';
 import { delta, int, medalFor, MEDAL, time } from '../lib/format';
 import { SettingsPanel } from '../screens/settings/index';
 import { ActionHint, actionKeys } from './action-hint';
@@ -30,8 +31,11 @@ const KEYS: [InputAction | 'turtle', L10n][] = [
   ['arm_toggle', L('Arm, disarm', 'Arm, disarm')], ['reset', L('Start over', 'Baştan başla')], ['reset_checkpoint', L('Last gate', 'Son kapı')], ['mode', L('Flight mode', 'Uçuş modu')], ['turtle', L('Turtle mode', 'Turtle modu')],
   ['camera', L('Camera', 'Kamera')], ['slowmo', L('Slow time', 'Yavaş zaman')], ['osd', L('OSD', 'OSD')], ['ghost', L('Ghost', 'Hayalet')], ['photo', L('Photo mode', 'Fotoğraf modu')],
 ];
-export function PauseMenu({ tune }: { tune?: () => ComponentChildren }) {
-  const [view, setView] = useState<'menu' | 'settings' | 'tune'>('menu'), [tab, setTab] = useState('controls');
+export function PauseMenu() {
+  const [view, setView] = useState<'menu' | 'settings' | 'tune' | 'blackbox'>('menu'), [tab, setTab] = useState('controls');
+  // The garage may bring a panel that tunes the drone in the air.
+  const [tune, setTune] = useState<(() => ComponentChildren) | null>(null);
+  useEffect(() => { moduleExport('garage', 'TunePanel').then((P) => { if (P) setTune(() => () => <P />); }, (e) => console.error('tune panel failed to load', e)); }, []);
   const root = useRef<HTMLElement>(null), state = useRef(view); state.current = view;
   const resume = () => { paused.value = false; app.resume(); };
   useLayoutEffect(() => pushLayer(root.current!, () => { if (state.current === 'menu') resume(); else setView('menu'); }), []);
@@ -40,6 +44,7 @@ export function PauseMenu({ tune }: { tune?: () => ComponentChildren }) {
     { id: 'resume', label: L('Keep flying', 'Uçmaya devam'), run: resume, sound: 'confirm' },
     { id: 'restart', label: r ? L('Restart race', 'Yarışı baştan başlat') : hud.lesson.value ? L('Restart lesson', 'Dersi baştan başlat') : L('Back to the start', 'Başa dön'), run: () => { again(); app.resume(); } },
     ...(tune ? [{ id: 'tune', label: L('Tune the drone', 'Drone’u ayarla'), run: () => setView('tune') }] : []),
+    { id: 'blackbox', label: L('Blackbox', 'Blackbox'), run: () => setView('blackbox') },
     { id: 'settings', label: L('Settings', 'Ayarlar'), run: () => setView('settings') },
     { id: 'photo', label: L('Photo mode', 'Fotoğraf modu'), run: () => { paused.value = false; hud.photo.value = true; app.photo(true); } },
     { id: 'quit', label: L('Leave', 'Çık'), run: leave, sound: 'back' },
@@ -54,8 +59,8 @@ export function PauseMenu({ tune }: { tune?: () => ComponentChildren }) {
         </div>
         {hud.source.value !== 'touch' && <aside class="pause-keys" aria-label={t(L('Keys', 'Tuşlar'))}>{KEYS.map(([a, name]) => { const k = actionKeys(a); return k.length ? <div key={a}><span>{t(name)}</span><ActionHint action={a} /></div> : null; })}</aside>}
       </> : <>
-        <header class="screen-head"><IconButton icon="back" variant="solid" label={t(L('Back', 'Geri'))} sound="back" onClick={() => setView('menu')} /><h2 class="t-title">{t(view === 'tune' ? L('Tune the drone', 'Drone’u ayarla') : L('Settings', 'Ayarlar'))}</h2></header>
-        {view === 'tune' && tune ? <div class="pause-tune">{tune()}</div> : <SettingsPanel tab={tab} onTab={setTab} />}
+        <header class="screen-head"><IconButton icon="back" variant="solid" label={t(L('Back', 'Geri'))} sound="back" onClick={() => setView('menu')} /><h2 class="t-title">{t(view === 'tune' ? L('Tune the drone', 'Drone’u ayarla') : view === 'blackbox' ? L('Blackbox', 'Blackbox') : L('Settings', 'Ayarlar'))}</h2>{view === 'blackbox' && <div class="screen-actions"><BlackboxActions /></div>}</header>
+        {view === 'tune' && tune ? <div class="pause-tune">{tune()}</div> : view === 'blackbox' ? <div class="pause-tune"><BlackboxView /></div> : <SettingsPanel tab={tab} onTab={setTab} />}
       </>}
     </section>
   );
@@ -63,8 +68,16 @@ export function PauseMenu({ tune }: { tune?: () => ComponentChildren }) {
 
 // ───────────────────────── result
 
+/** The course after this one, for a run that earned a medal. Built-in courses only, own maps have no order. */
+function nextCourse(r: ResultView): ResultView['next'] {
+  if (r.kind !== 'race' || !r.medal || !r.course) return undefined;
+  const rows = allMaps.value.filter((m) => !m.user).flatMap((map) => map.courses.filter((c) => c.kind !== 'freestyle_line').map((course) => ({ map, course })));
+  const i = rows.findIndex((x) => x.map.id === r.map.id && x.course.id === r.course!.id), n = i >= 0 ? rows[i + 1] : undefined, drone = currentDrone.value;
+  return n && drone && { label: L('Next course', 'Sıradaki parkur'), run: () => void launch({ map: n.map, drone, mode: 'race', course: n.course.id }) };
+}
+
 export function Result() {
-  const r = hud.result.value!;
+  const r = hud.result.value!, next = r.next ?? nextCourse(r);
   const root = useRef<HTMLElement>(null), [saved, setSaved] = useState<'no' | 'busy' | 'yes'>('no');
   useLayoutEffect(() => pushLayer(root.current!, leave), []);
   const save = async () => { setSaved('busy'); try { await r.save!(); setSaved('yes'); toast(L('Saved to your replays', 'Tekrarlarına kaydedildi'), { kind: 'ok' }); } catch { setSaved('no'); toast(L('There is no space left to save it.', 'Kaydedecek yer kalmadı.'), { kind: 'error' }); } };
@@ -74,8 +87,8 @@ export function Result() {
         <header><h2 class="t-title">{t(headline(r))}</h2><p class="pause-sub">{[t(r.map.name), r.lesson ? t(r.lesson.title) : r.course && t(r.course.name), r.drone].filter(Boolean).join(', ')}</p></header>
         {r.kind === 'race' ? <RaceResult r={r} /> : r.kind === 'lesson' ? <LessonResult r={r} /> : <FreestyleResult r={r} />}
         <footer class="row">
-          {r.next && <Button variant="primary" size="l" iconEnd="next" onClick={r.next.run} autoFocus>{t(r.next.label)}</Button>}
-          <Button variant={r.next ? 'plate' : 'primary'} size="l" icon="reset" onClick={again} autoFocus={!r.next}>{t(L('Fly again', 'Tekrar uç'))}</Button>
+          {next && <Button variant="primary" size="l" iconEnd="next" onClick={next.run} autoFocus>{t(next.label)}</Button>}
+          <Button variant={next ? 'plate' : 'primary'} size="l" icon="reset" onClick={again} autoFocus={!next}>{t(L('Fly again', 'Tekrar uç'))}</Button>
           {r.watch && <Button size="l" icon="replay" onClick={r.watch}>{t(L('Watch', 'İzle'))}</Button>}
           {r.save && <Button size="l" icon={saved === 'yes' ? 'check' : 'data'} disabled={saved !== 'no'} onClick={() => void save()}>{t(saved === 'yes' ? L('Saved', 'Kaydedildi') : L('Save replay', 'Tekrarı kaydet'))}</Button>}
           <Button size="l" variant="ghost" sound="back" onClick={leave}>{t(L('Leave', 'Çık'))}</Button>
@@ -183,7 +196,6 @@ function Clock({ r }: { r: ReplayControls }) { return <span class="t-num">{time(
 
 /** Buttons for thumbs, above the virtual sticks. */
 export function TouchButtons() {
-  if (hud.source.value !== 'touch') return null;
   return (
     <div class="touch-buttons">
       <IconButton icon="pause" variant="solid" size="l" label={t(L('Pause', 'Duraklat'))} onClick={() => app.input.trigger('pause')} />

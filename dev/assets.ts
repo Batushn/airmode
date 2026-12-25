@@ -146,9 +146,9 @@ const views: Record<string, (o: Options) => Promise<unknown>> = {
       const group = lodGroup(model, Math.min(lod, model.lods.length - 1));
       const size = model.bounds.getSize(new THREE.Vector3()), centre = model.bounds.getCenter(new THREE.Vector3());
       const r = size.length() / 2;
-      const camera = new THREE.PerspectiveCamera(30, w / h, r * 0.02, r * 40);
+      const camera = new THREE.PerspectiveCamera(30, w / (h - 32), r * 0.02, r * 40);
       const yaw = THREE.MathUtils.degToRad(Number(o.yaw ?? 32)), pitch = THREE.MathUtils.degToRad(Number(o.pitch ?? 18));
-      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.92);
+      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.84);
       camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(centre);
       camera.lookAt(centre);
       sun.position.set(-0.5, 0.9, 0.75).normalize().multiplyScalar(r * 4).add(centre);
@@ -161,7 +161,7 @@ const views: Record<string, (o: Options) => Promise<unknown>> = {
       floor.position.y = model.bounds.min.y - r * 0.002;
       scene.add(group);
       const x = (i % cols) * w, y = Math.floor(i / cols) * h;
-      cell(x, y, w - 2, h - 2);
+      cell(x, y + 32, w - 2, h - 34);
       renderer.render(scene, camera);
       scene.remove(group);
       label(x + 2, y + 2, w, `${id}  ${size.toArray().map((v) => v.toFixed(v < 1 ? 2 : 1)).join('x')} m`);

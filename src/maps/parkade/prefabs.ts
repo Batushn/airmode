@@ -14,7 +14,7 @@ const WHITE = '#e6f0ff', LAMP = '#ffcf8a', RAIL = '#aeb6ba';
 
 // Indoors the concrete is only damp, outside the rain has been on it
 const over = { texture: 'damaged_concrete_floor', amount: 0.24, scale: 3.4 };
-const deck = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 0.14, overlay: { ...over, amount: 0.14 } }, [1.02 * s, 1.2 * s, 1.42 * s]);
+const deck = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 0.14, overlay: { ...over, amount: 0.14 } }, [0.98 * s, 1.2 * s, 1.7 * s]);
 const open = (k: Kit, s = 0.95): Kit => k.tex('garage_floor', { variation: 0.6, wetness: 1, overlay: { ...over, amount: 0.14 } }, [0.9 * s, 1.03 * s, 1.18 * s]);
 /** Lamps of the decks: tubes in a tray, one strong baked light each. */
 function strip(k: Kit, x: number, y: number, z: number, len: number, power: number, yaw = 0): void {
@@ -25,8 +25,8 @@ function strip(k: Kit, x: number, y: number, z: number, len: number, power: numb
   }, yaw);
 }
 /** Ceilings and beams were painted white once. */
-const white = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.05, overlay: { ...over, amount: 0.12 } }, [1.24 * s, 1.42 * s, 1.78 * s]);
-const cast = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.25, overlay: over }, [0.86 * s, 0.94 * s, 1.1 * s]);
+const white = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.05, overlay: { ...over, amount: 0.12 } }, [1.22 * s, 1.36 * s, 2.2 * s]);
+const cast = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, wetness: 0.25, overlay: over }, [0.88 * s, 0.95 * s, 1.32 * s]);
 
 // ───────── the storeys
 
@@ -328,7 +328,7 @@ vec3 shine(vec3 wp) {
     if (shB[i].w > 0.5) { if (abs(d) < 1e-4) continue; } else if (d > -1e-4 || s > 0.0) continue;
     float t = s / d; if (t < 0.0) continue;
     vec3 h = R * t - to;
-    float wx = 0.05 + 0.028 * t * rough, wy = 0.1 + 0.2 * t * rough;
+    float wx = 0.05 + 0.028 * t * rough + 0.11 * max(shA[i].w - 2.0, 0.0), wy = 0.1 + 0.2 * t * rough;
     float x = max(abs(h.x * n.z - h.z * n.x) - shA[i].w, 0.0) / wx, y = max(abs(h.y) - shB[i].z, 0.0) / wy;
     sum += shC[i] * (shA[i].w / (shA[i].w + wx)) * (shB[i].z / (shB[i].z + wy)) * exp(-x * x - y * y);
   }
@@ -350,7 +350,7 @@ vec3 shine(vec3 wp) {
   vec2 q = vec2(a - clamp(a, -1.15, 1.15), h.y - sign(h.y) * ${AISLE.toFixed(2)}), dir = normalize(R.xz + 1e-5);
   float wl = 0.1 + 0.16 * t * rough, ws = 0.05 + 0.035 * t * rough;
   float l = dot(q, dir) / wl, s = dot(q, vec2(-dir.y, dir.x)) / ws;
-  return vec3(0.84, 0.95, 0.88) * 13.0 * F * (0.06 / (0.06 + ws)) * exp(-l * l - s * s) * mix(0.35, 1.0, damp);
+  return vec3(0.82, 0.9, 1.0) * 13.0 * F * (0.06 / (0.06 + ws)) * exp(-l * l - s * s) * mix(0.35, 1.0, damp);
 }`;
 function emitters(): Record<string, THREE.IUniform> {
   const A: THREE.Vector4[] = [], B: THREE.Vector4[] = [], C: THREE.Vector3[] = [], c = new THREE.Color();

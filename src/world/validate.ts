@@ -116,6 +116,7 @@ function readTerrain(v: unknown): TerrainDef | undefined {
     sculpt: base64(v.sculpt), paint: base64(v.paint),
     horizon: v.horizon === undefined ? undefined : oneOf(v.horizon, ['none', 'plains', 'hills', 'mountains', 'sea', 'city', 'forest'] as const, 'none'),
     grass: g && compact({ density: num(g.density, 0.5, 0, 2), height: num(g.height, 0.15, 0.01, 2), color: color(g.color), dry: optNum(g.dry, 0, 1) }),
+    detail: optNum(v.detail, 0.5, 3),
   });
 }
 function readWater(v: unknown): WaterDef | undefined {

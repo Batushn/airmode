@@ -80,9 +80,9 @@ describe('warehouse-12', () => {
       const s = map.spawns[course.id === 'hatch' ? 1 : 0]!, [x, y, z] = s.pos, floor = y + 1 - sim.raycast([x, y + 1, z], [0, -1, 0], 6)!.t;
       sim.setParams(p);
       const spawn = { pos: new THREE.Vector3(x, floor - p[P['col.body_bottom']]! + 0.012, z), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (s.yaw * Math.PI) / 180) };
-      const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level: 0.6, spawn, drone, map: map.id, clear });
+      const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level: Number(process.env.LEVEL ?? 0.6), spawn, drone, map: map.id, clear });
       expect.soft({ id: course.id, crashed: r.crashed, finished: r.finished, misses: r.misses, blocked: r.blocked }, `at ${[S.px, S.py, S.pz].map((k) => sim.state[k]!.toFixed(1))}, ${r.splits.length} gates, ${r.time.toFixed(1)} s`).toEqual({ id: course.id, crashed: false, finished: true, misses: 0, blocked: false });
-      if (process.env.FLY) console.log(course.id, `level 0.6: ${r.finished ? 'finished' : 'not finished'} ${r.time.toFixed(2)} s, laps ${r.laps.map((v) => v.toFixed(1))}, top ${r.topSpeed.toFixed(1)} m/s, off the line ${r.deviation.toFixed(1)} m`);
+      if (process.env.FLY) console.log(course.id, `level ${process.env.LEVEL ?? 0.6}: ${r.finished ? 'finished' : 'not finished'} ${r.time.toFixed(2)} s, laps ${r.laps.map((v) => v.toFixed(1))}, top ${r.topSpeed.toFixed(1)} m/s, off the line ${r.deviation.toFixed(1)} m`);
     });
   }, 180_000);
 });

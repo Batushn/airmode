@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { app } from '../../../core/app';
 import { L, t } from '../../../core/i18n';
 import { bestTimes, go, progress, userDrones, userMaps } from '../../../core/store';
 import { Button, confirm, Specs, toast } from '../../kit';
@@ -28,7 +29,7 @@ export function Data() {
       <Group title={t(L('Start over', 'Baştan başla'))}>
         <div class="row">
           <Button icon="reset" onClick={async () => { if (await confirm({ title: L('Reset all settings?', 'Bütün ayarlar sıfırlansın mı?'), text: L('Controls, graphics, sound and OSD go back to default. Drones, maps and times stay.', 'Kontroller, grafik, ses ve OSD varsayılana döner. Drone’lar, haritalar ve süreler kalır.'), yes: L('Reset settings', 'Ayarları sıfırla') })) { resetSettings(); toast(L('Settings are back to default', 'Ayarlar varsayılana döndü'), { kind: 'ok' }); } }}>{t(L('Reset settings', 'Ayarları sıfırla'))}</Button>
-          <Button variant="danger" icon="trash" onClick={async () => { if (await confirm({ title: L('Delete everything?', 'Her şey silinsin mi?'), text: L('Your drones, maps, best times, stars and replays are deleted. Without a backup they cannot come back.', 'Drone’ların, haritaların, en iyi sürelerin, yıldızların ve tekrarların silinir. Yedeğin yoksa geri gelmez.'), yes: L('Delete everything', 'Her şeyi sil'), danger: true })) { await resetAll(); go('home'); } }}>{t(L('Delete everything', 'Her şeyi sil'))}</Button>
+          <Button variant="danger" icon="trash" onClick={async () => { if (await confirm({ title: L('Delete everything?', 'Her şey silinsin mi?'), text: L('Your drones, maps, best times, stars and replays are deleted. Without a backup they cannot come back.', 'Drone’ların, haritaların, en iyi sürelerin, yıldızların ve tekrarların silinir. Yedeğin yoksa geri gelmez.'), yes: L('Delete everything', 'Her şeyi sil'), danger: true })) { await resetAll(); app.quit(); go('home'); } }}>{t(L('Delete everything', 'Her şeyi sil'))}</Button>
         </div>
       </Group>
       <Group title={t(L('About', 'Hakkında'))}><div class="row"><Button icon="info" onClick={() => go('credits')}>{t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))}</Button></div></Group>

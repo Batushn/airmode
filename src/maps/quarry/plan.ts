@@ -33,8 +33,9 @@ export function at(s: number, d: number): XZ {
   if (p.line) return [lerp(p.a[0], p.b[0], t) + p.n[0] * (R + d), lerp(p.a[1], p.b[1], t) + p.n[1] * (R + d)];
   const a = lerp(p.a0, p.a1, t); return [p.a[0] + Math.cos(a) * (R + d), p.a[1] + Math.sin(a) * (R + d)];
 }
-/** The other way round. */
-export function where(x: number, z: number): { s: number; d: number } {
+const found = { s: 0, d: 0 };
+/** The other way round. The result is overwritten by the next call: half a million of them shape the ground. */
+export function where(x: number, z: number): { readonly s: number; readonly d: number } {
   let best = 1e9, s = 0, inner = -1e9, si = 0;
   for (const p of pieces) {
     if (p.line) {
@@ -42,25 +43,31 @@ export function where(x: number, z: number): { s: number; d: number } {
       if (q > inner) { inner = q; si = p.s + clamp(t) * p.len; }
       if (q > 0 && t >= 0 && t <= 1 && q < best) { best = q; s = p.s + t * p.len; }
     } else {
-      const q = Math.hypot(x - p.a[0], z - p.a[1]); let a = Math.atan2(z - p.a[1], x - p.a[0]); while (a < p.a0 - 1e-6) a += Math.PI * 2;
-      if (a <= p.a1 + 1e-6 && q < best) { best = q; s = p.s + (a - p.a0) * R; }
+      const q = Math.sqrt((x - p.a[0]) ** 2 + (z - p.a[1]) ** 2); if (q >= best) continue; let a = Math.atan2(z - p.a[1], x - p.a[0]); while (a < p.a0 - 1e-6) a += Math.PI * 2;
+      if (a <= p.a1 + 1e-6) { best = q; s = p.s + (a - p.a0) * R; }
     }
   }
-  return inner <= 0 || best > 1e8 ? { s: si / AROUND, d: inner - R } : { s: s / AROUND, d: best - R };
+  const inside = inner <= 0 || best > 1e8;
+  found.s = (inside ? si : s) / AROUND; found.d = (inside ? inner : best) - R;
+  return found;
 }
 
 // ───────── the spiral
 
 const ramp = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t < 0.08 ? (t * t) / 0.16 / 0.92 : t > 0.92 ? 1 - ((1 - t) * (1 - t)) / 0.16 / 0.92 : (t - 0.04) / 0.92; };
-/** Height of the road above the floor after so many turns. */
-export const climb = (turn: number): number => 12 * (ramp(0.02, 0.24, turn) + ramp(0.93, 1.16, turn) + ramp(2.42, 2.64, turn) + ramp(3.8, 3.99, turn));
+const rise = (turn: number): number => 12 * (ramp(0.02, 0.24, turn) + ramp(0.93, 1.16, turn) + ramp(2.42, 2.64, turn) + ramp(3.8, 3.99, turn));
 const bump = (s: number, c: number, w: number): number => { let q = Math.abs(((s % 1) + 1) % 1 - c); q = Math.min(q, 1 - q) / w; return q >= 1 ? 0 : (0.5 + 0.5 * Math.cos(q * Math.PI)) ** 0.8; };
-/** Where the edge of the road is, metres outside of the floor. */
-export function crest(turn: number): number {
+function edge(turn: number): number {
   const m = turn * AROUND, panel = Math.floor(m / 19);
   // A nose of better rock was left standing in the north, a bay was dug into the south-east
-  return 12 * turn + smooth(0.02, 0.2, turn) * ((noise(m / 26, 3) - 0.5) * 4 + (hash(panel, 5) - 0.5) * 1.5) - 15 * bump(turn, 0.7, 0.055) + 7 * bump(turn, 0.985, 0.05) * smooth(0.2, 0.9, turn);
+  return 12 * turn + smooth(0.02, 0.2, turn) * ((noise(m / 26, 3) - 0.5) * 4 + (hash(panel, 5) - 0.5) * 1.5) - 15 * bump(turn, 0.7, 0.08) + 7 * bump(turn, 0.985, 0.05) * smooth(0.2, 0.9, turn);
 }
+/** Read off tables, two per metre of road. */
+const STEPS = 1200, table = (f: (turn: number) => number): ((turn: number) => number) => { const t = Float64Array.from({ length: STEPS * 5 + 2 }, (_, i) => f(i / STEPS)); return (turn) => { const q = clamp(turn, 0, 5) * STEPS, i = Math.floor(q); return t[i]! + (t[i + 1]! - t[i]!) * (q - i); }; };
+/** Height of the road above the floor after so many turns. */
+export const climb = table(rise);
+/** Where the edge of the road is, metres outside of the floor. */
+export const crest = table(edge);
 /** Horizontal depth of a rock face of this height. */
 export const batter = (h: number): number => 0.3 + 0.16 * Math.max(0, h);
 export const roadY = (turn: number): number => FLOOR + climb(Math.min(4, turn));

@@ -55,7 +55,9 @@ export const SPAN = { x: -48, z: -286, yaw: 62, half: 27, under: 25, top: 35.5 }
 /** Cave in the east wall of the basin, open to the sky through a shaft. */
 export const HALL = { x: 104, z: 14, r: 23, h: 24, shaft: { x: 112, z: 10, r: 5.4 } };
 /** Prospectors' drift between the basin and the chamber of the slot. */
-export const DRIFT = { a: [-80, 2.9, -10] as Vec3, b: [-170, 5.4, -55] as Vec3, w: 3.5, h: 3.4 };
+export const DRIFT = { a: [-80, 2.9, -10] as Vec3, b: [-170, 5.4, -55] as Vec3, w: 4.3, h: 4.2 };
+/** Clear height of the drift: behind the shaft the roof was stoped out, room to brake before the turn into the slot. */
+export const driftHeight = (t: number): number => { const k = Math.min(1, Math.max(0, (t - 0.5) / 0.1)); return DRIFT.h + 2 * k * k * (3 - 2 * k); };
 /** Shaft of the mine: from the mesa down into the hollow half way along the drift. */
 export const MINE = { x: -127, z: -33, w: 4.6, room: 5.6 };
 /** Two windows side by side in a fin of the north west bend. */

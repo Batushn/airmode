@@ -17,6 +17,8 @@ export const ARCH: XZ = [3, 38];
 export const GRID: XZ = [-3, 50.5];
 export const SCREEN: XZ = [0, -62];
 
+/** Half the width of the rubber mat that is laid out for the race. */
+export const LANE = 2.25;
 /** Middle of the track on the pitch, a closed loop with the concourse in between. */
 export const TRACK: XZ[] = [
   [4.5, 47], [3, 38], [-4, 28], [-12, 17], [-16.5, 6], [-16.5, -5], [-14, -17], [-6, -27], [5, -33.5], [13, -40], [13, -47], [7, -50], [0, -50], [-14, -50], [-29, -50.4], [-40, -50], [-46.6, -46.5], [CONCOURSE, -40],
@@ -37,7 +39,7 @@ export function curve(pts: readonly XZ[], step = 1): XZ[] {
   return out;
 }
 
-/** Four masks for the terrain layers: paved ground, light mowing stripes, the race track, worn grass. */
+/** Three masks for the terrain layers: paved ground, light mowing stripes, grass that is worn beside the race track. */
 export function groundPaint(): string {
   const N = 512, d = new Uint8Array(N * N * 4), at = (i: number): number => (i / (N - 1) - 0.5) * SIZE;
   const line = curve(TRACK, 0.8), clamp = (v: number): number => Math.min(1, Math.max(0, v)), M = 255;
@@ -55,9 +57,7 @@ export function groundPaint(): string {
     // two strips of grass with trees break the forecourt
     for (const [x0, x1, z0, z1] of [[-68, -60, -70, -8], [-68, -60, 8, 74], [-50, -12, 72, 79], [12, 50, 72, 79]] as const) paved *= 1 - box(x, z, x0, x1, z0, z1);
     d[q] = paved * M;
-    // soft from stripe to stripe: the ground shader frays hard borders like those of wild grass
-    d[q + 1] = pitch * clamp(0.5 - 0.9 * Math.sin((z / 5.6) * Math.PI)) * M;
-    d[q + 2] = clamp((3.2 - near) / 1.2) * M;
+    d[q + 1] = pitch * clamp(0.5 - 1.5 * Math.sin((z / 5.6) * Math.PI)) * M;
     d[q + 3] = pitch * clamp((4.6 - near) / 2.6) * 0.62 * M;
   }
   const z = deflateSync(d, { level: 6 });

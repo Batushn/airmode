@@ -61,7 +61,7 @@ const litter: ObjectDef[] = [
   put('pipes0', 'pipe_stack', [60, 60], 70, { type: 'steel', radius: 0.4, length: 9, cols: 5, layers: 3, seed: 2 }), put('beams0', 'ibeam_stack', [66, -28], 100, { length: 9, cols: 4, layers: 2, seed: 4 }), put('barrels0', 'yard_clutter', [60, -26], 0, { type: 'barrels', count: 12, radius: 2.4, seed: 3 }),
   put('tyres0', 'yard_clutter', [-6, 40], 0, { type: 'tyres', count: 16, radius: 3, seed: 4 }), put('tyres1', 'yard_clutter', [30, -30], 0, { type: 'tyres', count: 9, radius: 2.2, seed: 7 }), put('skip0', 'skip', [27, -24], 40, { color: '#3b6a86', full: true, seed: 2 }), put('drums0', 'cable_drum', [62, -34], 20, { radius: 1.1, count: 3, seed: 3 }),
   put('cabins0', 'site_cabin', [2, 52], 188, { levels: 1, count: 2, color: '#d8d2c0', lights: true, seed: 3 }), put('water', 'water_tower', [100, -8], 0, { type: 'steel', height: 14, radius: 3, color: '#c8b98f', wear: 0.55, seed: 3 }),
-  ...([[-4, 20, 4.5, 'gravel'], [4, 12.5, 3.6, 'sand'], [98, 27, 4, 'gravel'], [44, 54, 5, 'sand'], [-2, 48, 3.4, 'gravel']] as const).map(([x, z, radius, type], i) => put(`heap${i}`, 'material_pile', [x, z], 40 * i, { type, radius, height: radius * 0.6, stretch: 1.4, seed: i + 2 })),
+  ...([[-4, 20, 4.5, 'sand'], [4, 12.5, 3.6, 'sand'], [98, 27, 4, 'gravel'], [44, 54, 5, 'sand'], [-2, 48, 3.4, 'gravel']] as const).map(([x, z, radius, type], i) => put(`heap${i}`, 'material_pile', [x, z], 40 * i, { type, radius, height: radius * 0.6, stretch: 1.4, seed: i + 2 })),
   put('scrap0', 'steel_truss', [101, 14], 25, { length: 14, size: 1.6, height: 0, color: '#7c4a34', wear: 0.8, seed: 3 }), put('pallets0', 'pallet_stack', [66, 58], 30, { type: 'bags', count: 3, layers: 4, seed: 3 }), put('light0', 'work_light', [38, -34], 330, { height: 3, heads: 4, tilt: 15, lights: false, seed: 2 }),
   road('barrier0', 'jersey_barrier', 0.985, 4, { count: 5, type: 'striped', seed: 2 }),
 ];
@@ -89,10 +89,10 @@ const paddock: ObjectDef[] = [
   put('arch', 'finish_arch', START, AIM, { width: 8, height: 4, color: INK, accent: ORANGE, sponsor: 'airmode' }), put('podium', 'start_podium', pit(0, 9.5), AIM, { count: 6, tilt: 30 }),
   put('tent0', 'pilot_tent', pit(12, 14.5), AIM + 8, { width: 4, depth: 3, color: ORANGE, accent: INK, sponsor: 'airmode', walls: 'back' }), put('tent1', 'pilot_tent', pit(17.5, 14), AIM + 4, { width: 3, depth: 3, color: '#1f7f8c', accent: WHITE, sponsor: 'nordprop', walls: 'back' }),
   put('desk', 'gear_table', pit(12, 12.6), AIM, { seed: 5 }), put('genset', 'race_generator', pit(21, 14.5), AIM + 40), put('van0', 'van', pit(27, 14), AIM + 95, { paint: 'white', seed: 3 }), put('van1', 'car', pit(34, 15), AIM + 80, { body: 'suv', paint: 'graphite', seed: 7 }),
-  put('sock', 'wind_sock', pit(-13, 3), 0, { height: 5, size: 1.8 }), put('flagA', 'flag_feather', pit(6.4, 0.5), AIM, { height: 4, color: ORANGE, accent: INK, sponsor: 'airmode', side: 'right' }), put('flagB', 'flag_feather', pit(-6.4, 0.5), AIM, { height: 4, color: YELLOW, accent: INK, sponsor: 'kestrix', side: 'left' }),
+  put('sock', 'wind_sock', pit(-27, 6), 0, { height: 5, size: 1.8 }), put('flagA', 'flag_feather', pit(6.4, 0.5), AIM, { height: 4, color: ORANGE, accent: INK, sponsor: 'airmode', side: 'right' }), put('flagB', 'flag_feather', pit(-6.4, 0.5), AIM, { height: 4, color: YELLOW, accent: INK, sponsor: 'kestrix', side: 'left' }),
   gate('g2', RAFT, AIM, 2, 0, 0.5, WATER + 0.47), gate('g5', P5, 133, 5, 0, 0.8), gate('g6', onRoad(0.135, 5), uphill(0.135, 5), 6, 0, 1), gate('g7', onRoad(1.245, 14.5), uphill(1.245, 14.5), 7, 0, 0.8),
   gate('h2', onRoad(3.86, 5.5), uphill(3.86, 5.5) + 180, 2, 1, 0.8), gate('h3', onRoad(3.72, 5), uphill(3.72, 5) + 180, 3, 1, 0.8), gate('h4', onRoad(2.6, 6), uphill(2.6, 6) + 180, 4, 1, 0.8), gate('h5', onRoad(2.46, 6), uphill(2.46, 6) + 180, 5, 1, 0.8), gate('h6', onRoad(1.2, 9), uphill(1.2, 9) + 180, 6, 1, 0.8),
-  put('gateway', 'finish_arch', onRoad(3.995, 6), uphill(3.99, 6) + 180, { width: 9, height: 4.5, color: INK, accent: '#c8202f', sponsor: 'signal9', text: 'START' }),
+  put('gateway', 'finish_arch', onRoad(3.995, 6), uphill(3.99, 6) + 180, { width: 10, height: 6.5, color: INK, accent: '#c8202f', sponsor: 'signal9', text: 'START' }),
   put('finish', 'gate_inflatable', [-68, -45], 285, { width: 7, height: 4.6, color: '#c8202f', accent: WHITE, sponsor: 'signal9', finish: true }),
 ];
 
@@ -105,14 +105,19 @@ const inRib = (z: number, y: number): Vec3 => { const q = (RIB.yaw * Math.PI) / 
 const across = 90 - RIB.yaw, tunnel = hole(inRib(RIB.tunnel[0], 3.8), across, [8, 6]), window = (back: boolean): GateDef => hole(inRib(RIB.window[0], RIB.window[1]), across + (back ? 180 : 0), [4.4, 4.4]);
 const over = (turn: number, off: number, up: number): Vec3 => { const [x, z] = onRoad(turn, off); return [x, FLOOR + climb(turn) + up, z]; };
 const lap: CourseDef = {
-  id: 'pit', name: L('Pit lap', 'Ocak turu'), kind: 'race', laps: 3, drone: RACE, medals: { bronze: 150, silver: 112, gold: 93, author: 83 },
+  id: 'pit', name: L('Pit lap', 'Ocak turu'), kind: 'race', laps: 3, drone: RACE, medals: { bronze: 110, silver: 82.5, gold: 68.3, author: 61 },
   gates: [{ object: 'arch' }, { object: 'g2' }, tunnel, hole([HOUSE.x, FLOOR + 3.5, HOUSE.z], 133.4, [8, 5]), { object: 'g5' }, { object: 'g6' }, { object: 'g7' }],
   line: [[-45, 9, 30], [-51, 4.5, -26], [-40, 5, -35], [-18, 5.4, -35], [26, 5.2, -29], [97, 5, 40], [90, 5.5, 57], [70, 8, 66], over(0.19, 6, 13), over(1.2, 13, 6)],
 };
 const haul: CourseDef = {
-  id: 'haul', name: L('Haul road', 'Kamyon yolu'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 90, silver: 67, gold: 56, author: 50 },
+  id: 'haul', name: L('Haul road', 'Kamyon yolu'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 63.5, silver: 48, gold: 39.5, author: 35.3 },
   gates: [{ object: 'gateway' }, { object: 'h2' }, { object: 'h3' }, { object: 'h4' }, { object: 'h5' }, { object: 'h6' }, hole([HOUSE.x, FLOOR + 10.2, HOUSE.z], 313.4, [5, 4]), window(true), { object: 'finish', kind: 'finish' }],
   line: [over(3.93, 5.5, 3), over(2.67, 10, 3), over(1.39, 13, 5.5), over(1.3, 11, 6), [50, 29, 88], [97, 21, 58], [93, 15.5, 30], [66, 12.8, 6], [29, 13.6, -20], [-24, 10, -26]],
+};
+const beltRun: CourseDef = {
+  id: 'belt', name: L('Belt line', 'Bant hattı'), kind: 'freestyle_line', laps: 1, drone: FREE, medals: { bronze: 49.5, silver: 37, gold: 30.7, author: 27.4 },
+  gates: [{ object: 'arch' }, window(false), hole([BELT2[0], RIM + 7.5, BELT2[1]], 223, [8.4, 8], { both: true }), hole([63, FLOOR + 5.5, -35], 285, [6, 6]), { ...tunnel, rot: [0, -across - 180, 0] }, { object: 'finish', kind: 'finish' }],
+  line: [[-46, 21, 40], [-40, 16.5, 0], [-22, 15.8, -17], [22, 20, -26], [48, 34, -50], [82, 50, -78], [110, 64, -122], [138, 68, -134], [162, 63, -116], [136, 58, -66], [118, 48, -46], [92, 24, -34]],
 };
 
 // ───────── what grows and lies around
@@ -149,11 +154,11 @@ const map: MapDef = {
   blurb: L('White limestone, a turquoise sump and nobody at work on Saturdays. Drop off the terrace, skim the water, shoot the tunnel in the rib and climb the haul road back up.', 'Bembeyaz kireç taşı, dibinde turkuaz bir göl ve cumartesi günü kimsenin olmadığı bir ocak. Terastan aşağı bırak, suyu sıyır, kaya perdesindeki tünelden geç, kamyon yolundan yukarı tırman.'),
   category: 'freestyle', scale: 'normal', difficulty: 3, tags: ['quarry', 'industrial', 'dive', 'gaps', 'water', 'race'], drone: FREE,
   env: {
-    sky: 'clear_morning', sky_rotation: -108, exposure: -0.3, fog: { density: 0.0007, height_falloff: 0.01 }, grade: { contrast: 1.08, saturation: 1.06, temperature: 0.03 }, bloom: 0.3,
+    sky: 'clear_morning', sky_rotation: -108, exposure: -0.05, fog: { density: 0.0007, height_falloff: 0.01 }, grade: { contrast: 1.03, saturation: 1.02, temperature: 0.02 }, bloom: 0.3,
     weather: { type: 'dust', amount: 0.12 }, wind: { x: 1.4, z: -1, turbulence: 0.2, gust: 0.35 }, temperature_c: 22, ambience: ['wind', 'industrial'],
   },
   terrain: {
-    size: SIZE, resolution: RES, horizon: 'hills', grass: { density: 0.55, height: 0.45, dry: 0.45 }, ops: [{ op: 'flat', height: 52 }],
+    size: SIZE, resolution: RES, detail: 1.6, horizon: 'hills', grass: { density: 0.55, height: 0.45, dry: 0.45 }, ops: [{ op: 'flat', height: 52 }],
     layers: [
       { texture: 'leafy_grass', grass: 0.9, cover: 'meadow' },
       { texture: 'rock_face_03', scale: 5.4, slope: [40, 50, 90, 90], albedo: '#b4a78f' },
@@ -170,14 +175,14 @@ const map: MapDef = {
   spawns: [
     { pos: [spawn[0], 0.45, spawn[1]], yaw: -AIM, snap: true }, { pos: [rimStart[0], 0.1, rimStart[1]], yaw: 0, snap: true }, { pos: [18, 0.1, 6], yaw: 60, snap: true }, { pos: [192, 0.1, 6], yaw: 95, snap: true },
   ],
-  courses: [lap, haul],
+  courses: [lap, haul, beltRun],
   spots: [
     spot('Drop-in', 'Terastan atlayış', over(START_TURN, 5, 3), AIM, -14), spot('Blue sump', 'Turkuaz göl', [-24, 7, 30], 312, -10), spot('The rib', 'Kaya perdesi', [-26, 8, -30], 96, -2), spot('Screen house', 'Eleme kulesi', [12, 12, 14], 48, 0),
     spot('Belt line', 'Bant hattı', [58, 34, -4], 36, 6), spot('Silos', 'Silolar', [146, 66, -10], 38, 0), spot('North terrace', 'Kuzey terası', over(2.76, 8, 5), uphill(2.76, 8) + 180, -8), spot('Haul road', 'Kamyon yolu', over(0.3, 6, 4), uphill(0.3, 6), 2),
   ],
   bounds: { radius: 245, ceiling: 170 },
   probe: { min: [-3, 1, -46], max: [15, 24, -6], cell: 2.4 },
-  thumb: { pos: [-40, 33, 96], yaw: -34, pitch: -14, fov: 74 },
+  thumb: { pos: [-72, 37, 72], yaw: -44.4, pitch: -11.9, fov: 72 },
 };
 export { ground };
 export default map;

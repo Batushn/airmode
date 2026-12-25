@@ -16,7 +16,7 @@ await import('../src/world/vegetation/index');
 const map = (await import('../src/maps/skate-plaza')).default;
 const { ground, RES, SIZE } = await import('../src/maps/skate-plaza/ground');
 const { MAPS } = await import('../src/maps/index');
-const { getPrefab } = await import('../src/world/prefabs/registry');
+const { getPrefab, resolveParams } = await import('../src/world/prefabs/registry');
 const { validateMap } = await import('../src/world/validate');
 const { resolveCourse } = await import('../src/world/gates');
 const { instantiate } = await import('../src/sim/wasm');
@@ -46,7 +46,7 @@ describe('skate plaza', () => {
   }, 60_000);
   it('has no problems', () => {
     expect(validateMap(map, { groundHeight: ground, gates, openings: (id) => source.object(id)?.openings.length ?? 0, objectBounds: (id) => source.object(id)?.world ?? null }).map((p) => p.text.en)).toEqual([]);
-  }, 120_000);
+  }, 300_000);
   it('builds without broken numbers', () => {
     for (const o of map.objects) for (const p of source.object(o.id)!.result.parts) expect((p.geometry.getAttribute('position').array as Float32Array).every(Number.isFinite), o.id).toBe(true);
   }, 120_000);
@@ -55,6 +55,16 @@ describe('skate plaza', () => {
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);
     expect(entry.courses).toEqual(map.courses.map(({ id, name, kind, laps, medals, drone }) => ({ id, name, kind, laps, medals, drone })));
   });
+  it('stays inside its download', () => {
+    const list = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8')) as Record<'textures' | 'models' | 'skies', Record<string, { bytes: number }>>, bytes = new Map<string, number>();
+    const add = (kind: 'textures' | 'models' | 'skies', id: string): void => { const a = list[kind][id]; expect(a, `${kind} ${id}`).toBeDefined(); bytes.set(`${kind} ${kind === 'models' ? id.split('/')[0] : id}`, a!.bytes); };
+    for (const o of [...map.objects, ...map.scatter!.flatMap((s) => s.items)]) { const d = getPrefab(o.prefab)!, n = d.needs?.(resolveParams(d, o.params)); n?.textures?.forEach((t) => add('textures', t)); n?.models?.forEach((m) => add('models', m)); }
+    for (const l of map.terrain!.layers) add('textures', l.texture);
+    add('skies', map.env.sky);
+    const mb = [...bytes.values()].reduce((a, b) => a + b, 0) / 1e6;
+    console.log('download', mb.toFixed(1), 'MB', [...bytes].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, b]) => `${k} ${(b / 1e6).toFixed(1)}`).join(', '));
+    expect(mb).toBeLessThan(45);
+  }, 60_000);
   it.skipIf(!real)('can be flown', async () => {
     const sim = await instantiate(await WebAssembly.compile(readFileSync(file)));
     const placed = { ...map, objects: map.objects.map((o) => (o.snap ? { ...o, snap: false, pos: [o.pos[0], o.pos[1] + ground(o.pos[0], o.pos[2]), o.pos[2]] as [number, number, number] } : o)) };

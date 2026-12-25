@@ -18,6 +18,7 @@ export function rateGpu(name: string, cores: number, mobile: boolean): QualityLe
   if (rtx) return strong && (rtx >= 4070 && rtx % 100 >= 70 || rtx >= 3080 && rtx % 100 >= 80) ? 'ultra' : strong || rtx % 100 >= 60 ? 'high' : 'medium';
   if (gtx) return gtx >= 1070 && gtx !== 1630 && gtx !== 1650 ? 'high' : gtx >= 950 ? 'medium' : 'low';
   if (rx) return strong && (rx >= 6000 && rx % 1000 >= 800 || rx >= 9000 && rx % 100 >= 70) ? 'ultra' : rx >= 9000 || rx >= 5600 && rx % 1000 >= 600 ? 'high' : 'medium';
+  if (/rx vega/.test(n)) return 'high';
   if (/\barc\b/.test(n)) return arc >= 570 ? 'high' : 'medium';
   if (/apple m\d+ (pro|max|ultra)|apple m[3-9]/.test(n)) return 'high';
   if (/apple/.test(n)) return 'medium';

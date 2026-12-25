@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import { L, lang } from '../core/i18n';
 import { go, progress } from '../core/store';
 import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Vec3 } from '../core/types';
-import { I, S } from '../sim/gen';
+import { I } from '../sim/gen';
 import { demoSticks, hud, note, type LessonGoalView } from '../ui/hud-state';
 import { inUnits, mph, speed } from '../ui/lib/format';
 import { gateAt } from './gate-math';
@@ -70,7 +70,7 @@ export class Training implements SessionExtension {
         raycast: (o, d, m) => sim.raycast(o, d, m),
       },
       ground: this.ground,
-      setMode: (m) => s.setMode(m), setSlowmo: (k) => s.setSlowmo(k), disarm: () => { if (sim.state[S.armed] > 0.5) s.deps.input.trigger('arm_toggle'); }, setTune: (t) => s.setTune(t),
+      setMode: (m) => s.setMode(m), setSlowmo: (k) => s.setSlowmo(k), disarm: () => s.deps.input.disarm(), setTune: (t) => s.setTune(t),
       courses: this.courses, spots: this.spots, spawns: this.spawns,
     };
     this.runner = new LessonRunner(def, host);
@@ -201,7 +201,7 @@ export class Training implements SessionExtension {
       if (!this.lines.has(i)) this.lines.set(i, courseLine(s.req.map, s.world.gates, s.craft, g.course, 1, [f.x, f.y, f.z], f.heading, s.clear));
       this.line = this.lines.get(i)!;
     } else this.line = null;
-    this.s.guide.setLine(this.line);
+    this.s.guide.setLine(this.line, true);
     if (runner.assist > this.eased) note(L('The limits are a little wider now. Take your time.', 'Sınırlar biraz genişledi. Acele etme.'));
     this.eased = runner.assist;
   }

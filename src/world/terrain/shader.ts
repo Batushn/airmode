@@ -33,6 +33,8 @@ export interface TerrainUniforms {
   terAvg: THREE.IUniform<THREE.Vector4[]>;
   /** how well the layer lets rain through, 1 = no puddles */
   terSoak: THREE.IUniform<Float32Array>;
+  /** 1 = tufts and stones tear the border of the layer, 0 = it is cut straight */
+  terTorn: THREE.IUniform<Float32Array>;
   /** brush ring of the editor: x, z, radius, strength (0 off) */
   terRing: THREE.IUniform<THREE.Vector4>;
   /** absorption of the water per metre and colour beyond that of its clearest one, movement of the surface */
@@ -123,7 +125,7 @@ uniform vec4 terGeo; uniform highp vec4 terWide; uniform vec4 terLod; uniform hi
 uniform sampler2D terF; uniform sampler2D terFO;
 uniform highp sampler2DArray terS; uniform highp sampler2DArray terSO;
 uniform highp sampler2DArray terAlb; uniform highp sampler2DArray terNrm; uniform highp sampler2DArray terArm;
-uniform vec4 terLay[6]; uniform vec3 terTint[6]; uniform vec4 terAvg[6]; uniform float terSoak[6]; uniform vec4 terWat;
+uniform vec4 terLay[6]; uniform vec3 terTint[6]; uniform vec4 terAvg[6]; uniform float terSoak[6]; uniform float terTorn[6]; uniform vec4 terWat;
 
 vec3 terAlbedo; vec3 terGrad; vec3 terSurf; float terHgt; vec3 terN; float terSun; float terSky; float terFlow; float terSnow; float terDrain;
 
@@ -336,7 +338,7 @@ void terShade() {
     float soft = smoothstep(12.0, 90.0, dist), sharp = mix(2.6, 1.0, soft);
     // tufts and stones of a hand's to a step's width fray the border
     float torn = (texture(amNoise, ra / 4.7 + 0.3).r - 0.5) * 0.95 + (texture(amNoise, rb / 1.37).r - 0.5) * 0.65;
-    torn *= (1.0 - soft) * (i0 < i1 ? 1.0 : -1.0);
+    torn *= (1.0 - soft) * (i0 < i1 ? 1.0 : -1.0) * terTorn[max(i0, i1)];
     float e0 = (w0 - 0.5) * sharp + t0.a.a + torn, e1 = (w1 - 0.5) * sharp + t1.a.a - torn, e2 = -9.0;
     #if TER_TOP > 2
     TerTex t2;

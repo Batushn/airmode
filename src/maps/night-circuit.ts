@@ -48,6 +48,7 @@ const course: ObjectDef[] = [
   put('m12', 'nc_marker', [30, 20], 183, { number: 13, turn: 'up', color: GREEN }),
   put('m13', 'nc_marker', [25.8, 37.2], 197, { number: 14, turn: 'right', color: AMBER }),
   ...row(8, (i) => put(`trail${i}`, 'nc_trail', [0, 0], 0, { part: i })),
+  put('lines', 'nc_pitch', [0, 0]),
 ];
 
 // ───────── the show run over the roofs of the stadium
@@ -102,6 +103,8 @@ const life: ObjectDef[] = [
 
 // ───────── the town around it
 
+/** Lamp at the edge of a street, its arm reaches over the lane behind it. */
+const street = (id: string, at: XZ, heading: number): ObjectDef[] => { const a = (heading * Math.PI) / 180; return [put(`lamp_${id}`, 'street_lamp', at, heading, { style: 'modern', height: 8, on: true }), put(`pool_${id}`, 'nc_pool', [at[0] - Math.sin(a) * 2.4, at[1] + Math.cos(a) * 2.4])]; };
 const BAYS = 36, bay = (i: number): number => (i - (BAYS - 1) / 2) * 2.6;
 const town: ObjectDef[] = [
   put('blockw0', 'apartment_block', [-106, -62], 270, { balconies: false, floors: 7, bays: 10, style: 'panel', lit: 0.4, seed: 4 }), put('blockw1', 'office_block', [-108, -18], 270, { floors: 9, bays: 9, style: 'ribbon', lit: 1, seed: 6 }),
@@ -112,8 +115,8 @@ const town: ObjectDef[] = [
   put('blocks0', 'apartment_block', [-44, 118], 180, { balconies: false, floors: 6, bays: 12, style: 'brick', lit: 0.3, seed: 25 }), put('blocks1', 'apartment_block', [42, 118], 180, { balconies: false, floors: 7, bays: 12, style: 'panel', lit: 0.4, seed: 27 }),
   put('blocks2', 'glass_tower', [-92, 124], 180, { floors: 22, width: 24, depth: 22, shape: 'box', glass: 'bronze', lit: 0.3, seed: 11 }),
   put('ad0', 'billboard', [-74, 82], 220, { width: 10, poster: 3, clearance: 6, lights: true, lit: 1 }), put('ad1', 'billboard', [70, -72], 330, { width: 10, poster: 6, clearance: 6, lights: true, lit: 1 }),
-  ...row(7, (i) => put(`lamp_n${i}`, 'street_lamp', [-72 + i * 25, -95], 180, { style: 'modern', height: 8, on: true })), ...row(7, (i) => put(`lamp_s${i}`, 'street_lamp', [-72 + i * 25 - (i === 3 ? 13 : 0), 91], 0, { style: 'modern', height: 8, on: true })),
-  ...row(6, (i) => put(`lamp_ww${i}`, 'street_lamp', [-79, -70 + i * 28], 90, { style: 'modern', height: 8, on: true })), ...row(5, (i) => put(`lamp_e${i}`, 'street_lamp', [86.6, -48 + i * 24], 270, { style: 'modern', height: 8, on: true })),
+  ...row(7, (i) => street(`n${i}`, [-72 + i * 25, -95], 180)).flat(), ...row(7, (i) => street(`s${i}`, [-72 + i * 25 - (i === 3 ? 13 : 0), 91], 0)).flat(),
+  ...row(6, (i) => street(`ww${i}`, [-79, -70 + i * 28], 90)).flat(), ...row(5, (i) => street(`e${i}`, [86.6, -48 + i * 24], 270)).flat(),
   // car park on the far side of the open terrace
   put('bays0', 'nc_bays', [70.4, 0], 90, { count: BAYS }), put('bays1', 'nc_bays', [81.6, 0], 270, { count: BAYS }),
   ...row(9, (i) => { const east = i > 4, k = east ? (i - 5) * 9 + rnd() * 7 : i * 7 + rnd() * 5; return put(`car${i}`, 'car', [(east ? 81.6 : 70.4) + jitter(0.25), bay(Math.min(BAYS - 1, Math.floor(k)))], (east ? 270 : 90) + jitter(2), { body: ['hatch', 'suv', 'sedan', 'coupe'][i % 4]!, paint: ['white', 'silver', 'graphite', 'blue', 'red', 'black'][(i * 5) % 6]!, seed: 3 + (i % 4) }); }),
@@ -150,7 +153,7 @@ const map: MapDef = {
   category: 'race', scale: 'normal', difficulty: 3, tags: ['race', 'night', 'stadium', 'led', 'dive'],
   env: {
     sky: 'night', sky_rotation: 15, exposure: -4, ambient_intensity: 3.2, floodlight: { elevation: 48, lux: 50, radius: 92, color: '#eef3ff' },
-    fog: { density: 0.0022, height_falloff: 0.03 }, wetness: 0.12, bloom: 1.1, grade: { contrast: 1.05, saturation: 1.08 },
+    fog: { density: 0.0022, height_falloff: 0.03 }, wetness: 0.08, bloom: 1.1, grade: { contrast: 1.05, saturation: 1.08 },
     wind: { x: 0.8, z: 0.5, turbulence: 0.08, gust: 0.15 }, temperature_c: 16, ambience: ['crowd', 'city'],
   },
   terrain: {
@@ -161,7 +164,6 @@ const map: MapDef = {
       { texture: 'leafy_grass', scale: 1.3, mask: 'paint1', noise: 0, grass: 0, cover: 'none', albedo: '#778f4c' },
       { texture: 'leafy_grass', mask: 'paint3', scale: 1.3, noise: 0.8, grass: 0, cover: 'none', albedo: '#76683f' },
       { texture: 'clean_asphalt', mask: 'paint0', noise: 0.1, grass: 0, cover: 'none', tint: '#9a9da1' },
-      { texture: 'rubberized_track', mask: 'paint2', noise: 0.02, grass: 0, cover: 'none', tint: '#59616c' },
     ],
     paint: groundPaint(),
   },

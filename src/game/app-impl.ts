@@ -136,7 +136,7 @@ export class App implements AppApi {
   private togglePause(): void {
     if (this.loading || route.peek().screen !== 'game') return;
     // The controller that flew is gone: its dialog is on the way, the drone must not fly on behind it.
-    if (hud.lostController.peek()) { if (!this.replayer) paused.value = true; return; }
+    if (hud.lostController.peek() && !this.replayer) { paused.value = true; return; }
     if (!paused.peek() && !this.replayer && flying.peek()) paused.value = true;
     else goBack();
   }
@@ -156,15 +156,16 @@ export class App implements AppApi {
     let times = Infinity;
     try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
     if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
-    try { if (this.session && !this.replayer && !this.session.demo) sessionStorage.setItem(LOST, JSON.stringify({ ...this.session.req, world: undefined })); } catch { /* the map is too large to keep: the start screen comes back instead */ }
+    const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined } : null;
+    try { sessionStorage.setItem(LOST, 'null'); if (flown) sessionStorage.setItem(LOST, JSON.stringify(flown)); } catch { /* the map is too large to keep: the start screen comes back instead */ }
     setTimeout(() => location.reload(), 400);
   }
-  /** Session that was running when the graphics context was lost. */
-  static interrupted(): SessionRequest | null {
+  /** Set after the graphics context was lost, with the flight that was running. A map that was still loading is not tried again: it may be what the graphics card could not hold. */
+  static interrupted(): { flight: SessionRequest | null } | null {
     try {
       const raw = sessionStorage.getItem(LOST);
       sessionStorage.removeItem(LOST);
-      return raw ? (JSON.parse(raw) as SessionRequest) : null;
+      return raw ? { flight: JSON.parse(raw) as SessionRequest | null } : null;
     } catch { return null; }
   }
 
@@ -195,7 +196,7 @@ export class App implements AppApi {
       setTimeout(() => { try { sessionStorage.removeItem('airmode.lost'); } catch { /* storage is blocked: nothing to forget */ } }, 60_000);
     } finally { if (ticket === this.ticket) this.loading = false; }
   }
-  resume(): void { paused.value = false; this.audio.resume(); this.clock.reset(); }
+  resume(): void { paused.value = false; this.audio.resume(); this.clock.reset(); this.session?.ease(); }
   restart(): void { this.session?.restart(); }
   quit(): void {
     this.ticket++;

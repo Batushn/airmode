@@ -46,7 +46,7 @@ const seaStack: PrefabDef = {
       // Broad foot, a notch where the waves work, slimmer towards the top
       const k = 1 + 0.16 * Math.exp(-Math.max(0, y + 1) / 4) - 0.05 * Math.exp(-(((y - 2.2) / 1.6) ** 2)) - 0.08 * Math.exp(-(((u - waist) / 0.16) ** 2)) - taper * u ** 1.6;
       const rx = (W / 2) * k, rz = (T / 2) * k, q = (Math.abs(x / rx) ** 2.7 + Math.abs(z / rz) ** 2.7) ** (1 / 2.7), wide = Math.min(rx, rz);
-      let d = (q - 1) * wide + 2 * (noise3(x / 9 + 5, y / 13, z / 9, seed) - 0.5) * wide * 0.36;
+      let d = (q - 1) * wide + 2 * (noise3(x / 9 + 5, y / 13, z / 9, seed) - 0.5) * wide * 0.27;
       const crown = H + tilt * x0 + 2 * (noise3(x / 7, 3, z / 7, seed + 3) - 0.5) * Math.min(5, H * 0.13) - 0.09 * (x * x) / W;
       d = Math.max(d, (y - crown) * 0.85);
       if (hw > 0) {
@@ -56,8 +56,8 @@ const seaStack: PrefabDef = {
       }
       return d;
     };
-    const probe = { v: 0, edge: 1 }, make = (cell: number): StoneMesh => {
-      const m = new StoneMesh(), { pos, quads } = net(solid, [-W * 0.75, -deep, -T * 0.85], [W * 0.75, H + 7, T * 0.85], cell);
+    const probe = { v: 0, edge: 1 }, make = (cell: number, slim = 0): StoneMesh => {
+      const m = new StoneMesh(), { pos, quads } = net(slim ? (x, y, z) => solid(x, y, z) + slim : solid, [-W * 0.75, -deep, -T * 0.85], [W * 0.75, H + 7, T * 0.85], cell);
       for (const [x, y, z] of pos) {
         const e = 0.4, g: P3 = [solid(x + e, y, z) - solid(x - e, y, z), solid(x, y + e, z) - solid(x, y - e, z), solid(x, y, z + e) - solid(x, y, z - e)], l = Math.hypot(...g) || 1, k = 1 / grain;
         facets([x * k + 11, y * k * 0.8 + 11, z * k + 11], seed, probe);
@@ -73,8 +73,8 @@ const seaStack: PrefabDef = {
       return m;
     };
     const c = new THREE.Color(ROCK), material = capped(toned(ctx.material('rock_face_03', { variation: 0.5, scale: 5 }), [c.r / AVG[0]!, c.g / AVG[1]!, c.b / AVG[2]!]), 'moss');
-    const fine = clamp(Math.min(W, T) / 13, 0.55, 1), reach = Math.max(W, H), parts: PrefabPart[] = [], bounds = new THREE.Box3(), range: [number, number][] = [[0, 30 + reach], [30 + reach, 110 + reach * 3], [110 + reach * 3, Infinity]], meshes = [fine, fine * 1.9, fine * 3.6].map(make);
-    meshes.forEach((m, i) => { const geometry = m.geometry(); if (geometry.boundingBox) bounds.union(geometry.boundingBox); parts.push({ geometry, material, castShadow: true, receiveShadow: true, range: range[i]! }); });
+    const fine = clamp(Math.min(W, T) / 13, 0.55, 1), reach = Math.max(W, H), parts: PrefabPart[] = [], bounds = new THREE.Box3(), range: [number, number][] = [[0, 30 + reach], [30 + reach, 110 + reach * 3], [110 + reach * 3, Infinity]], meshes = [fine, fine * 1.9, fine * 3.6].map((c) => make(c)), caster = make(fine * 2.4, 1.1).geometry();
+    meshes.forEach((m, i) => { const geometry = m.geometry(); if (geometry.boundingBox) bounds.union(geometry.boundingBox); parts.push({ geometry, caster, material, castShadow: true, receiveShadow: true, range: range[i]! }); });
     return { parts, colliders: [{ shape: 'mesh', geometry: meshes[1]!.collider(), material: 'rock' }], bounds, openings: hw > 0 ? [{ pos: [0, Math.max(1.5, hy) + (hh - Math.max(0, 1.5 - hy)) * 0.5, 0], size: [hw * 0.74, hh * 0.72] }] : [] };
   },
 };

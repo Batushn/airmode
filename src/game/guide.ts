@@ -88,6 +88,7 @@ export class RaceGuide {
   private readonly arrows = new Marks(chevron(), this.material, ARROWS);
   private readonly corners = new Marks(bracket(), this.material, CORNERS);
   private line: LinePath | null = null;
+  private strong = false;
   private at = 0;
   private shown = 0;
   private time = 0;
@@ -105,7 +106,8 @@ export class RaceGuide {
     this.arrows.mesh.visible = false;
     this.corners.mesh.visible = false;
   }
-  setLine(line: LinePath | null): void { this.line = line; this.at = 0; this.arrows.mesh.visible = !!line; }
+  /** @param strong for pilots who do not know the way yet: brighter arrows in the colour of the next gate */
+  setLine(line: LinePath | null, strong = false): void { this.line = line; this.strong = strong; this.at = 0; this.arrows.mesh.visible = !!line; }
   /** Jumps to the part of the line that belongs to a gate pass (0 = from the start). */
   seek(pass: number): void { this.at = pass > 0 && this.line ? this.line.gateS[Math.min(pass, this.line.gateS.length) - 1] ?? 0 : 0; }
 
@@ -148,14 +150,14 @@ export class RaceGuide {
     if (!line || !this.arrows.mesh.visible) return;
     this.at = Math.max(this.at, nearestOn(line, drone, this.at - 2, this.at + 12 + speed * 0.5));
     const scale = clamp(line.length / Math.max(1, line.gateS.length) / 28, 0.16, 1);
-    const gap = 3.4 * scale;
+    const gap = 3.4 * scale, tint = this.strong ? NEXT : LINE;
     const first = Math.ceil((this.at + 2.2 * scale) / gap);
     for (let i = 0; i < ARROWS; i++) {
       const d = (first + i) * gap;
       const ahead = d - this.at;
-      const fade = d >= line.length ? 0 : smoothstep(2 * scale, 9 * scale, ahead) * (1 - smoothstep(ARROWS * gap * 0.45, ARROWS * gap * 0.95, ahead)) * 0.55 * this.shown;
+      const fade = d >= line.length ? 0 : smoothstep(2 * scale, 9 * scale, ahead) * (1 - smoothstep(ARROWS * gap * 0.45, ARROWS * gap * 0.95, ahead)) * (this.strong ? 0.9 : 0.55) * this.shown;
       this.arrows.fade.setX(i, fade);
-      this.arrows.tint.setXYZ(i, LINE.r, LINE.g, LINE.b);
+      this.arrows.tint.setXYZ(i, tint.r, tint.g, tint.b);
       if (fade <= 0) continue;
       lineAt(line.pos, line, d, p);
       lineAt(line.tan, line, d, t).normalize();

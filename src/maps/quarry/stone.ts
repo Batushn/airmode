@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { PrefabContext, PrefabDef, PrefabPart, PrefabResult } from '../../core/types';
 import { num } from '../../world/prefabs/industrial/define';
-import { ground } from './ground';
+import { BEHIND, ground } from './ground';
 import { AROUND, at, batter, clamp, climb, crest, FLOOR, hash, lerp, noise, RIB, smooth } from './plan';
 
 type RGB = [number, number, number];
@@ -65,7 +65,7 @@ const PIECE = 38;
 const PIECES = Math.ceil(AROUND / PIECE);
 const heightOf = (face: number, s: number): { low: number; top: number } => {
   const low = face ? FLOOR + climb(face - 1 + s) : FLOOR; if (face < 4) return { low, top: FLOOR + climb(face + s) };
-  const [x, z] = at(s, crest(4 + s) + 3.4); return { low, top: Math.max(low, ground(x, z)) };
+  const [x, z] = at(s, crest(4 + s) + 5); return { low, top: Math.max(low, ground(x, z)) };
 };
 /** Pieces of all faces that are worth drawing. */
 export const WALLS: { face: number; piece: number }[] = [];
@@ -85,7 +85,8 @@ function ribbon(face: number, piece: number, step: number): Raw {
       put(d, y - chip * 0.5 * rough + (j > 0 && j < nv ? (hash(i * step, j * step * 31) - 0.5) * 0.12 * rough : 0), tone(u, y, top - y, face === 4, face));
     }
     const edge = tone(u, top, 0, face === 4, face), pale: RGB = face === 4 ? edge : [edge[0] * 0.95, edge[1] * 0.95, edge[2] * 0.93];
-    put(q + 1.5, top + 0.05 * rough, pale); { const [x, z] = at(s, q + 3.3); put(q + 3.3, Math.min(ground(x, z), top) - 0.3, pale); }
+    const cap = 1.5 + BEHIND * smooth(2, 7, h), back = cap + 1.8;
+    put(q + cap, top + 0.05 * rough, pale); { const [x, z] = at(s, q + back); put(q + back, Math.min(ground(x, z), top) - 0.3, pale); }
   }
   for (let i = 0; i < nu; i++) for (let j = 0; j + 1 < rows; j++) {
     // The diagonal follows the crack, so that blocks keep straight edges
@@ -102,7 +103,7 @@ function levels(ctx: PrefabContext, geo: THREE.BufferGeometry[], far: number[]):
 export const wall: PrefabDef = {
   id: 'quarry_wall', name: { en: 'Quarry face', tr: 'Ocak aynası' }, category: 'nature', tags: ['quarry', 'rock'], params: [num('piece', 'Piece', 'Parça', 0, 0, 399)],
   needs: () => ({ textures: TEXTURES }),
-  build(ctx, p) { const w = WALLS[Number(p.piece)] ?? WALLS[0]!; return levels(ctx, [1, 2, 4].map((step) => creased(ribbon(w.face, w.piece, step))), [55, 150]); },
+  build(ctx, p) { const w = WALLS[Number(p.piece)] ?? WALLS[0]!; return levels(ctx, [1, 2, 4].map((step) => creased(ribbon(w.face, w.piece, step))), [44, 125]); },
 };
 
 // ───────── the rib
@@ -129,7 +130,11 @@ function nets(f: (x: number, y: number, z: number) => number, min: RGB, max: RGB
 const top = (z: number): number => RIB.height - 7 * smooth(12, 22, z) - 11 * smooth(-12, -23, z) + 2.4 * (hash(Math.floor(z / 5.5), 77) - 0.5);
 function field(x: number, y: number, z: number): number {
   const u = z + x * 0.55, side = Math.abs(x) - (RIB.half + 1.3 - 0.13 * y), end = Math.abs(z) - (RIB.length - 0.12 * y), roof = y - top(z) - (hash(Math.floor(x / 3.1) + 5, Math.floor(z / 3.7)) - 0.5) * 1.2;
-  let f = Math.max(side, end, roof) - (fracture(u, y, x > 0 ? 21 : 22) - 0.25) * (roof > -0.8 ? 0.2 : 1);
+  // Far from any surface the exact value does not matter
+  const rough = Math.max(side, end, roof);
+  if (rough > 2.4) return rough;
+  if (rough < -2.4 && (y > 9 || Math.abs(z - RIB.tunnel[0]) > 7) && Math.hypot(z - RIB.window[0], y - RIB.window[1]) > 5) return rough;
+  let f = rough - (fracture(u, y, x > 0 ? 21 : 22) - 0.25) * (roof > -0.8 ? 0.2 : 1);
   const [tz, , tw, th] = RIB.tunnel, spring = th - tw, tunnel = (y < spring ? Math.abs(z - tz) : Math.hypot(z - tz, y - spring)) - tw - (noise(x * 0.5, (z + y) * 0.45) - 0.5) * 0.7, [wz, wy, ww] = RIB.window, window = Math.hypot(z - wz, y - wy) - ww - 0.4 - (hash(Math.floor(x / 2.3), Math.floor(Math.atan2(y - wy, z - wz) * 1.6)) - 0.5) * 0.7;
   f = Math.max(f, -tunnel, -window);
   return f;
@@ -139,7 +144,7 @@ export const rib: PrefabDef = {
   needs: () => ({ textures: TEXTURES }),
   build(ctx) {
     const min: RGB = [-11.5, -3.2, -28], max: RGB = [11.5, 27, 28], tint = (x: number, y: number, z: number): RGB => { const c = tone(z + x * 0.55, y, Math.max(0, top(z) - y), false, 21), inside = Math.abs(x) < 6.6 ? 0.82 : 1; return [c[0] * inside, c[1] * inside, c[2] * inside]; };
-    const r = levels(ctx, [0.55, 1.1, 2.2].map((step) => creased(nets(field, min, max, step, tint))), [55, 150]);
+    const r = levels(ctx, [0.55, 1.1, 2.2].map((step) => creased(nets(field, min, max, step, tint))), [44, 125]);
     r.openings = [90, -90].flatMap((yaw) => [{ pos: [0, 3.7, RIB.tunnel[0]] as RGB, rot: [0, yaw, 0] as RGB, size: [8.4, 6] as [number, number] }, { pos: [0, RIB.window[1], RIB.window[0]] as RGB, rot: [0, yaw, 0] as RGB, size: [4.6, 4.6] as [number, number] }]);
     return r;
   },

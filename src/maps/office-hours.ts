@@ -14,8 +14,8 @@ const floor: ObjectDef[] = [
   put('structure', 'office_structure', [0, 0, 0]), ...(Object.keys(ZONES) as ZoneId[]).map((zone) => put(`zone-${zone}`, 'office_zone', [...ZONES[zone].at], 0, { zone })),
   ...CLUSTERS.map(([x, z, variant], i) => put(`desks-${i}`, 'office_desks', [x, 0, z], 0, { variant })),
 ];
-const gates: ObjectDef[] = [
-  put('hoop-start', 'gate_whoop_hoop', [-7.0, 0, 1.6], 90, { diameter: 0.75, height: 1.3, color: AMBER }), put('arch-aisle', 'gate_whoop_arch', [2.35, 0, 3.3], 90, { width: 1.1, height: 1.05, color: AMBER }),
+const gates: ObjectDef[] = [ // the first hoop is large and high: everybody still climbs there from the ottoman
+  put('hoop-start', 'gate_whoop_hoop', [-7.0, 0, 1.6], 90, { diameter: 0.95, height: 1.4, color: AMBER }), put('arch-aisle', 'gate_whoop_arch', [2.35, 0, 3.3], 90, { width: 1.1, height: 1.05, color: AMBER }),
   put('hoop-corner', 'gate_whoop_hoop', [12.0, 0, 0.9], 25, { diameter: 0.75, height: 1.3, color: AMBER }), put('hoop-main', 'gate_whoop_hoop', [7.05, 0, -1.58], 270, { diameter: 0.75, height: 1.25, color: PINK }),
   put('arch-main', 'gate_whoop_arch', [-2.5, 0, -1.55], 270, { width: 1.0, height: 1.1, color: BLUE }), put('hoop-terrace', 'gate_whoop_hoop', [0.4, 0, 10.7], 90, { diameter: 0.8, height: 1.35, color: PINK }),
 ];
@@ -48,7 +48,7 @@ const map: MapDef = {
     {
       id: 'shift', name: L('Late Shift GP', 'Fazla Mesai GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 67.5, silver: 51, gold: 41.9, author: 37.5 },
       gates: [{ object: 'hoop-start' }, { object: 'arch-aisle' }, { object: 'hoop-corner' }, door(GAP.serverSouth.a, Z.server, 0), door(GAP.serverWest.a, X.server, 270), door(GAP.print.a, X.open, 270), gap(HATCH, 270, [1.38, 0.86]), gap(LOBBY, 180, [1.86, 2.3])],
-      line: [[7.0, 1.0, 3.3], [13.7, 1.25, -6.4], [12.6, 1.3, -8.0], [-11.4, 1.5, -7.0], [-11.4, 1.3, -1.2]],
+      line: [[7.0, 1.0, 3.3], [11.8, 1.15, 2.75], [13.7, 1.25, -6.4], [12.6, 1.3, -8.0], [-11.4, 1.5, -7.0], [-11.4, 1.3, -1.2]],
     },
     {
       id: 'void', name: L('Ceiling job', 'Tavan arası'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 66, silver: 49.5, gold: 41, author: 36.6 },

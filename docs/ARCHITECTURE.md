@@ -183,9 +183,9 @@ First load (menu) under 6 MB transferred, a map under 25 MB, wasm under 400 KB, 
 How the budgets are kept:
 
 - The FPV lens draws two views. Everything with many triangles is culled per view: prefab batches on their own, terrain, grass and woods through `engine.beforeDraw`.
-- Shadow views take the level of detail that fits the size of their texels, not the one the camera sees. What lies flat on the ground (roads, paving) and window frames cast nothing (`Build.shadow(false, ...)`, `caster` of a part names a simpler shape).
-- `Assets.setLimit()` cuts textures at download: the levels of a KTX2 file are stored from small to large, `mips` in the manifest says where each one ends, a `Range` request brings only the beginning (`src/core/ktx2-cut.ts`, also handled by `tools/sw.js`). Low loads about a quarter, medium half, high leaves out levels beyond 490 pixels per metre.
-- `src/render/pace.ts` moves the resolution. It gives up when a lower one does not help (the processor is the limit) and waits longer after every failed step up, so it cannot swing.
+- Shadow views take the level of detail that fits the size of their texels, not the one the camera sees. What lies flat on the ground (roads, paving) and window frames cast nothing (`Build.shadow(false, ...)`, `caster` of a part names a simpler shape). Patches of the ground that are nowhere as steep as the sun is high are left out as well (`rise` in `terrain/lod.ts`).
+- `Assets.setLimit()` cuts textures at download: the levels of a KTX2 file are stored from small to large, `mips` in the manifest says where each one ends, a `Range` request brings only the beginning (`src/core/ktx2-cut.ts`, also handled by `tools/sw.js`). Low loads about a quarter, medium half, high leaves out levels beyond 490 pixels per metre. A better preset chosen in flight loads the missing levels, the ones of the ground included.
+- `src/render/pace.ts` moves the resolution. It gives up when a lower one does not help (the processor is the limit), checks that verdict on the way back up, and waits longer after every failed step up, so it cannot swing.
 - The first preset comes from the name of the graphics chip (`src/ui/lib/gpu.ts`), an unknown name gets medium or low.
 
 ## Working on this machine

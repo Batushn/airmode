@@ -151,6 +151,10 @@ export class Input {
   private launch = false;
   /** Seconds the arm output is forced off while turtle mode is entered or left. */
   private flip = 0;
+  /** Whether the last poll belonged to a flight, not to a menu over it. */
+  private flew = false;
+  /** The picture that holds the mouse while it flies. A menu gives it back, the flight after it takes it again. */
+  private grip: HTMLCanvasElement | null = null;
 
   constructor(c: ControlSettings, env: Partial<InputEnv> = {}) {
     this.env = { ...browserEnv(), ...env };
@@ -282,6 +286,8 @@ export class Input {
 
   /** Injects an action from an on-screen button. */
   trigger(a: InputAction | 'turtle' | 'launch'): void { this.act(a); }
+  /** Motors off until the pilot arms by hand, also with automatic arming. A switch that is still on has to go off first. */
+  disarm(): void { this.armed = this.turtle = this.switchReady = this.lenient = false; this.userOff = true; }
 
   /** Settings from outside. Changes made in the store arrive on their own. */
   applySettings(c: ControlSettings): void {
@@ -315,6 +321,12 @@ export class Input {
     this.touch.draw();
     if (!this.ticking && this.wizards.size) this.tickWizards(dt);
     const flying = this.isFlying();
+    // A pad steers the menus with the same buttons. The press that closes the pause menu may arrive here when the menu is gone already.
+    const live = flying && this.flew;
+    if (this.grip && flying !== this.flew) {
+      if (!flying) document.exitPointerLock(); else if (this.c.mouse_enabled && !document.pointerLockElement) this.grab(this.grip);
+    }
+    this.flew = flying;
     if (!flying && this.down.size) this.releaseKeys();
     this.pickSource(t0);
     this.rearm = Math.max(0, this.rearm - dt);
@@ -345,7 +357,7 @@ export class Input {
     }
     // Switches of every connected controller work, so a radio can fly while a pad (or a USB button box) triggers actions.
     for (const pad of this.pads.values()) {
-      const sw = this.readSwitches(pad, t0);
+      const sw = this.readSwitches(pad, t0, live);
       if (pad === p) armSwitch = sw;
     }
     let asked = f.throttle > THROTTLE_LOW;
@@ -369,7 +381,8 @@ export class Input {
     return f;
   }
 
-  private readSwitches(pad: Pad, now: number): boolean | null {
+  /** @param live false while a menu is open: buttons do nothing then besides closing it, only switches that stay in place are followed */
+  private readSwitches(pad: Pad, now: number, live: boolean): boolean | null {
     const { profile, calibrated } = pad.info;
     let modeSwitch = -1;
     let armSwitch: boolean | null = null;
@@ -382,12 +395,12 @@ export class Input {
       const on = switchOn(pad.gp, b, s.on);
       let edge = false, changed = false;
       // The press counts at once, only the bounce after it is ignored.
-      if (on !== s.on && now - s.since > DEBOUNCE_MS) { s.on = on; s.since = now; edge = on; changed = true; if (name === 'arm') pad.armSeen = true; if (b.toggle && on) s.toggled = !s.toggled; }
+      if (on !== s.on && now - s.since > DEBOUNCE_MS) { s.on = on; s.since = now; edge = on; changed = true; if (name === 'arm') pad.armSeen = true; if (b.toggle && on && live) s.toggled = !s.toggled; }
       const level = b.toggle ? s.toggled : s.on;
       switch (name) {
         case 'arm':
           // A guessed channel 5 only becomes the arm switch once it moved. Until then arming works as on a pad.
-          if (b.toggle) { if (edge) this.act('arm_toggle'); } else if (calibrated || pad.armSeen) armSwitch = level;
+          if (b.toggle) { if (edge && live) this.act('arm_toggle'); } else if (calibrated || pad.armSeen) armSwitch = level;
           break;
         case 'mode_acro': case 'mode_angle': case 'mode_horizon':
           if (modeSwitch < 0) modeSwitch = 0;
@@ -395,13 +408,13 @@ export class Input {
           break;
         case 'turtle':
           // Follows changes only: after a reset the flag is off although the switch may still be on.
-          if (b.toggle) { if (edge) this.act('turtle'); } else if (changed && pad === this.current) this.setTurtle(level, false);
+          if (b.toggle) { if (edge && live) this.act('turtle'); } else if (changed && pad === this.current) this.setTurtle(level, false);
           break;
         case 'launch':
-          if (b.toggle) { if (edge) this.act('launch'); } else if (changed && pad === this.current) this.launch = level;
+          if (b.toggle) { if (edge && live) this.act('launch'); } else if (changed && pad === this.current) this.launch = level;
           break;
         default:
-          if (edge) this.act(name);
+          if (edge && (live || name === 'pause')) this.act(name);
       }
     }
     if (modeSwitch >= 0 && pad === this.current) this.mode = modeSwitch;
@@ -630,8 +643,14 @@ export class Input {
     };
     on<PointerEvent>(target && 'onpointerrawupdate' in target ? 'pointerrawupdate' : 'pointermove', move);
     on<PointerEvent>('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && this.c.mouse_enabled && this.isFlying() && e.target instanceof HTMLCanvasElement && !document.pointerLockElement) void Promise.resolve(e.target.requestPointerLock()).catch(() => undefined);
+      if (e.pointerType === 'mouse' && this.c.mouse_enabled && this.isFlying() && e.target instanceof HTMLCanvasElement && !document.pointerLockElement) this.grab(e.target);
     });
+    // Escape frees the mouse and the browser keeps that key for itself: without the mouse nobody steers, so it means pause.
+    if (target && typeof document !== 'undefined') {
+      const freed = (): void => { if (!document.pointerLockElement && this.grip && this.c.mouse_enabled && this.isFlying()) this.act('pause'); };
+      document.addEventListener('pointerlockchange', freed);
+      this.off.push(() => document.removeEventListener('pointerlockchange', freed));
+    }
     on<WheelEvent>('wheel', (e) => { if (this.c.mouse_enabled && this.isFlying()) this.mouse.wheel -= Math.sign(e.deltaY) * 0.03; }, { passive: true });
     this.off.push(bus.on('settings', (s) => this.applySettings(s.controls)));
     this.off.push(bus.on('session:start', () => this.onReset()));
@@ -642,6 +661,7 @@ export class Input {
     this.off.push(bus.on('drone:prop_strike', () => this.vibrate(0.35, 60)));
   }
 
+  private grab(el: HTMLCanvasElement): void { this.grip = el; void Promise.resolve(el.requestPointerLock()).catch(() => undefined); }
   private onKey(e: KeyboardEvent, press: boolean): void {
     if (this.learnKeyCb && press) {
       e.preventDefault();

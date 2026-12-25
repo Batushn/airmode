@@ -162,7 +162,6 @@ export class LessonRunner {
     if (this.host.setTune) this.host.setTune(s.tune ?? null);
     this.saved = this.metrics.snapshot();
     this.fresh();
-    if (s.goal.type === 'arm' && s.goal.armed && !this.opts.autoNext) this.host.disarm?.();
     // Beginners cannot read and fly at the same time. Later lessons flow on without a pause, except on maps nobody knows yet.
     const f = this.flight;
     this.rest = !this.opts.autoNext && (this.def.level <= 2 || !!this.def.map) && this.index > 0 && !this.placed && !s.tune && f.armed && !f.contact && f.agl > 0.5;
@@ -181,6 +180,9 @@ export class LessonRunner {
     this.tricks.reset(); this.tips.reset();
     this.tipCtx.goal = this.goal; this.tipCtx.type = this.step.goal.type; this.tipCtx.mode = this.mode; this.tipCtx.near = null; this.tipCtx.passes = 0;
     this.epoch++;
+    // The lesson about arming: after a reset the drone would arm by itself
+    const g = this.step.goal;
+    if (g.type === 'arm' && g.armed && !this.opts.autoNext) this.host.disarm?.();
   }
   private setPhase(p: LessonPhase): void { this.phase = p; this.phaseT = 0; this.hudT = 0; }
   private place(q: StartPose): void {

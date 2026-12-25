@@ -99,7 +99,7 @@ export function paint(): string {
   for (let j = 0; j < PAINT; j++) for (let i = 0; i < PAINT; i++) {
     const x = (i / (PAINT - 1) - 0.5) * SIZE, z = (j / (PAINT - 1) - 0.5) * SIZE, q = (j * PAINT + i) * 4, n = fbm(x * 0.11, z * 0.11), h = ground(x, z), k = Math.round(z + SIZE / 2) * RES + Math.round(x + SIZE / 2), near = b.d[k]!;
     const verge = b.paved[k] ? smooth(2.4, 0.4, near) : smooth(1.4, -0.4, near) * (0.75 + 0.5 * n);
-    const place = Math.max(smooth(VIEW.r + 2, VIEW.r - 3, Math.hypot(x - VIEW.x, z - VIEW.z) + (n - 0.5) * 8), 0.8 * smooth(BATTERY.r, 4, Math.hypot(x - BATTERY.x, z - BATTERY.z) + (n - 0.5) * 12));
+    const place = Math.max(smooth(VIEW.r + 7, VIEW.r + 2, Math.hypot(x - VIEW.x, z - VIEW.z) + (n - 0.5) * 8), 0.8 * smooth(BATTERY.r, 4, Math.hypot(x - BATTERY.x, z - BATTERY.z) + (n - 0.5) * 12));
     const village = x > QUAY.x && x < QUAY.x + QUAY.apron + 14 && z > QUAY.z0 - 6 && z < QUAY.z1 + 6 ? 1 : 0, slope = Math.hypot(ground(x + 2, z) - ground(x - 2, z), ground(x, z + 2) - ground(x, z - 2)) / 4;
     d[q] = 255 * clamp(Math.max(verge, place, village));
     d[q + 1] = 255 * smooth(3.2, 1.1, h + (n - 0.45) * 2.4);

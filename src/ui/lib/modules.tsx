@@ -3,7 +3,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
 import { back } from '../../core/store';
-import { Progress, toast } from '../kit';
+import { IconButton, Progress, toast } from '../kit';
 
 type Any = ComponentType<Record<string, unknown>>;
 type Mod = Record<string, unknown>;
@@ -25,7 +25,8 @@ function lazy<P extends object = Record<string, never>>(dir: string, name: strin
     }, []);
     if (C) return <C {...p} />;
     const wait = !bad && <div class="screen-wait"><Progress label={t(L('Loading', 'Yükleniyor'))} /></div>;
-    return screen ? <main class="screen scrim-soft">{wait}</main> : <>{wait}</>;
+    // On a slow line the way back has to be there before the screen is.
+    return screen ? <main class="screen scrim-soft"><header class="screen-head"><IconButton icon="back" variant="solid" label={t(L('Back', 'Geri'))} sound="back" onClick={back} /></header>{wait}</main> : <>{wait}</>;
   };
 }
 export const Garage = lazy('garage', 'Garage', true), Tune = lazy('garage', 'Tune', true), Blackbox = lazy('blackbox', 'Blackbox', true);

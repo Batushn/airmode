@@ -32,7 +32,7 @@ export class LessonCues {
   private readonly veil: ShaderMaterial = glow();
   private readonly diamond = new Mesh(tinted(new OctahedronGeometry(1).scale(0.62, 1, 0.62), NEXT, (_x, y) => 0.45 + 0.5 * Math.abs(y)), this.world);
   /** The same mark behind a wall or a rock: on a map nobody knows yet the next place is often hidden. */
-  private readonly behind = new Mesh(tinted(new OctahedronGeometry(1).scale(0.62, 1, 0.62), NEXT, (_x, y) => 0.16 + 0.2 * Math.abs(y)), this.veil);
+  private readonly behind = new Mesh(tinted(new OctahedronGeometry(1).scale(0.62, 1, 0.62), NEXT, (_x, y) => 0.4 + 0.35 * Math.abs(y)), this.veil);
   private readonly pointer = new Mesh(arrow(), this.near);
   private readonly mover = new Group();
   private readonly stem = new Mesh(tinted(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, -1, 0, -0.5, -1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, -1, 0.5, 0, -1, -0.5], 3)).setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]), AFTER, (_x, y) => (y < -0.5 ? 0.05 : 0.5)), this.world);
@@ -69,7 +69,7 @@ export class LessonCues {
     this.diamond.visible = open && d > (type === 'course' ? 1.5 : 4);
     this.behind.visible = this.diamond.visible && tour;
     if (this.diamond.visible) {
-      const s = clamp(d * 0.014, type === 'course' ? 0.05 : 0.12, tour ? 7 : 1.4);
+      const s = clamp(d * (tour ? 0.024 : 0.014), type === 'course' ? 0.05 : 0.12, tour ? 9 : 1.4);
       this.diamond.position.set(target[0], target[1] + this.lift(runner) + s * 1.6 + Math.sin(this.time * 2.4) * s * 0.25, target[2]);
       this.diamond.scale.setScalar(s);
       this.diamond.rotation.y = this.time * 1.4;

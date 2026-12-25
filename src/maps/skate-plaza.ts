@@ -38,9 +38,9 @@ const park: ObjectDef[] = [
   fix('rail0', 'skate_rail', -11.4, 22.4, 87, { kind: 'flat', length: 5.5, height: 0.4, color: 'red' }), fix('rail1', 'skate_rail', -4.6, 32, 78, { kind: 'kinked', length: 6, height: 0.35 }), fix('rainbow', 'skate_rail', 10.2, 17.6, 0, { kind: 'rainbow', length: 5, height: 0.6, color: 'red' }),
   fix('wall0', 'graffiti_wall', 45.2, 13, W, { length: 24, height: 3, art: 0 }), fix('wall1', 'graffiti_wall', -47.9, 21, W, { length: 16, height: 2.6, art: 2 }), fix('wall2', 'graffiti_wall', -1.5, -24.6, 4, { length: 8, height: 2.8, art: 4 }),
   // Light for the evening
-  ...([[-44.6, -21.6, -45], [43.4, -21.4, 45], [-44.8, 33.6, -135], [31.5, -22.6, 0]] as const).map(([x, z, yaw], i) => fix(`mast${i}`, 'floodlight_mast', x, z, yaw, { height: 13, lamps: 4, lights: false, seed: i + 1 })),
+  ...([[-44.6, -21.6, -45], [-44.8, 33.6, -135], [33, -30.4, 0]] as const).map(([x, z, yaw], i) => fix(`mast${i}`, 'floodlight_mast', x, z, yaw, { height: 13, lamps: 4, lights: false, seed: i + 1 })),
   ...([[-20.4, 8, 30, TEAL, false], [-6.8, 13.2, 100, CORAL, true], [-16.4, -15.8, 80, MUSTARD, false], [12.2, 21.4, 20, NAVY, false], [-26.6, 11, 160, CREAM, true], [24.6, 24.6, 60, CORAL, false]] as const).map(([x, z, yaw, color, flipped], i) => fix(`board${i}`, 'sp_board', x, z, yaw, { color, flipped })),
-  ...([[-7.6, 13.9, 0], [16.9, 24.8, 90], [-26.4, -13, 90]] as const).map(([x, z, yaw], i) => fix(`bench_p${i}`, 'bench', x, z, yaw + 180, { kind: 'plain' })), fix('bin_p0', 'bin', -4.9, 14.2, 0, { kind: 'street' }), fix('bin_p1', 'bin', 17, 27.4, 0, { kind: 'street' }),
+  ...([[-7.6, 13.9, 0], [16.9, 24.8, 90], [-26.4, -13, 90]] as const).map(([x, z, yaw], i) => fix(`bench_p${i}`, 'bench', x, z, yaw + 180, { kind: 'park' })), fix('bin_p0', 'bin', -4.9, 14.2, 0, { kind: 'street' }), fix('bin_p1', 'bin', 17, 27.4, 0, { kind: 'street' }),
 ];
 
 // ───────── the tramway
@@ -51,8 +51,7 @@ const rails: ObjectDef[] = [
   // The line ends in the ground floors of the terminus buildings
   fix('term_w', 'office_block', -141, RAIL.z, 90, { floors: 6, bays: 6, style: 'brick', scans: false, seed: 4 }, 0), fix('term_e', 'office_block', 141, RAIL.z, -90, { floors: 6, bays: 6, style: 'brick', scans: false, seed: 6 }, 0),
   // Life below the arches
-  put('stall0', 'picnic_table', arch(2) - 1.6, RAIL.z + 1, 12, { kind: 'old' }), put('stall1', 'picnic_table', arch(2) + 1.8, RAIL.z - 1.6, 80, { kind: 'old', seed: 3 }), put('racks', 'bike_rack', arch(3) + 0.4, RAIL.z + 2, 0, { hoops: 6, bikes: 0.8, seed: 4 }), put('racks2', 'bike_rack', arch(5) + 2.6, RAIL.z - 2.2, 0, { hoops: 4, bikes: 0.6, seed: 9 }),
-  put('crates', 'pallet_stack', arch(6) - 3, RAIL.z + 1.2, 6, { count: 2, layers: 8, seed: 5 }), put('trash0', 'trash_pile', arch(6) + 3.4, RAIL.z - 1.4, 40, { bags: 5, seed: 3 }),
+  put('stall0', 'picnic_table', arch(2) - 1.6, RAIL.z + 1, 12, { seed: 2 }), put('stall1', 'picnic_table', arch(2) + 1.8, RAIL.z - 1.6, 80, { seed: 3 }), put('racks', 'bike_rack', arch(3) + 0.4, RAIL.z + 2, 0, { hoops: 6, bikes: 0.8, seed: 4 }), put('racks2', 'bike_rack', arch(5) + 2.6, RAIL.z - 2.2, 0, { hoops: 4, bikes: 0.6, seed: 9 }),
 ];
 
 // ───────── the old tram depot
@@ -62,12 +61,12 @@ const depot: ObjectDef[] = [
   fix('depot', 'factory_hall', DX, DZ, 0, { bays: 8, width: 18, height: 8, roof: 'gable', wall: 'red', broken: 0.12, crane: false, graffiti: 0.7, lights: true, steel: '#3f6a6a', seed: 4 }, 0),
   fix('oldtram', 'sp_tram', DX - 5.6, DZ + 5.4, 90, { color: '#b5432f' }, 0.07),
   fix('ramp0', 'skate_quarter', DX + 6.3, DZ + 12.4, E, { height: 1.9, radius: 2.4, width: 10, surface: 'wood', rail: false }, 0.06), fix('ramp1', 'skate_spine', DX + 6, DZ - 13, 90, { height: 1.2, width: 5, surface: 'wood' }, 0.06),
-  fix('dbench', 'bench', DX + 8, DZ + 0.6, E, { kind: 'plain' }, 0.06), fix('dcrates', 'pallet_stack', DX + 7.4, DZ - 5.6, 4, { count: 2, layers: 7, seed: 8 }, 0.06), fix('dtyres', 'yard_clutter', DX - 7, DZ - 12, 0, { type: 'tyres', count: 7, radius: 1.3, fallen: 0.5, seed: 4 }, 0.06), fix('ddrum', 'cable_drum', DX - 6.6, DZ - 19, 20, { radius: 0.9, lying: true, cable: false }, 0.06),
+  fix('dbench', 'bench', DX + 8, DZ + 0.6, E, { kind: 'park' }, 0.06), fix('dtyres', 'yard_clutter', DX - 7, DZ - 12, 0, { type: 'tyres', count: 7, radius: 1.3, fallen: 0.5, seed: 4 }, 0.06),
   // Yard
   put('cafe', 'container', 74, -52, 90, { length: 6, color: 'ochre', doors: 'through', logo: false, graffiti: 0.4, seed: 3 }), put('box0', 'container', 78.6, -66, 0, { length: 12, color: 'blue', doors: 'closed', graffiti: 0.9, seed: 5 }), put('box1', 'container', 78.6, -66, 3, { length: 12, color: 'red', doors: 'closed', graffiti: 0.6, seed: 7 }, 2.6),
   put('cafe_t0', 'picnic_table', 69, -48.6, 10), put('cafe_t1', 'picnic_table', 73.4, -47.4, 40, { seed: 4 }), put('cafe_t2', 'picnic_table', 78, -48.8, 80, { seed: 6 }),
   put('ycar0', 'van', 58, -72, 172, { paint: 'white', seed: 4 }), put('ycar1', 'car', 62.4, -72.4, 184, { body: 'hatch', paint: 'red', seed: 5 }), put('ycar2', 'car', 71.2, -72, 2, { body: 'sedan', paint: 'graphite', seed: 6 }),
-  put('ytruck', 'truck', 79.6, 22, 4, { kind: 'box', paint: 'white', seed: 3 }), put('ypallets', 'pallet_stack', 77.2, 4, 0, { count: 3, layers: 6, seed: 6 }), put('yskip', 'skip', 79.4, -10, 8, { length: 4, seed: 3 }), put('yreels', 'cable_drum', 78, -16.6, 60, { radius: 1.2, count: 2 }),
+  put('ytruck', 'truck', 79.6, 22, 4, { kind: 'box', paint: 'white', seed: 3 }), put('ytyres', 'yard_clutter', 79, -10, 0, { type: 'tyres', count: 9, radius: 1.5, fallen: 0.4, seed: 6 }),
   put('ywall', 'graffiti_wall', 53.6, -64, 90, { length: 24, height: 2.6, art: 3 }), put('ylamp0', 'street_lamp', 54.4, 38, 90, { height: 7 }), put('ylamp1', 'street_lamp', 55, -24, 90, { height: 7 }),
 ];
 
@@ -95,7 +94,7 @@ const streets: ObjectDef[] = [
   put('bus', 'bus', -8, 62.2, E, { paint: 'blue', seed: 2 }, 0.04),
   ...([['car', -58.8, 30, 0, 'hatch', 'blue'], ['car', -62.2, 6, 180, 'suv', 'sand'], ['van', -58.8, -52, 0, '', 'silver'], ['car', 28, 65.8, 90, 'sedan', 'white'], ['car', -62.2, -74, 180, 'coupe', 'black'], ['car', 50, 62.2, -90, 'hatch', 'green']] as const)
     .map(([prefab, x, z, yaw, body, color], i) => put(`traffic${i}`, prefab, x, z, yaw, { ...(body ? { body } : {}), paint: color, seed: i + 11 }, 0.05)),
-  put('kiosk', 'corner_shop', 41, 51, 180, { seed: 4 }), put('board_ad', 'billboard', -72.4, -31.4, 84, { width: 7, poster: 4, clearance: 4.5, lights: false }),
+  put('kiosk', 'container', 41, 51, 90, { length: 6, color: 'ochre', doors: 'through', logo: false, graffiti: 0.6, seed: 4 }), put('board_ad', 'billboard', -72.4, -31.4, 84, { width: 7, poster: 4, clearance: 4.5, lights: false }),
 ];
 
 // ───────── the houses around the square
@@ -111,12 +110,12 @@ const city: ObjectDef[] = [
   ...row(4, (i) => house(`town${i}`, 'townhouse', -72.2, -3.4 + i * 8.05 + 0.4, 'e', { floors: 3 + (i % 2), width: 8, color: TOWN[i % 5]!, seed: i + 2 })),
   flats('w1', -74.2, 43, 'e', 6, 6, 'brick', PLAIN, 3), flats('w2', -74.2, -58, 'e', 5, 8, 'old', ROSE, 7), flats('w3', -74.2, -88, 'e', 6, 7, 'brick', PLAIN, 9),
   // North
-  flats('n0', -38, -92.4, 's', 5, 8, 'old', OCHRE, 11), flats('n1', -12, -92.4, 's', 6, 7, 'brick', PLAIN, 12), ...row(3, (i) => house(`town_n${i}`, 'townhouse', 4.4 + i * 8.05, -91.4, 's', { floors: 4 - (i % 2), width: 8, style: i === 1 ? 'brick' : 'plaster', color: TOWN[(i + 2) % 5]!, seed: i + 21 })), flats('n2', 39, -92.4, 's', 6, 8, 'plaster', SAGE, 13), flats('n3', 67, -92.4, 's', 5, 7, 'old', IVORY, 14),
+  flats('n0', -38, -92.4, 's', 5, 8, 'old', OCHRE, 11, { balconies: false }), flats('n1', -12, -92.4, 's', 6, 7, 'brick', PLAIN, 12), ...row(3, (i) => house(`town_n${i}`, 'townhouse', 4.4 + i * 8.05, -91.4, 's', { floors: 4 - (i % 2), width: 8, style: i === 1 ? 'brick' : 'plaster', color: TOWN[(i + 2) % 5]!, seed: i + 21 })), flats('n2', 39, -92.4, 's', 6, 8, 'plaster', SAGE, 13), flats('n3', 67, -92.4, 's', 5, 7, 'old', IVORY, 14, { balconies: false }),
   // East, behind the depot
-  flats('e0', 92, -62, 'w', 6, 8, 'brick', PLAIN, 15), flats('e1', 92, -12, 'w', 7, 8, 'plaster', ROSE, 16), flats('e2', 92, 14.6, 'w', 5, 7, 'old', SKY, 17, { shops: false }), flats('e3', 92, 41, 'w', 6, 8, 'brick', PLAIN, 18),
+  flats('e0', 92, -62, 'w', 6, 8, 'brick', PLAIN, 15, { balconies: false }), flats('e1', 92, -12, 'w', 7, 8, 'plaster', ROSE, 16, { balconies: false }), flats('e2', 92, 14.6, 'w', 5, 7, 'old', SKY, 17, { shops: false, balconies: false }), flats('e3', 92, 41, 'w', 6, 8, 'brick', PLAIN, 18),
   // South, behind the pilots
-  flats('s0', -36, 77.4, 'n', 5, 8, 'old', SKY, 19), house('s1', 'office_block', -8.6, 79, 'n', { floors: 5, bays: 8, style: 'brick', color: '#f4ece2', scans: false, seed: 6 }), ...row(3, (i) => house(`town_s${i}`, 'townhouse', 8.6 + i * 8.05, 76.4, 'n', { floors: 3 + (i % 2), width: 8, style: i === 2 ? 'brick' : 'plaster', color: TOWN[(i * 2 + 1) % 5]!, seed: i + 31 })), flats('s2', 43, 77.4, 'n', 6, 8, 'plaster', OCHRE, 20), flats('s3', 71, 77.4, 'n', 5, 7, 'brick', PLAIN, 22), flats('s4', 98, 77.4, 'n', 6, 8, 'old', IVORY, 23),
-  flats('sw', -88, 78, 'n', 6, 7, 'plaster', SAGE, 24), flats('nw', -92, 46, 's', 5, 6, 'old', PLAIN, 25, { balconies: false }),
+  flats('s0', -36, 77.4, 'n', 5, 8, 'old', SKY, 19, { balconies: false }), house('s1', 'office_block', -8.6, 79, 'n', { floors: 5, bays: 8, style: 'brick', color: '#f4ece2', scans: false, seed: 6 }), ...row(3, (i) => house(`town_s${i}`, 'townhouse', 8.6 + i * 8.05, 76.4, 'n', { floors: 3 + (i % 2), width: 8, style: i === 2 ? 'brick' : 'plaster', color: TOWN[(i * 2 + 1) % 5]!, seed: i + 31 })), flats('s2', 43, 77.4, 'n', 6, 8, 'plaster', OCHRE, 20, { balconies: false }), flats('s3', 71, 77.4, 'n', 5, 7, 'brick', PLAIN, 22), flats('s4', 98, 77.4, 'n', 6, 8, 'old', IVORY, 23, { balconies: false }),
+  flats('sw', -88, 78, 'n', 6, 7, 'plaster', SAGE, 24, { balconies: false }), flats('nw', -92, 46, 's', 5, 6, 'old', PLAIN, 25, { balconies: false }),
   // Second row
   ...([[-106, -82, 'e', 8, 'panel'], [-112, 12, 'e', 9, 'panel'], [-44, -118, 's', 9, 'panel'], [26, -120, 's', 8, 'brick'], [118, -78, 'w', 9, 'panel'], [116, 22, 'w', 8, 'panel'], [-18, 106, 'n', 8, 'panel'], [60, 108, 'n', 9, 'panel']] as const).map(([x, z, side, floors, style], i) => flats(`far${i}`, x, z, side, floors, 8, style, TOWN[i % 5]!, 40 + i, { balconies: false, shops: false })),
 ];
@@ -136,15 +135,15 @@ const clear = [{ x: -22, z: -62, r: 18 }];
 const scatter: ScatterDef[] = [
   { items: [{ prefab: 'bush_a', weight: 2 }, { prefab: 'bush_flower', weight: 2 }, { prefab: 'plant_shrub_c' }], count: 26, seed: 3, area: { shape: 'path', points: [[-14, 27.5], [-9, 27.5]], width: 4 }, scale: [0.35, 0.55], min_distance: 0.7, collide: false },
   { items: [{ prefab: 'bush_a', weight: 2 }, { prefab: 'bush_flower', weight: 2 }], count: 16, seed: 5, area: { shape: 'path', points: [[13.6, 5], [13.6, 14]], width: 3.4 }, scale: [0.35, 0.55], min_distance: 0.7, collide: false },
-  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_b' }], count: 60, seed: 7, area: { shape: 'path', points: [[-50, -80.5], [50, -80.5], [50.4, -52]], width: 2 }, scale: [0.4, 0.8], min_distance: 1.2, cluster: 0.4, exclude: clear },
-  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_flower' }], count: 44, seed: 9, area: { shape: 'path', points: [[-53, -26], [-53, 48]], width: 2 }, scale: [0.35, 0.7], min_distance: 1, cluster: 0.5 },
-  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_flower' }], count: 46, seed: 11, area: { shape: 'path', points: [[-44, 55.8], [-24, 55.8], [-14, 55.8], [32, 55.8]], width: 1.6 }, scale: [0.35, 0.7], min_distance: 1, cluster: 0.4 },
+  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_b' }], count: 44, seed: 7, area: { shape: 'path', points: [[-50, -80.5], [50, -80.5], [50.4, -52]], width: 2 }, scale: [0.4, 0.8], min_distance: 1.2, cluster: 0.4, exclude: clear },
+  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_flower' }], count: 32, seed: 9, area: { shape: 'path', points: [[-53, -26], [-53, 48]], width: 2 }, scale: [0.35, 0.7], min_distance: 1, cluster: 0.5 },
+  { items: [{ prefab: 'bush_a' }, { prefab: 'bush_flower' }], count: 34, seed: 11, area: { shape: 'path', points: [[-44, 55.8], [-24, 55.8], [-14, 55.8], [32, 55.8]], width: 1.6 }, scale: [0.35, 0.7], min_distance: 1, cluster: 0.4 },
   { items: [{ prefab: 'plant_weed', weight: 3 }, { prefab: 'plant_shrub_b' }], count: 70, seed: 13, area: { shape: 'path', points: [[-46, -31], [50, -31]], width: 1.2 }, scale: [0.5, 1], min_distance: 0.8, cluster: 0.6, collide: false },
   // Courtyards behind the first row
-  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 34, seed: 15, area: { shape: 'rect', x: -100, z: 0, hx: 22, hz: 110 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -80, z: -17, r: 17 }, { x: -112, z: 12, r: 16 }, { x: -106, z: -82, r: 16 }, { x: -92, z: 46, r: 14 }, { x: -88, z: 78, r: 15 }] },
-  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 26, seed: 17, area: { shape: 'rect', x: 112, z: 0, hx: 10, hz: 110 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: 118, z: -78, r: 16 }, { x: 116, z: 22, r: 16 }, { x: 98, z: 77, r: 16 }] },
-  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 26, seed: 19, area: { shape: 'rect', x: 0, z: -110, hx: 100, hz: 9 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -44, z: -118, r: 16 }, { x: 26, z: -120, r: 16 }] },
-  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 26, seed: 21, area: { shape: 'rect', x: 22, z: 102, hx: 90, hz: 12 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -18, z: 106, r: 16 }, { x: 60, z: 108, r: 16 }] },
+  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 22, seed: 15, area: { shape: 'rect', x: -100, z: 0, hx: 22, hz: 110 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -80, z: -17, r: 17 }, { x: -112, z: 12, r: 16 }, { x: -106, z: -82, r: 16 }, { x: -92, z: 46, r: 14 }, { x: -88, z: 78, r: 15 }] },
+  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 16, seed: 17, area: { shape: 'rect', x: 112, z: 0, hx: 10, hz: 110 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: 118, z: -78, r: 16 }, { x: 116, z: 22, r: 16 }, { x: 98, z: 77, r: 16 }] },
+  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 16, seed: 19, area: { shape: 'rect', x: 0, z: -110, hx: 100, hz: 9 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -44, z: -118, r: 16 }, { x: 26, z: -120, r: 16 }] },
+  { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_birch', weight: 1 }], count: 16, seed: 21, area: { shape: 'rect', x: 22, z: 102, hx: 90, hz: 12 }, scale: [0.7, 1], min_distance: 8, exclude: [{ x: -18, z: 106, r: 16 }, { x: 60, z: 108, r: 16 }] },
 ];
 
 // ───────── courses
@@ -205,8 +204,8 @@ const map: MapDef = {
     { pos: [26, RAIL.deck + 0.06, TRACK], yaw: 90 },
   ],
   courses: [
-    { id: 'gp', name: L('Plaza Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 140, silver: 105, gold: 87, author: 78 }, drone: 'race-5' },
-    { id: 'session', name: L('Evening session', 'Akşam seansı'), kind: 'freestyle_line', laps: 1, gates: session, line: carve, medals: { bronze: 45, silver: 34, gold: 28, author: 25 }, drone: 'vanta-5-freestyle' },
+    { id: 'gp', name: L('Plaza Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 3, gates: circuit, line: lap, medals: { bronze: 121.5, silver: 91, gold: 75.4, author: 67.3 }, drone: 'race-5' },
+    { id: 'session', name: L('Evening session', 'Akşam seansı'), kind: 'freestyle_line', laps: 1, gates: session, line: carve, medals: { bronze: 23.5, silver: 17.5, gold: 14.5, author: 12.9 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('The pool', 'Havuz', [9, 3.6, 10], 65, -22), spot('Snake run', 'Yılan kanalı', [SNAKE.x, 2, 31], 0, -14), spot('Full pipe', 'Tam boru', [11, 2.8, -10], -90, 0), spot('Vert ramp', 'Dik rampa', [30, 5.5, 27], 0, -12),
@@ -215,6 +214,6 @@ const map: MapDef = {
   bounds: { radius: 112, ceiling: 70 },
   probe: { min: [-50, -3.4, -42.5], max: [77, 11.5, 40], cell: 2.8 },
   drone: 'vanta-5-freestyle',
-  thumb: { pos: [8.4, 4.9, 12], yaw: 59, pitch: -4, fov: 72 },
+  thumb: { pos: [10, 6.5, 10], yaw: 54, pitch: -6, fov: 66 },
 };
 export default map;

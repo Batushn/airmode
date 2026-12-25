@@ -25,6 +25,7 @@ const LEVELS: Record<QualityLevel, Level> = {
   high: { reach: 80, blend: 3, parallax: 8, far: [180, 400], textures: 2048, splat: 1024, wide: 513, wideSplat: 1024 },
   ultra: { reach: 128, blend: 3, parallax: 16, far: [300, 700], textures: 2048, splat: 1024, wide: 513, wideSplat: 1024 },
 };
+const RANK: Record<QualityLevel, number> = { low: 0, medium: 1, high: 2, ultra: 3 };
 /** Side of everything that is drawn. From 120 m the ground reaches the haze long before. */
 const EXTENT = 48000;
 /** Side of the colour map for reflections. */
@@ -108,6 +109,8 @@ export class Terrain {
   private sun: THREE.Object3D | undefined;
   private readonly eye = new THREE.Vector3();
   private arrays: LoadedTextureArray;
+  /** Preset the arrays were loaded for, see RANK. */
+  private arraysOf: number;
   private colors: THREE.DataArrayTexture | null = null;
   private disposed = false;
   /** Counts changes of the heights. */
@@ -141,6 +144,7 @@ export class Terrain {
     this.viewDistance = engine.settings.view_distance;
     this.layers = layers;
     this.arrays = arrays;
+    this.arraysOf = RANK[quality];
     const n = this.n = def.resolution;
     this.size = def.size;
     this.root.name = 'terrain';
@@ -180,7 +184,7 @@ export class Terrain {
       terS: { value: this.arrayTexture(this.weights, S, 2) },
       terSO: { value: this.arrayTexture(this.wide.splat, this.wide.res, 3) },
       terAlb: { value: null }, terNrm: { value: null }, terArm: { value: null },
-      terLay: { value: Array.from({ length: MAX_LAYERS }, V4) }, terTint: { value: Array.from({ length: MAX_LAYERS }, () => new THREE.Vector3(1, 1, 1)) }, terAvg: { value: Array.from({ length: MAX_LAYERS }, V4) }, terSoak: { value: new Float32Array(MAX_LAYERS) },
+      terLay: { value: Array.from({ length: MAX_LAYERS }, V4) }, terTint: { value: Array.from({ length: MAX_LAYERS }, () => new THREE.Vector3(1, 1, 1)) }, terAvg: { value: Array.from({ length: MAX_LAYERS }, V4) }, terSoak: { value: new Float32Array(MAX_LAYERS) }, terTorn: { value: new Float32Array(MAX_LAYERS).fill(1) },
       terRing: { value: V4() }, terWat: { value: V4() },
     };
     this.bindLayers();
@@ -300,6 +304,7 @@ export class Terrain {
   }
   private readonly cull = (eyes: readonly THREE.Camera[]): void => {
     this.second = eyes[1] ?? null;
+    this.lod.rise = Math.max(0, this.sunDir.y) / Math.max(1e-3, Math.hypot(this.sunDir.x, this.sunDir.z));
     this.lod.update(eyes, this.eye);
     this.side.visible = !!this.second;
   };
@@ -365,7 +370,7 @@ export class Terrain {
     const next = wideLayers(this.def, this.wide.relief);
     const same = next.length === this.layers.length && next.every((l, i) => l.texture === this.layers[i].texture);
     if (!same) {
-      const arrays = await this.engine.assets.textureArray(next.map((l) => l.texture), { maxSize: this.level.textures });
+      const arrays = await this.engine.assets.textureArray(next.map((l) => l.texture), { maxSize: LEVELS[this.quality].textures });
       if (this.disposed) return;
       this.arrays = arrays;
     }
@@ -409,7 +414,7 @@ export class Terrain {
 
   private makeLod(): PatchLod {
     const l = LEVELS[this.quality];
-    const lod = new PatchLod({ n: this.n, cell: this.field.cell, bounds: (x, z, s, out) => this.bounds(x, z, s, out) }, Math.round(l.reach * Math.min(1.6, Math.max(0.7, this.engine.settings.view_distance))), EXTENT);
+    const lod = new PatchLod({ n: this.n, cell: this.field.cell, bounds: (x, z, s, out) => this.bounds(x, z, s, out) }, Math.min(205, Math.round(l.reach * (this.def.detail ?? 1) * Math.min(1.6, Math.max(0.7, this.engine.settings.view_distance)))), EXTENT);
     this.uniforms.terLod.value.x = lod.near;
     this.uniforms.terLod.value.y = lod.morphStart;
     this.uniforms.terLod.value.z = treeReach(this.quality);
@@ -417,6 +422,7 @@ export class Terrain {
   }
   private configure(): void {
     this.quality = this.engine.settings.quality;
+    if (RANK[this.quality] > this.arraysOf) void this.sharpen();
     this.viewDistance = this.engine.settings.view_distance;
     this.lod.dispose();
     this.lod = this.makeLod();
@@ -428,6 +434,17 @@ export class Terrain {
     this.scenery.dispose();
     this.scenery = new Scenery(this, this.engine);
     this.root.add(this.scenery.root);
+  }
+  /** A better preset was chosen: small presets load small textures, and the ground fills half of the picture. */
+  private async sharpen(): Promise<void> {
+    const rank = this.arraysOf = RANK[this.quality], old = this.arrays;
+    const arrays = await this.engine.assets.textureArray(this.layers.map((l) => l.texture), { maxSize: LEVELS[this.quality].textures });
+    // Meanwhile the map was closed, got other layers or an even better preset
+    if (this.disposed || this.arrays !== old || this.arraysOf !== rank) return;
+    if (arrays === old || arrays.ids.some((id, i) => id !== old.ids[i])) return;
+    this.arrays = arrays;
+    this.bindLayers();
+    this.engine.assets.dropArray(old);
   }
   /** Resolves when the woods around the map are planted. */
   get ready(): Promise<void> { return this.scenery.ready; }
@@ -448,6 +465,7 @@ export class Terrain {
       u.terLay.value[i].set(1 / scale, l.roughness ?? 1, Math.min(0.09, 0.022 * Math.min(scale, 4)) * (snow ? 0.6 : 1), snow);
       const name = `${l.texture} ${l.material ?? ''}`;
       u.terSoak.value[i] = /asphalt|concrete|tile|pav|brick/.test(name) ? 0 : /grass|leaves|moss|forr?est|sand_0|wood_chip/.test(name) ? 1 : /gravel|pebble|rocks|stones/.test(name) ? 0.6 : 0.2;
+      u.terTorn.value[i] = l.noise === 0 && l.mask?.startsWith('paint') ? 0 : 1; // stripes of a mower, markings
       const want = l.albedo ? lin(l.albedo).toArray() : l.tint ? undefined : NATURAL[l.texture];
       if (want) u.terTint.value[i].set(want[0] / info.avg[0], want[1] / info.avg[1], want[2] / info.avg[2]); else u.terTint.value[i].copy(lin(l.tint));
       u.terAvg.value[i].set(...info.avg, info.rough);

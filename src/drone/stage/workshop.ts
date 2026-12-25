@@ -293,7 +293,7 @@ void surfacePrint(inout vec3 c) {
   float a = atan(p.y, p.x) * 57.29578; float tick = step(abs(r - 256.0), mod(a + 0.25, 45.0) < 0.5 ? 9.0 : 4.0) * mLine(a, 5.0, 0.055 * 57.3 / 14.0, f / max(r, 1.0) * 57.3) * step(250.0, r);
   float ink = max(max(fine * 0.34, bold * 0.62), max(edge, max(ring, tick) * 0.9)) * inside;
   // Brand field in the corner next to the nose, readable from there
-  vec2 bq = (vec2(-250.0, -262.0) - p) / vec2(150.0, 26.0) + 0.5; vec2 bc = clamp(bq, 0.0, 1.0);
+  vec2 bq = (p - vec2(-250.0, -262.0)) / vec2(-150.0, 26.0) + 0.5; vec2 bc = clamp(bq, 0.0, 1.0);
   float bin = step(abs(bq.x - 0.5), 0.52) * step(abs(bq.y - 0.5), 0.62);
   ink = mix(ink, texture2D(tBrand, mix(uBrand.xy, uBrand.zw, bc)).r * 0.8, bin);
   float n = mNoise(p * 0.045) * 0.6 + mNoise(p * 0.21) * 0.4, grain = mNoise(p * 2.6);

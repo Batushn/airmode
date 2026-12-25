@@ -166,15 +166,15 @@ function pool(b: Build, p: PrefabParams): void {
 function fans(b: Build, p: PrefabParams): void {
   const w = num(p, 'width', 12), d = num(p, 'depth', 10), G = b.pal('#3d4245', 0.75, 0.3), M = b.pal('#7f868a', 0.5, 0.6), D = dark(b), nx = Math.max(1, Math.floor((w - 1) / 3.1)), nz = Math.max(1, Math.floor((d - 1) / 3.1));
   b.box(G, [w + 0.2, 0.14, d + 0.2], [0, 0.07, 0]);
-  b.lod(0, 95, () => {
+  b.lod(0, 60, () => {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x = (i - (nx - 1) / 2) * 3.1, z = (j - (nz - 1) / 2) * 3.1; if (b.rng() < 0.18) { b.box(M, [1.5, 0.9, 1.9], [x, 0.55, z], { bevel: 0.03 }); continue; }
-      b.box(M, [2.5, 0.5, 2.5], [x, 0.35, z], { bevel: 0.03 }); b.cyl(M, 1.1, 0.4, [x, 0.78, z], { seg: 20, caps: 0 }); b.cyl(D, 1.08, 0.02, [x, 0.72, z], { seg: 20 }); b.cyl(M, 0.24, 0.16, [x, 0.8, z], { seg: 10 });
+      b.box(M, [2.5, 0.5, 2.5], [x, 0.35, z], { bevel: 0.03 }); b.cyl(M, 1.1, 0.4, [x, 0.78, z], { seg: 16, caps: 0 }); b.cyl(D, 1.08, 0.02, [x, 0.72, z], { seg: 16, caps: 2 }); b.cyl(M, 0.24, 0.16, [x, 0.8, z], { seg: 10 });
       const a = b.rng() * 90; for (let k = 0; k < 4; k++) b.at([x, 0.84, z], () => b.box(G, [0.8, 0.02, 0.3], [0.62, 0, 0], { rot: [18, 0, 0] }), [0, a + k * 90, 0]);
     }
     b.tube(M, [[-w / 2 + 0.5, 0.25, -d / 2 + 0.4], [w / 2 - 0.5, 0.25, -d / 2 + 0.4]], 0.12, { seg: 8 }); b.tube(M, [[-w / 2 + 0.5, 0.25, d / 2 - 0.4], [w / 2 - 0.5, 0.25, d / 2 - 0.4]], 0.09, { seg: 8 });
   });
-  b.lod(95, 420, () => { for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = (i - (nx - 1) / 2) * 3.1, z = (j - (nz - 1) / 2) * 3.1; b.box(M, [2.5, 0.5, 2.5], [x, 0.35, z], { skip: 'y' }); b.box(D, [1.7, 0.3, 1.7], [x, 0.72, z], { skip: 'y', rot: [0, 45, 0] }); } });
+  b.lod(60, 420, () => { for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = (i - (nx - 1) / 2) * 3.1, z = (j - (nz - 1) / 2) * 3.1; b.box(M, [2.5, 0.5, 2.5], [x, 0.35, z], { skip: 'y' }); b.box(D, [1.7, 0.3, 1.7], [x, 0.72, z], { skip: 'y', rot: [0, 45, 0] }); } });
   b.cbox('metal', [w, 1, d], [0, 0.5, 0]);
 }
 
@@ -199,7 +199,7 @@ function car(b: Build, kind: 'car' | 'taxi' | 'bus', lit: boolean, r: () => numb
   const B = b.pal(kind === 'taxi' ? '#e2a20c' : pick(r, PAINT), 0.28, 0.1), l = 4.1 + r() * 0.5;
   if (far) { b.box(B, [1.76, 0.7, l], [0, 0.5, 0]); b.box(G, [1.4, 0.5, l * 0.5], [0, 1.1, l * 0.06], { skip: 'y' }); b.box(B, [1.42, 0.06, l * 0.4], [0, 1.38, l * 0.07], { skip: 'y' }); return; }
   b.box(B, [1.8, 0.58, l], [0, 0.58, 0], { bevel: 0.13 }); b.extrude(G, [[-l * 0.36, 0.84], [l * 0.24, 0.84], [l * 0.1, 1.38], [-l * 0.27, 1.38]], 1.52, [0, 0, 0], { rot: [0, 90, 0] }); b.box(B, [1.46, 0.07, l * 0.36], [0, 1.4, l * 0.085], { bevel: 0.03 });
-  for (const x of [-1, 1]) { for (const z of [-1, 1]) b.cyl(T, 0.32, 0.2, [x * 0.82, 0.32, z * l * 0.31], { rot: [0, 0, 90], seg: 9 }); b.box(lit ? H : off, [0.36, 0.13, 0.05], [x * 0.62, 0.64, -l / 2 - 0.005]); b.box(lit ? R : b.pal('#5a0c08', 0.2), [0.4, 0.11, 0.05], [x * 0.62, 0.7, l / 2 + 0.005]); }
+  for (const x of [-1, 1]) { for (const z of [-1, 1]) b.cyl(T, 0.32, 0.2, [x * 0.82, 0.32, z * l * 0.31], { rot: [0, 0, 90], seg: 9, caps: x < 0 ? 2 : 1 }); b.box(lit ? H : off, [0.36, 0.13, 0.05], [x * 0.62, 0.64, -l / 2 - 0.005]); b.box(lit ? R : b.pal('#5a0c08', 0.2), [0.4, 0.11, 0.05], [x * 0.62, 0.7, l / 2 + 0.005]); }
   if (kind === 'taxi') b.box(light(b, '#ffe2a0', 6), [0.5, 0.16, 0.2], [0, 1.52, l * 0.05], { bevel: 0.02 });
   b.cbox('metal', [1.8, 1.4, l], [0, 0.72, 0]);
 }

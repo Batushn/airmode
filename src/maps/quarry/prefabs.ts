@@ -73,7 +73,7 @@ const raft = prefab({
     for (const z of [-1.7, 0, 1.7]) k.matte('#2f6fa0', 0.45).cyl([-3.4, 0, z], [3.4, 0, z], 0.42, 0.42, 14, { caps: true });
     k.at(0, 0.47, 1.2, () => { k.steel('#2f7a55', 0.35).box(-2.3, 0.7, 0.2, 1.7, 1.1, 1.2, { bevel: 0.06 }); k.steel('#34393c', 0.4).cyl([-1.4, 0.6, 0.2], [-0.6, 0.6, 0.2], 0.34, 0.34, 14, { caps: true }); });
     railing(k, [[3.4, 0.47, 2.4], [-3.4, 0.47, 2.4], [-3.4, 0.47, -2.4]], { css: '#d9b13a', wear: 0.3, far: 90, toe: false });
-    const L = p.n('hose'); if (L) k.hit(null, () => k.matte('#1f2224', 0.4).tube(Array.from({ length: 16 }, (_, i): P3 => { const t = i / 15; return [-0.8 - t * L, 0.8 * (1 - t) ** 6 + 0.06 + (t > 0.8 ? (t - 0.8) * 9 : 0), 1.4 + Math.sin(t * 7) * 2.2 * t]; }), 0.16, 8));
+    const L = p.n('hose'); if (L) k.hit(null, () => k.matte('#1f2224', 0.4).tube(Array.from({ length: 16 }, (_, i): P3 => { const t = i / 15; return [-0.8 - t * L, 0.8 * (1 - t) ** 6 + 0.06 + (t > 0.86 ? (t - 0.86) * 7 : 0), 1.4 + Math.sin(t * 7) * 2.2 * t]; }), 0.16, 8));
   },
 });
 

@@ -194,7 +194,7 @@ const map: MapDef = {
   ],
   bounds: { radius: 345, ceiling: 190 },
   probe: { min: [STATION.x - 38, 0, STATION.z - 12], max: [STATION.x + 38, 25, STATION.z + 35], cell: 2.4 },
-  thumb: { pos: [38, 5, 141], yaw: 32, pitch: 10, fov: 70 },
+  thumb: { pos: [26, 3.4, 136], yaw: 30, pitch: 12, fov: 70 },
 };
 export { ground };
 export default map;

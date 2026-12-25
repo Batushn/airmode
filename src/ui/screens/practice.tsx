@@ -27,7 +27,7 @@ export function Practice() {
       <section aria-label={t(L('Plan for today', 'Bugünün planı'))}>
         <h2 class="t-wide">{t(L('Plan for today', 'Bugünün planı'))}</h2>
         <p class="train-blurb">{t(L('About {n} minutes. A short session every day teaches more than a long one at the weekend.', 'Yaklaşık {n} dakika. Her gün kısa bir antrenman, hafta sonu yapılan uzun bir antrenmandan daha çok öğretir.'), { n: minutes })}</p>
-        <ol class="plan">
+        <ol class="day-plan">
           <li class={drilled ? 'done' : ''}><Tick on={drilled} /><div><small>{t(L('Thumbs', 'Parmaklar'))}</small><b>{t(L('Stick exercise', 'Stick egzersizi'))}</b></div></li>
           {items.map(({ kind, l }) => { const done = flownToday(progress.value[l!.id]?.date); return (
             <li key={l!.id} class={done ? 'done' : ''}><Tick on={done} /><div><small>{t(KIND[kind])}</small><b>{t(l!.title)}</b></div><Stars value={progress.value[l!.id]?.stars ?? 0} size={1} /><Button size="s" icon="fly" onClick={() => startLesson(l!)}>{t(L('Fly', 'Uç'))}</Button></li>
@@ -38,7 +38,7 @@ export function Practice() {
     </div>
   );
 }
-const Tick = ({ on }: { on: boolean }) => <span class="plan-tick" role="img" aria-label={t(on ? L('Done today', 'Bugün yapıldı') : L('Open', 'Yapılmadı'))}>{on && <Icon name="check" size={1.1} />}</span>;
+const Tick = ({ on }: { on: boolean }) => <span class="day-tick" role="img" aria-label={t(on ? L('Done today', 'Bugün yapıldı') : L('Open', 'Yapılmadı'))}>{on && <Icon name="check" size={1.1} />}</span>;
 
 function StickExercise() {
   const pad = app.input.connected.value[0], [id, setId] = useState<DrillId>('throttle'), [state, setState] = useState<'idle' | 'run' | 'done'>('idle'), [result, setResult] = useState<DrillResult | null>(null);

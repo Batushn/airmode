@@ -175,7 +175,7 @@ function goods(k: Kit, h: number): void {
       const css = k.pick(BROWN), nx = k.i(1, 2), bh = k.pick([0.3, 0.36, 0.45]), ny = Math.max(1, Math.round((h * k.r(0.6, 1)) / bh)); top = y + ny * bh;
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (j === ny - 1 && ny > 1 && k.chance(0.18)) continue; k.matte(css, k.r(0.05, 0.3)).box((i + 0.5) * w / nx - w / 2 + k.r(-0.008, 0.008), y + (j + 0.5) * bh, k.r(-0.012, 0.012), w / nx - 0.014, bh - 0.008, d - 0.04, { skip: '-y' }); }
       k.detail(26, () => { for (const s of [1, -1]) k.at(0, 0, 0, () => { for (let i = 0; i < nx; i++) ink(k, PRINT.carton, (i + 0.5) * w / nx - w / 2, y + bh * (k.i(0, ny - 1) + 0.5), 0.3, 0.15, { z: d / 2 - 0.005 }); }, s > 0 ? 0 : 180); });
-    } else if (t < 0.78) { top = y + h * k.r(0.7, 0.95); const css = k.pick(['#c9cfcf', '#aebcc4', '#cfc6b2', '#33393d']), n = Math.max(2, Math.round((top - y) / 0.27)), q = (top - y) / n; for (let j = 0; j < n; j++) k.matte(css, 0.06 + 0.1 * (j % 2)).box(k.r(-0.008, 0.008), y + (j + 0.5) * q, k.r(-0.008, 0.008), w - 0.04, q + 0.004, d - 0.06, { bevel: 0.028, skip: '-y' }); k.matte('#eef2f3', 0.04); for (let j = 1; j < n; j += 2) k.box(0, y + j * q, 0, w - 0.028, 0.07, d - 0.048, { skip: '-y+y' }); }
+    } else if (t < 0.78) { top = y + h * k.r(0.7, 0.95); const css = k.pick(['#c9cfcf', '#aebcc4', '#cfc6b2', '#33393d']), n = Math.max(2, Math.round((top - y) / 0.27)), q = (top - y) / n; for (let j = 0; j < n; j++) k.matte(css, 0.06 + 0.1 * (j % 2)).box(k.r(-0.008, 0.008), y + (j + 0.5) * q, k.r(-0.008, 0.008), w - 0.04, q + 0.004, d - 0.06, { bevel: 0.028, skip: '-y' }); }
     else if (t < 0.9) { const css = k.pick(CRATES), n = Math.max(2, Math.floor(h / 0.3)); top = y + n * 0.3; k.steel(css, 0.06); for (let j = 0; j < n; j++) for (const z of [-1, 1]) { k.box(0, y + j * 0.3 + 0.13, z * d / 4, w - 0.06, 0.26, d / 2 - 0.05, { skip: '-y' }); k.box(0, y + j * 0.3 + 0.279, z * d / 4, w - 0.03, 0.042, d / 2 - 0.03); } }
     else { const css = k.pick(['#24568c', '#24568c', '#8c2f28', '#d9d6cc']); top = y + 0.9; for (const z of [-0.29, 0.29]) { k.steel(css, 0.08).cyl([0, y, z], [0, top, z], 0.285, 0.285, 14, { capB: true }); k.steel(css, 0.2); for (const q of [0.3, 0.6]) k.cyl([0, y + q, z], [0, y + q + 0.025, z], 0.296, 0.296, 14); } }
   });
@@ -246,7 +246,7 @@ const spiral = prefab({
       k.steel('#33393d', 0.1).cyl([c * leg, 0, s * leg], [c * leg, top + 1, s * leg], 0.13, 0.13, 14, { capB: true }); k.hit(null, () => k.cyl([c * leg, 0, s * leg], [c * leg, 0.03, s * leg], 0.28, 0.28, 14, { capB: true }));
       k.hit(null, () => { tape(k).cyl([c * leg, 0.03, s * leg], [c * leg, 1.3, s * leg], 0.136, 0.136, 14); k.steel('#33393d', 0.1); for (let t = (i + 0.5) / 4 / turns; t < 1; t += 1 / turns) k.beam([c * leg, helix(t) - 0.17, s * leg], [c * ri, helix(t) - 0.17, s * ri], 0.07, 0.12); });
     }
-    const ring = (r: number, y: number, w: number, h: number): void => { const n = 32; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2; k.beam([Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(b) * r, y, Math.sin(b) * r], w, h, { caps: false }); } };
+    const ring = (r: number, y: number, w: number, h: number): void => { const n = 32, o = 0.06 * w / r; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 - o, b = ((i + 1) / n) * Math.PI * 2 + o; k.beam([Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(b) * r, y, Math.sin(b) * r], w, h, { caps: false }); } };
     k.steel(RED, 0.06); ring(leg, top + 1, 0.16, 0.22); ring(ro, low - 0.32, 0.1, 0.16);
     // A band of light under the lowest turn marks the way out
     k.hit(null, () => { k.use(k.s.lamp('#fff2dc', 9)); ring(ro - 0.2, low - 0.42, 0.05, 0.03); ring(leg, top + 1.13, 0.06, 0.04); });
@@ -318,7 +318,7 @@ const office = prefab({
     const W = 7, D = 9, H = 2.9; k.solid = 'metal';
     k.steel('#dfe2df', 0.03).box(0, H + 0.08, 0, W + 0.3, 0.16, D + 0.3); k.steel(RED, 0.05).box(0, H + 0.02, 0, W + 0.34, 0.12, D + 0.34);
     for (const [x, z, sx, sz] of [[0, D / 2, W, 0.1], [0, -D / 2, W, 0.1], [W / 2, 0, 0.1, D], [-W / 2, 0, 0.1, D]] as const) k.steel('#dfe2df', 0.03).box(x, 0.45, z, sx, 0.9, sz);
-    const glass = (len: number): void => { k.shadow = false; k.hit('glass', () => { k.use(k.s.glass, [0.12, 0.17, 0.18], 0.34).quad([-len / 2, 0.9, 0], [len / 2, 0.9, 0], [len / 2, H, 0], [-len / 2, H, 0], { uv: [[0, 0], [3, 0], [3, 1], [0, 1]] }); }); k.shadow = true; k.steel('#3a4247', 0.05); const n = Math.round(len / 1.5); for (let i = 0; i <= n; i++) k.box(-len / 2 + (i / n) * len, (H + 0.9) / 2, 0, 0.06, H - 0.9, 0.08); };
+    const glass = (len: number): void => { k.shadow = false; k.hit('glass', () => { k.use(k.s.glass, [0.1, 0.14, 0.15], 0.24).quad([-len / 2, 0.9, 0], [len / 2, 0.9, 0], [len / 2, H, 0], [-len / 2, H, 0], { uv: [[0, 0], [3, 0], [3, 1], [0, 1]] }); }); k.shadow = true; k.steel('#3a4247', 0.05); const n = Math.round(len / 1.5); for (let i = 0; i <= n; i++) k.box(-len / 2 + (i / n) * len, (H + 0.9) / 2, 0, 0.06, H - 0.9, 0.08); };
     k.at(0, 0, D / 2, () => glass(W)); k.at(0, 0, -D / 2, () => glass(W), 180); k.at(W / 2, 0, 0, () => glass(D), 90); k.at(-W / 2, 0, 0, () => glass(D), -90);
     // Desks, screens, somebody left the lights on
     for (const z of [-2.4, 1.2]) { k.hit(null, () => { k.matte('#b9a27f').box(-1.9, 0.74, z, 0.8, 0.04, 2); k.steel('#3a4247', 0.05).box(-1.9, 0.36, z, 0.7, 0.72, 1.6); for (const q of [-0.45, 0.45]) { k.matte('#16181a').box(-2.05, 1.08, z + q, 0.04, 0.38, 0.62); k.use(k.s.lamp('#9fd0ff', 1.6)).box(-2.026, 1.08, z + q, 0.01, 0.33, 0.57, { skip: '-x' }); } }); }
@@ -413,7 +413,7 @@ const paint = prefab({
     // Staging lanes in front of the doors, walkway with zebra at the plaza
     for (let i = 0; i <= 20; i++) if (i < 9 || i > 11) stripe(k, -50 + i * 5, 22.4, -50 + i * 5, 27.4, 0.09, '#d8dad4');
     for (const x of [-11.9, 12.6]) for (const z of [13, 16, 19]) floorInk(k, PRINT.zebra, x, z + 0.6, 2.7, 1.5, 90, '#d8dad4', 0.8);
-    for (const x of [36, 20, -20, -34]) floorInk(k, PRINT.arrow, x, 19, 1.6, 1.6, 90, YELLOW, 0.75);
+    for (const x of [36, 27, -20, -34]) floorInk(k, PRINT.arrow, x, 19, 1.6, 1.6, 90, YELLOW, 0.75);
     for (const z of [6, -6]) floorInk(k, PRINT.arrow, -40.5, z, 1.2, 1.2, -90, YELLOW, 0.75); for (const z of [-18]) floorInk(k, PRINT.arrow, -14.5, z, 1.2, 1.2, 90, YELLOW, 0.75);
     floorInk(k, PRINT.clear, 5.2, 24.6, 4, 0.66, 0, YELLOW, 0.8);
     // Rubber on the floor where forklifts turn
@@ -457,7 +457,7 @@ const shaftMaterial = (ctx: PrefabContext): THREE.Material => custom(ctx, 'w12 s
         shP = batchingMatrix * shP;
       #endif
       vShaftP = (modelMatrix * shP).xyz; vShaftC = uv; }`)}`;
-    sh.fragmentShader = `varying vec3 vShaftP; varying vec2 vShaftC;\n${lean}\n${SHAFT}\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shaft(vShaftP, vec4(vShaftC, HALF)) * 0.46;\n#include <emissivemap_fragment>').replace(/HALF/g, `vec2(${LIGHTS.half.toFixed(2)}, ${((LIGHTS.to - LIGHTS.from) * Math.cos(SLOPE) / 2).toFixed(2)})`)}`;
+    sh.fragmentShader = `varying vec3 vShaftP; varying vec2 vShaftC;\n${lean}\n${SHAFT}\n${sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shaft(vShaftP, vec4(vShaftC, HALF)) * 0.36;\n#include <emissivemap_fragment>').replace(/HALF/g, `vec2(${LIGHTS.half.toFixed(2)}, ${((LIGHTS.to - LIGHTS.from) * Math.cos(SLOPE) / 2).toFixed(2)})`)}`;
   };
   m.customProgramCacheKey = () => 'w12-shafts';
   return m;

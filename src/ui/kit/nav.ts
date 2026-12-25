@@ -105,6 +105,8 @@ export function activate(): void {
 export const padKind = (p: Pick<Gamepad, 'id' | 'mapping' | 'index'>): 'gamepad' | 'radio' => app?.input.connected.value.find((d) => d.index === p.index)?.type ?? (p.mapping === 'standard' ? 'gamepad' : 'radio');
 
 let held: string | null = null, repeatAt = 0, seen = new Map<number, boolean[]>(), frame = 0, installed = false;
+/** The sticks have just flown. They have to be let go once, otherwise the last turn of a race would leave its result page. */
+let settle = false;
 
 function readPad(p: Gamepad, press: (i: number) => boolean): { cmd: string | null } {
   if (padKind(p) === 'gamepad') {
@@ -139,12 +141,14 @@ function poll(now: number): void {
     any = true;
     const before = seen.get(p.index), nowDown = p.buttons.map((b) => b.pressed);
     seen.set(p.index, nowDown);
+    if (!navEnabled.value) settle = true;
     if (!navEnabled.value || document.hidden) continue;
     const press = (i: number) => !!before && !!nowDown[i] && !before[i];
     if (nowDown.some((d, i) => d && before && !before[i])) inputDevice.value = padKind(p);
     const r = readPad(p, press);
     if (r.cmd && !cmd) { cmd = r.cmd; device = padKind(p); }
   }
+  if (settle && navEnabled.value) { settle = cmd !== null; cmd = null; }
   if (navEnabled.value && cmd !== held) {
     held = cmd; repeatAt = now + 380;
     if (cmd) { inputDevice.value = device; run(cmd); }
@@ -160,8 +164,11 @@ const wake = () => { if (!frame) frame = requestAnimationFrame(poll); };
 export function installNav(): () => void {
   if (installed) return () => {};
   installed = true;
+  // A key that was held in flight goes on repeating when a menu opens: it still belongs to the flight.
+  const pressed = new Set<string>(), up = (e: KeyboardEvent) => { pressed.delete(e.code); };
   const key = (e: KeyboardEvent) => {
     if (e.defaultPrevented || !navEnabled.value) return;
+    if (!e.repeat) pressed.add(e.code); else if (!pressed.has(e.code)) { e.preventDefault(); return; }
     const el = e.target as HTMLElement, typing = el.matches?.('input[type=text], textarea');
     const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, Direction | undefined>)[e.key];
     if (dir) {
@@ -180,12 +187,13 @@ export function installNav(): () => void {
   };
   const pointer = (e: PointerEvent) => { const d = e.pointerType === 'touch' ? 'touch' : 'mouse'; if (inputDevice.peek() !== d && (e.type === 'pointerdown' || Math.abs(e.movementX) + Math.abs(e.movementY) > 3)) inputDevice.value = d; };
   window.addEventListener('keydown', key);
+  window.addEventListener('keyup', up);
   window.addEventListener('pointerdown', pointer, { capture: true, passive: true });
   window.addEventListener('pointermove', pointer, { capture: true, passive: true });
   window.addEventListener('gamepadconnected', wake);
   wake();
   return () => {
     installed = false; cancelAnimationFrame(frame); frame = 0;
-    window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', pointer, { capture: true }); window.removeEventListener('pointermove', pointer, { capture: true }); window.removeEventListener('gamepadconnected', wake);
+    window.removeEventListener('keydown', key); window.removeEventListener('keyup', up); window.removeEventListener('pointerdown', pointer, { capture: true }); window.removeEventListener('pointermove', pointer, { capture: true }); window.removeEventListener('gamepadconnected', wake);
   };
 }

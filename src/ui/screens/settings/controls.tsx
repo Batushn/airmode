@@ -198,7 +198,7 @@ function Keyboard() {
     <>
       <Group title={t(L('Feel', 'His'))}>
         <Slider label={t(L('Keyboard stick speed', 'Klavye stick hızı'))} value={c.keyboard_rate} default={1} min={.3} max={2} step={.05} format={pct} parse={parsePct} onChange={(v) => set({ keyboard_rate: v })} hint={t(L('Hold Shift for full stick, that is how flips work.', 'Tam stick için Shift’e basılı tut, flip böyle atılır.'))} />
-        <Toggle label={t(L('Fly with the mouse', 'Fareyle uç'))} value={c.mouse_enabled} onChange={(v) => set({ mouse_enabled: v })} hint={t(L('The mouse moves roll and pitch, the wheel the throttle.', 'Fare roll ve pitch’i, tekerlek gazı oynatır.'))} />
+        <Toggle label={t(L('Fly with the mouse', 'Fareyle uç'))} value={c.mouse_enabled} onChange={(v) => set({ mouse_enabled: v })} hint={t(L('The mouse moves roll and pitch, the wheel the throttle. Click into the picture to begin.', 'Fare roll ve pitch’i, tekerlek gazı oynatır. Başlamak için görüntüye tıkla.'))} />
         <Slider label={t(L('Mouse sensitivity', 'Fare hassasiyeti'))} value={c.mouse_sensitivity} default={1} min={.2} max={3} step={.05} format={pct} parse={parsePct} disabled={!c.mouse_enabled} onChange={(v) => set({ mouse_sensitivity: v })} />
       </Group>
       {KEY_GROUPS.map((g) => (

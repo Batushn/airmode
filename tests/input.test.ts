@@ -205,6 +205,20 @@ describe('radio', () => {
     const manual = new Rig([radio()], { auto_arm: false });
     expect(manual.step(0.5).arm).toBe(false);
   });
+  it('waits for the hand of the pilot in the lesson about arming, also right after a reset', () => {
+    rig.step(0.3);
+    bus.emit('drone:reset'); rig.input.disarm();
+    expect(rig.step(1).arm).toBe(false);
+    rig.input.trigger('arm_toggle');
+    expect(rig.step(0.2).arm).toBe(true);
+    // A switch that is on already does not count, it has to go off and on
+    const q = radio(), r2 = new Rig([q]);
+    q.axes[4] = -1; r2.step(0.1); q.axes[4] = 1; expect(r2.step(0.3).arm).toBe(true);
+    bus.emit('drone:reset'); r2.input.disarm();
+    expect(r2.step(1).arm).toBe(false);
+    q.axes[4] = -1; r2.step(0.1); q.axes[4] = 1;
+    expect(r2.step(0.3).arm).toBe(true);
+  });
   it('stays off after the flight controller disarmed, until the switch is cycled', () => {
     rig.step(0.2); p.axes[4] = 1; rig.step(0.3);
     bus.emit('drone:disarm');
@@ -278,6 +292,21 @@ describe('hot plug', () => {
 describe('game pad', () => {
   let p: FakePad, rig: Rig;
   beforeEach(() => { p = gamepad(); rig = new Rig([p]); });
+
+  it('does not fly while it steers the pause menu', () => {
+    p.axes[2] = 0.5; rig.step(0.3); p.axes[2] = 0;
+    expect(rig.step(0.3).arm).toBe(true);
+    rig.flying = false; rig.step(0.1);
+    // A chooses, B goes back, the shoulder buttons change tabs: none of it may reach the drone.
+    for (const i of [0, 1, 2, 4, 13]) { p.press(i); expect(rig.step(0.1).actions).toEqual([]); p.press(i, false); rig.step(0.1); }
+    p.press(9); expect(rig.step(0.1).actions).toEqual(['pause']); p.press(9, false); rig.step(0.1);
+    // The menu saw the press first and is closed when the flight reads the pad.
+    p.press(0); rig.flying = true;
+    expect(rig.step(0.2)).toMatchObject({ arm: true, turtle: false, launch: false, mode: 0, actions: [] });
+    p.press(0, false); rig.step(0.1);
+    p.press(0);
+    expect(rig.step(0.1)).toMatchObject({ arm: false, actions: ['arm_toggle'] });
+  });
 
   it('maps mode 2 sticks: up is throttle and nose down', () => {
     rig.step(0.3);

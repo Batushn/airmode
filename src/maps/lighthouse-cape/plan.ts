@@ -13,7 +13,8 @@ export const LIGHT: XZ = [22, 92], YARD = 37;
 /** Middle of the stone bridge over the cleft and the height of its ends. */
 export const BRIDGE: XZ = [22, -52], BRIDGE_Y = 33.4;
 export const HARBOUR: XZ = [176, -160], QUAY = 2.6;
-export const SPAWN: XZ = [-30, -116];
+export const SPAWN: XZ = [-22, -82], SPAWN_YAW = facing(-0.12, 0.99);
+export const HELIPAD: XZ = [40, 46];
 export const TOWER: XZ = [-104, -262];
 export const CARS: XZ = [48, -112];
 
@@ -24,7 +25,7 @@ export const CLEFT: XZ[] = [[-110, -58], [-72, -59], [-38, -61], [0, -48], [40, 
 const CLEFT_HALF = 7;
 const HARBOUR_AXIS: XZ[] = [[168, -60], [166, -150], [172, -215], [150, -290]];
 /** What the top of the land aims for. */
-const TOPS: [x: number, z: number, h: number][] = [[22, 92, 37], [-20, 50, 35], [60, 30, 34], [30, -20, 33], [22, -90, 33], [-30, -116, 35], [0, -170, 37], [20, -205, 38], [-150, -230, 46], [-104, -262, 49], [-250, -110, 39], [-380, -200, 42], [130, -310, 52], [270, -100, 34], [380, -190, 40], [20, -300, 45], [-90, -350, 64], [-230, -260, 57], [250, -250, 50], [40, -400, 48], [200, -430, 48]];
+const TOPS: [x: number, z: number, h: number][] = [[22, 92, 37], [-20, 50, 35], [60, 30, 34], [30, -20, 33], [22, -90, 33], [-30, -100, 34.6], [0, -170, 37], [20, -205, 38], [-150, -230, 46], [-104, -262, 49], [-250, -110, 39], [-380, -200, 42], [130, -310, 52], [270, -100, 34], [380, -190, 40], [20, -300, 45], [-90, -350, 64], [-230, -260, 57], [250, -250, 50], [40, -400, 48], [200, -430, 48]];
 
 /** Roads: x, z, height. */
 type Bend = [x: number, z: number, y: number];
@@ -34,7 +35,7 @@ export const ROAD_H: Bend[] = [[20, -205, 38], [80, -238, 35.6], [125, -262, 30.
 const ROADS = [ROAD_N, ROAD_S, ROAD_H];
 
 /** Rocks in the sea; the shoal around them makes the surf break. Radius of the foot. */
-export const EYE = { at: [-128, 34] as XZ, yaw: facing(-0.52, 0.86), width: 34, height: 46, thick: 15, hole_w: 13, hole_h: 17, hole_y: 5 };
+export const EYE = { at: [-128, 34] as XZ, yaw: facing(-0.52, 0.86), width: 40, height: 44, thick: 15, hole_w: 15, hole_h: 19, hole_y: 4.5 };
 export const ARCH = { at: [18, 163] as XZ, yaw: 90, width: 46, height: 29, thick: 13, hole_w: 19, hole_h: 17, hole_y: 1.5 };
 export const STACKS: { at: XZ; yaw: number; width: number; thick: number; height: number; seed: number }[] = [
   { at: [-104, 112], yaw: 30, width: 15, thick: 12, height: 34, seed: 3 }, { at: [-58, 158], yaw: 70, width: 11, thick: 9, height: 19, seed: 5 }, { at: [-152, 86], yaw: 10, width: 9, thick: 7, height: 12, seed: 8 },
@@ -42,15 +43,17 @@ export const STACKS: { at: XZ; yaw: number; width: number; thick: number; height
   { at: [276, 6], yaw: 80, width: 16, thick: 11, height: 24, seed: 24 }, { at: [330, 12], yaw: 0, width: 10, thick: 8, height: 14, seed: 26 },
 ];
 const SHOALS: [x: number, z: number, r: number, top: number][] = [
-  ...[-9, 0, 9].map((s): [number, number, number, number] => [EYE.at[0] + Math.cos(EYE.yaw * DEG) * s, EYE.at[1] - Math.sin(EYE.yaw * DEG) * s, Math.abs(s) > 1 ? 10 : 6, Math.abs(s) > 1 ? 0.5 : -1.2]),
+  ...[-11, 0, 11].map((s): [number, number, number, number] => [EYE.at[0] + Math.cos(EYE.yaw * DEG) * s, EYE.at[1] - Math.sin(EYE.yaw * DEG) * s, Math.abs(s) > 1 ? 10 : 6, Math.abs(s) > 1 ? 0.5 : -1.2]),
   [ARCH.at[0], ARCH.at[1] + 17, 8, 0.5],
   ...STACKS.map((s): [number, number, number, number] => [...s.at, (s.width + s.thick) * 0.27, 0.4]),
   [-146, 6, 4, 0.7], [-88, 142, 4, 0.5], [-30, 176, 5, 0.6], [60, 172, 4, 0.8], [112, 104, 4, 0.6], [104, 84, 3, 0.7], [-98, 60, 4, 0.5], [-226, 40, 5, 0.6], [-90, -20, 4, 0.5], [214, -70, 5, 0.7], [236, -40, 4, 0.5], [110, -20, 4, 0.6], [-176, -60, 5, 0.6],
 ];
 
+/** The pilots stand on a knoll at the rim, in front of it the ground falls away so that the cleft, the bridge and the light are in view. */
+const KNOLL = 36;
 /** Level ground: x, z, radius, blend, height. */
 const PADS: [number, number, number, number, number][] = [
-  [26, 88, 19, 13, YARD], [22, -76, 5, 10, BRIDGE_Y], [22, -28, 5, 10, BRIDGE_Y], [SPAWN[0], SPAWN[1], 5, 12, 34.9], [CARS[0], CARS[1], 9, 12, 33.7], [HARBOUR[0], HARBOUR[1], 17, 12, QUAY], [208, -156, 9, 9, QUAY], [142, -160, 9, 9, QUAY], [TOWER[0], TOWER[1], 9, 16, 49],
+  [26, 88, 19, 13, YARD], [22, -76, 5, 10, BRIDGE_Y], [22, -28, 5, 10, BRIDGE_Y], [SPAWN[0], SPAWN[1], 3, 6, KNOLL], [47, 115, 8, 13, 35.3], [HELIPAD[0], HELIPAD[1], 8, 10, 35.2], [CARS[0], CARS[1], 9, 12, 33.7], [HARBOUR[0], HARBOUR[1], 17, 12, QUAY], [208, -156, 9, 9, QUAY], [142, -160, 9, 9, QUAY], [TOWER[0], TOWER[1], 9, 16, 49],
 ];
 
 const clamp = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -98,28 +101,29 @@ function build(): Float32Array {
     if (x * x + z * z > 432 * 432) continue;
     const dv = valley(i, j), inHarbour = 1 - smooth(34, 70, dv);
     // Buttresses, gullies and single blocks along the edge
-    const rib = 1 - Math.abs(noise(x / 13 + 3, z / 13, 5)) * 2.2;
-    const rough = (6.5 * noise(x / 44, z / 44, 1) + 4 * noise(x / 19, z / 19, 2) + 2.6 * rib + 1.1 * noise(x / 4.6, z / 4.6, 4)) * (1 - 0.85 * inHarbour);
+    const rib = 1 - Math.abs(noise(x / 15 + 3, z / 15, 5)) * 2.4;
+    const rough = (6.5 * noise(x / 44, z / 44, 1) + 4 * noise(x / 19, z / 19, 2) + 3.8 * rib + 1.1 * noise(x / 4.6, z / 4.6, 4)) * (1 - 0.85 * inHarbour);
     let d = shore(i, j) + rough;
     const open = d;
     d = Math.min(d, cleft(i, j) - CLEFT_HALF + rough * 0.3);
-    const P = top(i, j) + 1.1 * noise(x / 38, z / 38, 7) + 0.3 * noise(x / 9, z / 9, 8);
+    const P = top(i, j) + 2.1 * noise(x / 46, z / 46, 7) + 0.3 * noise(x / 9, z / 9, 8);
     let y: number;
     if (d <= 0) y = Math.max(-11, -0.3 - 0.16 * -d) + 0.5 * noise(x / 12, z / 12, 9) * clamp(-d / 12);
     else {
       // Shingle in the west cove, everywhere else the cliff stands in the water
-      const beach = 26 * Math.exp(-((x + 108) ** 2 + (z + 152) ** 2) / 3200), e = Math.max(0, d - beach), w = 3 + P * 0.2, t = clamp(e / w), foot = Math.min(2.4, 0.1 * Math.min(d, beach + 6));
+      const beach = 26 * Math.exp(-((x + 108) ** 2 + (z + 152) ** 2) / 3200), e = Math.max(0, d - beach), slump = Math.max(0, noise(x / 27, z / 27, 21) - 0.15), w = (3 + P * 0.2) * (1 + 1.1 * slump), t = clamp(e / w), foot = Math.min(2.4, 0.1 * Math.min(d, beach + 6));
       y = foot + (P - foot) * (1 - (1 - t) ** 1.8);
       // Layers of the rock: ledges every few metres
-      const s = y / 5.4 + 0.7 * noise(x / 70, z / 70, 11) + 0.18 * noise(x / 7, z / 7, 12), f = s - Math.floor(s), step = (Math.floor(s) + smooth(0.12, 0.62, f) - s) * 5.4;
-      y += step * 0.62 * smooth(0.03, 0.16, t) * (1 - smooth(0.5, 0.86, t));
+      const s = y / 6.4 + 0.7 * noise(x / 70, z / 70, 11) + 0.18 * noise(x / 7, z / 7, 12), f = s - Math.floor(s), step = (Math.floor(s) + smooth(0.1, 0.55, f) - s) * 6.4;
+      y += step * (0.62 + 0.3 * noise(x / 33, z / 33, 22)) * smooth(0.03, 0.16, t) * (1 - smooth(0.55, 0.92, t));
       // the turf leans over the edge
       y -= 1.3 * Math.exp(-Math.max(0, e - w) / 9) * smooth(0.7, 1, t);
       const slope = 1.5 * (1 - Math.exp(-open / 8)) + 0.055 * open + 0.0011 * open * open + 0.0075 * Math.max(0, dv - 26) ** 2 + 0.2 * noise(x / 14, z / 14, 13);
       const k = clamp(0.5 + (slope - y) / 10);
       y = lerp(slope, y, k) - 5 * k * (1 - k);
     }
-    for (const [sx, sz, r, t] of SHOALS) { const q = Math.hypot(x - sx, z - sz) + 1.6 * noise(x / 5, z / 5, 15); if (q < r + 14) y = Math.max(y, t - Math.max(0, q - r) * 0.55 - (q < r ? 0 : 0.1)); }
+    for (const [sx, sz, r, t] of SHOALS) { const q = Math.hypot(x - sx, z - sz) + 3.4 * noise(x / 7, z / 7, 15) + 1.2 * noise(x / 2.6, z / 2.6, 16); if (q < r + 14) y = Math.max(y, t - Math.max(0, q - r) * 0.55 + 0.7 * noise(x / 3.4, z / 3.4, 17)); }
+    { const dx = x - SPAWN[0], dz = z - SPAWN[1], q = Math.hypot(dx, dz), front = smooth(-0.35, 0.15, dz / (q + 0.01)) * (1 - smooth(26, 38, q)); if (front > 0) y = lerp(y, Math.min(y, KNOLL - 0.3 - 0.15 * q), front); }
     for (const [px, pz, r, f, level] of PADS) { const q = Math.hypot(x - px, z - pz); if (q < r + f) y = lerp(level, y, smooth(r, r + f, q)); }
     h[j * N + i] = y;
   }
@@ -152,6 +156,9 @@ export const OPS: TerrainOp[] = [
   { op: 'coast', angle: 180, offset: -118, width: 70, depth: 11, cliff: 34, noise: 0.3 },
   { op: 'mask_radial', x: 0, z: 0, inner: INNER, outer: OUTER, target: 0 },
   ...ROADS.map((r): TerrainOp => ({ op: 'path', points: r.map(([x, z]): XZ => [x, z]), width: 3.6, falloff: 3, smooth: 60 })),
+  // Trodden paths to the edge above the cleft, where the pilots stand, and around the light
+  { op: 'path', points: [[27, -100], [8, -96], [-10, -90], SPAWN], width: 1.6, falloff: 1.5, smooth: 20 }, { op: 'path', points: [[SPAWN[0] - 2.4, SPAWN[1] - 1], [SPAWN[0] + 2.4, SPAWN[1] + 1]], width: 4.5, falloff: 1.5, smooth: 20 }, { op: 'path', points: [SPAWN, [SPAWN[0] + 1.5, SPAWN[1] + 7], [SPAWN[0] + 3, SPAWN[1] + 14]], width: 4, falloff: 3, smooth: 20 },
+  { op: 'path', points: [[18, 78], [8, 84], [3, 100], [-6, 118]], width: 1.4, falloff: 1.5, smooth: 20 },
 ];
 export function sculpt(): string {
   const cm = new Int16Array(N * N);

@@ -8,7 +8,8 @@ import { leave } from '../ui/hud/menus';
 import type { App } from './app-impl';
 import type { CameraMode } from './cameras';
 
-const IDLE = 90;
+/** Long enough that nobody who only reads the menu has to sit through a loading screen. */
+const IDLE = 180;
 const SHOW = 75;
 const CUT = 11;
 const VIEWS: CameraMode[] = ['fpv', 'chase', 'fpv', 'los'];

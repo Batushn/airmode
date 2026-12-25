@@ -1,8 +1,9 @@
 // Proving Ground: a disused airstrip turned into a flying school. Everything the lessons use stands here, at the coordinates of game/lessons/field.ts.
-import { deflateSync } from 'fflate';
 import { L } from '../core/i18n';
 import type { GateDef, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
 import { BAR, BOXES, CIRCLE, CIRCUIT, DIVE, EIGHT, FIELD_RADIUS, GATE_SILL, GRID, HAIRPIN, HOVER, LADDER, LAUNCH, MOUNDS, PADS, RINGS, RUNWAY, SLALOM, SLOT, TOWER, WALL } from '../game/lessons/field';
+import { CLUB, CONTROL, DRIVE, FUEL, groundPaint, HANGAR, OLD_HANGAR, PLANE, POWER, ROAD, SIZE, type XZ } from './proving-ground/plan';
+import './proving-ground/prefabs';
 
 /** Compass heading instead of yaw, 0 = north = -Z. */
 const put = (id: string, prefab: string, x: number, z: number, heading = 0, params?: PrefabParams, y = 0, more?: Partial<ObjectDef>): ObjectDef =>
@@ -89,59 +90,72 @@ const structures: ObjectDef[] = [
   put('high_mark', 'pad_landing', BOXES[1].at[0], BOXES[1].at[2], 0, { size: 1.8, color: RED }, 2.6),
 ];
 
-// ───────── pits, south of the launch pad, and everything around the field
+// ───────── pits, south of the launch pad
 
 const pits: ObjectDef[] = [
   ...[-15, -10.6, -6.2, 7, 11.4].map((x, i) => put(`tent${i}`, 'pilot_tent', x, 111 + (i % 2) * 0.4, 180 + (i - 2) * 1.5, { width: 4, depth: 3, color: DESIGNS[i][0], accent: DESIGNS[i][1], sponsor: DESIGNS[i][2] })),
   put('desk', 'gear_table', 3, 106.4, 180, { width: 1.8, seed: 3 }),
   put('net_w', 'safety_net', -12.5, 103, 0, { length: 19, height: 3.5 }),
   put('net_e', 'safety_net', 12.5, 103, 0, { length: 19, height: 3.5 }),
-  put('board', 'scoreboard', -29, 106, 160, { width: 4, height: 1.8, brightness: 0.7 }),
+  put('board', 'scoreboard', 24, 104, 200, { width: 4, height: 1.8, brightness: 0.7 }),
   put('power', 'race_generator', 16, 113, 40),
   put('office', 'site_cabin', 27, 116, 180, { levels: 2, count: 2, color: '#d8dad4', seed: 4 }),
-  put('hangar', 'hangar', -52, 128, 180, { width: 24, length: 26, open: 1, broken: 0, steel: '#7f908f', seed: 3 }),
   put('sock', 'wind_sock', 21, 84, 0, { height: 6.5, size: 2.4 }),
   put('stand', 'spectator_stand', 50, 60, 270, { length: 12, rows: 4 }),
   put('fence', 'crowd_barrier', 45.5, 60, 90, { count: 5, banner: true, sponsor: 'kestrix' }),
   put('van0', 'van', -20, 119, 80, { paint: 'white', seed: 2 }),
-  put('van1', 'van', -13, 120.5, 96, { paint: 'blue', seed: 5 }),
+  put('van1', 'van', -9, 120.5, 96, { paint: 'blue', seed: 5 }),
   put('car0', 'car', 3, 120, 172, { body: 'suv', paint: 'red', seed: 3 }),
   put('car1', 'car', 6.4, 120.6, 185, { body: 'hatch', paint: 'silver', seed: 7 }),
   put('car2', 'car', 9.9, 120.2, 176, { body: 'sedan', paint: 'blue', seed: 9 }),
   put('camper', 'caravan', 40, 119, 200, { stripe: '#2d6a8a' }),
-  ...[-34, 47].map((x, i) => put(`bench${i}`, 'bench', x, 98, 180 + i * 8)),
+  put('lights_e', 'floodlight_mast', 41, 109, 200, { height: 17, lamps: 6, lights: false }),
+  put('lights_w', 'floodlight_mast', -70, 112, 160, { height: 17, lamps: 6, lights: false }),
+  ...[-26, 47].map((x, i) => put(`bench${i}`, 'bench', x, 101.5, 180 + i * 8)),
+  put('picnic0', 'picnic_table', 34, 104, 20, { seed: 3 }), put('picnic1', 'picnic_table', 29.5, 107, 65, { seed: 8 }),
   ...[[-12, -132, 0], [50, -118, 335], [44, -24, 270], [118, 40, 270], [-42, 34, 90]].map(([x, z, h], i) => put(`banner${i}`, 'banner', x, z, h, { width: 5, height: 1, color: DESIGNS[(i + 1) % 6][0], sponsor: DESIGNS[(i + 1) % 6][2] })),
   put('tyres0', 'tyre_stack', 37.6, -88, 340, { count: 3, height: 3, paint: 'red' }),
   put('tyres1', 'tyre_stack', 6, -129.6, 262, { count: 3, height: 3, paint: 'yellow' }),
-  // Two rows of poplars mark the ends of the old airfield
-  ...row(9, (i) => put(`poplar_n${i}`, 'tree_poplar', -72 + i * 18, -160 - (i % 2) * 2, i * 77, undefined, 0, { scale: 0.92 + (i % 3) * 0.09 })),
-  ...row(6, (i) => put(`poplar_s${i}`, 'tree_poplar', 60 + i * 15, 139 - i * 6, i * 53, undefined, 0, { scale: 0.95 + (i % 2) * 0.1 })),
 ];
 
-// ───────── ground: mown lanes along the runway and worn earth where people walk and drones land
+// ───────── the old airfield: hangars and tower stay well away from every line that is flown in a lesson
 
-const SIZE = 420, N = 512;
-function groundPaint(): string {
-  const d = new Uint8Array(N * N * 4), at = (v: number): number => (v / (N - 1) - 0.5) * SIZE;
-  const worn: [x: number, z: number, r: number][] = [
-    [LAUNCH[0], LAUNCH[2], 3.4], [HOVER[0], HOVER[2], 2.6], [GRID[0], GRID[2] + 1, 4.5], [0, 107, 5], [-9, 107, 6], [10, 107, 5], [SLOT.at[0], SLOT.at[2] + 3, 2.4], [LADDER.at[0], LADDER.at[2], 2.6], [BAR.at[0], BAR.at[2], 3], [WALL.x - 3, -68, 3], [CIRCLE.at[0], CIRCLE.at[2], 2.2],
-    ...Object.values(PADS).map((p): [number, number, number] => [p[0], p[2], 2.6]), ...CIRCUIT.map((g): [number, number, number] => [g.at[0], g.at[2], 2.8]), ...RINGS.map((r): [number, number, number] => [r.at[0], r.at[2], 1.7]),
-  ];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = at(i), z = at(j), q = (j * N + i) * 4, R = Math.hypot(x, z);
-    // Lanes of six metres; the mounds stay long
-    const w = x < -108 ? 0 : Math.min(1, Math.max(0, (166 - R) / 6));
-    const s = Math.abs((((x + 3) / 12) % 1 + 1) % 1 - 0.5) * 2;
-    d[q] = 255 * w * Math.min(1, Math.max(0, (s - 0.5) * 7 + 0.5));
-    let e = 0;
-    for (const [cx, cz, r] of worn) { const k = 1 - Math.hypot(x - cx, z - cz) / r; if (k > e) e = k; }
-    d[q + 1] = 255 * Math.min(1, e * 1.5);
-  }
-  const z = deflateSync(d, { level: 6 });
-  let s = '';
-  for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192));
-  return btoa(s);
-}
+const fence = (id: string, a: XZ, b: XZ, params: PrefabParams = {}): ObjectDef[] => {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 6)), h = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  return row(n, (i) => put(`${id}${i}`, 'wooden_fence', a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n, h, { kind: 'rail', color: 'white', height: 1.1, length: Math.round((len / n) * 10) / 10, seed: 3 + i, ...params }));
+};
+const airfield: ObjectDef[] = [
+  put('hangar', 'hangar', HANGAR[0], HANGAR[1], 180, { width: 24, length: 26, open: 1, broken: 0, steel: '#7f908f', seed: 3 }),
+  put('old_hangar', 'hangar', OLD_HANGAR.at[0], OLD_HANGAR.at[1], OLD_HANGAR.heading, { width: 28, length: 30, open: 0.8, broken: 0.2, steel: '#8b9a90', seed: 8 }),
+  put('control', 'airfield_tower', CONTROL[0], CONTROL[1], 270, { height: 7.6 }),
+  put('clubhouse', 'flying_club', CLUB.at[0], CLUB.at[1], 270, { length: CLUB.length }),
+  put('plane', 'light_plane', PLANE.at[0], PLANE.at[1], PLANE.heading),
+  put('plane2', 'light_plane', -56, 125, 8, { color: '#1f5fa8', base: '#e9ecec' }),
+  put('trailer', 'glider_trailer', -68, 121, 172),
+  put('fuel', 'fuel_stand', FUEL[0], FUEL[1], 180),
+  // workshop in the back of the hangar
+  put('bench_w', 'gear_table', -43.5, 134, 90, { width: 2.4, seed: 6 }), put('stock', 'pallet_stack', -60, 136, 12, { type: 'boxes', count: 2, seed: 4 }), put('barrels', 'yard_clutter', -39, 118, 0, { type: 'barrels', count: 6, radius: 1.3, fallen: 0, seed: 5 }),
+  // the club: flags, a fence towards the field, cars of the early birds
+  ...[0, 1, 2].map((i) => put(`club_flag${i}`, 'flag_feather', -83, [73, 77.5, 100.5][i]!, 270, { height: 4.6, color: [ORANGE, '#e9e4d6', BLUE][i]!, accent: [INK, ORANGE, WHITE][i]!, sponsor: ['airmode', 'halyard', 'nordprop'][i]! })),
+  ...fence('rail_s', [-80, 104], [-80, 92]), ...fence('rail_n', [-80, 86], [-80, 56]),
+  put('car3', 'car', -107, 103, 96, { body: 'suv', paint: 'green', seed: 12 }), put('car4', 'car', -107, 106.4, 88, { body: 'hatch', paint: 'white', seed: 4 }), put('car5', 'car', -107.2, 113, 92, { body: 'coupe', paint: 'red', seed: 6 }),
+  put('bikes', 'bike_rack', -90, 101, 0, { hoops: 5, bikes: 0.6, seed: 2 }), put('jeep', 'car', -95, 45, 158, { body: 'suv', paint: 'sand', seed: 15 }),
+  // hay on the far meadow and in the corner by the wall
+  ...([[132, 18], [141, 6], [138, 30], [150, 22], [129, 46], [146, 44], [70, -146], [84, -138], [58, -152], [96, -148]] as const).map(([x, z], i) => put(`bale${i}`, 'hay_bale', x, z, i * 47, { shape: 'round', count: 1 })),
+  ...POWER.map((p, i) => { const q = POWER[Math.min(i + 1, POWER.length - 1)]!, r = POWER[Math.min(i, POWER.length - 2)]!, s = POWER[Math.min(i + 1, POWER.length - 1)]!; return put(`pole_l${i}`, 'field_pole', p[0], p[1], (Math.atan2(s[0] - r[0], r[1] - s[1]) * 180) / Math.PI, { span: i + 1 < POWER.length ? Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) * 10) / 10 : 0, seed: i + 1 }); }),
+];
+
+// ───────── trees set by hand: windbreaks of poplars, a copse in the middle distance on either side of the runway, limes at the club
+
+const trees: ObjectDef[] = [
+  ...row(9, (i) => put(`poplar_n${i}`, 'tree_poplar', -72 + i * 18, -166 - (i % 2) * 2, i * 77, { variant: 1 + (i % 3), height: 17 + (i % 3) * 2 })),
+  ...row(11, (i) => put(`poplar_w${i}`, 'tree_poplar', -154 - (i % 2) * 1.2, -62 + i * 9.5, i * 53, { variant: 1 + (i % 3), height: 16 + ((i * 7) % 4) * 1.3 })),
+  ...row(6, (i) => put(`poplar_s${i}`, 'tree_poplar', 66 + i * 14, 136 - i * 7, i * 53, { variant: 1 + (i % 3), height: 17 + (i % 2) * 2 })),
+  ...([['tree_oak', -64, -35, 17], ['tree_linden', -74, -43, 16], ['tree_birch', -58, -48, 16], ['tree_linden', -88, -38, 13], ['tree_oak', 62, -64, 17], ['tree_linden', 72, -72, 16], ['tree_birch', 56, -74, 16.5], ['tree_birch', 66, -84, 14], ['tree_oak', 72, -112, 14],
+    ['tree_linden', -101, 57, 11.5], ['tree_birch', -103, 65, 13], ['tree_linden', -86, 112, 12.5], ['tree_oak', -140, 108, 14], ['tree_linden', 56, 112, 12.5], ['tree_birch', 61, 105, 13], ['tree_linden', -88, 127, 13], ['tree_oak', 131, -58, 14], ['tree_linden', 139, -46, 12.5], ['tree_birch', 128, -72, 14],
+    ['tree_oak', -32, -151, 15], ['tree_birch', -42, -146, 14.5], ['tree_linden', 26, -154, 14], ['tree_birch', 37, -150, 15], ['tree_linden', 116, -112, 14.5], ['tree_oak', 124, -101, 15], ['tree_birch', 108, -122, 14]] as const)
+    .map(([p, x, z, height], i) => put(`tree${i}`, p, x, z, i * 71, { variant: 1 + (i % 3), height })),
+];
 
 const club: GateDef[] = CIRCUIT.map((_, i) => ({ object: `g${i + 1}` }));
 /** One pass through every kind of obstacle on the east side. */
@@ -157,30 +171,32 @@ const map: MapDef = {
   blurb: L('A quiet airfield turned into a flying school. Pads, poles, rings, gates and a tower to dive, each with lessons of its own.', 'Uçuş okuluna çevrilmiş sakin bir havaalanı. Pistler, direkler, halkalar, kapılar ve dalış kulesi, her birinin kendi dersleri var.'),
   category: 'training', scale: 'normal', difficulty: 1, tags: ['training', 'open', 'beginner'],
   env: {
-    sky: 'clear_morning', sky_rotation: 0, fog: { density: 0.0007, height_falloff: 0.012 }, grade: { saturation: 1.04, contrast: 1.03 },
+    // Half past eight in summer: the clouds of this sky with a sun that stands lower and warmer than in the picture, to the right of the launch pad and a little behind
+    sky: 'summer_field', sky_rotation: 20, exposure: 0.34, floodlight: { azimuth: 108, elevation: 27, lux: 92000, radius: 9000, color: '#ffe3bd', glow: 0.8 }, fog: { density: 0.0009, height_falloff: 0.02 }, grade: { saturation: 1.15, contrast: 1.06, temperature: 0.02 },
     wind: { x: 0.7, z: 0.4, turbulence: 0.06, gust: 0.1 }, ambience: ['meadow', 'wind'],
   },
   terrain: {
-    size: SIZE, resolution: 513, horizon: 'forest', grass: { density: 0.85, height: 0.08 },
+    size: SIZE, resolution: 513, horizon: 'hills', grass: { density: 0.78, height: 0.27 },
     ops: [
       { op: 'flat', height: 0 }, { op: 'fbm', amp: 5, freq: 0.007, octaves: 4, seed: 11, warp: 0.3, gain: 0.42 },
       { op: 'mask_radial', x: 0, z: 0, inner: FIELD_RADIUS - 6, outer: 206, target: 0 },
       ...MOUNDS.map((m) => ({ op: 'mound' as const, x: m.x, z: m.z, radius: m.r, height: m.h })),
-      { op: 'path', points: [[-210, 160], [-120, 140], [-34, 126], [24, 125], [58, 128], [84, 150], [96, 210]], width: 4, falloff: 2.5, smooth: 12, lower: 0.04 },
+      { op: 'path', points: ROAD as [number, number][], width: 4, falloff: 2.5, smooth: 12, lower: 0.04 }, { op: 'path', points: DRIVE as [number, number][], width: 3.4, falloff: 2, smooth: 12, lower: 0.03 },
     ],
     layers: [
-      { texture: 'leafy_grass', grass: 1, cover: 'lawn' },
-      { texture: 'leafy_grass', mask: 'paint0', noise: 0.12, grass: 1, cover: 'lawn', tint: '#b5e4ae' },
-      { texture: 'sparse_grass', mask: 'noise', noise: 0.4, grass: 0.8, cover: 'lawn' },
-      { texture: 'grass_path_2', mask: 'paint1', noise: 0.7, grass: 0.25, cover: 'lawn' },
+      { texture: 'leafy_grass', grass: 1, cover: 'meadow', tint: '#a6bf8c' },
+      { texture: 'leafy_grass', mask: 'paint0', noise: 0.15, grass: 1, cover: 'lawn', tint: '#bfe9a6' },
+      { texture: 'leafy_grass', mask: 'paint2', noise: 0.12, grass: 1, cover: 'lawn', tint: '#8cc27f' },
+      { texture: 'grass_path_2', mask: 'paint1', noise: 0.6, grass: 0.12, cover: 'lawn' },
+      { texture: 'cracked_concrete', mask: 'paint3', noise: 0.3, grass: 0, cover: 'none', albedo: '#96928a' },
       { texture: 'gravel_ground_01', mask: 'path', noise: 0.5 },
     ],
     paint: groundPaint(),
   },
-  objects: [...runway, ...hover, ...turns, ...gates, ...structures, ...pits],
+  objects: [...runway, ...hover, ...turns, ...gates, ...structures, ...pits, ...airfield, ...trees],
   scatter: [
-    { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_oak', weight: 2 }, { prefab: 'tree_birch', weight: 2 }, { prefab: 'tree_spruce', weight: 1 }], count: 230, seed: 5, area: { shape: 'circle', x: 0, z: 0, r: 207 }, exclude: [{ x: 0, z: 0, r: 179 }], cluster: 0.55, scale: [0.8, 1.3], min_distance: 5 },
-    { items: [{ prefab: 'bush_a', weight: 2 }, { prefab: 'bush_b', weight: 2 }, { prefab: 'bush_flower' }], count: 190, seed: 9, area: { shape: 'circle', x: 0, z: 0, r: 206 }, exclude: [{ x: 0, z: 0, r: 174 }], cluster: 0.7, scale: [0.6, 1.2] },
+    { items: [{ prefab: 'tree_linden', weight: 3 }, { prefab: 'tree_oak', weight: 2 }, { prefab: 'tree_birch', weight: 2 }, { prefab: 'tree_spruce', weight: 1 }], count: 205, seed: 5, area: { shape: 'circle', x: 0, z: 0, r: 207 }, exclude: [{ x: 0, z: 0, r: 179 }], cluster: 0.55, scale: [0.8, 1.3], min_distance: 5 },
+    { items: [{ prefab: 'bush_a', weight: 2 }, { prefab: 'bush_b', weight: 2 }, { prefab: 'bush_flower' }], count: 165, seed: 9, area: { shape: 'circle', x: 0, z: 0, r: 206 }, exclude: [{ x: 0, z: 0, r: 174 }], cluster: 0.7, scale: [0.6, 1.2] },
     { items: [{ prefab: 'bush_a' }, { prefab: 'bush_flower' }], count: 26, seed: 21, area: { shape: 'rect', x: -146, z: 0, hx: 8, hz: 80 }, cluster: 0.4, scale: [0.6, 1] },
   ],
   spawns: [
@@ -204,7 +220,9 @@ const map: MapDef = {
     spot('Hangar', 'Hangar', [-52, 3.5, 108], 180, -2),
   ],
   bounds: { radius: FIELD_RADIUS, ceiling: 120 },
+  // The open field needs no baked light, the hangar does
+  probe: { min: [-66, -1, 113], max: [-38, 11, 143], cell: 2 },
   drone: 'trainer-5',
-  thumb: { pos: [62, 30, 112], yaw: 38, pitch: -15, fov: 58 },
+  thumb: { pos: [-24, 2.2, 119.6], yaw: 23, pitch: 4, fov: 56 },
 };
 export default map;

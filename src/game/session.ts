@@ -62,6 +62,7 @@ const UPSIDE_DOWN = 0.15;
 const BOT_SLICE = 0.01;
 const NEEDS_SWITCH_OFF = 5;
 const BOT_RESET = 1.5;
+const FLIPPED_RESET = 5;
 const REWIND = 5;
 const REWIND_SHOW = 0.75;
 const OUT_SECONDS = 5;
@@ -138,6 +139,8 @@ export class Session {
   private free = 0;
   private hold: Hold | null = null;
   private flipped = 0;
+  /** Seconds the simulator has reported damage that is not to be seen, e.g. a burnt motor. */
+  private failing = 0;
   private stuck = 0;
   private outside = 0;
   private sunk = 0;
@@ -307,13 +310,14 @@ export class Session {
     let s = spawns[0] ?? { pos: new Vector3(0, 0.2, 0), quat: new Quaternion() };
     const gate = this.gates[0];
     if (gate) {
-      let best = Infinity;
+      let best = Infinity, far = Infinity, distant: typeof s | undefined;
       const local = new Vector3();
       for (const x of spawns) {
         local.copy(x.pos).applyMatrix4(gate.inverse);
         const facing = a.set(0, 0, -1).applyQuaternion(x.quat).dot(b.copy(gatePos(gate, b)).sub(x.pos).normalize());
         const score = local.length() * (local.z > 0 || gate.both ? 1 : 3) * (facing > 0.3 ? 1 : 2.5);
         if (local.length() < 70 && score < best) { best = score; s = x; }
+        if (score < far) { far = score; distant = x; }
       }
       if (best === Infinity) {
         const dir = gateDir(gate, new Vector3()).setY(0);
@@ -321,8 +325,11 @@ export class Session {
         dir.normalize();
         const back = clamp(gate.size[0] * 5, 1.5, 12);
         const pos = gatePos(gate, new Vector3()).addScaledVector(dir, -back);
+        const { water } = this.req.map, high = pos.y;
         pos.y = this.world.groundHeight(pos.x, pos.z) + 0.1;
         s = { pos, quat: levelLook(dir, new Quaternion()) };
+        // A first gate on top of a tower or above a lake: nobody can stand in front of it, the way there begins at a spawn further off.
+        if (distant && (high - pos.y > 25 || (water && !water.frozen && !water.bounds && pos.y < water.y))) s = distant;
       }
     }
     this.start.quat.copy(s.quat);
@@ -458,6 +465,8 @@ export class Session {
   /** Values on top of the tune, used by the tuning lessons. */
   setTune(t: TuneParams | null): void { this.tune = t; this.compileParams(); this.deps.sim.setParams(this.params); }
   setSlowmo(k: number): void { this.lessonSlow = k; }
+  /** Behind a pause the time starts slowly, the thumbs have to find the sticks first. A race runs on in real time. */
+  ease(): void { if (this.practice && this.phase === 'fly' && this.deps.sim.state[S.armed] > 0.5) this.ramp = 0.25; }
   /** Speed the pilot has chosen for practice, 1 = real time. */
   get pace(): number { return this.slow; }
   /** Shows another flight, null goes back to the own drone, which waits meanwhile wherever it is held. */
@@ -531,7 +540,7 @@ export class Session {
     this.deps.osd.reset();
     this.phase = 'fly';
     this.crash = null;
-    this.crashAge = this.free = this.flipped = this.stuck = this.outside = this.sunk = this.dead = this.shock = 0;
+    this.crashAge = this.free = this.flipped = this.failing = this.stuck = this.outside = this.sunk = this.dead = this.shock = 0;
     this.airtime = 0;
     this.launched = false;
     this.ramp = 1;
@@ -827,6 +836,8 @@ export class Session {
   /** Looks for everything that ends a flight: upside down, stuck, wet, out of bounds, no propellers left. */
   private watch(dt: number, s: Float32Array, f: InputFrame): void {
     if (this.hold) this.release(dt, s, f);
+    // Launch control lets go as soon as the throttle comes up, whatever the countdown says.
+    if (f.launch && this.race?.frozen && this.at.distanceTo(this.block.pos) > 0.5 + this.subject.radius) { note(L('False start: wait for GO', 'Erken kalkış: UÇ yazısını bekle')); this.reset(); return; }
     const { map } = this.req;
     const speed = this.subject.vel.set(s[S.vx], s[S.vy], s[S.vz]).length();
     const upY = 1 - 2 * (s[S.qx] ** 2 + s[S.qz] ** 2);
@@ -844,9 +855,12 @@ export class Session {
 
     if (!this.extension?.ownsReset) {
       const broken = Math.min(s[S.phealth0], s[S.phealth1], s[S.phealth2], s[S.phealth3]) < 0.35;
-      // The simulator also reports a whole drone that lies on its back: that one can still be turned over.
+      // The simulator also reports a whole drone that lies on its back: that one can still be turned over, and while it turns over it is no new crash.
+      const failed = s[S.crashed] > 0.5, onBack = !broken && contact && upY < 0.4;
+      this.failing = failed && !broken && !onBack && !f.turtle ? this.failing + dt : 0;
       // A broken propeller ends the flight a moment before the hit is measured, the contact tells how hard it was.
-      if (s[S.crashed] > 0.5) this.setCrash(!broken && contact && upY < 0.4 ? 'flipped' : 'crash', 0, this.knockAge < 0.1 && this.knock > 2 ? this.knock : 0);
+      if (failed && (broken || this.failing > 0.25 || (onBack && !f.turtle))) this.setCrash(onBack ? 'flipped' : 'crash', 0, this.knockAge < 0.1 && this.knock > 2 ? this.knock : 0);
+      if (failed && onBack && this.crash === 'crash') this.crash = 'flipped';
       this.knockAge += dt;
       this.sunk = s[S.in_water] > 0.5 ? this.sunk + dt : 0;
       if (this.sunk > 0.15) this.setCrash('water');
@@ -875,15 +889,20 @@ export class Session {
 
     if (this.crash) {
       this.crashAge += dt;
-      const g = settings.peek().gameplay;
-      const wait = this.bot ? BOT_RESET : g.reset_delay_s;
-      if ((g.auto_reset || this.bot) && !f.turtle && this.crashAge >= wait) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(true); }
+      if ((settings.peek().gameplay.auto_reset || this.bot) && !f.turtle && this.crashAge >= this.resetDelay()) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(true); }
     }
     // The bot does not fly back for a gate, it starts again from the last one.
     if (this.demo && !this.hold && this.race?.state.missed && this.race.state.phase === 'running') { this.respawn(); return; }
     this.finishRace(dt);
   }
 
+  /** Seconds from a crash to the automatic reset. Against the clock every second hurts; otherwise a whole drone on its back leaves time to try turtle mode. */
+  private resetDelay(): number {
+    if (this.bot) return BOT_RESET;
+    const set = settings.peek().gameplay.reset_delay_s;
+    // Below a second somebody has asked for quick resets.
+    return this.crash === 'flipped' && this.practice && set >= 1 ? Math.max(set, FLIPPED_RESET) : set;
+  }
   /** Lets go of a held drone as soon as the pilot is ready. */
   private release(dt: number, s: Float32Array, f: InputFrame): void {
     const h = this.hold!;
@@ -997,8 +1016,10 @@ export class Session {
     if (gate) {
       gatePos(gate, a);
       x.distance = a.distanceTo(this.subject.pos);
+      // The frame leaves the picture just before the drone goes through it: that needs no arrow.
+      const { pos, vel } = this.subject, through = x.distance < 3 + vel.length() * 0.35 && (a.x - pos.x) * vel.x + (a.y - pos.y) * vel.y + (a.z - pos.z) * vel.z > 0;
       const seen = engine.project(a, uv) && uv.x > 0.02 && uv.x < 0.98 && uv.y > 0.03 && uv.y < 0.97;
-      this.blind = seen ? 0 : this.blind + dt;
+      this.blind = seen || through ? 0 : this.blind + dt;
       if (this.blind > 0.2) {
         want = 1;
         a.applyMatrix4(engine.camera.matrixWorldInverse);
@@ -1025,7 +1046,7 @@ export class Session {
     const { signal } = this;
     this.hudBridge.update({
       dt, state, input: this.replay ? this.replayInput() : input, prompt: this.prompt(state, input), crash: this.crash,
-      resetIn: this.crash && (g.auto_reset || this.bot) ? Math.max(0, (this.bot ? BOT_RESET : g.reset_delay_s) - this.crashAge) : undefined,
+      resetIn: this.crash && (g.auto_reset || this.bot) ? Math.max(0, this.resetDelay() - this.crashAge) : undefined,
       resetAtGate: !!this.race?.passed && this.race.state.phase === 'running',
       boundsLeft: this.outside > 0.05 ? OUT_SECONDS - this.outside : null,
       failsafe: g.radio_failsafe && signal.failsafe ? signal.lost : null,

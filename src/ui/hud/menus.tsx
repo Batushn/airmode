@@ -3,11 +3,11 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { app, type ReplayCamera, type ReplayControls } from '../../core/app';
 import { L, t } from '../../core/i18n';
-import { back, paused, route } from '../../core/store';
+import { back, paused, route, settings } from '../../core/store';
 import type { L10n } from '../../core/types';
 import { allMaps, currentDrone, launch, lessons, pendingMap } from '../content';
 import { hud, resetHud, touchScreen, type ResultView } from '../hud-state';
-import { Button, clickSound, Dialog, hoverSound, Icon, IconButton, pushLayer, SegmentedControl, Stars, toast } from '../kit';
+import { Button, clickSound, decimal, Dialog, hoverSound, Icon, IconButton, pushLayer, SegmentedControl, Stars, toast } from '../kit';
 import { download } from '../lib/backup';
 import { canFill, filled, toggleFull } from '../lib/fullscreen';
 import { CoursePlan, MedalMark, MedalScale } from '../lib/course';
@@ -80,6 +80,12 @@ export function Result() {
   const r = hud.result.value!, next = r.next ?? nextCourse(r);
   const root = useRef<HTMLElement>(null), [saved, setSaved] = useState<'no' | 'busy' | 'yes'>(r.saved ? 'yes' : 'no');
   useLayoutEffect(() => pushLayer(root.current!, leave), []);
+  // The keys that start a run over do it here too, so that the next try is one press away.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { const c = settings.value.controls.keyboard[e.code]; if (!e.repeat && !e.ctrlKey && !e.metaKey && !hud.lostController.value && (c === 'reset' || c === 'restart_race')) { e.preventDefault(); again(); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   const save = async () => { setSaved('busy'); try { await r.save!(); r.saved = true; setSaved('yes'); toast(L('Saved to your replays', 'Tekrarlarına kaydedildi'), { kind: 'ok' }); } catch { setSaved('no'); toast(L('There is no space left to save it.', 'Kaydedecek yer kalmadı.'), { kind: 'error' }); } };
   return (
     <section ref={root} class="over result" data-hit role="dialog" aria-modal="true" aria-label={t(L('Result', 'Sonuç'))}>
@@ -196,7 +202,7 @@ export function ReplayBar({ r }: { r: ReplayControls }) {
     <div ref={root} class={`over-bar replay-bar ${hud.visible.value ? '' : 'gone'}`} data-hit role="group" aria-label={t(L('Replay', 'Tekrar'))}>
       <IconButton icon={playing ? 'pause' : 'fly'} variant="plate" size="l" label={t(playing ? L('Pause', 'Duraklat') : L('Play', 'Oynat'))} sound="none" onClick={() => { r.playing.value = !playing; }} />
       <div class="replay-scrub"><Clock r={r} /><input type="range" min={0} max={r.duration} step={.02} value={r.time.value} aria-label={t(L('Position', 'Konum'))} aria-valuetext={time(r.time.value, 1)} style={{ '--p': r.time.value / (r.duration || 1) }} onInput={(e) => r.seek(e.currentTarget.valueAsNumber)} /></div>
-      <SegmentedControl hideLabel size="s" label={t(L('Speed', 'Hız'))} value={r.speed.value} onChange={(v) => { r.speed.value = v; }} options={[.25, .5, 1, 2].map((v) => ({ value: v, label: `${v}×` }))} />
+      <SegmentedControl hideLabel size="s" label={t(L('Speed', 'Hız'))} value={r.speed.value} onChange={(v) => { r.speed.value = v; }} options={[.25, .5, 1, 2].map((v) => ({ value: v, label: `${decimal(String(v))}×` }))} />
       <SegmentedControl hideLabel size="s" label={t(L('Camera', 'Kamera'))} value={r.camera.value} onChange={(v) => { r.camera.value = v; }} options={CAMERAS.map(([value, l]) => ({ value, label: t(l) }))} />
       <Button variant="ghost" icon="exit" sound="back" onClick={closeReplay}>{t(L('Close', 'Kapat'))}</Button>
       {course && r.recording.time && <span class="sr">{t(course.name)}, {t(MEDAL[medalFor(r.recording.time, course.medals) ?? 'bronze'])}</span>}

@@ -25,12 +25,15 @@ export class Pace {
   private ceilingUntil = 0;
   private patience = 20;
   private raised: { scale: number; at: number } | null = null;
+  /** The smaller picture that was given up because it seemed not to help. */
+  private doubt: { scale: number; load: number } | null = null;
+  private sureUntil = 0;
 
   reset(): void {
     this.scale = this.ceiling = 1;
-    this.since = this.slow = this.fast = this.downAfter = this.ceilingUntil = 0;
+    this.since = this.slow = this.fast = this.downAfter = this.ceilingUntil = this.sureUntil = 0;
     this.patience = 20; this.pause = 30;
-    this.from = this.raised = null;
+    this.from = this.raised = this.doubt = null;
   }
 
   /** One frame of `wall` seconds. `gpu`: ms the graphics card needs for a picture, 0 = unknown. `frame`: smoothed frame time in ms. True when `scale` changed. */
@@ -45,15 +48,25 @@ export class Pace {
     this.fast = load < ROOM || (gpu === 0 && load < 0.95) ? this.fast + wall : 0;
     if (this.clock > this.ceilingUntil) this.ceiling = 1;
 
+    const { doubt } = this;
+    if (doubt && this.since > 0.7) {
+      this.doubt = null;
+      if (load > 1 && load / doubt.load - 1 > 0.3 * ((this.scale / doubt.scale) ** 2 - 1)) {
+        // The large picture does take longer: on the way down the drone had only come to a harder place. Back at once, and no second verdict for a while.
+        this.downAfter = 0; this.pause = 30; this.sureUntil = this.clock + 90;
+        return this.set(doubt.scale);
+      }
+    }
     if (this.slow > (load > 1.5 ? 0.25 : 0.5) && this.since > 0.7 && this.clock > this.downAfter) {
       const { from, raised } = this;
       // Without a timer only whole beats of the display can be seen, so the verdict has to wait until many pixels are gone.
-      const judge = from && (gpu > 0 || from.scale - this.scale > 0.34);
+      const judge = from && this.clock > this.sureUntil && (gpu > 0 || from.scale - this.scale > 0.34);
       if (judge && from.load / load - 1 < 0.3 * ((from.scale / this.scale) ** 2 - 1)) {
         // Fewer pixels did not help: something else is too slow, and a blurred picture on top of that helps nobody.
         this.downAfter = this.clock + this.pause;
         this.pause = Math.min(600, this.pause * 3);
         this.from = null;
+        this.doubt = { scale: this.scale, load };
         return this.set(from.scale);
       }
       if (raised && this.clock - raised.at < 10) {

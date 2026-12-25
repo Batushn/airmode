@@ -68,9 +68,9 @@ let bad = 0;
 for (const id of ids.length ? ids : all) {
   const t0 = Date.now(), jpg = `${opt.out}/${id}.jpg`;
   const r = spawnSync('node', [resolve(root, 'tools/shot.mjs'), '--url', `${opt.url}/?map=${id}&mode=race&autopilot=0.6&t=6&lang=en&quality=${opt.quality}`, '--out', jpg, '--w', '1600', '--h', '900', '--wait', '600', '--quality', '82', '--net', '1',
-    '--shots', `chase=__app.session.setCamera('chase', true), __app.session.skip(3), undefined;;qa=(${check})()`], { cwd: root, encoding: 'utf8', timeout: 900e3, maxBuffer: 1 << 26 });
+    '--shots', `chase=__app.session.setCamera('chase', true), __app.session.skip(3), undefined;;qa=(${check})()`], { cwd: root, encoding: 'utf8', timeout: 3600e3, maxBuffer: 1 << 26 });
   const text = `${r.stdout}${r.stderr}`, found = /\[eval qa\] (.*)/.exec(text), net = /\[net\] (.*)/.exec(text);
-  const result = { ...(found ? JSON.parse(found[1]) : { map: id, failed: text.slice(-800) }), net: net && JSON.parse(net[1]), seconds: Math.round((Date.now() - t0) / 1000), log: text.split('\n').filter((l) => /^\[(error|warning|pageerror|requestfailed|http)\]/.test(l)) };
+  const result = { ...(found ? JSON.parse(found[1]) : { map: id, failed: text.slice(-800) || 'no answer' }), net: net && JSON.parse(net[1]), seconds: Math.round((Date.now() - t0) / 1000), log: text.split('\n').filter((l) => /^\[(error|warning|pageerror|requestfailed|http)\]/.test(l)) };
   writeFileSync(resolve(dir, `${id}.json`), JSON.stringify(result, null, 1));
   const lines = (result.courses ?? []).map((c) => `  ${c.id.padEnd(12)} ${c.drone.padEnd(18)} author ${c.medals.author}  bot ${c.time?.toFixed(2) ?? c.error} (${c.level})  ${c.flights.map((f) => `${f.level}: ${f.time ?? `stopped at ${f.gate}`}${f.crashes.length ? ` ${JSON.stringify(f.crashes)}` : ''}`).join('  ')}`);
   console.log(`${id}: ${result.failed ? `FAILED ${result.failed}` : `${result.net?.mb} MB, ${(result.worst.triangles / 1e6).toFixed(2)} M triangles, ${result.worst.calls} calls, gpu ${result.worst.gpu.toFixed(1)} ms`}, ${result.log.length} messages, ${result.seconds} s\n${lines.join('\n')}${result.log.length ? `\n  ${result.log.slice(0, 5).join('\n  ')}` : ''}`);

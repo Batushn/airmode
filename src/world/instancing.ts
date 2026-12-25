@@ -740,7 +740,8 @@ export class InstanceSystem {
     const minPx = ortho ? 1.5 : this.settings.minPixels;
     const inv = 1 / this.settings.lod;
     // A cascade shows as much detail as the eye sees where a pixel is as large as its texel. From there on the shape for that distance is enough.
-    const coarse = shadow && ortho ? 0.3 / Math.abs(pe[0]!) : 0;
+    // The small presets have larger texels, by about the factor of their smallest object.
+    const coarse = shadow && ortho ? (0.3 * this.settings.minPixels) / Math.abs(pe[0]!) : 0;
     const G = this.geos.length;
     if (view.counts.length < G) view.counts = new Int32Array(G + 64); else view.counts.fill(0);
     const counts = view.counts;

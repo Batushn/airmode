@@ -128,7 +128,8 @@ export function Crash() {
   return (
     <div class="crash" role="status">
       <b class="t-wide">{t(title)}</b>
-      {c.resetIn !== undefined ? <span class="t-num">{t(c.atGate ? L('Back at the last gate in {s} s', '{s} sn sonra son kapıya dönüyorsun') : L('Back at the start in {s} s', '{s} sn sonra başa dönüyorsun'), { s: decimal(Math.max(0, c.resetIn).toFixed(1)) })}</span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
+      {c.resetIn !== undefined ? <span class="t-num">{t(c.atGate ? L('Back at the last gate in {s} s', '{s} sn sonra son kapıya dönüyorsun') : L('Back at the start in {s} s', '{s} sn sonra başa dönüyorsun'), { s: decimal(Math.max(0, c.resetIn).toFixed(1)) })}</span> : null}
+      {c.resetIn !== undefined ? c.kind === 'flipped' && !touching.value && <span class="crash-keys"><ActionHint action="turtle">{t(L('Turtle mode turns it over', 'Turtle modu düzeltir'))}</ActionHint></span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
     </div>
   );
 }
@@ -264,7 +265,8 @@ export function FreeTasks() {
 
 export function StickOverlay() {
   if (!hud.showSticks.value || touching.value || hud.lesson.value?.anim || hud.lesson.value?.showing) return null;
-  return <StickView class="hud-sticks" read={() => sticks} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} />;
+  // In a hard climb the next gate comes in at the bottom of the picture, right behind the sticks
+  return <StickView class="hud-sticks" plate={0.2} read={() => sticks} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} />;
 }
 
 export function StatsOverlay() {

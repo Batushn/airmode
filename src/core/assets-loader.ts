@@ -154,6 +154,8 @@ export class Assets {
   limit: TextureLimit = FULL_SIZE;
   /** Sets that were loaded smaller than they are, with the limit they were loaded with. */
   private readonly small = new Map<TextureId, TextureLimit>();
+  /** Sets that change over to a better version right now. */
+  private readonly turns = new Map<TextureId, Promise<void>>();
 
   private readonly textures = new Map<TextureId, Promise<LoadedTextureSet>>();
   private readonly placeholders = new Map<TextureId, LoadedTextureSet>();
@@ -273,6 +275,15 @@ export class Assets {
     });
   }
 
+  /** Frees one array texture, for whoever has loaded a better one in its place. */
+  dropArray(array: LoadedTextureArray): void {
+    for (const [key, p] of this.arrays) void p.then((a) => {
+      if (a !== array || this.arrays.get(key) !== p) return;
+      this.arrays.delete(key);
+      for (const m of MAPS) this.freeTexture(a[m]);
+    }, () => undefined);
+  }
+
   /**
    * How much of every texture is loaded from now on. Returns the sets that are now smaller than allowed; after refresh() a new texture(id) brings the
    * better one. What is already loaded in a larger size stays.
@@ -281,18 +292,22 @@ export class Assets {
     this.limit = limit;
     return [...this.small].filter(([id, had]) => this.textures.has(id) && MAPS.some((m) => this.cut(this.textureInfo(id), m, had).skip > this.cut(this.textureInfo(id), m, limit).skip)).map(([id]) => id);
   }
-  /** Loads the given sets again. The old textures live until the returned promise has resolved and `then` ran: whoever shows them changes over there. */
+  /**
+   * Loads the given sets again. The old textures live until the returned promise has resolved and `then` ran: whoever shows them changes over there.
+   * Several presets in a row change over in their order, otherwise a late smaller set would be shown after it was freed.
+   */
   refresh(ids: readonly TextureId[], then: (id: TextureId, set: LoadedTextureSet) => void): void {
     for (const id of ids) {
       const old = this.textures.get(id), had = this.small.get(id);
       this.textures.delete(id);
-      void this.texture(id).then(async (set) => {
+      const next = this.texture(id), turn = Promise.all([next, this.turns.get(id)]).then(async ([set]) => {
         // Without a connection the smaller one stays.
         if (old && had && set === this.checker) { this.textures.set(id, old); this.small.set(id, had); return; }
         then(id, set);
         const was = await old;
         if (was && was !== set && was !== this.checker) for (const m of MAPS) this.freeTexture(was[m]);
-      });
+      }).finally(() => { if (this.turns.get(id) === turn) this.turns.delete(id); });
+      this.turns.set(id, turn);
     }
   }
   private cut(info: TextureInfo, map: typeof MAPS[number], limit: TextureLimit): { skip: number; bytes: number } {

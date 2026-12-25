@@ -16,10 +16,10 @@ const KIND: Record<Kind, { color: string; clarity: number; swell: number; foam: 
   river: { color: '#33402c', clarity: 2, swell: 0, foam: 0.5, murk: 0.7 },
   pool: { color: '#2a9fb8', clarity: 18, swell: 0, foam: 0, murk: 0.25 },
 };
-const RINGS = 104, SEGMENTS = 160, REACH = 40000;
+const REACH = 40000;
 
 /** Rings whose distance grows with the radius: about square cells everywhere, waves near the camera are finely resolved. */
-function disc(): THREE.BufferGeometry {
+function disc(RINGS: number, SEGMENTS: number): THREE.BufferGeometry {
   const pos = new Float32Array((RINGS * SEGMENTS + 1) * 3), idx = new Uint16Array(((RINGS - 1) * 2 + 1) * SEGMENTS * 3);
   const grow = (REACH / 0.4) ** (1 / (RINGS - 1));
   let k = 0;
@@ -63,6 +63,7 @@ export class Water {
   private seen = -1;
   private wait = 0;
   private quality = '';
+  private coarse?: boolean;
   private mirror: Mirror | null = null;
   private readonly drift = new THREE.Vector2();
   private readonly eye = new THREE.Vector3();
@@ -89,7 +90,7 @@ export class Water {
     };
     const m = new THREE.ShaderMaterial({ name: 'water', vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     m.defines = { ...(terrain ? { WAT_GROUND: 1 } : {}), ...(kind === 'sea' && !ice ? { WAT_SEA: 1 } : {}), ...(ice ? { WAT_ICE: 1 } : {}), ...(b && kind === 'pool' ? { WAT_PLATE: 1 } : {}) };
-    this.mesh = new THREE.Mesh(b && kind === 'pool' ? plate(b) : disc(), m);
+    this.mesh = new THREE.Mesh(b && kind === 'pool' ? plate(b) : new THREE.BufferGeometry(), m);
     engine.materials.patch(m, { glass: true });
     lateFunctions(m, FUNCTIONS);
     this.mesh.name = 'water surface';
@@ -114,6 +115,11 @@ export class Water {
     const steps = { low: 0, medium: 14, high: 22, ultra: 26 }[tier] ?? 14;
     if (this.terrain && steps && this.def.kind !== 'pool') d.WAT_STEPS = steps;
     d.WAT_LAYERS = tier === 'low' ? 2 : 3;
+    if (!d.WAT_PLATE && (tier === 'low') !== this.coarse) {
+      this.coarse = tier === 'low';
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = this.coarse ? disc(68, 104) : disc(104, 160);
+    }
     this.mirror?.dispose();
     this.mirror = null;
     if (tier === 'ultra' && this.def.wave < 0.55) { this.mirror = new Mirror(this.engine, this.def.y); d.WAT_MIRROR = 1; this.u.watMirror!.value = this.mirror.texture; this.u.watMirrorM!.value = this.mirror.matrix; }

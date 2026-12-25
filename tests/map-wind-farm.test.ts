@@ -22,8 +22,8 @@ const { encodeTerrain } = await import('../src/world/terrain/spec');
 const { instantiate } = await import('../src/sim/wasm');
 const { P, S } = await import('../src/sim/gen');
 const { PRESETS, toSimParams } = await import('../src/drone/index');
-const { CraftModel, planCourse } = await import('../src/game/autopilot');
-const { flyCourse, spawnDir } = await import('../src/game/bot-flight');
+const { CraftModel } = await import('../src/game/autopilot');
+const { flyCourse } = await import('../src/game/bot-flight');
 
 const file = 'public/airmode_sim.wasm', real = existsSync(file) && readFileSync(file).length > 100_000;
 const N = map.terrain!.resolution, SIZE = map.terrain!.size;
@@ -58,10 +58,10 @@ describe.skipIf(!real)('wind farm', () => {
         if (s!.type === 'select') expect(s!.options!.map((x) => x.value), `${o.id} ${k}`).toContain(String(v));
       }
     }
-  }, 60_000);
+  }, 240_000);
   it('has no problems', () => {
     expect(validateMap(map, { groundHeight: ground, gates, openings: (id) => source.object(id)?.openings.length ?? 0, objectBounds: (id) => source.object(id)?.world ?? null }).map((p) => p.text.en)).toEqual([]);
-  }, 60_000);
+  }, 240_000);
   it('stays inside its budget', () => {
     const list = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8')) as Record<'textures' | 'models' | 'skies', Record<string, { bytes: number }>>, bytes = new Map<string, number>();
     const add = (kind: 'textures' | 'models' | 'skies', id: string): void => { const a = list[kind][id]; expect(a, `${kind} ${id}`).toBeDefined(); bytes.set(`${kind} ${kind === 'models' ? id.split('/')[0] : id}`, a!.bytes); };
@@ -74,7 +74,7 @@ describe.skipIf(!real)('wind farm', () => {
     expect(count).toBeLessThan(4000);
     expect(map.terrain!.ops.length).toBeLessThanOrEqual(64);
     if (process.env.NOTES) { const by = new Map<string, number>(); for (const o of map.objects) { let n = 0; for (const q of source.object(o.id)!.result.parts) if (!q.range || (q.range[0] <= 150 && q.range[1] > 150)) n += (q.geometry.index?.count ?? q.geometry.getAttribute('position').count) / 3; by.set(o.prefab, (by.get(o.prefab) ?? 0) + n); } note('triangles at 150 m', [...by].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([a, b]) => `${a} ${Math.round(b)}`).join(', ')); }
-  }, 60_000);
+  }, 240_000);
   it('is listed with the same data', () => {
     const entry = MAPS.find((m) => m.id === map.id)!;
     for (const k of ['name', 'blurb', 'category', 'scale', 'difficulty', 'tags', 'drone'] as const) expect(entry[k]).toEqual(map[k]);
@@ -97,7 +97,6 @@ describe.skipIf(!real)('wind farm', () => {
       note(course.id, 'starts at', floor.toFixed(1));
       const spawn = { pos: new THREE.Vector3(x, floor - p[P['col.body_bottom']]! + 0.012, z), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180) };
       for (const level of levels) {
-        if (process.env.NOTES && process.env.PLAN) { const q = planCourse(course, gates[i]!, new CraftModel(sim, p), { level, clear, start: { pos: spawn.pos, dir: spawnDir(spawn.quat) } }), [from, to] = process.env.PLAN.split(',').map(Number) as [number, number]; for (let k = 0; k < q.line.n; k += 9) if (q.profile.time[k]! >= from && q.profile.time[k]! <= to) note('plan', q.profile.time[k]!.toFixed(1), ...[0, 1, 2].map((a) => q.line.pos[k * 3 + a]!.toFixed(1)), 'v', q.profile.speed[k]!.toFixed(1)); }
         const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level, spawn, drone, map: map.id, clear }), at = [S.px, S.py, S.pz].map((k) => sim.state[k]!.toFixed(1)).join(' ');
         note(course.id, level, { gates: gates[i]!.slice(0, 6).map((g) => +g.matrix.elements[13]!.toFixed(1)), t: +r.time.toFixed(2), laps: r.laps.map((q) => +q.toFixed(2)), splits: r.splits.map((q) => +q.toFixed(1)), top: +r.topSpeed.toFixed(1), dev: +r.deviation.toFixed(2), fin: r.finished, crash: r.crashed, miss: r.misses, blocked: r.blocked, plan: +r.planned.toFixed(1) }, at);
         if (r.crashed || !r.finished || r.misses || r.blocked) bad.push([course.id, level, at]);

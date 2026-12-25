@@ -44,7 +44,7 @@ const plaza: ObjectDef[] = [
   put('feed', 'w12_incline', MEZZ.x0 + 1.2, 0, 0, 270, { run: MEZZ.x0 + 1.2 - 2.9, y0: M + 0.95, y1: SPIRAL.top + 0.2, legs: 0, hang: true, count: 5 }),
   put('outfeed', 'w12_incline', 0.6, 0, SPIRAL.ro - 0.55, 180, { run: 9.4, y0: SPIRAL.low + 0.1, y1: 1.05, legs: 2, at: 0.4, count: 4, seed: 3 }),
   put('sorter', 'belt_conveyor', 0.6, 0, 12.6, 90, { length: 17, width: 0.8, height: 0.86, parcels: 9, speed: 0.7, color: '#b3261c' }),
-  put('forklift0', 'forklift', -8.2, 0, -12.4, 208, { lift: 1.4, load: true }), put('forklift1', 'forklift', 12.8, 0, 7.6, 24, { lift: 0.15, seed: 2 }),
+  put('forklift0', 'forklift', -8.2, 0, -12.4, 208, { lift: 1.4, load: true }), put('forklift1', 'forklift', 8.6, 0, 22.7, 84, { lift: 0.15, seed: 2 }),
   ...([[-9, -24.6, 3, 5], [-6.4, -24.4, 4, 4], [-3.4, -24.8, 2, 5], [6.2, -24.5, 4, 5], [8.8, -24.6, 3, 3], [-9.4, -20.2, 2, 4]] as const).map(([x, z, count, layers], i) => put(`north${i}`, 'w12_lot', x, 0, z, 0, { count, layers, seed: 2 + (i % 4) })),
   put('empties0', 'pallet_stack', 6.8, 0, -20.6, 0, { count: 2, layers: 11, seed: 4 }), put('empties1', 'pallet_stack', -8.4, 0, 9.6, 90, { count: 1, layers: 12, seed: 6 }),
   put('drum', 'cable_drum', 9.6, 0, -17, 60, { radius: 0.7, count: 2 }), put('boxes0', 'moving_boxes', 3.6, 0, 9.7, 30, { count: 6, seed: 3 }),
@@ -144,11 +144,11 @@ const map: MapDef = {
   category: 'indoor', scale: 'normal', difficulty: 3, tags: ['indoor', 'warehouse', 'race', 'gaps', 'dive', 'tight'],
   env: {
     sky: 'overcast', sky_rotation: 30, exposure: 1.5, floodlight: { elevation: SUN.elevation, azimuth: SUN.azimuth, lux: 15000, radius: 900, color: '#fff0d8' },
-    fog: { density: 0.0016, height_falloff: 0.01 }, grade: { contrast: 1.05, saturation: 1.06, temperature: 0.02 }, bloom: 0.8,
+    fog: { density: 0.0016, height_falloff: 0.01 }, grade: { contrast: 1.1, saturation: 1.06, temperature: 0.02 }, bloom: 0.8,
     wind: { x: 0.2, z: -0.4, turbulence: 0.03, gust: 0.05 }, temperature_c: 16, ambience: ['industrial', 'indoor'],
   },
   terrain: { size: 420, resolution: 129, horizon: 'city', ops: [{ op: 'flat', height: YARD + 0.5 }, { op: 'mask_rect', x: 0, z: 15, hx: 116, hz: 98, falloff: 6, target: YARD }],
-    layers: [{ texture: 'clean_asphalt', grass: 0, cover: 'none', tint: '#d6d8d7' }, { texture: 'sparse_grass', height: [YARD + 0.12, YARD + 0.3, 90, 100], noise: 0.4, grass: 0, cover: 'dry', tint: '#c8dcc4' }] },
+    layers: [{ texture: 'clean_asphalt', grass: 0, cover: 'none', tint: '#d6d8d7' }, { texture: 'sparse_grass', height: [YARD + 0.12, YARD + 0.3, 90, 100], noise: 0, grass: 0, cover: 'dry', tint: '#c8dcc4' }] },
   objects: [...hall, ...racks, ...plaza, ...mezz, ...staging(), ...club, ...yard, ...gates],
   scatter: [
     // Tree belt around the estate, seen from the roof
@@ -161,8 +161,8 @@ const map: MapDef = {
     { pos: [24, M + 0.03, -8.6], yaw: 90 },
   ],
   courses: [
-    { id: 'round', name: L('Weekend shift', 'Depo turu'), kind: 'race', laps: 3, gates: courseRound, line: lineRound, medals: { bronze: 150, silver: 112, gold: 93, author: 83 }, drone: 'race-5' },
-    { id: 'hatch', name: L('Down the hatch', 'Kapaktan aşağı'), kind: 'freestyle_line', laps: 1, gates: courseHatch, line: lineHatch, medals: { bronze: 60, silver: 45, gold: 37, author: 33 }, drone: 'vanta-5-freestyle' },
+    { id: 'round', name: L('Weekend shift', 'Depo turu'), kind: 'race', laps: 3, gates: courseRound, line: lineRound, medals: { bronze: 133, silver: 100, gold: 82.7, author: 73.8 }, drone: 'race-5' },
+    { id: 'hatch', name: L('Down the hatch', 'Kapaktan aşağı'), kind: 'freestyle_line', laps: 1, gates: courseHatch, line: lineHatch, medals: { bronze: 45, silver: 33.5, gold: 27.8, author: 24.8 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Spiral core', 'Spiralin gözü', [0, RIDGE + 5, 0.5], 0, -84),

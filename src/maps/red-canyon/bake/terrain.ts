@@ -1,8 +1,8 @@
 // Heights and paint of the terrain: node terrain.mjs <data dir>. Writes sculpt.txt (centimetres, 1025²) and paint.txt (4 masks, 512²).
 import { writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
-import { CAMP, NEEDLE, RAIL, SPAWN } from '../layout';
-import { ground, open, river, road, mesa } from './field';
+import { CAMP, DRIFT, NEEDLE, RAIL, SPAWN } from '../layout';
+import { ground, open, river, road, mesa, seg } from './field';
 import { clamp, fbm2, n2, smooth } from './noise';
 import { toText } from '../codec';
 import { png } from './png';
@@ -15,8 +15,9 @@ const m = new Uint8Array(P * P * 4), put = (q: number, k: number, v: number): vo
 for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
   const x = (i / (P - 1) - 0.5) * SIZE, z = (j / (P - 1) - 0.5) * SIZE, q = j * P + i, o = open(x, z), d = o.all, rd = river(x, z), n = n2(x / 9, z / 9, 200), w = fbm2(x / 37, z / 37, 3, 201);
   const rim = smooth(40, 14, d + 30 * w + 7 * n), far = smooth(505, 400, Math.hypot(x, z)), lie = fbm2((x + 0.45 * z) / 95 + 0.7 * w, (z - 0.45 * x) / 34, 3, 205), low = d < 6, rail = Math.abs(z - RAIL.z) < 3.2 && x > RAIL.west - 4, camp = Math.min(Math.hypot(x - CAMP[0], z - CAMP[1]) - 8, Math.hypot(x - SPAWN[0], z - SPAWN[2]) - 4);
-  // 0: cobbles and gravel along the water, in the slot and in fans under the walls
-  put(q, 0, low ? Math.max(smooth(5.5, 1, rd + 3 * n) * smooth(-0.55, 0.1, w + 0.35), o.slot < 3 && o.main > 0 ? 0.55 + 0.8 * n : 0, smooth(-9, -1, o.main) * smooth(-0.1, 0.35, w) * 0.8) * smooth(-2, 2, camp) : 0);
+  // 0: cobbles and gravel along the water, in the slot and in fans under the walls, broken stone on the floor of the drift (nothing grows there)
+  const adit = o.slot > 0 && o.main > 0 ? smooth(4.6, 3, seg(x, z, DRIFT.a, DRIFT.b).d) : 0;
+  put(q, 0, low ? Math.max(adit, smooth(5.5, 1, rd + 3 * n) * smooth(-0.55, 0.1, w + 0.35), o.slot < 3 && o.main > 0 ? 0.55 + 0.8 * n : 0, smooth(-9, -1, o.main) * smooth(-0.1, 0.35, w) * 0.8) * smooth(-2, 2, camp) : 0);
   // 1: bare slickrock on the mesa, more of it near the rims
   put(q, 1, low ? 0 : Math.max(rim, smooth(0.02, 0.3, w + 0.15 * n) * (0.35 + 0.65 * far)) * (rail ? 0 : 1));
   // 2: dark red soil: hollows of the mesa, foot slopes, the track

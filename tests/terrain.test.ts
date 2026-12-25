@@ -147,6 +147,23 @@ describe('town', () => {
 });
 
 describe('patches', () => {
+  it('leaves flat ground out of the shadows, but no slope that turns away from the sun', () => {
+    // flat square with one hill of 1:1 slopes around (30, 10)
+    const hill = (x: number, z: number): number => Math.max(0, 6 - Math.max(Math.abs(x - 30), Math.abs(z - 10)));
+    const lod = new PatchLod({ n: 257, cell: 0.5, bounds: (x, z, s, out) => { let lo = 1e9, hi = -1e9; for (let b = 0; b <= 16; b++) for (let a = 0; a <= 16; a++) { const h = hill((x + (a * s) / 16) * 0.5 - 64, (z + (b * s) / 16) * 0.5 - 64); lo = Math.min(lo, h); hi = Math.max(hi, h); } out[0] = lo; out[1] = hi; } }, 80, 2000);
+    const cam = new THREE.PerspectiveCamera(90, 1, 0.1, 1000); cam.position.set(0, 2, 0); cam.updateMatrixWorld();
+    lod.update([cam], cam.position);
+    const all = lod.shadowCount(1500), view = lod.patches;
+    lod.rise = 0.6;
+    lod.update([cam], cam.position);
+    const left = lod.shadowCount(1500), a = lod.shadow.getAttribute('terPatch').array;
+    expect(lod.patches).toBe(view);
+    expect(left).toBeLessThan(all / 10);
+    for (const [x, z] of [[25, 10], [35, 10], [30, 5], [30, 15]] as const) {
+      const lx = (x + 64) * 2, lz = (z + 64) * 2;
+      expect(Array.from({ length: left }, (_, i) => i).some((i) => { const s = lod.quads * a[i * 4 + 2]!; return lx >= a[i * 4]! && lx <= a[i * 4]! + s && lz >= a[i * 4 + 1]! && lz <= a[i * 4 + 1]! + s; }), `${x} ${z}`).toBe(true);
+    }
+  });
   it('cover the ground once, fine ones near the camera', () => {
     const lod = new PatchLod({ n: 129, cell: 2, bounds: (_x, _z, _s, out) => { out[0] = -5; out[1] = 5; } }, 40, 8000);
     const cam = new THREE.PerspectiveCamera(90, 1, 0.1, 5000);

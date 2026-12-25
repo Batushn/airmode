@@ -46,6 +46,13 @@ describe('automatic resolution', () => {
     expect(Math.min(...r.steps.map((s) => s.scale))).toBeLessThan(0.75);
     expect(r.scale).toBe(1);
   });
+  it('is not fooled by a place that becomes harder while the picture gets smaller', () => {
+    let slow = 0;
+    const load = (t: number): Machine => ({ pixels: 22 * (1 + 0.35 * Math.sin(t / 4)), fixed: 1, cpu: 4, hz: 60, timer: true, fps: 60, noise: 0.25 });
+    const r = fly(load, 150);
+    for (let t = 10, i = 0; t < 150; t += 0.1) { while (r.steps[i + 1] && r.steps[i + 1]!.t < t) i++; if (load(t).pixels * r.steps[i]!.scale ** 2 + 1 > 18) slow++; }
+    expect(slow / 1400).toBeLessThan(0.15);
+  });
   it('works without a timer, and tries a larger picture less and less often', () => {
     const r = fly({ pixels: 30, fixed: 1, cpu: 4, hz: 60, timer: false, fps: 60 }, 300);
     expect(r.scale).toBeGreaterThanOrEqual(MIN_SCALE); expect(r.scale).toBeLessThan(0.75);

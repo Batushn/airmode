@@ -43,7 +43,7 @@ const signal = (id: string, x: number, z: number, heading: number): ObjectDef =>
 const signals: ObjectDef[] = [
   signal('sig0', 7.8, -62, 0), signal('sig1', -16, -70.2, 270), signal('sig2', 16, -85.8, 90),
   signal('sig3', 7.8, 94, 0), signal('sig4', -7.8, 62, 180), signal('sig5', -16, 85.8, 270), signal('sig6', 16, 70.2, 90),
-  ...[-104, 104].flatMap((x, i) => [signal(`sig_${i}a`, x + 7.8, -62, 0), signal(`sig_${i}b`, x - 7.8, 62, 180), signal(`sig_${i}c`, x - 16, -70.2, 270), signal(`sig_${i}d`, x + 16, 70.2, 90)]),
+  ...[-104, 104].flatMap((x, i) => [signal(`sig_${i}a`, x + 7.8, -62, 0), signal(`sig_${i}b`, x - 7.8, 62, 180)]),
 ];
 /** Lanes from the middle of the street, traffic keeps right. */
 const IN = 1.75, OUT = 4.95, FAR = SIZE / 2 + 20;
@@ -201,6 +201,6 @@ const map: MapDef = {
   bounds: { radius: 225, ceiling: 225 },
   probe: { min: [-204, 1.6, -224], max: [204, 101, 224], cell: 9 },
   drone: 'vanta-5-freestyle',
-  thumb: { pos: [-14, 96, 40], yaw: -8, pitch: -4, fov: 78 },
+  thumb: { pos: [-10, 93, 46], yaw: -3.8, pitch: -1.1, fov: 70 },
 };
 export default map;

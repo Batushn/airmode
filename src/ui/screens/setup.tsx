@@ -65,13 +65,15 @@ function Controller() {
   </>;
 }
 
+/** The pilot chose a preset: going back a step must not undo it. */
+let chosen = false;
 function Graphics() {
   const gpu = useMemo(guessGpu, []);
-  useEffect(() => { setSetting('graphics', { ...GRAPHICS_PRESETS[gpu.quality] }); }, []);
+  useEffect(() => { if (!chosen) setSetting('graphics', { ...GRAPHICS_PRESETS[gpu.quality] }); }, []);
   return <>
     <h2 class="t-title">{t(L('Picture quality', 'Görüntü kalitesi'))}</h2>
     <p>{gpu.software ? t(L('The browser is drawing without your graphics card. Turn on hardware acceleration in its settings, otherwise flying will stutter.', 'Tarayıcı ekran kartını kullanmıyor. Ayarlarından donanım hızlandırmayı aç, yoksa uçuş takılır.')) : gpu.name ? t(L('{g} found. This preset should run smoothly on it.', '{g} bulundu. Bu ayar onda akıcı çalışır.'), { g: gpu.name }) : t(L('This preset should run smoothly on your computer.', 'Bu ayar bilgisayarında akıcı çalışır.'))}</p>
-    <SegmentedControl hideLabel label={t(L('Picture quality', 'Görüntü kalitesi'))} value={settings.value.graphics.quality} onChange={(q) => setSetting('graphics', { ...GRAPHICS_PRESETS[q] })} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: t(q.hint) }))} />
+    <SegmentedControl hideLabel label={t(L('Picture quality', 'Görüntü kalitesi'))} value={settings.value.graphics.quality} onChange={(q) => { chosen = true; setSetting('graphics', { ...GRAPHICS_PRESETS[q] }); }} options={QUALITY.map((q) => ({ value: q.value, label: t(q.label), hint: t(q.hint) }))} />
     <p class="t-small t-muted">{t(L('If the frame rate drops, AIRMODE lowers the resolution by itself. You can change everything later in the settings.', 'Kare hızı düşerse AIRMODE çözünürlüğü kendisi azaltır. Hepsini sonra ayarlardan değiştirebilirsin.'))}</p>
   </>;
 }

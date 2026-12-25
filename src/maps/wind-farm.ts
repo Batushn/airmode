@@ -193,6 +193,6 @@ const map: MapDef = {
   bounds: { radius: 560, ceiling: 240 },
   // Open country needs no baked light, the barn and the shed do
   probe: { min: [15, 11.6, 73], max: [88, 23, 95], cell: 2.4 },
-  thumb: { pos: [-22, 36.5, 330], yaw: -14, pitch: 4, fov: 54 },
+  thumb: { pos: [-262, 46, 112], yaw: -46.6, pitch: 1, fov: 43 },
 };
 export default map;

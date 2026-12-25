@@ -69,7 +69,9 @@ export class HudBridge {
         bus.on('race:lap', (e) => { const r = this.race; if (r?.circuit) showLap({ lap: e.lap, laps: r.state.laps, time: e.time, best: e.best, delta: e.delta }); }),
       );
     }
-    this.off.push(this.input.lost.subscribe((d) => { hud.lostController.value = d ? { name: d.name } : null; }));
+    // A controller that was gone before this flight began is no news.
+    const before = this.input.lost.peek();
+    this.off.push(this.input.lost.subscribe((d) => { hud.lostController.value = d && d !== before ? { name: d.name } : null; }));
   }
   end(): void { for (const f of this.off) f(); this.off = []; this.race = null; }
 

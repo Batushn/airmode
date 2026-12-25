@@ -192,6 +192,6 @@ const map: MapDef = {
   // Two layers of probes in every storey
   probe: { min: [-37, -0.85, -28], max: [47, 25.15, 38], cell: 2 },
   drone: 'vanta-5-freestyle',
-  thumb: { pos: [59, 4, 33.4], yaw: 52, pitch: 14, fov: 78 },
+  thumb: { pos: [57, 2.4, 32], yaw: 71, pitch: 9.5, fov: 84 },
 };
 export default map;

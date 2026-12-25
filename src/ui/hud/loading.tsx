@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
-import { settings } from '../../core/store';
+import { route, settings } from '../../core/store';
 import type { L10n } from '../../core/types';
 import { lessons, pendingMap } from '../content';
 import { hud } from '../hud-state';
-import { Icon, Progress } from '../kit';
+import { Button, Icon, Progress } from '../kit';
 import { CoursePlan, MapPicture } from '../lib/course';
 import { pct } from '../lib/format';
 
@@ -22,6 +22,9 @@ const TIPS: L10n[] = [
   L('Let the ghost of your best lap pull you. Pass it, then switch to the author.', 'En iyi turunun hayaleti seni çeksin. Onu geç, sonra yapımcıya geç.'),
 ];
 let tipIndex = Math.floor(Math.random() * TIPS.length);
+
+/** Half a map cannot be taken down safely while its files still arrive. A fresh page is in the menu within seconds. */
+function giveUp(): void { location.replace(location.pathname); }
 
 export function Loading() {
   const s = hud.loading.value, info = pendingMap.value, map = s?.map ?? null;
@@ -41,7 +44,7 @@ export function Loading() {
         {settings.value.interface.tips && <p class="loading-tip"><Icon name="info" />{t(tip)}</p>}
       </div>
       <div class="loading-bar"><Progress value={s.progress} label={t(s.label)} /><p><span>{t(s.label)}</span><span class="t-num">{pct(s.progress)}</span></p>
-        {late && <p class="t-small">{t(L('The first visit takes longer: textures are downloaded once and kept.', 'İlk açılış uzun sürer: dokular bir kez indirilip saklanır.'))}</p>}</div>
+        {late && <p class="t-small loading-late"><span>{t(L('The first visit takes longer: textures are downloaded once and kept.', 'İlk açılış uzun sürer: dokular bir kez indirilip saklanır.'))}</span>{route.value.mode !== 'editor_test' && <Button size="s" variant="ghost" icon="back" sound="back" onClick={giveUp}>{t(L('Back to the menu', 'Menüye dön'))}</Button>}</p>}</div>
     </section>
   );
 }

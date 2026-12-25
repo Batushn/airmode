@@ -9,7 +9,7 @@ import { alu, coat, steel } from '../../world/prefabs/race/mats';
 import { brand, BRANDS, canvasTexture, custom, logo, text } from '../../world/prefabs/race/print';
 import { registerPrefabs } from '../../world/prefabs/registry';
 import { crowd, type Person } from './crowd';
-import { curve, MODULE, PITCH, TRACK } from './plan';
+import { curve, LANE, MODULE, PITCH, TRACK, type XZ } from './plan';
 
 const ORANGE = '#f26a1b', CYAN = '#19c8ff', INK = '#0d1116', DEG = 180 / Math.PI;
 type C2D = CanvasRenderingContext2D;
@@ -387,7 +387,40 @@ const marker: PrefabDef = {
   },
 };
 
-/** Lights along both edges of the race track and arrows on it, one object for the whole lap. */
+/** Points between the two edges of a band along a curve: `s` metres to the right of the line at place `i`, `y` above the ground. */
+function lane(line: readonly XZ[]): { at(i: number, s: number, y: number): Vec3; bend(i: number): number } {
+  const n = line.length - 1, dir = (i: number): XZ => { const a = line[Math.max(0, i - 1)]!, b = line[Math.min(n, i + 1)]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  return {
+    at(i, s, y) {
+      const j = Math.min(n - 1, Math.floor(i)), t = i - j, a = line[j]!, b = line[j + 1]!, u = dir(j), v = dir(j + 1);
+      return [a[0] + (b[0] - a[0]) * t - (u[1] + (v[1] - u[1]) * t) * s, y, a[1] + (b[1] - a[1]) * t + (u[0] + (v[0] - u[0]) * t) * s];
+    },
+    /** Turn over four metres in radians, + to the right. */
+    bend(i) { const a = dir(Math.max(0, i - 2)), b = dir(Math.min(n, i + 2)); return Math.asin(Math.max(-1, Math.min(1, a[0] * b[1] - a[1] * b[0]))); },
+  };
+}
+const band = (k: Kit, m: Mat, l: ReturnType<typeof lane>, places: readonly number[], s0: number, s1: number, y: number): void => k.grid(m, places, [s0, s1], (i, s) => l.at(i, s, y), (i, s) => [i, s], true);
+
+/** Football markings under the race: worn white paint on the grass. */
+const pitch: PrefabDef = {
+  id: 'nc_pitch', name: { en: 'Pitch markings', tr: 'Saha çizgileri' }, category: 'urban', tags: ['pitch', 'marking'], params: [],
+  build(ctx) {
+    const k = new Kit(ctx), X = 32, Z = 52, m = custom(ctx, 'night chalk', () => new THREE.MeshStandardMaterial({ color: '#d5ddcf', roughness: 0.9, transparent: true, opacity: 0.7, depthWrite: false }));
+    const draw = (pts: readonly XZ[]): void => band(k, m, lane(pts), pts.map((_, i) => i), -0.06, 0.06, 0.007);
+    const arc = (x: number, z: number, r: number, a0: number, a1: number): XZ[] => { const n = Math.ceil(((a1 - a0) * r) / 0.5); return Array.from({ length: n + 1 }, (_, i): XZ => { const a = a0 + ((a1 - a0) * i) / n; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; }); };
+    k.noShadow(() => {
+      for (const s of [-1, 1]) {
+        draw([[s * X, -Z], [s * X, Z]]); draw([[-X, s * Z], [X, s * Z]]);
+        for (const [w, d] of [[20.15, 16.5], [9.15, 5.5]] as const) { for (const e of [-1, 1]) draw([[e * w, s * Z], [e * w, s * (Z - d)]]); draw([[-w, s * (Z - d)], [w, s * (Z - d)]]); }
+        const half = Math.acos(5.5 / 9.15); draw(arc(0, s * (Z - 11), 9.15, -s * (Math.PI / 2) - half, -s * (Math.PI / 2) + half));
+      }
+      draw([[-X, 0], [X, 0]]); draw(arc(0, 0, 9.15, 0, Math.PI * 2));
+    });
+    return k.finish();
+  },
+};
+
+/** The race track: a mat of dark rubber with painted edges and kerbs, lights along both sides and arrows on it, one object per eighth of the lap. */
 const trail: PrefabDef = {
   id: 'nc_trail', name: { en: 'Track lights', tr: 'Pist ışıkları' }, category: 'race', tags: ['led', 'night', 'track'],
   params: [num('part', 'Section', 'Bölüm', 0, 0, 7, 1), ...ledParams(CYAN, '#f26a1b', 'solid')],
@@ -395,15 +428,27 @@ const trail: PrefabDef = {
     const k = new Kit(ctx), line = curve(TRACK, 1), part = Math.round(N(p, 'part')), from = Math.floor((part * line.length) / 8), to = Math.floor(((part + 1) * line.length) / 8);
     const a = glow(ctx, '#7fdcff', 5), b = glow(ctx, '#ff9a4a', 5), base = coat(ctx, '#1b1e22', { rough: 0.6 });
     const arrow = custom(ctx, 'night arrow', () => { const map = canvasTexture('night-arrow', 128, 256, 1, 2, (c) => { c.clearRect(0, 0, 1, 2); c.strokeStyle = '#ffffff'; c.lineWidth = 0.17; c.lineJoin = 'miter'; for (const y of [0.35, 0.95, 1.55]) { c.globalAlpha = 1 - (y - 0.35) * 0.5; c.beginPath(); c.moveTo(0.1, y + 0.3); c.lineTo(0.5, y - 0.12); c.lineTo(0.9, y + 0.3); c.stroke(); } }); return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, color: '#7fd6ff', roughness: 0.6, emissive: '#3fc4ff', emissiveMap: map, emissiveIntensity: 0.34 }); });
+    const l0 = lane(line), n = line.length - 1, last = Math.min(n, to), places = Array.from({ length: last - from + 1 }, (_, i) => from + i);
+    const mat = ctx.material('clean_asphalt', { tint: '#c6d3ea', roughness: 0.8, wetness: 0 }), white = coat(ctx, '#e4e7e8', { rough: 0.55 }), red = coat(ctx, ORANGE, { rough: 0.5 });
+    /** Where the lap crosses itself the edges stop, like the lines of a junction. */
+    const crosses = (i: number, s: number): boolean => { const p = l0.at(i + 0.5, s, 0); return line.some((q, j) => { const d = Math.abs(i - j); return Math.min(d, n - d) > 20 && Math.hypot(q[0] - p[0], q[1] - p[2]) < LANE + 0.1; }); };
     k.lods(() => {
+      k.noShadow(() => {
+        band(k, mat, l0, places, -LANE, LANE, 0.016);
+        for (let i = from; i < last; i++) for (const s of [-1, 1]) {
+          if (crosses(i, s * LANE)) continue;
+          const kerb = l0.bend(i) * s > 0.2;
+          band(k, kerb && i % 2 ? red : white, l0, [i, i + 1], s > 0 ? LANE - (kerb ? 0.4 : 0.14) : -LANE, s > 0 ? LANE : -LANE + (kerb ? 0.4 : 0.14), 0.022);
+        }
+      });
       for (let i = from; i < to; i++) {
         const q = line[i]!, r = line[Math.min(line.length - 1, i + 1)]!, l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1, dx = (r[0] - q[0]) / l, dz = (r[1] - q[1]) / l, side = i % 2;
         if (i % 2 === 0) for (const s of [-1, 1]) {
-          const x = q[0] - dz * s * 2.6, z = q[1] + dx * s * 2.6;
+          const x = q[0] - dz * s * (LANE + 0.2), z = q[1] + dx * s * (LANE + 0.2);
           if (Math.abs(x) > PITCH.x + 1 && Math.abs(x) < 46) continue;
           k.box(base, [0.2, 0.03, 0.2], [x, 0.015, z], 0, [0, -Math.atan2(dz, dx) * DEG, 0]); k.noShadow(() => k.box(s < 0 ? a : b, [0.13, 0.035, 0.05], [x, 0.03, z], 0, [0, -Math.atan2(dz, dx) * DEG, 0]));
         }
-        if (i % 11 === 5 && side >= 0 && k.detail < 2) k.noShadow(() => k.quad(arrow, 1.7, 3.4, [q[0], 0.025, q[1]], [-90, Math.atan2(-dx, -dz) * DEG, 0]));
+        if (i % 11 === 5 && side >= 0 && k.detail < 2) k.noShadow(() => k.quad(arrow, 1.7, 3.4, [q[0], 0.028, q[1]], [-90, Math.atan2(-dx, -dz) * DEG, 0]));
       }
     }, 60, 160);
     k.solidBox('plastic', [0.02, 0.01, 0.02], [line[from]![0], 0.005, line[from]![1]]);
@@ -424,6 +469,21 @@ const fans: PrefabDef = {
 };
 
 // ───────────────────────────── Light: beams and masts
+
+/** Light of a street lamp on the ground. Real lamps shine only near the drone, this shows the streets from the roofs and from high up. */
+const pool: PrefabDef = {
+  id: 'nc_pool', name: { en: 'Pool of light', tr: 'Işık havuzu' }, category: 'light', tags: ['light', 'night', 'street'],
+  params: [num('radius', 'Radius (m)', 'Yarıçap (m)', 11, 2, 30, 0.5)],
+  build(ctx, p) {
+    const k = new Kit(ctx), d = N(p, 'radius') * 2;
+    const m = custom(ctx, 'night pool', () => {
+      const map = canvasTexture('night-pool', 128, 128, 1, 1, (c) => { for (let i = 0; i < 128; i++) for (let j = 0; j < 128; j++) { const r = Math.hypot(i - 63.5, j - 63.5) / 63.5, q = Math.round(255 * Math.max(0, 1 - r) ** 1.5 / (1 + 3 * r * r)); c.fillStyle = `rgb(${q} ${q} ${q})`; c.fillRect(i / 128, j / 128, 1 / 128 + 1e-3, 1 / 128 + 1e-3); } });
+      return new THREE.MeshBasicMaterial({ map, color: new THREE.Color('#ffdca6').multiplyScalar(0.075), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    });
+    k.noShadow(() => k.quadUp(m, d, d, [0, 0.032, 0]));
+    return k.finish();
+  },
+};
 
 /** Four crossed sheets with a soft picture look like a beam in thin haze from every side. */
 const beamMaterial = (ctx: PrefabContext, tint: string, k: number): THREE.MeshBasicMaterial => custom(ctx, `night beam ${tint} ${k}`, () => {
@@ -501,4 +561,4 @@ const bays: PrefabDef = {
   },
 };
 
-registerPrefabs([stand, crown, screen, board, marker, trail, fans, beam, mast, deck, bays]);
+registerPrefabs([stand, crown, screen, board, marker, trail, pitch, fans, pool, beam, mast, deck, bays]);

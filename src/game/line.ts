@@ -140,13 +140,18 @@ const side1 = new Vector3();
 
 const side2 = new Vector3();
 const side3 = new Vector3();
-/** Of left, right and below: how many have something closer to the chord than `width`. For the last metres before and after an opening, which may be the mouth of a tunnel or stand behind a kerb. */
-function pinched(from: Vector3, to: Vector3, width: number, clear: NonNullable<LineSpec['clear']>): number {
+const BELOW = [0];
+const AROUND = [1, -1, 0];
+/**
+ * How many sides of a chord have something closer than `width`. Below it always counts, a kerb or a bank of snow is easily scraped. Left and
+ * right only `near` an opening: it may be the mouth of a tunnel.
+ */
+function pinched(from: Vector3, to: Vector3, width: number, near: boolean, clear: NonNullable<LineSpec['clear']>): number {
   let n = 0;
-  for (const s of [width, -width, 0]) {
+  for (const s of near ? AROUND : BELOW) {
     side0.subVectors(to, from).cross(UP);
     if (side0.lengthSq() < 1e-9) return 0;
-    if (s) side0.setLength(s); else side0.copy(UP).multiplyScalar(-width);
+    if (s) side0.setLength(s * width); else side0.copy(UP).multiplyScalar(-width);
     if (!clear(side2.copy(from).add(side0), side3.copy(to).add(side0))) n++;
   }
   return n;
@@ -172,7 +177,7 @@ function cost(a: Node, b: Node, l: Limits, clear?: LineSpec['clear']): number {
     if (i > 0) {
       if (clear) {
         if (!clear(tmp2, tmp)) time += 3;
-        else if (l.width && ((a.gate && i <= 2) || (b.gate && i >= STEPS - 1))) time += 1.2 * pinched(tmp2, tmp, l.width, clear);
+        else if (l.width) time += 1.2 * pinched(tmp2, tmp, l.width, !!((a.gate && i <= 2) || (b.gate && i >= STEPS - 1)), clear);
       }
       if (a.gate && i > 1) time += backwards(a, tmp2, tmp);
       if (b.gate && i < STEPS) time += backwards(b, tmp2, tmp);
@@ -281,12 +286,12 @@ function blockedAt(a: Node, b: Node, radius: number, clear: NonNullable<LineSpec
   return hits;
 }
 
-/** Does the craft touch something right before or after an opening? */
+/** Does the craft touch something under it, or beside it right before or after an opening? */
 function scrapes(a: Node, b: Node, width: number, clear: NonNullable<LineSpec['clear']>): boolean {
   const from = a.p.clone(), to = new Vector3();
   for (let i = 1; i <= STEPS; i++, from.copy(to)) {
     curve(a, b, i / STEPS, to);
-    if (((a.gate && i <= 2) || (b.gate && i >= STEPS - 1)) && pinched(from, to, width, clear)) return true;
+    if (pinched(from, to, width, !!((a.gate && i <= 2) || (b.gate && i >= STEPS - 1)), clear)) return true;
   }
   return false;
 }

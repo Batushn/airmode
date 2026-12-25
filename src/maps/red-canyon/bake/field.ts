@@ -1,5 +1,5 @@
 // The canyon as a solid: rock(x, y, z) > 0 inside the stone, ground(x, z) is the height of the terrain. Used offline only.
-import { BAYS, CAMP, DOMES, DRIFT, GATE, GULLIES, HALL, LEDGE, MAIN, MESA, MINE, NEEDLE, RAIL, RIVER, ROAD, SLOT, SPAN, SPAWN, TWINS, local, trace, type Reach } from '../layout';
+import { BAYS, CAMP, DOMES, DRIFT, driftHeight, GATE, GULLIES, HALL, LEDGE, MAIN, MESA, MINE, NEEDLE, RAIL, RIVER, ROAD, SLOT, SPAN, SPAWN, TWINS, local, trace, type Reach } from '../layout';
 import { cells, clamp, fbm2, hash, lerp, n2, n3, smooth } from './noise';
 
 // ───────── plan: distances to centre lines on a grid
@@ -96,7 +96,7 @@ export function mesa(x: number, z: number): number {
   return h;
 }
 /** Distance to everything that is open at the level of the river: walls, slot and caves. */
-const seg = (x: number, z: number, a: readonly number[], b: readonly number[]): { d: number; t: number } => { const ux = b[0]! - a[0]!, uz = b[2]! - a[2]!, t = clamp(((x - a[0]!) * ux + (z - a[2]!) * uz) / (ux * ux + uz * uz)); return { d: Math.hypot(x - a[0]! - ux * t, z - a[2]! - uz * t), t }; };
+export const seg = (x: number, z: number, a: readonly number[], b: readonly number[]): { d: number; t: number } => { const ux = b[0]! - a[0]!, uz = b[2]! - a[2]!, t = clamp(((x - a[0]!) * ux + (z - a[2]!) * uz) / (ux * ux + uz * uz)); return { d: Math.hypot(x - a[0]! - ux * t, z - a[2]! - uz * t), t }; };
 const inv = (o: { x: number; z: number; yaw: number }): ((x: number, z: number) => [number, number]) => { const a = (o.yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return (x, z) => [(x - o.x) * c - (z - o.z) * s, -(x - o.x) * s - (z - o.z) * c]; };
 const inGate = inv(GATE), inSpan = inv(SPAN), inNeedle = inv(NEEDLE), inTwins = inv(TWINS), inLedge = inv(LEDGE);
 interface Open { main: number; slot: number; cave: number; all: number }
@@ -105,7 +105,7 @@ export function open(x: number, z: number): Open {
   O.main = mainAt(x, z); O.slot = sample(gSlot, x, z);
   let c = 60;
   c = Math.min(c, Math.hypot(x - HALL.x, z - HALL.z) - HALL.r, Math.max(Math.abs(z - HALL.z) - 13, Math.abs(x - 88) - 14));
-  c = Math.min(c, seg(x, z, DRIFT.a, DRIFT.b).d - 2.2, Math.hypot(x - MINE.x, z - MINE.z) - MINE.room);
+  c = Math.min(c, seg(x, z, DRIFT.a, DRIFT.b).d - DRIFT.w / 2 - 0.45, Math.hypot(x - MINE.x, z - MINE.z) - MINE.room);
   const [u, v] = inLedge(x, z); c = Math.min(c, Math.max(Math.abs(u) - LEDGE.w / 2, Math.abs(v) - LEDGE.depth));
   O.cave = c; O.all = Math.min(O.main, O.slot, c);
   return O;
@@ -220,7 +220,7 @@ export function rock(x: number, y: number, z: number, lite = false): number {
     }
     const g = seg(x, z, DRIFT.a, DRIFT.b);
     if (g.d < 12) {
-      const base = lerp(DRIFT.a[1], DRIFT.b[1], g.t), w = DRIFT.w / 2, h = DRIFT.h, q = Math.max(g.d - w, y - base - h, 0) || Math.max(g.d - w, y - base - h);
+      const base = lerp(DRIFT.a[1], DRIFT.b[1], g.t), w = DRIFT.w / 2, h = driftHeight(g.t), q = Math.max(g.d - w, y - base - h, 0) || Math.max(g.d - w, y - base - h);
       const md = Math.max(Math.abs(x - MINE.x), Math.abs(z - MINE.z)), room = Math.max(Math.hypot(x - MINE.x, z - MINE.z) - MINE.room - 0.8 * n2(x / 4, z / 4, 29), y - base - 6.4 - 0.7 * n2(x / 3, z / 3, 31)), shaft = Math.max(md - MINE.w / 2, base - y);
       f = Math.min(f, Math.min(smin(q, room, 1.2), shaft) - 0.35 * rough + 0.15);
     }

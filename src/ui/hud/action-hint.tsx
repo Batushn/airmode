@@ -12,7 +12,8 @@ import { keyName, type SwitchCommand } from '../lib/commands';
 function actionKey(action: InputAction | 'turtle' | 'launch'): { name: string; pad: boolean } | null {
   const src = hud.source.value, dev = app.input.activeDevice.value.device;
   if ((src === 'radio' || src === 'gamepad') && dev) {
-    const b = dev.profile.switches[(action === 'arm_toggle' ? 'arm' : action) as SwitchCommand];
+    // Radios arm with a switch that stays, pads with a button that toggles.
+    const all = dev.profile.switches, b = (action === 'arm_toggle' ? all.arm : undefined) ?? all[action as SwitchCommand];
     if (b) return { name: b.kind === 'button' ? padButton(b.index, src === 'gamepad') : `CH${b.index + 1}`, pad: true };
   }
   const code = Object.entries(settings.value.controls.keyboard).find(([, c]) => c === action)?.[0];

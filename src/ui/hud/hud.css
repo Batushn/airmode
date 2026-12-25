@@ -8,7 +8,7 @@
   .loading-text h2 { font-size: clamp(2.25rem, 6rem, 15vh); line-height: .95; }
   .loading-sub { font-size: var(--fs-xl); font-weight: 600; }
   .loading-tip { display: flex; gap: .625rem; max-width: 60ch; margin-top: .5rem; } .loading-tip .k-icon { margin-top: .1em; color: var(--yellow); }
-  .loading-bar { display: grid; gap: .5rem; } .loading-bar > p { display: flex; justify-content: space-between; } .loading-bar > p.t-small { color: var(--g5); }
+  .loading-bar { display: grid; gap: .5rem; } .loading-bar > p { display: flex; justify-content: space-between; } .loading-bar > p.t-small { color: var(--g5); } .loading-late { align-items: center; min-height: 2.25rem; }
 
   /* ── flight ── */
   .hud { position: absolute; inset: 0; z-index: var(--z-hud); }

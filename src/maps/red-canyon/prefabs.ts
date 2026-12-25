@@ -8,7 +8,7 @@ import { registerPrefabs } from '../../world/prefabs/registry';
 import { decode, skirt, type Chunk, type Tile } from './codec';
 import rockText from './data/rock.txt?raw';
 import farText from './data/far.txt?raw';
-import { DRIFT, LEDGE, MESA, MINE, RAIL, TRESTLE } from './layout';
+import { DRIFT, driftHeight, LEDGE, MESA, MINE, RAIL, TRESTLE } from './layout';
 
 // ───────── stone
 
@@ -213,18 +213,19 @@ const mine = prefab({
     const at = (s: number): P3 => [ax + ux * s - ox, lerp(ay, by, s / L), az + uz * s - oz], hub = (ox - ax) * ux + (oz - az) * uz;
     k.solid = 'wood';
     // Sets of posts and caps along the drift
+    const lx = DRIFT.w / 2 - 0.57;
     for (let s = 4; s < L - 8; s += 5.2) {
       if (Math.abs(s - hub) < MINE.room + 0.6) continue;
-      const p = at(s);
+      const p = at(s), h = driftHeight(s / L) - 0.32, ly = h - 0.46;
       k.at(p[0], p[1], p[2], () => {
-        const w = 1.62, h = 3.08;
+        const w = DRIFT.w / 2 - 0.13;
         for (const q of [-1, 1]) timber(k, k.r(0.65, 0.95)).beam([q * (w + 0.12), -0.4, 0], [q * w, h, 0], 0.24, 0.24, { bevel: 0.02 });
         timber(k, k.r(0.7, 0.95)).box(0, h + 0.12, 0, w * 2 + 0.6, 0.26, 0.26, { bevel: 0.02 });
-        k.hit(null, () => { for (let j = 0; j < 5; j++) if (k.chance(0.7)) timber(k, k.r(0.6, 1)).box(-1.4 + j * 0.7, h + 0.28, -0.8, 0.3, 0.05, k.r(1.2, 2.2)); });
+        k.hit(null, () => { for (let j = 0; j < 5; j++) if (k.chance(0.7)) timber(k, k.r(0.6, 1)).box(w * (-0.87 + j * 0.435), h + 0.28, -0.8, 0.3, 0.05, k.r(1.2, 2.2)); });
       }, yaw);
       if (Math.round((s - 4) / 5.2) % 2 === 0) k.at(p[0], p[1], p[2], () => {
-        k.hit(null, () => { k.steel('#3a3a38', 0.6).cyl([1.18, 2.62, 0], [1.18, 2.95, 0], 0.02, 0.02, 6); k.use(k.s.lamp('#ffab5e', 9)).cyl([1.18, 2.42, 0], [1.18, 2.6, 0], 0.055, 0.055, 10, { caps: true }); k.steel('#3a3a38', 0.6).cyl([1.18, 2.6, 0], [1.18, 2.64, 0], 0.1, 0.06, 10, { caps: true }); });
-        k.light({ type: 'point', pos: [1.0, 2.45, 0], color: '#ffb066', intensity: 90, range: 13, bake: true, realtime: true });
+        k.hit(null, () => { k.steel('#3a3a38', 0.6).cyl([lx, ly, 0], [lx, ly + 0.34, 0], 0.02, 0.02, 6); k.use(k.s.lamp('#ffab5e', 9)).cyl([lx, ly - 0.2, 0], [lx, ly - 0.02, 0], 0.055, 0.055, 10, { caps: true }); k.steel('#3a3a38', 0.6).cyl([lx, ly - 0.02, 0], [lx, ly + 0.02, 0], 0.1, 0.06, 10, { caps: true }); });
+        k.light({ type: 'point', pos: [lx - 0.18, ly - 0.17, 0], color: '#ffb066', intensity: 90, range: 13, bake: true, realtime: true });
       }, yaw);
     }
     // Narrow gauge
@@ -248,7 +249,7 @@ const mine = prefab({
     k.tex('rusty_corrugated_iron', { variation: 0.5 }, 0.8); for (const s of [-1, 1]) k.quad([-1.9, t + 2.3, s * 1.9], [1.9, t + 2.3, s * 1.9], [1.9, t + 3.1, 0], [-1.9, t + 3.1, 0], { back: true });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) timber(k, 0.8).beam([sx * 1.6, t, sz * 1.6], [sx * 1.6, t + 2.42, sz * 1.6], 0.16, 0.16);
     const m = at(0), e = at(L - 11);
-    k.opening(m[0], m[1] + 1.7, m[2], 3, 2.9, yaw); k.opening(e[0], e[1] + 1.7, e[2], 3, 2.9, yaw); k.opening(0, c + 0.6, 0, MINE.w - 0.2, MINE.w - 0.2, 0, -90);
+    k.opening(m[0], m[1] + DRIFT.h / 2, m[2], DRIFT.w - 0.5, DRIFT.h - 0.5, yaw); k.opening(e[0], e[1] + driftHeight(1) / 2, e[2], DRIFT.w - 0.5, driftHeight(1) - 0.5, yaw); k.opening(0, c + 0.6, 0, MINE.w - 0.2, MINE.w - 0.2, 0, -90);
   },
 });
 

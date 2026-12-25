@@ -44,6 +44,8 @@ export class PatchLod {
   /** Distance up to which the collision resolution is drawn. */
   readonly near: number;
   readonly morphStart = 0.8;
+  /** Tangent of the height of the sun above the horizon. Only slopes that turn away from the sun cast the shadow of the ground, and what is nowhere as steep as this has none. */
+  rise = 0;
   /** Patches per shadow step, see `shadowCount`. */
   private readonly shadowEnd = new Int32Array(SHADOW_STEPS.length);
   private readonly shadowTmp: Float32Array[] = SHADOW_STEPS.map(() => new Float32Array(MAX_PATCHES * 4));
@@ -181,6 +183,8 @@ export class PatchLod {
       const a = this.lists[v], o = this.count[v]++ * 4;
       a[o] = x; a[o + 1] = z; a[o + 2] = step; a[o + 3] = level;
     }
+    // Heights differ by at most y1 - y0 along both legs of a triangle
+    if ((y1 - y0) * Math.SQRT2 < this.rise * cell * step) return;
     for (let k = 0; k < SHADOW_STEPS.length; k++) if (flat <= SHADOW_STEPS[k]) {
       const o = this.shadowN[k]++ * 4, t = this.shadowTmp[k];
       if (o < t.length) { t[o] = x; t[o + 1] = z; t[o + 2] = step; t[o + 3] = level; } else this.shadowN[k]--;

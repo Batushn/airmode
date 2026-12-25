@@ -45,10 +45,11 @@ function shapeAlpha(g: G, c: Cell, f: (u: number, v: number, x: number, y: numbe
 export function field(seed: number, n: number): (u: number, v: number) => number {
   const r = mulberry(seed), a = Float32Array.from({ length: n * n }, () => r());
   return (u, v) => {
-    const x = ((u % 1) + 1) % 1 * n, y = ((v % 1) + 1) % 1 * n, i = Math.floor(x), j = Math.floor(y);
+    // Millions of calls while the first map loads: no remainders of fractions, they take longer than all the rest.
+    const x = (u - Math.floor(u)) * n, y = (v - Math.floor(v)) * n, i = Math.min(n - 1, Math.floor(x)), j = Math.min(n - 1, Math.floor(y));
     let fx = x - i, fy = y - j;
     fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    const i1 = (i + 1) % n, j1 = (j + 1) % n, p = j * n, q = j1 * n;
+    const i1 = i + 1 < n ? i + 1 : 0, p = j * n, q = j + 1 < n ? p + n : 0;
     return (a[p + i] * (1 - fx) + a[p + i1] * fx) * (1 - fy) + (a[q + i] * (1 - fx) + a[q + i1] * fx) * fy;
   };
 }

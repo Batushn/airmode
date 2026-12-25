@@ -157,7 +157,8 @@ class ChaseCamera {
       if (this.way < 0.98) this.at.lerp(a, ease(dt, 0.03));
     }
     pos.copy(this.at);
-    c.copy(s.pos).addScaledVector(s.vel, 0.05);
+    // The lead ends at a quarter of the distance: a punch at 30 m/s would otherwise push the drone out of the picture.
+    c.copy(s.pos).addScaledVector(s.vel, Math.min(0.05, 0.25 * dist / Math.max(s.vel.length(), 1e-3)));
     c.y += reach * 0.1;
     if (this.fresh) this.look.copy(c); else { this.look.add(this.moved); this.look.lerp(c, ease(dt, 0.08)); }
     quat.copy(this.track.aim(a.copy(this.look).sub(pos), dt, 0, 0.12));

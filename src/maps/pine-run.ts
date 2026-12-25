@@ -150,19 +150,19 @@ function along(line: readonly XZ[], from: XZ, to: XZ, h: number, step = 9): Vec3
 }
 const onBridge: Vec3 = [COVERED[0], DECK + 1.4, COVERED[1]];
 const single: CourseDef = {
-  id: 'single', name: L('Single track', 'Tek patika'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 152, silver: 114, gold: 94.6, author: 84.5 },
+  id: 'single', name: L('Single track', 'Tek patika'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 150, silver: 112.5, gold: 93.1, author: 83.2 },
   gates: [{ object: 'arch', kind: 'finish' }, { object: 'e2' }, { object: 'tower' }, { object: 'e4' }, { object: 'e5' }, { object: 'bridge' }, { object: 'e7' }, { object: 'e8' }, { object: 'e9' }, { object: 'e10' }],
   line: [[4, 3.9, 44], [3.6, 2.4, 22], [3, 1.6, -6], ...along(EAST, [2, -36], [78, 4], 1.5), onBridge, ...along(EAST, [65, 24], [4, 64], 1.5)],
 };
 /** Middle of the open cab on top of the lookout. */
 const CAB: Vec3 = [TOWER.x, r2(ground(TOWER.x, TOWER.z) + TOWER.height + 1.8), TOWER.z];
 const watch: CourseDef = {
-  id: 'watch', name: L('Fire watch', 'Yangın nöbeti'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 63, silver: 47, gold: 39, author: 35 },
+  id: 'watch', name: L('Fire watch', 'Yangın nöbeti'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 47, silver: 35, gold: 29.1, author: 26 },
   gates: [{ object: 'arch', kind: 'finish' }, { pos: CAB, rot: [0, 180 - towerHeading, 0], size: [3.8, 1.45] }, { object: 'w3' }, { object: 'w4' }, { pos: [YARD.x, r2(ground(YARD.x, YARD.z) + 1.5), YARD.z], rot: [0, -headingAt(TRAIL_WEST, [YARD.x, YARD.z]), 0], size: [4.4, 2.8], kind: 'checkpoint' }, { object: 'w6' }, { object: 'w7' }, { object: 'w8' }],
   line: [[4, 3.9, 44], [8, 5, 18], [24, 14, -8], [46, 28, -32], [58, 38, -52], [53, 42, -70], [40, 43, -68], CAB, [13, 42.8, -56.5], [0, 37, -54.5], [-13, 25, -60], [-25, 12, -68], ...along(WEST, [-38, -74], [-68, -78.6], 1.6), [FOOTLOG[0], 5.35, FOOTLOG[1]], ...along(WEST, [-94, -53], [-9, 54], 1.6)],
 };
 const brook: CourseDef = {
-  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 55, silver: 41.5, gold: 34.3, author: 30.6 },
+  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 55.5, silver: 41.5, gold: 34.3, author: 30.6 },
   gates: [{ object: 'b1' }, { object: 'footbridge' }, { object: 'fallen1' }, { object: 'b4' }, { object: 'fallen2' }, { object: 'bridge', opening: 1 }, { object: 'b7' }, { object: 'b8' }, { object: 'b9' }, { object: 'e9' }, { object: 'e10' }, { object: 'arch', kind: 'finish' }],
   line: [...along(BROOK, [-97, -80], [112, 40], 1.4), [119, 2.6, 52], ...along(SOUTH, [121, 60], [70, 103], 1.5), ...along(EAST, [54, 101], [4, 50], 1.5)],
 };
@@ -205,7 +205,7 @@ const map: MapDef = {
   bounds: { radius: 165, ceiling: 110 },
   probe: { min: [58, 0, -2], max: [86, 9, 26], cell: 1.6 },
   drone: 'race-5',
-  thumb: { pos: [13, 3, 40], yaw: 0, pitch: 8, fov: 62 },
+  thumb: { pos: [8, 1.7, 24], yaw: -36, pitch: 6, fov: 68 },
 };
 export { ground };
 export default map;

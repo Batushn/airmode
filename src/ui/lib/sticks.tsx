@@ -14,15 +14,17 @@ export interface SticksProps {
   focus?: (keyof Sticks)[];
   label: string;
   trail?: boolean;
+  /** Opacity of the dark ground, 0..1. */
+  plate?: number;
   class?: string;
 }
 
 /** Position of an axis on its gimbal: + is right and up. Throttle rests at the bottom. */
 const place = (s: StickSource, axis: keyof Sticks) => (axis === 'throttle' ? s.throttle * 2 - 1 : s[axis]);
 
-export function StickView({ read, mode = 2, target, focus, label, trail = true, class: cls }: SticksProps) {
+export function StickView({ read, mode = 2, target, focus, label, trail = true, plate = .5, class: cls }: SticksProps) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const props = useRef({ read, mode, target, focus, trail }); props.current = { read, mode, target, focus, trail };
+  const props = useRef({ read, mode, target, focus, trail, plate }); props.current = { read, mode, target, focus, trail, plate };
   useEffect(() => {
     const c = ref.current!, g = c.getContext('2d')!;
     const css = getComputedStyle(c), yellow = css.getPropertyValue('--yellow').trim(), blue = css.getPropertyValue('--blue').trim();
@@ -45,7 +47,7 @@ export function StickView({ read, mode = 2, target, focus, label, trail = true, 
       if (s) { for (let i = 0; i < 4; i++) hist[head * 4 + i] = place(s, axes[i]!); head = (head + 1) % 24; filled = Math.min(24, filled + 1); }
       for (const k of [0, 1]) {
         const x = Math.round(x0 + k * (side + gap)) + px / 2, y = Math.round(y0) + px / 2, cx = x + side / 2, cy = y + side / 2;
-        g.fillStyle = 'rgb(17 23 26 / .5)'; g.beginPath(); g.roundRect(x, y, side, side, side * .07); g.fill();
+        g.fillStyle = `rgb(17 23 26 / ${p.plate})`; g.beginPath(); g.roundRect(x, y, side, side, side * .07); g.fill();
         g.strokeStyle = 'rgb(255 255 255 / .38)'; g.lineWidth = Math.max(px, 1); g.stroke();
         // graduation on both axes
         g.strokeStyle = 'rgb(255 255 255 / .34)'; g.lineWidth = px; g.beginPath();

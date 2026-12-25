@@ -107,8 +107,8 @@ export function CameraSetup({ drone }: { drone: DroneConfig }) {
 // ───────────────────────── prop direction
 
 function Spin({ out }: { out: boolean }) {
-  // Motors in Betaflight order: rear right, front right, rear left, front left.
-  const m: [number, number, boolean][] = [[72, 76, out], [72, 24, !out], [28, 76, !out], [28, 24, out]];
+  // Motors in Betaflight order: rear right, front right, rear left, front left. The flag is clockwise seen from above.
+  const m: [number, number, boolean][] = [[72, 76, !out], [72, 24, out], [28, 76, out], [28, 24, !out]];
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true">
       <path class="arm" d="M28 24 72 76M72 24 28 76" /><rect class="hull" x="42" y="32" width="16" height="38" rx="3" /><path class="nose" d="M50 21l5 7H45z" />

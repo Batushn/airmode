@@ -9,7 +9,7 @@
 import { installApp } from '../core/app';
 import { GRAPHICS_PRESETS } from '../core/defaults';
 import { L } from '../core/i18n';
-import { go, loadStore, route, settings, userMaps, saveMap, type Screen } from '../core/store';
+import { go, loadStore, paused, route, settings, userMaps, saveMap, type Screen } from '../core/store';
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
 import '../core/analysis/markers';
 import { GameAudio } from '../audio/index';
@@ -36,7 +36,7 @@ export interface BootOptions {
   query?: string;
 }
 /** Hooks for scripted checks. */
-const expose = window as unknown as { __app: App; __ready: boolean };
+const expose = window as unknown as { __app?: App; __ready: boolean };
 
 const el = <T extends HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
@@ -48,7 +48,8 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
   const canvas = el<HTMLCanvasElement>('scene'), osdCanvas = el<HTMLCanvasElement>('osd');
   const query = new URLSearchParams(o.query ?? location.search);
   // The game listens to keys before the interface does: Escape in flight belongs to the pilot.
-  const input = new Input(settings.value.controls);
+  // Over the result, in a replay and in photo mode keys and buttons work the interface.
+  const input = new Input(settings.value.controls, { flying: () => route.peek().screen === 'game' && !paused.peek() && !hud.photo.peek() && !hud.result.peek() && !expose.__app?.replayer });
   mountUi(el('ui'));
   try {
     bootProgress(0.1, L('Loading physics and graphics', 'Fizik ve grafikler yükleniyor'));
@@ -129,7 +130,8 @@ async function editor(app: App, map: MapDef | null) {
 
 async function follow(app: App, query: URLSearchParams): Promise<void> {
   const interrupted = App.interrupted();
-  if (interrupted) { await launch(interrupted); toast(L('The graphics driver restarted. Your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı. Uçuşun baştan başlıyor.'), { kind: 'warn' }); return; }
+  if (interrupted?.flight) { await launch(interrupted.flight); toast(L('The graphics driver restarted. Your flight starts again.', 'Ekran kartı sürücüsü yeniden başladı. Uçuşun baştan başlıyor.'), { kind: 'warn' }); return; }
+  if (interrupted) toast(L('The graphics card gave up and AIRMODE started again. A lower quality under Settings, Graphics helps when this comes back.', 'Ekran kartı pes etti, AIRMODE yeniden başladı. Tekrarlarsa Ayarlar, Grafik bölümünden kaliteyi düşür.'), { kind: 'warn', time: 9000 });
   if (location.hash.includes('map=')) { if (await openShared()) return; }
 
   const id = query.get('map');

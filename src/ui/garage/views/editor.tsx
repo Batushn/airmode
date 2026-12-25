@@ -31,7 +31,7 @@ function asleep(d: DroneConfig, k: ParamKey): boolean {
 /** Sliders over the full range of the schema would leave the useful part a few pixels wide. */
 const REACH: Partial<Record<ParamKey, number>> = { 'fc.f_roll': 300, 'fc.f_pitch': 300, 'fc.f_yaw': 300, 'fc.d_roll': 120, 'fc.d_pitch': 120, 'fc.d_yaw': 120, 'fc.d_max_roll': 120, 'fc.d_max_pitch': 120, 'fc.d_max_yaw': 120, 'fc.p_roll': 150, 'fc.p_pitch': 150, 'fc.p_yaw': 150, 'fc.dterm_lpf1_dyn_min': 300, 'fc.dterm_lpf1_dyn_max': 500, 'fc.dterm_lpf1_static_hz': 300, 'fc.dterm_lpf2_hz': 400, 'fc.horizon_delay_ms': 2000, 'fc.dyn_idle_min_rpm': 100 };
 
-export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: ParamInfo; /** Tab name, in search results */ where?: string; /** The group already explains it */ terse?: boolean }) {
+export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: ParamInfo; /** Tab and group, in search results */ where?: string; /** The group already explains it */ terse?: boolean }) {
   const v = valueIn(drone, p.key), def = hardwareDefault(drone, p.key), was = opened.value ? valueIn(opened.value, p.key) : v, changed = changedKeys.value.has(p.key), off = asleep(drone, p.key);
   // The three numbers of a rate curve mean something else in every rate system.
   const m = /^rates\.(rc|super|expo)_/.exec(p.key), rate = m && RATE_FIELDS[Math.round(valueIn(drone, 'rates.type'))]?.[m[1] as 'rc' | 'super' | 'expo'];
@@ -77,11 +77,12 @@ export function searchParams(q: string): ParamInfo[] {
   const score = (p: ParamInfo) => { const name = fold(`${p.label.en} ${p.label.tr} ${p.group.en} ${p.group.tr} ${CLI_NAME.get(p.key) ?? ''} ${p.key}`.replace(/[_.]/g, ' ')), text = fold(`${p.help.en} ${p.help.tr}`); let s = 0; for (const w of words) { if (name.includes(w)) s += name.split(' ').some((x) => x.startsWith(w)) ? 3 : 2; else if (text.includes(w)) s += 1; else return 0; } return s; };
   return [...PARAMS.values()].map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.p).slice(0, 40);
 }
-const nameOfTab = (p: ParamInfo) => t(TABS.find((x) => x.id === p.tab)!.label);
+/** Where a value lives. "Type" or "Cutoff" say nothing without their group, the three axes carry it in their name already. */
+const placeOf = (p: ParamInfo) => { const tab = t(TABS.find((x) => x.id === p.tab)!.label), group = t(p.group); return p.axis || group === tab ? tab : `${tab}, ${group}`; };
 /** Everything that is not where it was, and everything that is not the Betaflight default. */
 export function ChangedList({ drone }: { drone: DroneConfig }) {
   const now = [...changedKeys.value].map((k) => PARAMS.get(k)).filter((p) => p !== undefined), rest = [...PARAMS.values()].filter((p) => !changedKeys.value.has(p.key) && Math.abs(valueIn(drone, p.key) - hardwareDefault(drone, p.key)) > 1e-9);
-  const group = (title: string, list: ParamInfo[]) => list.length > 0 && <section class="g-group-tune"><h3>{title}</h3>{list.map((p) => <ParamRow key={p.key} drone={drone} p={p} where={nameOfTab(p)} terse />)}</section>;
+  const group = (title: string, list: ParamInfo[]) => list.length > 0 && <section class="g-group-tune"><h3>{title}</h3>{list.map((p) => <ParamRow key={p.key} drone={drone} p={p} where={placeOf(p)} terse />)}</section>;
   return (
     <div class="g-rows-tune">
       {!now.length && <p class="g-intro">{t(L('Nothing changed since you opened this drone.', 'Bu drone’u açtığından beri bir şey değişmedi.'))}</p>}
@@ -94,8 +95,8 @@ export function SearchResults({ drone, query }: { drone: DroneConfig; query: str
   const hits = searchParams(query);
   return (
     <div class="g-rows-tune">
-      <p class="g-intro">{hits.length ? t(L('{n} settings for "{q}"', '"{q}" için {n} ayar'), { n: hits.length, q: query.trim() }) : t(L('Nothing is called "{q}". Try the name from the Betaflight CLI, or a word like bounce.', '"{q}" adında bir şey yok. Betaflight CLI adını veya "seker" gibi bir kelimeyi dene.'), { q: query.trim() })}</p>
-      <section class="g-group-tune">{hits.map((p) => <ParamRow key={p.key} drone={drone} p={p} where={nameOfTab(p)} />)}</section>
+      <p class="g-intro">{hits.length ? t(L('{n} settings for “{q}”', '“{q}” için {n} ayar'), { n: hits.length, q: query.trim() }) : t(L('Nothing is called “{q}”. Try the name from the Betaflight CLI, or a word like bounce.', '“{q}” adında bir şey yok. Betaflight CLI adını veya “seker” gibi bir kelimeyi dene.'), { q: query.trim() })}</p>
+      <section class="g-group-tune">{hits.map((p) => <ParamRow key={p.key} drone={drone} p={p} where={placeOf(p)} />)}</section>
     </div>
   );
 }

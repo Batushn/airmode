@@ -80,7 +80,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
           title: { en: `${cap(n.en)} D up ${pct}%`, tr: `${n.tr} D %${pct} yukarı` },
           text: {
             en: `Overshoot of ${os}% on ${n.en}: after a flick the quad goes past the target and swings back. More D brakes it. Check motor temperature after the next pack.`,
-            tr: `${cap(n.tr_at)} %${os} aşım var: sert bir stick hareketinden sonra drone hedefi geçip geri sallanıyor. Daha fazla D onu frenler. Bir sonraki pilden sonra motor sıcaklığına bak.`,
+            tr: `${cap(n.tr_at)} %${os} aşım var: sert bir stick hareketinden sonra drone hedefi geçip geri sallanıyor. Daha fazla D onu frenler. Bir sonraki bataryadan sonra motor sıcaklığına bak.`,
           },
           changes: list(scaled(D, 1 + pct / 100), scaled(DMAX, 1 + pct / 100)),
         });

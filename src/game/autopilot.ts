@@ -398,8 +398,9 @@ export class Autopilot {
     lineAt(profile.thrust, line, ahead, f0).normalize();
     lineAt(profile.thrust, line, ahead + step, f1).normalize();
     turn.crossVectors(f0, f1).multiplyScalar(Math.max(0, along) / step).clampLength(0, limits.turn * 1.3);
-    // Too high: let it fall, but do not turn over for it. Only a line that is flown inverted by plan may do that.
-    if (f0.y > 0.15) force.y = Math.max(force.y, 0.35 * G);
+    // Too high: let it fall, but do not turn over for it. Only a line that is flown inverted by plan may do that. The speed profile plans crests
+    // with as little lift (0.2 g): with more of it here the craft would sail over every crest and miss the gate behind it.
+    if (f0.y > 0.15) force.y = Math.max(force.y, 0.2 * G);
     // What the air does by itself is taken off, at most for the planned speed: a craft that is too fast may well be slowed down by it.
     if (this.craft.topDrag > 0) this.craft.solveThrust(force, tmpA.copy(vel).clampLength(0, refSpeed + 1), this.axis);
     else force.addScaledVector(tan, this.craft.dragAt(Math.min(refSpeed, v), 0));

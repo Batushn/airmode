@@ -98,7 +98,7 @@ describe('iron bridge', () => {
       const drone = PRESETS.find((x) => x.id === course.drone)!, p = toSimParams(drone), w = map.env.wind!;
       p[P['env.wind_x']] = w.x; p[P['env.wind_z']] = w.z; p[P['env.turbulence']] = w.turbulence; p[P['env.gust']] = w.gust;
       sim.setParams(p);
-      const { pos: [x, y, z], yaw, snap } = map.spawns[course.id === 'cable' ? 0 : 1]!, top = (snap ? ground(x, z) : 0) + y + 1, floor = top - sim.raycast([x, top, z], [0, -1, 0], 12)!.t;
+      const { pos: [x, y, z], yaw, snap } = map.spawns[course.id === 'cable' ? 2 : 1]!, top = (snap ? ground(x, z) : 0) + y + 1, floor = top - sim.raycast([x, top, z], [0, -1, 0], 12)!.t;
       const spawn = { pos: new THREE.Vector3(x, floor - p[P['col.body_bottom']]! + 0.012, z), quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180) };
       for (const level of levels) {
         const r = flyCourse(sim, p, new CraftModel(sim, p), course, gates[i]!, { level, spawn, drone, map: map.id, clear }), at = [S.px, S.py, S.pz].map((k) => sim.state[k]!.toFixed(1)).join(' ');

@@ -58,10 +58,14 @@ export const glyph = (c: string): { w: number; s: readonly Stroke[] } | undefine
 
 const SPACE = 2.6;
 const GAP = 1.75;
+const KERN: Record<string, number> = { LT: 1.5, LY: 1.4, LV: 1.3, LW: 0.8, TA: 0.7, AT: 0.7, AV: 0.9, VA: 0.9, AY: 0.8, YA: 0.8, FA: 0.6, PA: 0.6, TJ: 0.7, VO: 0.3, OV: 0.3, YO: 0.4, OY: 0.4, '74': 0.6, '71': 0.4 };
+/** Distance from the origin of a letter to the next one. */
+export const advance = (ch: string, next: string | undefined): number => (ch === ' ' ? SPACE : (GLYPHS[ch]?.w ?? 3) + GAP - (KERN[ch + (next ?? '')] ?? 0));
 /** Width of a text in units of its height. */
 export function textWidth(s: string, weight = 1.1): number {
   let w = 0;
-  for (const c of s.toUpperCase()) w += c === ' ' ? SPACE : (GLYPHS[c]?.w ?? 3) + GAP;
+  const t = s.toUpperCase();
+  for (let i = 0; i < t.length; i++) w += advance(t[i]!, t[i + 1]);
   return Math.max(0, w - GAP + weight) / (6 + weight);
 }
 /** Text with cap height `h`, x, y = left/centre/right of the vertical middle. */
@@ -79,8 +83,10 @@ export function text(c: C, s: string, x: number, y: number, h: number, o: { alig
   c.lineJoin = 'miter';
   c.miterLimit = 2.2;
   c.lineCap = 'butt';
-  for (const ch of s.toUpperCase()) {
-    if (ch === ' ') { c.translate(SPACE, 0); continue; }
+  const letters = s.toUpperCase();
+  for (let n = 0; n < letters.length; n++) {
+    const ch = letters[n]!, step = advance(ch, letters[n + 1]);
+    if (ch === ' ') { c.translate(step, 0); continue; }
     const g = GLYPHS[ch] ?? GLYPHS['-']!;
     c.beginPath();
     for (const st of g.s) st.forEach((p, i) => {
@@ -90,7 +96,7 @@ export function text(c: C, s: string, x: number, y: number, h: number, o: { alig
       if (i === 0) c.moveTo(p[0] + ext[0]!, p[1] + ext[1]!); else c.lineTo(p[0] + ext[0]!, p[1] + ext[1]!);
     });
     c.stroke();
-    c.translate(g.w + GAP, 0);
+    c.translate(step, 0);
   }
   c.restore();
 }
@@ -315,18 +321,35 @@ function release(ctx: PrefabContext): void {
   textures.clear();
   shared.clear();
 }
+const texturesOf = (m: THREE.Material): THREE.Texture[] => Object.values(m).filter((v): v is THREE.Texture => v instanceof THREE.Texture);
+/** Frees prints of colours and numbers that were tried in the editor and dropped again. Small tiling pictures stay. */
+function trim(ctx: PrefabContext, used: ReadonlySet<THREE.Material>): void {
+  const mats = perContext.get(ctx);
+  if (!mats) return;
+  for (const [key, m] of mats) {
+    if (used.has(m)) continue;
+    for (const t of texturesOf(m)) if (!shared.has(t)) t.dispose();
+    m.dispose();
+    mats.delete(key);
+  }
+  const live = new Set([...perContext.values()].flatMap((l) => [...l.values()].flatMap(texturesOf)));
+  for (const [key, t] of textures) if (t.wrapS === THREE.ClampToEdgeWrapping && !live.has(t)) { t.dispose(); textures.delete(key); shared.delete(t); }
+}
 /** Materials a prefab makes itself, one per key and world. They run through the world patch like all others. */
 export function custom<T extends THREE.Material>(ctx: PrefabContext, key: string, make: () => T, o: { wind?: boolean } = {}): T {
   let m = perContext.get(ctx);
   if (!m) {
     perContext.set(ctx, (m = new Map()));
-    (ctx as Partial<WorldPrefabContext>).onDispose?.(() => release(ctx));
+    const w = ctx as Partial<WorldPrefabContext>;
+    w.onDispose?.(() => release(ctx));
+    w.onTrim?.((used) => trim(ctx, used));
   }
   const hit = m.get(key);
   if (hit) return hit as T;
   let mat = make();
   mat.name = `race ${key}`;
   if (ctx.patch) mat = ctx.patch(mat, o);
+  mat.userData.sways = o.wind === true;
   m.set(key, mat);
   return mat;
 }

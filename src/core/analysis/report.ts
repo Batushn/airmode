@@ -23,7 +23,7 @@ export interface AxisReport {
   filterDelayMs: number | null;
   /** RMS of setpoint minus gyro over the whole flight, deg/s */
   tracking: number;
-  /** RMS of the slow error (under 5 Hz) while the stick rests, deg/s */
+  /** How fast the quad turns away while the stick rests, deg/s: size of the mean error of every rest */
   drift: number;
   propwash: { rms: number; calm: number; score: number };
   /** Noise at fixed frequencies: frame and screws */
@@ -110,23 +110,26 @@ export function analysisMask(log: FlightLog): Uint8Array {
 function lowpass(x: Float32Array, hz: number, f: number): Float32Array {
   const k = 1 - Math.exp((-2 * Math.PI * f) / hz);
   const out = new Float32Array(x.length);
-  let a = x[0];
-  let b = x[0];
   // forward and backward: no phase shift
+  let a = x[0];
   for (let i = 0; i < x.length; i++) { a += k * (x[i] - a); out[i] = a; }
-  b = out[x.length - 1];
-  for (let i = x.length - 1; i >= 0; i--) { b += k * (out[i] - b); out[i] = b; }
+  for (let i = x.length - 1; i >= 0; i--) { a += k * (out[i] - a); out[i] = a; }
   return out;
 }
 
-/** Fixed frequencies of the frame: those that ring by themselves, and those that ring when the motors pass them. */
-function resonances(o: OrderAnalysis, raw: Spectrum, f1: number): Peak[] {
-  const out = peaks(o.residual, NOISE_HZ, f1, 6, 3);
-  for (const d of drivenPeaks(o, NOISE_HZ, f1).slice(0, 2)) {
-    if (out.some((p) => Math.abs(p.hz / d.hz - 1) < 0.08)) continue;
-    out.push({ hz: d.hz, prominence: d.prominence, db: toDb(raw.psd[Math.round(d.hz / raw.df)]), rms: bandRms(raw, d.hz * 0.9, d.hz * 1.1) });
+/** Adds the frequency at which the frame answers to the motors. It is too well hidden under their noise for the fixed peaks of the residual. */
+function addFrame(axes: AxisReport[], f1: number): void {
+  const own = axes.slice(0, 2).filter((x) => x.orders && x.raw);
+  const orders = own.map((x) => x.orders!);
+  if (!orders.length) return;
+  // Slower than the motors usually turn there are only a few quick passes, too few to tell a resonance from chance.
+  const [d] = drivenPeaks(orders, Math.max(NOISE_HZ, 0.75 * orders[0].range[0]), f1, 1.8);
+  if (!d) return;
+  for (const x of own) {
+    if (x.resonances.some((p) => Math.abs(p.hz / d.hz - 1) < 0.1)) continue;
+    x.resonances.push({ hz: d.hz, prominence: d.prominence, db: toDb(x.raw!.psd[Math.round(d.hz / x.raw!.df)]), rms: bandRms(x.raw!, d.hz * 0.92, d.hz * 1.08) });
+    x.resonances.sort((a, b) => b.rms - a.rms);
   }
-  return out.sort((a, b) => b.rms - a.rms);
 }
 
 export function analyse(log: FlightLog): Report {
@@ -150,13 +153,14 @@ export function analyse(log: FlightLog): Report {
     const err = new Float32Array(n);
     let sq = 0;
     for (let i = 0; i < n; i++) { err[i] = sp[i] - gy[i]; if (mask[i]) sq += err[i] * err[i]; }
-    const slow = lowpass(err, hz, 5);
-    let ds = 0;
-    let dn = 0;
-    const need = Math.round(0.3 * hz);
-    for (let i = 0, rest = 0; i < n; i++) {
-      rest = Math.abs(sp[i]) < 15 && calm[i] ? rest + 1 : 0;
-      if (rest > need) { ds += slow[i] * slow[i]; dn++; }
+    // Every rest of the stick counts with its mean: what shakes to and fro in there is not for the I term to cure.
+    let drift = 0;
+    let rested = 0;
+    const settle = Math.round(0.3 * hz);
+    for (let i = 0, rest = 0, sum = 0; i <= n; i++) {
+      if (i < n && Math.abs(sp[i]) < 15 && calm[i]) { if (++rest > settle) sum += err[i]; continue; }
+      if (rest > settle + 0.25 * hz) { drift += Math.abs(sum); rested += rest - settle; }
+      rest = sum = 0;
     }
     let wash = 0;
     let washN = 0;
@@ -182,13 +186,15 @@ export function analyse(log: FlightLog): Report {
       dNoise: dS ? bandRms(dS, NOISE_HZ, top) / 10 : 0,
       filterDelayMs: raw ? phaseDelay(raw, gy, hz, 8, 60, mask)?.ms ?? null : null,
       tracking: fly ? Math.sqrt(sq / fly) : 0,
-      drift: dn > hz * 0.5 ? Math.sqrt(ds / dn) : 0,
+      drift: rested > hz * 0.5 ? drift / rested : 0,
       propwash: { rms: washRms, calm: bandRms(welch(err, hz, 4, calm), f0, f1), score: washN ? washScore(washRms) : 100 },
-      resonances: order && rawS ? resonances(order, rawS, Math.min(600, top * 0.95)) : [],
+      // What makes up less than a tenth of the noise is a ripple in the floor.
+      resonances: order ? peaks(order.residual, NOISE_HZ, Math.min(600, top * 0.95), 6, 3).filter((p) => p.rms > 0.1 * noiseRaw) : [],
       orders: order,
     };
   };
   const axes: Report['axes'] = [axis(0), axis(1), axis(2)];
+  addFrame(axes, Math.min(600, hz * 0.475));
   const counted = chops.filter((t) => Math.round(t * hz) + washLen <= n).length;
   return {
     hz, duration: n / hz, flight: fly / hz, axes, chops,

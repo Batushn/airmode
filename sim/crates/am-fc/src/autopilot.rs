@@ -58,8 +58,6 @@ pub struct NavInput {
     pub armed: bool,
     pub alt_hold: bool,
     pub pos_hold: bool,
-    /// False while the sticks hold failsafe values.
-    pub sticks_live: bool,
     pub throttle_stick: f32,
     pub height: f32,
     pub climb: f32,
@@ -96,6 +94,8 @@ pub struct Autopilot {
     hover: f32,
     collective: f32,
     learned_hover: Option<f32>,
+    /// Seconds of flight in the estimate, weighted, up to its memory.
+    hover_weight: f32,
 
     pos_active: bool,
     sticks_active: bool,
@@ -151,6 +151,7 @@ impl Autopilot {
     fn learn_hover(&mut self, dt: f32, c: &NavInput) {
         if !c.armed {
             self.learned_hover = None;
+            self.hover_weight = 0.0;
             self.collective = 0.0;
             return;
         }
@@ -161,8 +162,11 @@ impl Autopilot {
         let hover = self.collective * c.load.powf(-1.0 / THRUST_EXPONENT);
         // the closer to a hover, the less the exponent matters
         let trust = c.load.min(1.0 / c.load);
+        let weight = dt * trust * trust;
+        // a plain mean at first: the samples of the motors spinning up must not outlive the better ones that follow
+        self.hover_weight = (self.hover_weight + weight).min(HOVER_LEARN_S);
         let known = self.learned_hover.unwrap_or(hover);
-        self.learned_hover = Some(known + (hover - known) * (dt / HOVER_LEARN_S).min(1.0) * trust * trust);
+        self.learned_hover = Some(known + (hover - known) * (weight / self.hover_weight).min(1.0));
     }
 
     fn altitude(&mut self, dt: f32, c: &NavInput, rc: &Rc) {
@@ -183,7 +187,7 @@ impl Autopilot {
 
         // the stick asks for a climb rate outside a deadband around the hover throttle
         let mut factor = 0.0;
-        if c.sticks_live && c.throttle_stick >= MIN_CHECK {
+        if c.throttle_stick >= MIN_CHECK {
             let hover = self.hover / 1000.0;
             let (low, high) = (hover * (1.0 - ALT_DEADBAND), hover + ALT_DEADBAND * (1.0 - hover));
             let t = rc.throttle();
@@ -262,7 +266,7 @@ impl Autopilot {
             }
             self.start_braking(c);
         }
-        let sticks = c.sticks_live && (rc.deflection(0).abs() > POS_STICK_DEADBAND || rc.deflection(1).abs() > POS_STICK_DEADBAND);
+        let sticks = rc.deflection(0).abs() > POS_STICK_DEADBAND || rc.deflection(1).abs() > POS_STICK_DEADBAND;
         if sticks && !self.sticks_active {
             self.error = [0.0; 2];
             self.braking.active = false;
@@ -328,7 +332,7 @@ impl Autopilot {
 
     /// `updateYawControl()`: keeps the nose where the pilot left it.
     fn hold_heading(&mut self, dt: f32, c: &NavInput, rc: &Rc) {
-        let steering = c.sticks_live && rc.command(YAW).abs() >= YAW_STICK_DEADBAND;
+        let steering = rc.command(YAW).abs() >= YAW_STICK_DEADBAND;
         let target = match self.yaw_target {
             Some(t) if !steering => t,
             _ => c.heading,

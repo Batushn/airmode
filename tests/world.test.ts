@@ -6,7 +6,8 @@ import { composeMatrix, gateCrossed, resolveCourse } from '../src/world/gates';
 import { InstanceSystem } from '../src/world/instancing';
 import { rng } from '../src/world/prefabs/context';
 import { RACE_PREFABS } from '../src/world/prefabs/race/index';
-import { protoKey, resolveParams } from '../src/world/prefabs/registry';
+import { buildWorld } from '../src/world/build';
+import { protoKey, registerPrefabs, resolveParams } from '../src/world/prefabs/registry';
 import { keepOutOf, scatter, type Ground } from '../src/world/scatter';
 import { readMap, validateMap } from '../src/world/validate';
 
@@ -60,9 +61,10 @@ describe('race prefabs', () => {
         expect((nor.array as Float32Array).every(Number.isFinite), `${label} normals`).toBe(true);
         for (const a of Object.values(p.geometry.attributes)) expect(a.count, label).toBe(pos.count);
         expect(p.geometry.index, label).toBeTruthy();
-        let bad = 0, all = 0;
+        let bad = 0, all = 0, top = 0;
+        for (const i of p.geometry.index!.array) top = Math.max(top, i);
+        expect(top, `${label} index`).toBeLessThan(pos.count);
         each(p.geometry, (a, b, c) => {
-          expect(Math.max(a, b, c)).toBeLessThan(pos.count);
           v[0]!.fromBufferAttribute(pos, a); v[1]!.fromBufferAttribute(pos, b); v[2]!.fromBufferAttribute(pos, c);
           f.subVectors(v[1]!, v[0]!).cross(e.subVectors(v[2]!, v[0]!));
           if (f.length() < 1e-9) return;
@@ -205,5 +207,84 @@ describe('collision and instancing', () => {
   it('gives equal parameters one key', () => {
     const def = RACE_PREFABS.find((d) => d.id === 'cone')!;
     expect(protoKey('cone', resolveParams(def, {}))).toBe(protoKey('cone', resolveParams(def, { height: 0.5, junk: 3 } as never)));
+  });
+});
+
+describe('live world', () => {
+  registerPrefabs([{
+    id: 'test_swing', name: { en: 'Swing', tr: 'Salıncak' }, category: 'race',
+    params: [{ key: 'reach', type: 'number', default: 2, min: 1, max: 100, label: { en: 'Reach', tr: 'Uzanma' } }],
+    build: (c, p) => ({
+      parts: [{ geometry: box, material: c.plain({ color: '#808080' }), node: 0 }], bounds: new THREE.Box3(new THREE.Vector3(-3, 0, -1), new THREE.Vector3(3, 1, 1)),
+      colliders: [{ shape: 'box', pos: [0, 0.5, 0], half: [0.5, 0.5, 0.5], material: 'metal', node: 0 }, { shape: 'box', pos: [0, 0, 0], half: [0.1, 0.1, 0.1], material: 'metal' }],
+      nodes: [{ animate: (t, out) => { out.makeTranslation(Number(p.reach) * t, 0, 0); } }],
+      lights: [{ type: 'point', pos: [0, 1, 0], color: '#ff0000', intensity: 2, range: 5, realtime: true }],
+    }),
+  }]);
+  const setup = () => {
+    const c = ctx(), scene = new THREE.Scene(), calls = { lights: 0, dynamic: [] as { id: number; pos: number[]; vel: number[] }[], world: 0 };
+    const engine = {
+      scene, camera: new THREE.PerspectiveCamera(), size: new THREE.Vector2(1600, 900), settings: { quality: 'high', probes: false, view_distance: 1 }, assets: { texture: () => Promise.resolve({}), model: () => Promise.reject(new Error('none')) },
+      materials: { material: c.material, plain: c.plain, patch: (m: THREE.Material) => m, adopt: <T>(m: T) => m, trim: () => undefined },
+      setEnvironment: () => Promise.resolve(), setGround: () => undefined, setProbes: () => undefined, invalidateShadows: () => undefined, precompile: () => Promise.resolve(),
+      setLights: (l: unknown[]) => { calls.lights = l.length; },
+    };
+    const sim = { setWorld: () => { calls.world++; }, setDynamic: (id: number, pos: number[], _q: number[], vel: number[]) => { calls.dynamic.push({ id, pos: [...pos], vel: [...vel] }); } };
+    return { engine: engine as never, sim: sim as never, scene, calls };
+  };
+  const map = (): MapDef => ({
+    version: 1, id: 't', name: { en: 't', tr: 't' }, author: '', blurb: { en: '', tr: '' }, category: 'race', scale: 'normal', difficulty: 1, tags: [], env: { sky: 'noon_clouds' }, scatter: [], bounds: { radius: 60, ceiling: 40 },
+    objects: [{ id: 'a', prefab: 'gate_5ft', pos: [0, 0, 0] }, { id: 's', prefab: 'test_swing', pos: [10, 0, 0] }], spawns: [{ pos: [0, 1, 5], yaw: 90 }],
+    courses: [{ id: 'c', name: { en: 'c', tr: 'c' }, kind: 'race', laps: 1, gates: [{ object: 'a' }], medals: { bronze: 9, silver: 8, gold: 7, author: 6 } }],
+  });
+  const cam = new THREE.PerspectiveCamera();
+
+  it('builds, reports progress in both languages and moves bodies', async () => {
+    const { engine, sim, scene, calls } = setup(), seen: number[] = [];
+    const w = await buildWorld(map(), engine, sim, (p, l) => { seen.push(p); expect(l.en && l.tr).toBeTruthy(); });
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen.at(-1)).toBe(1);
+    expect(w.gates[0]).toHaveLength(1);
+    expect(w.spawns[0]!.pos.toArray()).toEqual([0, 1, 5]);
+    expect(calls.lights).toBe(1);
+    expect(calls.world).toBe(1);
+    w.update(0.01, 0, cam);
+    w.update(0.01, 0.01, cam);
+    const [first, second] = calls.dynamic;
+    expect(first!.vel).toEqual([0, 0, 0]);
+    expect(first!.pos[0]).toBeCloseTo(10);
+    expect(second!.vel[0]).toBeCloseTo(2);
+    w.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+  it('edits objects while it runs', async () => {
+    const { engine, sim, scene } = setup();
+    const w = await buildWorld(map(), engine, sim);
+    const start = w.instances.stats();
+    // a slider that is dragged: every value is a new shape, old ones are freed
+    for (let i = 1; i <= 60; i++) await w.updateObject({ id: 's', prefab: 'test_swing', pos: [10, 0, 0], params: { reach: i } });
+    expect(w.instances.stats().protos).toBeLessThan(start.protos + 20);
+    expect(w.instances.stats().objects).toBe(2);
+    // a group is pasted, one of it is deleted before its shape is ready, another one is changed
+    const all = Array.from({ length: 50 }, (_, i) => w.addObject({ id: `n${i}`, prefab: 'cone', pos: [i, 0, 20] }));
+    w.removeObject('n7');
+    all.push(w.updateObject({ id: 'n8', prefab: 'pylon', pos: [8, 0, 30] }));
+    await Promise.all(all);
+    expect(w.instances.stats().objects).toBe(2 + 49);
+    expect(w.objectBounds('n7')).toBeNull();
+    expect(w.objectBounds('n8')!.min.z).toBeGreaterThan(25);
+    expect(w.pick(new THREE.Ray(new THREE.Vector3(3, 9, 20), new THREE.Vector3(0, -1, 0)))).toBe('n3');
+    w.batch(() => { for (let i = 0; i < 50; i++) w.removeObject(`n${i}`); });
+    expect(w.instances.stats().objects).toBe(2);
+    expect(w.def.objects.map((o) => o.id)).toEqual(['a', 's']);
+    // gates follow their object at once
+    await w.updateObject({ id: 'a', prefab: 'gate_5ft', pos: [4, 0, 0] });
+    expect(w.gates[0]![0]!.matrix.elements[12]).toBeCloseTo(4);
+    // an edit that is still loading must not survive the world
+    const late = w.addObject({ id: 'late', prefab: 'hay_bale', pos: [0, 0, 0] });
+    w.dispose();
+    await late;
+    expect(w.objectBounds('late')).toBeNull();
+    expect(scene.children).toHaveLength(0);
   });
 });

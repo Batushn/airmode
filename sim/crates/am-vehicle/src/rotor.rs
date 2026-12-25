@@ -13,8 +13,12 @@ type Ring = [f32; NR];
 pub struct Airfoil {
     /// Lift curve slope per rad at low Mach.
     pub lift_slope: f32,
-    /// Zero lift angle, rad (negative for positive camber).
+    /// Zero lift angle at high Reynolds numbers, rad (negative for positive camber).
     pub alpha0: f32,
+    /// Reynolds number at which laminar separation has eaten half of the camber's lift.
+    pub re_camber: f32,
+    /// Pressure drag of that separation bubble once it covers the blade.
+    pub cd_bubble: f32,
     /// sin(alpha - alpha0) where half of the attached lift is lost, positive and negative side.
     pub stall_pos: f32,
     pub stall_neg: f32,
@@ -36,20 +40,25 @@ pub struct Airfoil {
 }
 
 pub const AIRFOIL: Airfoil = Airfoil {
-    lift_slope: 5.44,
-    alpha0: -0.069,
-    stall_pos: 0.253,
+    lift_slope: 5.41,
+    alpha0: -0.0886,
+    re_camber: 4.65e4,
+    cd_bubble: 0.024,
+    stall_pos: 0.276,
     stall_neg: 0.18,
-    cd_p: 0.0131,
-    cd_f: 2.66,
-    cd_lift: 0.029,
-    cl_ideal: 0.32,
-    cn_sep: 2.1,
+    cd_p: 0.0085,
+    cd_f: 2.16,
+    cd_lift: 0.0332,
+    cl_ideal: 0.179,
+    cn_sep: 1.85,
     stall_delay: 2.0,
     mach_dd: 0.62,
     wave: 3.0,
     washout: 0.004,
 };
+
+/// Mean thrust that recirculation through the disc costs in full vortex ring state, on top of what the raised inflow takes.
+const VRS_LOSS: f32 = 0.09;
 
 /// Air properties at the craft.
 #[derive(Clone, Copy, Debug)]
@@ -311,7 +320,9 @@ impl Rotor {
         let mut cd0 = [0.0f32; NR];
         let rough = if f.reversed { 1.8 } else { 1.0 };
         let cd_p = af.cd_p * rough + 0.06 * (1.0 - f.health);
-        let cd_f = af.cd_f * rough / (air.rho / air.mu * om.max(1.0 / b.radius)).sqrt();
+        let re = air.rho / air.mu * om.max(1.0 / b.radius);
+        let cd_f = af.cd_f * rough / re.sqrt();
+        let camber = af.re_camber * af.re_camber / (re * re);
         for i in 0..NR {
             let ur = om * b.r[i];
             // swirl of the slipstream, from the energy balance u_t * omega r = v (Vc + v)
@@ -321,10 +332,14 @@ impl Rotor {
             let sw = if sw < -lim { -lim } else { sw };
             ut0[i] = ur - sw;
             up0[i] = f.vc + self.v[i];
-            let tw = b.twist_load[i] * om * om;
+            // (Re_c / Re)^2, re_shape^4 = 1 / (r c)^2
+            let s2 = b.re_shape[i] * b.re_shape[i];
+            let lost = camber * s2 * s2;
+            let lost = lost / (1.0 + lost);
+            let tw = b.twist_load[i] * om * om + side * af.alpha0 * lost;
             sb[i] = s0[i] + c0[i] * tw;
             cb[i] = c0[i] - s0[i] * tw;
-            cd0[i] = cd_p + cd_f * b.re_shape[i];
+            cd0[i] = cd_p + cd_f * b.re_shape[i] + af.cd_bubble * lost;
         }
         // ---- blade element loop
         let hc = f.dc + self.vc1 - self.skew;
@@ -457,7 +472,7 @@ impl Rotor {
         let ram = b.duct * rho * b.disc_area() * vz.abs() * f.vt;
         let vrs_x = if self.vh > 0.1 { f.vc * thrust.signum() / self.vh } else { 0.0 };
         self.vrs = vrs_intensity(vrs_x as f64, (f.vt / (self.vh + 0.1)) as f64) as f32;
-        let lift = b.ct * f.boost;
+        let lift = b.ct * f.boost * (1.0 - VRS_LOSS * self.vrs);
         self.loads = Loads {
             thrust: (thrust + extra) * lift,
             torque: torque * b.cq,
@@ -468,5 +483,4 @@ impl Rotor {
         };
         self.loads
     }
-
 }

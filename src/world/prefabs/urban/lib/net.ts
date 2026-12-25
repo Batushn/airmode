@@ -7,7 +7,7 @@ import type { Build, Surf } from './build';
 export type NetKind = 'chain' | 'square' | 'rope' | 'panel';
 /** Pattern size in metres, wire width as a share of it, colour. */
 const KINDS: Record<NetKind, { size: number; wire: number; color: string; diamond: boolean; rough: number; metal: number }> = {
-  chain: { size: 0.11, wire: 0.05, color: '#9aa1a3', diamond: true, rough: 0.45, metal: 0.7 },
+  chain: { size: 0.11, wire: 0.038, color: '#9aa1a3', diamond: true, rough: 0.45, metal: 0.7 },
   square: { size: 0.12, wire: 0.05, color: '#e6e6e0', diamond: false, rough: 0.8, metal: 0 },
   rope: { size: 0.24, wire: 0.075, color: '#2f5d9e', diamond: false, rough: 0.8, metal: 0 },
   panel: { size: 0.1, wire: 0.06, color: '#3d6b4c', diamond: false, rough: 0.5, metal: 0.2 },

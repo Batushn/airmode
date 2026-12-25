@@ -239,7 +239,8 @@ export const FLAGS: PrefabDef[] = [
         // blower
         if (k.detail < 2) { k.at([X + T + 0.55, 0, 0.1], 0, () => { k.box(coat(ctx, '#1f5fae', { rough: 0.5 }), [0.4, 0.42, 0.34], [0, 0.22, 0], 0.03); k.at([0, 0.24, 0.17], null, () => k.torus(rubber(ctx), 0.12, 0.012, 24, 8)); k.rod(canvasCloth(ctx, c1), [-0.2, 0.2, 0], [-0.62, 0.2, -0.05], 0.09, 12); }); }
       }, 30, 100);
-      for (let i = 0; i + 1 < line.length; i++) k.solidRod('fabric', line[i]!, line[i + 1]!, T * 0.94);
+      for (let i = 0; i + 1 < line.length; i++) k.solidRod('fabric', line[i]!, line[i + 1]!, T * 0.98);
+      k.solidBox('plastic', [0.4, 0.42, 0.34], [X + T + 0.55, 0.22, 0.1]);
       k.opening([0, h / 2, 0], [w * 0.98, h]);
       return k.finish();
     },
@@ -279,6 +280,9 @@ export const FLAGS: PrefabDef[] = [
         k.rod(m, [-w / 2 - 0.05, y0 - 0.03, -0.025], [w / 2 + 0.05, y0 - 0.03, -0.025], 0.013, 8);
       }, 22, 80);
       k.solidBox('fabric', [w, h, 0.03], [0, 0.12 + h / 2, 0]);
+      const posts = Math.max(1, Math.round(w / 2));
+      for (let i = 0; i <= posts; i++) { const x = -w / 2 - 0.05 + ((w + 0.1) * i) / posts; k.solidRod('metal', [x, 0, -0.025], [x, h + 0.17, -0.025], 0.016); k.solidRod('metal', [x, 0.12 + h * 0.8, -0.025], [x, 0.015, -0.55], 0.011); }
+      for (const y of [0.09, 0.15 + h]) k.solidRod('metal', [-w / 2 - 0.05, y, -0.025], [w / 2 + 0.05, y, -0.025], 0.013);
       return k.finish();
     },
   },
@@ -319,6 +323,8 @@ export const FLAGS: PrefabDef[] = [
         });
       }, 30, 110);
       k.solidRod('metal', [0, 0, 0], [0, H, 0], 0.028);
+      k.solidBox('concrete', [0.4, 0.08, 0.4], [0, 0.03, 0]);
+      k.inNode(swing, () => { for (const [a, b] of [[0, 0.5], [0.5, 1]] as const) k.solidRod('fabric', [0.08 + a * L, -0.16 * L * a * a, 0], [0.08 + b * L, -0.16 * L * b * b, 0], R * (1 - 0.48 * (a + 0.25))); });
       return k.finish();
     },
   },

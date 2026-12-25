@@ -382,25 +382,30 @@ impl Vehicle {
         let mount = &c.mounts[i];
         let omega = self.motors[i].omega;
         let mut hub = air_vel + self.rate.cross(mount.at);
-        // old downwash the rotor flies through, part of it is already in the vortex ring model
-        let (wash, sigma) = self.old_wake[i];
-        let vrs = self.rotors[i].vrs as f64;
-        hub -= wash * ((1.0 - 0.8 * vrs) * c.propwash.min(1.0));
-
-        // ---- inflow turbulence
         let vh = self.rotors[i].vh as f64;
         let sign = if omega < 0.0 { -1.0 } else { 1.0 };
-        let axial = hub.dot(mount.axis) * sign;
-        let edge = (hub.len2() - axial * axial).max(0.0).sqrt();
+        let split = |v: Vec3| {
+            let axial = v.dot(mount.axis) * sign;
+            let edge = (v.len2() - axial * axial).max(0.0).sqrt();
+            (axial, edge, axial / (vh + 0.3), edge / (vh + 0.3))
+        };
+        // old downwash the rotor flies through; what a rotor in vertical descent meets of its present wake is the vortex ring model's part
+        let (_, _, x, m) = split(hub);
+        let ring = smoothstep(-0.4, -1.0, x) * (1.0 - smoothstep(-2.6, -3.6, x)) / (1.0 + (m / 0.75).powi(4));
+        let (wash, sigma) = self.old_wake[i];
+        hub -= wash * ((1.0 - ring) * c.propwash.min(1.0));
+
+        // ---- inflow turbulence
+        let (axial, edge, x, m) = split(hub);
         // air from below pushes the rotor's own wake back into the disc; edgewise flow carries it away
-        let (x, m) = (axial / (vh + 0.3), edge / (vh + 0.3));
-        let reingest = smoothstep(-0.12, -1.0, x) * (1.0 - smoothstep(-1.7, -3.2, x)) / (1.0 + (m / 1.7).powi(4));
-        let own = 0.65 * vh * reingest;
-        let old = sigma as f64;
+        let reingest = smoothstep(-0.12, -1.0, x) * (1.0 - smoothstep(-1.2, -2.2, x)) / (1.0 + (m / 1.7).powi(4));
+        let own = 0.6 * vh * reingest;
+        let old = sigma as f64 * (1.0 - ring);
         let rms = (own * own + old * old).sqrt() * c.propwash;
-        // eddies of about the rotor's size pass at the relative speed: 10 to 80 Hz
-        let speed = axial.abs() + 0.5 * edge + 0.4 * vh;
-        let hz = clamp(0.22 * speed / c.radius, 8.0, 80.0);
+        // eddies of about the rotor's size pass at a speed between that of the free stream and that of the flow through the disc: 10 to 80 Hz
+        let through = axial + self.rotors[i].v_mean as f64;
+        let speed = 0.5 * (axial.abs() + through.abs() + edge) + 0.2 * vh;
+        let hz = clamp(0.15 * speed / c.radius, 8.0, 80.0);
         let n = self.rng.normal() as f32;
         let eddy = self.eddies[i].step((1.0 / (core::f64::consts::TAU * hz)) as f32, dt as f32, n) as f64;
         hub -= mount.axis * (eddy * rms + self.wind.local[i]);
@@ -650,6 +655,10 @@ impl Vehicle {
             self.battery.volts as f32
         }
     }
+    /// Pack current in A.
+    pub fn ibat(&self) -> f32 {
+        self.battery.amps as f32
+    }
     pub fn pos(&self) -> Vec3 {
         self.pos
     }
@@ -743,8 +752,7 @@ fn emit(events: &mut Vec<EventRecord>, kind: u32, at: Vec3, n: Vec3, impulse: f6
 mod tests {
     use super::*;
 
-    pub struct Void;
-    pub const VOID: Void = Void;
+    struct Void;
     impl CollisionWorld for Void {
         fn sphere_contacts(&self, _: Vec3, _: f64, _: &mut Vec<Contact>) {}
         fn raycast(&self, _: Vec3, _: Vec3, _: f64) -> Option<RayHit> {
@@ -802,28 +810,5 @@ mod tests {
         let (dl, de) = ((l(&v) - l0).len() / l0.len(), e(&v) / e0 - 1.0);
         // what is left is the drag of the propellers in the thin air
         assert!(dl < 0.03 && de < 1e-6 && de > -0.06, "momentum {dl}, energy {de}");
-    }
-}
-#[cfg(test)]
-mod timing {
-    use super::*;
-    fn best(name: &str, n: usize, mut f: impl FnMut()) { let mut b=f64::MAX; for _ in 0..30 { let t=std::time::Instant::now(); for _ in 0..n {f();} b=b.min(t.elapsed().as_secs_f64()/n as f64*1e9);} println!("{name}: {b:.0} ns"); }
-    #[test]
-    fn parts() {
-        let mut q = PARAM_DEFAULTS; q[p::ENV_TURBULENCE]=0.3; let c = Craft::new(&q);
-        let mut r = Rotor::default();
-        best("rotor_wrench", 2000, || { std::hint::black_box(c.rotor_wrench(1,&mut r,1200.0,vec3(1.0,0.5,-3.0),vec3(0.1,0.2,0.3),1.0,1.0,0.0005)); });
-        let mut rs: [Rotor;4]=Default::default(); for x in rs.iter_mut(){*x=r.clone();}
-        best("interference", 2000, || { std::hint::black_box(c.interference(1,&rs,vec3(1.0,0.5,-3.0))); });
-        let mut w = Wake::new(); for k in 0..96 { w.emit(vec3(0.0,k as f64*0.01,0.0),vec3(0.0,-1.0,0.0),8.0,0.1);} 
-        best("wake advect", 2000, || { w.advect(vec3(0.1,0.0,0.0),-5.0,0.1,0.001); });
-        best("wake sample", 2000, || { std::hint::black_box(w.sample(vec3(0.0,0.1,0.0))); });
-        let mut i = Imu::new(1);
-        best("imu", 2000, || { i.update(&c.imu, vec3(0.1,0.2,0.3), Vec3::Y, &[(1.0,1200.0,1.0);4], 0.000125); });
-        let mut wd = Wind::new(&q,1);
-        best("wind", 2000, || { wd.update(5.0,3.0,0.001); });
-        best("frame_aero", 2000, || { std::hint::black_box(c.frame_aero(vec3(1.0,0.5,-3.0),vec3(0.1,0.2,0.3))); });
-        let mut v = Vehicle::new(&q); 
-        best("step", 2000, || { v.step(BASE_DT,&[0.3;4],&[false;4],true,&tests::VOID); });
     }
 }

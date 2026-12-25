@@ -11,11 +11,11 @@ const LUX: Record<SkyInfo['kind'], number> = { day: 60000, golden: 14000, overca
 /** Luminous intensity in candela of a PrefabLight with intensity 1, "a bright LED bar". */
 const LAMP_CANDELA = 90;
 /** Haze of a clear day when the map does not ask for any: far hills need to recede. */
-const AERIAL: Record<SkyInfo['kind'], number> = { day: 0.00011, golden: 0.0002, overcast: 0.00032, dusk: 0.00022, night: 0.00018, indoor: 0 };
+const AERIAL: Record<SkyInfo['kind'], number> = { day: 0.00016, golden: 0.00022, overcast: 0.00032, dusk: 0.00022, night: 0.00018, indoor: 0 };
 const GLOW: Record<SkyInfo['kind'], number> = { day: 0.012, golden: 0.016, overcast: 0.004, dusk: 0.02, night: 0.02, indoor: 0 };
 
 /** Exposure of a camera that lets the brightest clouds clip a little, relative to white paper = 1. */
-const KEY: Record<SkyInfo['kind'], number> = { day: 1.35, golden: 1.35, overcast: 1.35, dusk: 1.15, night: 0.95, indoor: 1.35 };
+const KEY: Record<SkyInfo['kind'], number> = { day: 1.5, golden: 1.4, overcast: 1.35, dusk: 1.15, night: 0.95, indoor: 1.35 };
 
 /** Turns nine RGB coefficients (basis of THREE.SphericalHarmonics3) around the vertical axis, like Vector3.applyAxisAngle((0, 1, 0), angle). */
 export function rotateSh(src: readonly (readonly number[])[], angle: number, scale = 1): number[][] {

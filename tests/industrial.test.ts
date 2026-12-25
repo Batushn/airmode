@@ -14,30 +14,34 @@ function fakeContext(): PrefabContext {
   };
 }
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+/** NaN and infinity survive a sum, so one look at the total is enough. */
+function finite(id: string, g: THREE.BufferGeometry, name: string): void {
+  const a = g.getAttribute(name)?.array as Float32Array | undefined;
+  if (!a) return;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i];
+  if (!Number.isFinite(sum)) throw new Error(`${id}: NaN in ${name}`);
+}
 interface Stat { near: number; far: number; parts: number; mats: number; col: number; size: THREE.Vector3; ms: number }
 function check(id: string, r: PrefabResult): Omit<Stat, 'ms'> {
   let near = 0, far = 0, col = 0;
   const mats = new Set<string>();
   expect(r.parts.length, `${id} draws something`).toBeGreaterThan(0);
   for (const p of r.parts) {
-    const a = p.geometry.getAttribute('position').array as Float32Array;
-    for (const v of a) if (!Number.isFinite(v)) throw new Error(`${id}: NaN in positions`);
-    for (const v of p.geometry.getAttribute('normal').array as Float32Array) if (!Number.isFinite(v)) throw new Error(`${id}: NaN in normals`);
-    const uv = p.geometry.getAttribute('uv'); if (uv) for (const v of uv.array as Float32Array) if (!Number.isFinite(v)) throw new Error(`${id}: NaN in uv`);
+    for (const n of ['position', 'normal', 'uv']) finite(id, p.geometry, n);
     mats.add(p.material.uuid);
     if (!p.range || p.range[0] === 0) near += tris(p.geometry);
     if (!p.range || p.range[1] > 250) far += tris(p.geometry);
   }
-  for (const c of r.colliders) if (c.shape === 'mesh') { const a = c.geometry.getAttribute('position').array as Float32Array; for (const v of a) if (!Number.isFinite(v)) throw new Error(`${id}: NaN in colliders`); col += tris(c.geometry); }
+  for (const c of r.colliders) if (c.shape === 'mesh') { finite(id, c.geometry, 'position'); col += tris(c.geometry); }
   expect(r.bounds.isEmpty()).toBe(false);
   for (const o of r.openings ?? []) expect(Math.min(...o.size), `${id} opening is flyable`).toBeGreaterThanOrEqual(1.2);
   return { near, far, parts: r.parts.length, mats: mats.size, col, size: r.bounds.getSize(new THREE.Vector3()) };
 }
 
 describe('industrial prefabs', () => {
-  const rows: string[] = [];
+  const rows: string[] = [], ctx = fakeContext();
   for (const def of INDUSTRIAL) it(def.id, () => {
-    const ctx = fakeContext();
     const defaults: PrefabParams = Object.fromEntries((def.params ?? []).map((s) => [s.key, s.default]));
     const t = performance.now();
     const r = def.build(ctx, defaults);

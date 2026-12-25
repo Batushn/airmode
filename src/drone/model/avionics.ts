@@ -33,7 +33,7 @@ function board(b: Build, g: Geo, key: string, w: number, l: number, t: number, h
 function ic(b: Build, g: Geo, x: number, y: number, z: number, w: number, l: number, h: number, name: string, code: string, turn: 0 | 1 = 0): void {
   g.s = surf('#141517', 0.52);
   const uv = b.q === 0 ? chip(b.atlas, name, code) : undefined;
-  g.at([x, y + h / 2, z], () => g.box(w, h, l, 0.15, uv ? { top: { uv, s: INK, turn } } : undefined));
+  g.at([x, y + h / 2, z], () => g.box(w, h, l, b.q === 0 ? 0.15 : 0, uv ? { top: { uv, s: INK, turn } } : undefined));
   if (b.q === 0) { g.s = b.pal.tin; g.at([x, y + 0.12, z], () => { g.box(w + 0.7, 0.16, l * 0.88); g.box(w * 0.88, 0.16, l + 0.7); }); }
 }
 function passives(b: Build, g: Geo, y: number, half: number, n: number, seed: number, keep: (x: number, z: number) => boolean): void {
@@ -66,7 +66,7 @@ export function buildStack(b: Build): void {
     // Six power stages per motor along both long edges
     for (const sx of [-1, 1]) for (let m = 0; m < 2; m++) for (let i = 0; i < per; i++) for (let k = 0; k < 2; k++) {
       const w = 3.1, z = (m ? 1 : -1) * s * 0.52 + (i - (per - 1) / 2) * 3.5, x = sx * (s - 4.6 - k * 3.7);
-      g.put([x, y + dir * 0.45, z], [0, 0, 0], () => { g.s = surf('#1a1b1e', 0.5); g.box(w, 0.9, w, 0.12); if (q === 0) { g.s = pal.tin; g.at([0, -dir * 0.35, 0], () => g.box(w + 0.5, 0.18, w * 0.8)); } });
+      g.put([x, y + dir * 0.45, z], [0, 0, 0], () => { g.s = surf('#1a1b1e', 0.5); g.box(w, 0.9, w, q === 0 ? 0.12 : 0); if (q === 0) { g.s = pal.tin; g.at([0, -dir * 0.35, 0], () => g.box(w + 0.5, 0.18, w * 0.8)); } });
     }
   };
   if (B.aio) {
@@ -338,7 +338,10 @@ export function buildExtras(b: Build): void {
 function actionLens(b: Build, g: Geo, x: number, y: number, z: number, r: number, h: number, n: number): void {
   g.put([x, y, z], [-90, 0, 0], () => {
     g.s = surf('#0e0f11', 0.4, 0.4); g.lathe([[r, -1], [r, h * 0.7], [r - 0.8, h], [r - 1.8, h], [r - 2, h * 0.55], [r * 0.6, h * 0.5]], n);
-    g.s = surf([0.05, 0.03, 0.10], 0.03, 1); g.lathe([[r * 0.6, h * 0.5], [r * 0.45, h * 0.62], [r * 0.2, h * 0.7], [0, h * 0.72]], n);
-    if (b.q === 0) { const L = b.lens; L.m.copy(g.m); L.lathe([[r - 1.9, h * 0.86], [0, h * 0.88]], 48); L.m.identity(); }
+    // Two real domes: a flat window would mirror one soft box over its whole face and read as a white disc
+    const dome = (R: number, y: number, rise: number, k: number): [number, number][] => Array.from({ length: k + 1 }, (_, i) => { const t = (i / k) * Math.PI / 2; return [R * Math.cos(t), y + rise * Math.sin(t)]; });
+    g.s = surf('#050506', 0.6); g.lathe([[r * 0.6, h * 0.5], [r * 0.56, h * 0.4], [r * 0.42, h * 0.38]], n);
+    g.s = surf([0.012, 0.010, 0.022], 0.04, 1); g.lathe(dome(r * 0.42, h * 0.38, r * 0.2, b.n(8, 4)), n);
+    if (b.q === 0) { const L = b.lens; L.m.copy(g.m); L.lathe(dome(r - 1.9, h * 0.6, r * 0.34, 10), 56); L.m.identity(); }
   });
 }

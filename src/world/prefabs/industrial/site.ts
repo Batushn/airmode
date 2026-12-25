@@ -1,7 +1,7 @@
 // Construction site and yard clutter: hoarding, fence, drums, stacks, pipes, piles, barriers, skip.
 import { clamp, DEG, type P2, type P3 } from './kit';
 import { bool, color, num, prefab, seed, select, wear } from './define';
-import { conc, corr, flood, footing, graffiti, osb, plank, ply, rebar, redBrick, rubble, sheets, sign, streaks, TEX, COOL } from './parts';
+import { conc, corr, flood, footing, graffiti, osb, plank, ply, rebar, redBrick, rubble, sheets, sign, streaks, TEX, COOL, grit, pine } from './parts';
 import { pallet, cartons } from './machines';
 
 const hoarding = prefab({
@@ -57,14 +57,14 @@ const fence = prefab({
 const drum = prefab({
   id: 'cable_drum', en: 'Cable drum', tr: 'Kablo makarası', cat: 'prop', tags: ['construction', 'yard'],
   params: [num('radius', 'Radius (m)', 'Yarıçap (m)', 1, 0.4, 2, 0.05), num('count', 'Count', 'Adet', 1, 1, 6), bool('lying', 'Lying flat', 'Yatık', false), bool('cable', 'Cable', 'Kablo', true), color('color', 'Cable colour', 'Kablo rengi', '#1b1c1f'), seed(1)],
-  tex: [...TEX.plank],
+  tex: [...TEX.pine],
   build(k, p) {
     const R = p.n('radius'), n = p.n('count'), W = R * 1.05, lying = p.b('lying');
     const one = () => {
       // Flanges are boards nailed crosswise, so each side shows straight planks cut round
       for (const s of [-1, 1]) k.at(0, s * W / 2, 0, () => { const m = Math.round(R * 2 / 0.17), bw = R * 2 / m; k.hit(null, () => { for (let i = 0; i < m; i++) { const x0 = -R + i * bw, x1 = x0 + bw - 0.006, c = (x: number) => Math.sqrt(Math.max(0.0004, R * R - x * x)); plank(k, k.r(0.75, 1)); k.at(0, 0, 0, () => k.poly([[x0, -c(x0)], [x1, -c(x1)], [x1, c(x1)], [x0, c(x0)]], [], 0.05, { align: false }), 0, 90); } }); k.at(0, s * 0.045, 0, () => { plank(k, 0.8); for (let i = -1; i <= 1; i++) k.box(0, 0, i * R * 0.5, R * 1.6, 0.035, 0.16); }); k.steel('#5a5552', 0.7).cyl([0, -0.05 + s * 0.02, 0], [0, 0.05 + s * 0.02, 0], R * 0.14, R * 0.14, 12, { caps: true }); k.detail(30, () => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; k.cyl([Math.cos(a) * R * 0.45, s * 0.02, Math.sin(a) * R * 0.45], [Math.cos(a) * R * 0.45, s * 0.075, Math.sin(a) * R * 0.45], 0.03, 0.03, 6, { caps: true }); } }); k.ccyl([0, -0.03, 0], [0, 0.03, 0], R, R, 14, 'wood'); });
       if (p.b('cable')) { const rows = Math.max(6, Math.round(W / 0.075)), pr: P2[] = []; for (let i = 0; i <= rows * 2; i++) pr.push([R * 0.78 - (i % 2 ? 0 : 0.022), -W / 2 + 0.03 + (i / (rows * 2)) * (W - 0.06)]); k.matte(p.s('color'), 0.15).hit('rubber', () => k.lathe(pr, 26, { crease: 60, solidSeg: 10 })); }
-      else k.hit('wood', () => plank(k, 0.8).cyl([0, -W / 2, 0], [0, W / 2, 0], R * 0.42, R * 0.42, 14));
+      else k.hit('wood', () => pine(k, 0.9).cyl([0, -W / 2, 0], [0, W / 2, 0], R * 0.42, R * 0.42, 14));
     };
     for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * (lying ? R * 2.15 : W + 0.35); if (lying) k.at(x, W / 2 + 0.025, k.r(-0.2, 0.2), one, k.r(0, 360)); else k.at(x, R, k.r(-0.15, 0.15), () => k.at(0, 0, 0, one, 0, 0, -90), k.r(-6, 6), k.r(0, 0)); }
   },
@@ -114,16 +114,16 @@ const pile = prefab({
   tex: (p) => [p.s('type') === 'sand' ? 'sand_01' : p.s('type') === 'earth' ? 'dirt_floor' : 'gravel_floor'],
   build(k, p) {
     const R = p.n('radius'), H = Math.min(p.n('height'), R * 0.85), st = p.n('stretch'), t = p.s('type'), f = [k.r(0, 9), k.r(0, 9), k.r(0, 9), k.r(0, 9)];
-    const nu = R > 6 ? 56 : 36, nv = R > 6 ? 18 : 12;
+    const nu = R > 6 ? 72 : 48, nv = R > 6 ? 20 : 14, tone = (m: number): P3 => (t === 'coal' ? [0.10 * m, 0.13 * m, 0.2 * m] : t === 'gravel' ? [0.44 * m, 0.62 * m, m] : [m, m, m]);
     k.hit(t === 'sand' ? 'sand' : t === 'earth' ? 'dirt' : 'rock', () => {
-      k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, t === 'coal' ? 0.2 : 0.95);
+      k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, tone(0.95));
       k.grid(nu, nv, (u, v) => {
-        const a = -u * Math.PI * 2, e = 1 + 0.1 * Math.sin(a * 2 + f[0]) + 0.07 * Math.sin(a * 5 + f[1]) + 0.025 * Math.sin(a * 13 + f[2]), q = 1 - v, foot = smoothFoot(q);
+        const a = -u * Math.PI * 2, e = 1 + 0.1 * Math.sin(a * 2 + f[0]) + 0.07 * Math.sin(a * 5 + f[1]) + 0.025 * Math.sin(a * 13 + f[2]), q = Math.max(0.004, 1 - v), foot = smoothFoot(q);
         const rr = q * R * e, y = H * foot * (1 + 0.06 * Math.sin(a * 3 + f[3]) * q) + 0.05 * Math.min(1, R * 0.2) * Math.sin(q * 21 + a * 4) * Math.sin(a * 9 + f[1]) * q * (1 - q) * 3 - (v === 0 ? 0.06 : 0);
         return [Math.cos(a) * rr * st, y, Math.sin(a) * rr];
       });
     });
-    k.hit(null, () => k.detail(70, () => { k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, t === 'coal' ? 0.16 : 0.9); for (let i = 0; i < 40 + R * 14; i++) { const a = k.r(0, 6.283), q = 0.75 + Math.abs(k.r(-1, 1) * k.rnd()) * 0.4, s = k.r(0.03, 0.12) * (1 + R * 0.05); k.chunk(Math.cos(a) * q * R * st, Math.max(0, H * smoothFoot(Math.min(1, q))) + s * 0.2, Math.sin(a) * q * R, s, s * 0.7, s * 0.9, 0.4); } }));
+    k.hit(null, () => k.detail(70, () => { k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, tone(0.85)); for (let i = 0; i < 40 + R * 14; i++) { const a = k.r(0, 6.283), q = 0.75 + Math.abs(k.r(-1, 1) * k.rnd()) * 0.4, s = k.r(0.03, 0.12) * (1 + R * 0.05); k.chunk(Math.cos(a) * q * R * st, Math.max(0, H * smoothFoot(Math.min(1, q))) + s * 0.2, Math.sin(a) * q * R, s, s * 0.7, s * 0.9, 0.4); } }));
   },
 });
 /** Height profile of a tipped heap: straight flank at the angle of repose, round top, thin run-out at the foot. */
@@ -173,14 +173,14 @@ const skip = prefab({
     for (const s of [-1, 1]) k.quad([s * b, 0.1, -s * W / 2], [s * b, 0.1, s * W / 2], [s * L / 2, H, s * W / 2], [s * L / 2, H, -s * W / 2], { back: true }); k.box(0, 0.09, 0, b * 2, 0.04, W);
     k.steel(css, w + 0.08); for (const s of [-1, 1]) { k.box(0, H, s * W / 2, L, 0.08, 0.08, { bevel: 0.01 }); k.box(s * L / 2, H, 0, 0.08, 0.08, W, { bevel: 0.01 }); for (const x of [-0.6, 0, 0.6]) k.at(0, 0, s * (W / 2 + 0.03), () => k.box(x * b * 1.5, H * 0.54, 0, 0.07, H * 0.84, 0.05)); for (const x of [-1, 1]) k.cyl([x * L * 0.36, H * 0.68, s * W / 2], [x * L * 0.36, H * 0.68, s * (W / 2 + 0.14)], 0.05, 0.05, 10, { caps: true }); k.box(0, 0.04, s * W * 0.32, b * 2, 0.08, 0.1); }
     k.detail(90, () => { for (const s of [1, -1]) k.at(0, 0, s * (W / 2 + 0.016), () => { streaks(k, -L * 0.45, L * 0.45, H - 0.05, H * 0.6, { rust: true, density: 0.6 }); k.decal('hazard', -L * 0.33, H * 0.84, 0.6, 0.13); k.decal('hazard', L * 0.33, H * 0.84, 0.6, 0.13); }, s > 0 ? 0 : 180); });
-    if (p.b('full')) k.at(0, H * 0.7, 0, () => { k.hit('dirt', () => k.tex('gravel_floor', { variation: 0.4 }, 0.8).grid(16, 8, (u, v) => [(u - 0.5) * L * 0.86, 0.1 + Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.45 + Math.sin(u * 17 + v * 11) * 0.04, (0.5 - v) * (W - 0.04)])); k.hit(null, () => { for (let i = 0; i < 26; i++) { const x = k.r(-0.4, 0.4) * L, z = k.r(-0.42, 0.42) * W, y = 0.1 + Math.cos(x / L * Math.PI) * Math.cos(z / W * Math.PI) * 0.45, s = k.r(0.12, 0.42); if (i % 3 === 0) redBrick(k, 0.85); else conc(k, 0.9); k.chunk(x, y + s * 0.1, z, s, s * 0.5, s * 0.7, 0.35); } plank(k, 0.85); for (let i = 0; i < 4; i++) k.at(k.r(-0.3, 0.3) * L, 0.55, k.r(-0.3, 0.3), () => k.box(0, 0, 0, k.r(1, 2.2), 0.03, 0.12), k.r(0, 360), k.r(-20, 20), k.r(-25, 25)); }); });
+    if (p.b('full')) k.at(0, H * 0.7, 0, () => { k.hit('dirt', () => grit(k, 0.8).grid(16, 8, (u, v) => [(u - 0.5) * L * 0.86, 0.1 + Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.45 + Math.sin(u * 17 + v * 11) * 0.04, (0.5 - v) * (W - 0.04)])); k.hit(null, () => { for (let i = 0; i < 26; i++) { const x = k.r(-0.4, 0.4) * L, z = k.r(-0.42, 0.42) * W, y = 0.1 + Math.cos(x / L * Math.PI) * Math.cos(z / W * Math.PI) * 0.45, s = k.r(0.12, 0.42); if (i % 3 === 0) redBrick(k, 0.85); else conc(k, 0.9); k.chunk(x, y + s * 0.1, z, s, s * 0.5, s * 0.7, 0.35); } plank(k, 0.85); for (let i = 0; i < 4; i++) k.at(k.r(-0.3, 0.3) * L, 0.55, k.r(-0.3, 0.3), () => k.box(0, 0, 0, k.r(1, 2.2), 0.03, 0.12), k.r(0, 360), k.r(-20, 20), k.r(-25, 25)); }); });
   },
 });
 
 const pallets = prefab({
   id: 'pallet_stack', en: 'Pallets', tr: 'Paletler', cat: 'prop', tags: ['warehouse', 'yard'],
   params: [select('type', 'Load', 'Yük', 'empty', [['empty', 'Empty pallets', 'Boş palet'], ['boxes', 'Cartons', 'Koli'], ['bricks', 'Bricks', 'Tuğla'], ['bags', 'Cement bags', 'Çimento torbası']]), num('count', 'Stacks', 'İstif', 2, 1, 8), num('layers', 'Height (layers)', 'Yükseklik (kat)', 7, 1, 14), seed(1)],
-  tex: [...TEX.plank, ...TEX.red],
+  tex: [...TEX.pine, ...TEX.red],
   build(k, p) {
     const n = p.n('count'), m = p.n('layers'), t = p.s('type');
     for (let i = 0; i < n; i++) k.at((i - (n - 1) / 2) * 1.45, 0, k.r(-0.12, 0.12), () => {
@@ -196,10 +196,10 @@ const pallets = prefab({
 const clutter = prefab({
   id: 'yard_clutter', en: 'Yard clutter', tr: 'Saha döküntüsü', cat: 'prop', tags: ['yard', 'bando'],
   params: [select('type', 'Things', 'Nesneler', 'barrels', [['barrels', 'Barrels', 'Variller'], ['crates', 'Crates', 'Sandıklar'], ['tyres', 'Tyres', 'Lastikler'], ['gas', 'Gas bottles', 'Gaz tüpleri'], ['mixed', 'Mixed', 'Karışık']]), num('count', 'Count', 'Adet', 8, 1, 30), num('radius', 'Spread (m)', 'Yayılma (m)', 2, 0.5, 8, 0.1), num('fallen', 'Fallen', 'Devrilmiş', 0.2, 0, 1, 0.1), seed(1)],
-  models: ['Barrel_01', 'Barrel_02', 'barrel_03', 'wooden_crate_01', 'wooden_crate_02', 'old_tyre', 'propane_tank', 'cement_bag'],
+  models: ['Barrel_01', 'Barrel_02', 'barrel_03', 'wooden_crate_01', 'wooden_crate_02', 'old_tyre', 'propane_tank', 'cement_bag', 'portable_generator', 'metal_jerrycan', 'old_military_crate'],
   build(k, p) {
-    const sets: Record<string, [string, number, number][]> = { barrels: [['Barrel_01', 0.3, 1], ['barrel_03', 0.3, 1], ['Barrel_02', 0.3, 1]], crates: [['wooden_crate_01', 0.5, 0], ['wooden_crate_02', 0.5, 0]], tyres: [['old_tyre', 0.36, 0]], gas: [['propane_tank', 0.2, 1]] };
-    const all = p.s('type') === 'mixed' ? [...sets.barrels, ...sets.crates, ...sets.tyres, ['cement_bag', 0.35, 0] as [string, number, number]] : sets[p.s('type')], spots: P3[] = [], R = p.n('radius');
+    const sets: Record<string, [string, number, number][]> = { barrels: [['Barrel_01', 0.3, 1], ['barrel_03', 0.3, 1], ['Barrel_02', 0.3, 1]], crates: [['wooden_crate_01', 0.5, 0], ['wooden_crate_02', 0.5, 0], ['old_military_crate', 0.48, 0]], tyres: [['old_tyre', 0.36, 0]], gas: [['propane_tank', 0.2, 1]] };
+    const all = p.s('type') === 'mixed' ? [...sets.barrels, ...sets.crates, ...sets.tyres, ...([['cement_bag', 0.35, 0], ['portable_generator', 0.46, 0], ['metal_jerrycan', 0.2, 0]] as [string, number, number][])] : sets[p.s('type')], spots: P3[] = [], R = p.n('radius');
     for (let i = 0; i < p.n('count'); i++) {
       const [id, r, tip] = k.pick(all); let x = 0, z = 0;
       for (let t = 0; t < 30; t++) { const a = k.r(0, 6.283), q = Math.sqrt(k.rnd()) * R * 0.62 * (1 + t * 0.03); x = Math.cos(a) * q; z = Math.sin(a) * q; if (spots.every((s) => Math.hypot(s[0] - x, s[2] - z) > (s[1] + r) * 1.05)) break; }
@@ -216,7 +216,7 @@ const toilet = prefab({
     const n = p.n('count'), css = p.s('color'), w = p.n('wear');
     for (let i = 0; i < n; i++) k.at((i - (n - 1) / 2) * 1.3, 0, 0, () => k.hit('plastic', () => {
       k.matte('#3a3d40', w).box(0, 0.08, 0, 1.14, 0.16, 1.2, { bevel: 0.03 }); k.matte(css, w); k.box(0, 1.16, 0, 1.06, 2.02, 1.1, { bevel: 0.05 }); k.matte('#dfe2e0', w); k.hit(null, () => { k.grid(8, 1, (u, v) => { const g = (u - 0.5) * 2; return [g * 0.57, 2.16 + 0.17 * (1 - g * g), 0.6 - v * 1.2]; }, { back: true }); }); k.cbox(0, 2.24, 0, 1.14, 0.16, 1.2);
-      k.detail(60, () => { k.matte(css, w); for (const a of [90, 180, 270]) k.at(0, 0, 0, () => { for (const x of [-0.28, 0.28]) k.box(x, 1.05, a === 180 ? 0.555 : 0.535, 0.36, 1.55, 0.03, { bevel: 0.012 }); k.decal('vent', 0, 1.96, 0.8, 0.14, { z: a === 180 ? 0.556 : 0.536 }); }, a); k.box(0, 1.12, 0.565, 0.82, 1.8, 0.035, { bevel: 0.014 }); k.matte('#1c1e20').box(0.32, 1.1, 0.6, 0.05, 0.14, 0.04); k.at(0, 0, 0.584, () => { k.decal('exit', 0, 1.62, 0.2, 0.2); k.decal('grime', 0, 0.38, 0.82, 0.3, { alpha: 0.7 }); }); });
+      k.detail(60, () => { k.matte(css, w); for (const a of [90, 180, 270]) k.at(0, 0, 0, () => { for (const x of [-0.28, 0.28]) k.box(x, 1.05, a === 180 ? 0.555 : 0.535, 0.36, 1.55, 0.03, { bevel: 0.012 }); k.decal('vent', 0, 1.96, 0.8, 0.14, { z: a === 180 ? 0.556 : 0.536 }); }, a); k.box(0, 1.12, 0.565, 0.82, 1.8, 0.035, { bevel: 0.014 }); k.matte('#1c1e20').box(0.32, 1.1, 0.6, 0.05, 0.14, 0.04); k.at(0, 0, 0.584, () => { k.decal('logo1', 0, 1.62, 0.44, 0.11, { tint: '#eef2f2' }); k.decal('grime', 0, 0.38, 0.82, 0.3, { alpha: 0.7 }); }); });
     }), k.r(-3, 3));
   },
 });

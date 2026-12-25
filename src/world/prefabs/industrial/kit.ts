@@ -58,6 +58,7 @@ export class Kit {
   private b!: Buf;
   private mat!: THREE.Material;
   private c: [number, number, number, number] = [255, 255, 255, 255];
+  private tone: P3 = [1, 1, 1];
   private M = new THREE.Matrix4();
   private flip = false;
   private readonly stack: { m: THREE.Matrix4; f: boolean }[] = [];
@@ -82,10 +83,13 @@ export class Kit {
   tex(id: TextureId, opts: MaterialOpts = {}, shade: number | P3 = 1): this {
     this.mat = this.ctx.material(id, { triplanar: false, vertexColors: true, ...opts });
     this.scan = true;
+    if (typeof shade !== 'number') { const m = Math.max(...shade); this.tone = [shade[0] / m, shade[1] / m, shade[2] / m]; return this.shade(m); }
+    this.tone = [1, 1, 1];
     return this.shade(shade);
   }
+  /** Brightness on top of the tone given to tex(), or a colour of its own. */
   shade(s: number | P3): this {
-    const [r, g, b] = typeof s === 'number' ? [s, s, s] : s;
+    const [r, g, b] = typeof s === 'number' ? [s * this.tone[0], s * this.tone[1], s * this.tone[2]] : s;
     this.c = [clamp(r, 0, 1) * 255, clamp(g, 0, 1) * 255, clamp(b, 0, 1) * 255, 255];
     return this;
   }
@@ -104,7 +108,7 @@ export class Kit {
     this.c = [r * 255, g * 255, b * 255, clamp(wear, 0, 1) * 255];
     return this;
   }
-  use(m: THREE.Material, shade: number | P3 = 1, alpha = 1): this { this.mat = m; this.scan = false; this.shade(shade); this.c[3] = alpha * 255; return this; }
+  use(m: THREE.Material, shade: number | P3 = 1, alpha = 1): this { this.mat = m; this.scan = false; this.tone = [1, 1, 1]; this.shade(shade); this.c[3] = alpha * 255; return this; }
   near(d: number): this { this.range = [0, d]; return this; }
   far(d: number): this { this.range = [d, 1e5]; return this; }
   all(): this { this.range = undefined; return this; }
@@ -171,7 +175,7 @@ export class Kit {
     const b = this.b;
     b.pos.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]);
     const ax = e[0] * nx + e[4] * ny + e[8] * nz, ay = e[1] * nx + e[5] * ny + e[9] * nz, az = e[2] * nx + e[6] * ny + e[10] * nz;
-    const l = Math.hypot(ax, ay, az) || 1;
+    const l = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
     b.nor.push(ax / l, ay / l, az / l);
     b.uv.push(u + this.uo, v + this.vo);
     b.dirt?.push(this.dirt);
@@ -537,7 +541,7 @@ export class Kit {
   decal(cell: Cell, x: number, y: number, w: number, h: number, o: { z?: number; rot?: number; alpha?: number; tint?: string; flipX?: boolean } = {}): this {
     const old = { mat: this.mat, scan: this.scan, c: this.c, solid: this.solid, shadow: this.shadow };
     this.mat = this.s.decals; this.scan = false; this.solid = null; this.shadow = false;
-    this.shade(o.tint ? (() => { const c = new THREE.Color(o.tint); return [c.r, c.g, c.b] as P3; })() : 1);
+    this.shade(o.tint ? (() => { const c = new THREE.Color(o.tint); return [c.r, c.g, c.b] as P3; })() : [1, 1, 1]);
     this.c[3] = (o.alpha ?? 1) * 255;
     const [cx, cy, cw, ch] = CELLS[cell], e = 1.5;
     let u0 = (cx + e) / ATLAS, u1 = (cx + cw - e) / ATLAS;
@@ -554,16 +558,17 @@ export class Kit {
   }
 
   /** Decal bent around local Y: centred at angle `a` (radians), top edge at y, following the radius `r(y)`. */
-  wrap(cell: Cell, r: (y: number) => number, a: number, y: number, w: number, h: number, o: { alpha?: number; tint?: string; seg?: number; rows?: number; flipX?: boolean } = {}): this {
+  wrap(cell: Cell, r: (y: number) => number, a: number, y: number, w: number, h: number, o: { alpha?: number; tint?: string; seg?: number; rows?: number; flipX?: boolean; /** Fades the upper end, for stains that start in the middle of a wall. */ fade?: boolean } = {}): this {
     const old = { mat: this.mat, scan: this.scan, c: this.c, solid: this.solid, shadow: this.shadow };
     this.mat = this.s.decals; this.scan = false; this.solid = null; this.shadow = false;
-    this.shade(o.tint ? (() => { const c = new THREE.Color(o.tint); return [c.r, c.g, c.b] as P3; })() : 1);
+    this.shade(o.tint ? (() => { const c = new THREE.Color(o.tint); return [c.r, c.g, c.b] as P3; })() : [1, 1, 1]);
     this.c[3] = (o.alpha ?? 1) * 255;
     const [cx, cy, cw, ch] = CELLS[cell], e = 1.5, R = r(y), nu = o.seg ?? clamp(Math.ceil(w / Math.sqrt(R * 0.12)), 2, 12), nv = o.rows ?? 2;
     let u0 = (cx + e) / ATLAS, u1 = (cx + cw - e) / ATLAS;
     if (o.flipX) [u0, u1] = [u1, u0];
     const v0 = 1 - (cy + ch - e) / ATLAS, v1 = 1 - (cy + e) / ATLAS, half = w / 2 / R;
     this.grid(nu, nv, (i, j) => { const g = a + half - i * half * 2, yy = y - h + j * h, q = r(yy) + 0.012; return [Math.cos(g) * q, yy, Math.sin(g) * q]; }, { uv: (i, j) => [lerp(u0, u1, i), lerp(v0, v1, j)] });
+    if (o.fade) for (let q = this.b.n - nu - 1; q < this.b.n; q++) this.b.col[q * 4 + 3] = 0;
     Object.assign(this, old);
     return this;
   }

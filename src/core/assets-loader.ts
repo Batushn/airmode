@@ -442,6 +442,13 @@ export class Assets {
     this.memory.textures -= this.bytesOf.get(t) ?? 0;
     this.bytesOf.delete(t);
     t.dispose();
+    // The shared depth material of three's shadow pass can bind the map of its last customer again, even after it was disposed. What is left
+    // to upload then is one black block instead of missing data.
+    const mip = lastMip.get(t);
+    if (mip) {
+      t.mipmaps = [{ data: new Uint8Array(mip.bytes), width: mip.width, height: mip.height }] as unknown as THREE.Texture['mipmaps'];
+      Object.assign(t.image as object, { width: mip.width, height: mip.height });
+    }
   }
 
   private glb(url: string): Promise<GLTF> {
@@ -534,10 +541,15 @@ function stackLayers(layers: THREE.CompressedTexture[], maxSize: number): THREE.
   return t;
 }
 
+/** Smallest mip level of textures without CPU copy. */
+const lastMip = new WeakMap<THREE.Texture, { width: number; height: number; bytes: number }>();
+
 /** Drops the CPU copy. Later parameter changes would need the pixels again, so they are refused with a message instead of turning black. */
 function release(t: THREE.Texture): void {
-  const mips = (t.mipmaps ?? []) as { data: unknown; width: number; height: number }[];
+  const mips = (t.mipmaps ?? []) as { data: ArrayBufferView; width: number; height: number }[];
   if (!mips.length) return;
+  const last = mips[mips.length - 1];
+  lastMip.set(t, { width: last.width, height: last.height, bytes: last.data.byteLength });
   t.mipmaps = mips.map((m) => ({ data: null, width: m.width, height: m.height })) as unknown as THREE.Texture['mipmaps'];
   const refuse = (what: string) => console.warn(`[assets] ${t.name}: ${what} on a shared texture that is already on the GPU is ignored`);
   Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v: boolean) { if (v) refuse('needsUpdate'); } });

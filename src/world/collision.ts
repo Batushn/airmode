@@ -12,15 +12,16 @@ const BOX_P = [-1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 
 const BOX_I = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5];
 
 function cylinder(r: number, h: number): { p: number[]; i: number[] } {
-  // thin poles do not need a round section
-  const n = r < 0.03 ? 6 : r < 0.3 ? 8 : 14;
+  // thin poles do not need a round section or end caps
+  const thin = r < 0.03 && h > r * 8;
+  const n = thin ? 5 : r < 0.3 ? 8 : 14;
   const p: number[] = [], i: number[] = [];
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2;
     p.push(Math.cos(a) * r, -h / 2, Math.sin(a) * r, Math.cos(a) * r, h / 2, Math.sin(a) * r);
     const b = (k + 1) % n;
     i.push(k * 2, k * 2 + 1, b * 2 + 1, k * 2, b * 2 + 1, b * 2);
-    if (k > 1) i.push(0, (k - 1) * 2, k * 2, 1, k * 2 + 1, (k - 1) * 2 + 1);
+    if (k > 1 && !thin) i.push(0, (k - 1) * 2, k * 2, 1, k * 2 + 1, (k - 1) * 2 + 1);
   }
   return { p, i };
 }

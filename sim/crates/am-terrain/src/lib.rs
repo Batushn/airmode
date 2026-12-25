@@ -53,8 +53,8 @@ impl Grid {
     }
     pub fn sample(&self, x: f32, z: f32) -> f32 {
         let m = (self.n - 1) as f32;
-        let u = ((x / self.size + 0.5) * m).clamp(0.0, m - 0.001);
-        let v = ((z / self.size + 0.5) * m).clamp(0.0, m - 0.001);
+        let u = ((x / self.size + 0.5) * m).max(0.0).min(m - 0.001);
+        let v = ((z / self.size + 0.5) * m).max(0.0).min(m - 0.001);
         let (ix, iz) = (u as usize, v as usize);
         let (fx, fz) = (u - ix as f32, v - iz as f32);
         let i = iz * self.n + ix;
@@ -62,7 +62,7 @@ impl Grid {
     }
     pub fn each_near(&mut self, x0: f32, z0: f32, reach: f32, mut f: impl FnMut(&mut f32, f32, f32)) {
         let (cell, half, n) = (self.cell(), self.size * 0.5, self.n);
-        let clampi = |v: f32| v.clamp(0.0, (n - 1) as f32) as usize;
+        let clampi = |v: f32| v.max(0.0).min((n - 1) as f32) as usize;
         let (ax, bx) = (clampi(((x0 - reach + half) / cell).floor()), clampi(((x0 + reach + half) / cell).ceil()));
         let (az, bz) = (clampi(((z0 - reach + half) / cell).floor()), clampi(((z0 + reach + half) / cell).ceil()));
         for iz in az..=bz {
@@ -105,7 +105,36 @@ pub fn generate(spec: &[f32], n: usize, size: f32) -> Vec<f32> {
             *h = 0.0;
         }
     }
+    align(&mut g);
     masks::finish(g)
+}
+
+/// Physics and renderer split every cell along the same diagonal, from (x, z) to (x + 1, z + 1). A crest that runs along the other one drops
+/// between any two of its samples and comes out as a row of teeth. Only such cells are relaxed until the teeth are shallow.
+fn align(g: &mut Grid) {
+    let n = g.n;
+    let limit = 0.12 * g.cell();
+    for round in 0..8 {
+        let mut worst = 0.0f32;
+        for z in 0..n - 1 {
+            let z = if round % 2 == 0 { z } else { n - 2 - z };
+            let (a, b) = g.h[z * n..(z + 2) * n].split_at_mut(n);
+            for x in 0..n - 1 {
+                let over = 0.5 * (a[x + 1] + b[x] - a[x] - b[x + 1]) - limit;
+                if over > 0.0 {
+                    let m = over * 0.25;
+                    a[x] += m;
+                    b[x + 1] += m;
+                    a[x + 1] -= m;
+                    b[x] -= m;
+                    worst = worst.max(over);
+                }
+            }
+        }
+        if worst < limit {
+            break;
+        }
+    }
 }
 
 fn apply(g: &mut Grid, op: i32, v: &[f32]) {

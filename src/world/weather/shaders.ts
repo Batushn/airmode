@@ -24,9 +24,9 @@ void wOut(highp vec3 p, float a) {
   vA = a;
 }
 `;
-/** Light on things in the air: the sky from all sides, the sun mostly from behind them. Custom shaders have no light uniforms of three. */
-const LIT = /* glsl */ `
-varying vec2 vUvW; varying float vA; varying float vS;
+const PARS = 'varying vec2 vUvW; varying float vA; varying float vS;';
+/** Light on things in the air: the sky from all sides, the sun mostly from behind them. Uses what the material patch declares in front of main(). */
+export const LIT = /* glsl */ `
 vec3 wSky(vec3 d, float blur) { float top = log2(float(textureSize(amEnvMap, 0).x)); return textureLod(amEnvMap, amEnvDir(d), top * blur).rgb * amExpo.w; }
 float wPhase(vec3 v, float g) { float mu = dot(v, amSun.xyz); return (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5); }
 `;
@@ -46,8 +46,10 @@ void main() {
   float len = clamp(sp * 0.019, 0.06, 0.85);
   vec3 side = normalize(cross(dir, to));
   float real = 0.0016 * wBox.z * (0.7 + 0.6 * seed.w), wide = max(real, d * wPixel * 0.9);
-  float a = wBox.w * min(1.0, real / wide * 2.2);
-  a *= smoothstep(0.25, 0.9, d) * (1.0 - smoothstep(0.36, 0.5, d / wBox.x));
+  // thinner than a pixel: fainter, but bright drops against a dark hill still count for more than their area
+  float a = wBox.w * min(1.0, pow(real / wide, 0.8) * 2.4);
+  // right in front of the lens a drop is a blur
+  a *= smoothstep(0.5, 2.0, d) * (1.0 - smoothstep(0.36, 0.5, d / wBox.x));
   if (p.y < wGround(p.xz) + 0.05) a = 0.0;
   p += side * position.x * wide + dir * (position.y - 0.5) * len;
   vUvW = vec2(position.x + 0.5, position.y); vS = seed.w;
@@ -55,12 +57,12 @@ void main() {
 }
 `;
 export const RAIN_FRAGMENT = /* glsl */ `
-${LIT}
+${PARS}
 void main() {
   vec3 v = normalize(vAmPos - cameraPosition);
   // a drop shows the sky from above and behind it upside down
-  vec3 c = mix(wSky(vec3(v.x, abs(v.y) * 0.4 + 0.35, v.z), 0.7), wSky(-v, 0.8), 0.2) * 1.1 + amSunCol.rgb * wPhase(v, 0.75) * 0.02;
-  float a = vA * smoothstep(0.0, 0.25, vUvW.y) * smoothstep(1.0, 0.75, vUvW.y) * (1.0 - pow(abs(vUvW.x * 2.0 - 1.0), 2.0)) * 0.5;
+  vec3 c = mix(wSky(vec3(v.x, abs(v.y) * 0.4 + 0.35, v.z), 0.7), wSky(-v, 0.8), 0.2) * 1.3 + amSunCol.rgb * wPhase(v, 0.75) * 0.02;
+  float a = vA * smoothstep(0.0, 0.25, vUvW.y) * smoothstep(1.0, 0.75, vUvW.y) * (1.0 - pow(abs(vUvW.x * 2.0 - 1.0), 2.0)) * 0.8;
   gl_FragColor = vec4(c * a, a);
 }
 `;
@@ -75,8 +77,8 @@ void main() {
   float y = wGround(xz);
   highp vec3 p = vec3(xz.x, y + 0.012, xz.y);
   vec3 to = wEye - p; float d = length(to);
-  float a = y < -9e4 ? 0.0 : (1.0 - smoothstep(0.3, 0.5, d / wBox.x)) * (1.0 - life) * smoothstep(0.0, 0.1, life);
-  float size = 0.035 + 0.05 * life * (0.6 + seed.w);
+  float a = y < -9e4 ? 0.0 : (1.0 - smoothstep(0.2, 0.5, d / wBox.x)) * (1.0 - life) * smoothstep(0.0, 0.1, life);
+  float size = max(0.03 + 0.045 * life * (0.6 + seed.w), d * wPixel * 2.0);
   vec3 side = normalize(vec3(-to.z, 0.0, to.x));
   p += side * position.x * size * 1.6 + vec3(0.0, 1.0, 0.0) * position.y * size * (1.0 - 0.5 * life);
   vUvW = vec2(position.x + 0.5, position.y); vS = life + seed.w * 13.0;
@@ -84,18 +86,18 @@ void main() {
 }
 `;
 export const SPLASH_FRAGMENT = /* glsl */ `
-${LIT}
+${PARS}
 void main() {
   vec3 v = normalize(vAmPos - cameraPosition);
   vec2 q = vec2(vUvW.x * 2.0 - 1.0, vUvW.y);
-  // a small crown: droplets on parabolas
-  float a = 0.0, life = fract(vS);
-  for (int i = 0; i < 5; i++) {
-    float k = float(i) - 2.0, h = fract(vS * 3.7 + float(i) * 0.37);
-    vec2 c = vec2(k * 0.36 * (0.4 + life), (0.35 + 0.5 * h) * life * (1.6 - life) * 1.2);
-    a = max(a, smoothstep(0.13, 0.04, length(q - c)));
+  // a small crown: a spray that spreads low over the ground and a few droplets on parabolas
+  float life = fract(vS), a = 0.5 * smoothstep(1.0, 0.1, length(q * vec2(1.0 / (0.35 + 0.65 * life), 2.6)));
+  for (int i = 0; i < 4; i++) {
+    float h = fract(sin(vS * 91.7 + float(i) * 12.9) * 43758.5), k = fract(h * 57.3) * 2.0 - 1.0;
+    vec2 c = vec2(k * (0.3 + 0.6 * life), (0.25 + 0.7 * h) * life * (1.7 - life) * 1.1);
+    a = max(a, smoothstep(0.11, 0.03, length(q - c)));
   }
-  a *= vA * 0.55;
+  a *= vA * 0.5;
   if (a < 0.01) discard;
   gl_FragColor = vec4((wSky(vec3(v.x, 0.5, v.z), 0.7) * 1.1 + amSunCol.rgb * 0.04) * a, a);
 }
@@ -110,8 +112,8 @@ void main() {
   float t = amCam.w * (0.7 + 0.8 * seed.x), ph = seed.z * 40.0;
   p += vec3(sin(t * 1.3 + ph) + 0.4 * sin(t * 3.1 + ph), 0.35 * sin(t * 1.7 + ph * 2.0), cos(t * 1.1 + ph * 1.7)) * (dust ? 0.3 : 0.16);
   vec3 to = wEye - p; float d = length(to);
-  float real = dust ? 0.0035 + 0.004 * seed.w * seed.w : (0.0045 + 0.006 * seed.w * seed.w) * wBox.z, wide = max(real, d * wPixel * (dust ? 0.75 : 0.95));
-  float a = min(1.0, pow(real / wide, 1.4) * (dust ? 0.9 : 1.4)) * smoothstep(0.12, 0.45, d) * (1.0 - smoothstep(0.36, 0.5, d / wBox.x));
+  float real = dust ? 0.0035 + 0.004 * seed.w * seed.w : (0.006 + 0.008 * seed.w * seed.w) * wBox.z, wide = max(real, d * wPixel * (dust ? 0.75 : 0.95));
+  float a = min(1.0, pow(real / wide, dust ? 1.4 : 1.1) * (dust ? 0.9 : 1.5)) * smoothstep(0.12, 0.45, d) * (1.0 - smoothstep(0.36, 0.5, d / wBox.x));
   if (p.y < wGround(p.xz) + 0.02) a = 0.0;
   // In fast flight flakes smear to short lines
   vec3 rel = wFall - wSpeed, view = to / max(d, 1e-3);
@@ -125,7 +127,7 @@ void main() {
 }
 `;
 export const FLAKE_FRAGMENT = /* glsl */ `
-${LIT}
+${PARS}
 uniform vec4 wBox;
 void main() {
   vec3 v = normalize(vAmPos - cameraPosition);
@@ -155,7 +157,7 @@ void main() {
   // tumbling: two rotations of different speed
   float c1 = cos(t * 1.9 + ph), s1 = sin(t * 1.9 + ph), c2 = cos(t * 0.8 + ph * 2.0), s2 = sin(t * 0.8 + ph * 2.0);
   vec3 X = vec3(c2, s2 * s1, s2 * c1), Y = vec3(0.0, c1, -s1);
-  float size = 0.035 + 0.045 * seed.w;
+  float size = 0.045 + 0.055 * seed.w;
   vec2 q = vec2(position.x, position.y - 0.5);
   float curl = 0.35 * (q.x * q.x * 4.0);
   vN = cross(X, Y);
@@ -166,7 +168,7 @@ void main() {
 `;
 export const LEAF_FRAGMENT = /* glsl */ `
 #include <common>
-${LIT}
+${PARS}
 varying vec3 vN;
 void main() {
   vec2 q = vUvW * 2.0 - 1.0;
@@ -182,5 +184,36 @@ void main() {
   float front = max(dot(n, amSun.xyz), 0.0), back = max(dot(-n, amSun.xyz), 0.0);
   vec3 light = amSunCol.rgb * (front + back * 0.55) / PI + wSky(normalize(n + vec3(0.0, 0.6, 0.0)), 0.95);
   gl_FragColor = vec4(c * light, 1.0);
+}
+`;
+
+/** Blowing dust: large faint veils that drift over the ground. */
+export const VEIL_VERTEX = /* glsl */ `
+${PLACE}
+void main() {
+  highp vec3 p = wPlace(wDrift);
+  float g = wGround(p.xz);
+  if (g > -9e4) p.y = g + 0.3 + 2.6 * seed.y * seed.y;
+  vec3 to = wEye - p; float d = length(to);
+  // none right in front of the lens, where a flat picture shows
+  float a = smoothstep(2.5, 8.0, d) * (1.0 - smoothstep(0.32, 0.5, d / wBox.x)) * (0.5 + 0.5 * sin(amCam.w * 0.35 + seed.x * 40.0));
+  float size = wBox.z * (0.6 + 0.8 * seed.w);
+  vec3 side = normalize(vec3(-to.z, 0.0, to.x)), up = normalize(cross(to, side));
+  p += side * position.x * size * 1.8 + abs(up) * (position.y - 0.35) * size * 0.7;
+  vUvW = vec2(position.x + 0.5, position.y); vS = seed.z * 17.0;
+  wOut(p, a);
+}
+`;
+export const VEIL_FRAGMENT = /* glsl */ `
+${PARS}
+uniform sampler2D amNoise; uniform highp vec3 wDrift;
+void main() {
+  vec3 v = normalize(vAmPos - cameraPosition);
+  vec2 q = vUvW * 2.0 - 1.0;
+  float n = texture(amNoise, vUvW * vec2(0.42, 0.2) + vS + vec2(amCam.w * 0.012, 0.0)).r * 0.6 + texture(amNoise, vUvW * vec2(1.3, 0.7) - vS + vec2(amCam.w * 0.03, 0.0)).g * 0.4;
+  float a = vA * smoothstep(1.0, 0.2, length(q)) * smoothstep(0.34, 0.72, n) * 0.26;
+  if (a < 0.003) discard;
+  vec3 c = vec3(0.56, 0.44, 0.31) * (wSky(vec3(0.0, 1.0, 0.0), 0.95) * 0.9 + amSunCol.rgb * (0.08 + wPhase(v, 0.6) * 0.07));
+  gl_FragColor = vec4(c * a, a);
 }
 `;

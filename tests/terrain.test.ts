@@ -8,6 +8,7 @@ import { decodePaint, decodeSculpt } from '../src/editor/brush';
 import { PatchLod } from '../src/world/terrain/lod';
 import { encodeHorizon, encodeTerrain } from '../src/world/terrain/spec';
 import { Terrain } from '../src/world/terrain/terrain';
+import { townTree } from '../src/world/terrain/town';
 
 interface Wasm { memory: WebAssembly.Memory; am_alloc(n: number): number; am_terrain(p: number, len: number, n: number, size: number): number }
 let wasm: Wasm;
@@ -116,6 +117,29 @@ describe('terrain editing', () => {
     expect((await make()).serialize()).toEqual({ sculpt: undefined, paint: undefined });
     const t = await make({ sculpt: 'not base64 at all', paint: '####' });
     expect(t.heights).toEqual(t.generated);
+  });
+});
+
+describe('town', () => {
+  it('stands around the square, never inside, on the ground and out of the streets', async () => {
+    const t = await make({ horizon: 'city', ops: [{ op: 'flat', height: 0 }], layers: [{ texture: 'concrete_floor_worn_001' }] });
+    const mesh = t.root.getObjectByName('town') as THREE.InstancedMesh, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Vector3();
+    expect(mesh.count).toBeGreaterThan(800);
+    let last = 0, streets = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m); m.decompose(p, q, s);
+      for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const) {
+        c.set(a, 0, b).applyMatrix4(m);
+        expect(Math.max(Math.abs(c.x), Math.abs(c.z))).toBeGreaterThan(128 + 15);
+      }
+      const d = Math.hypot(Math.max(Math.abs(p.x) - 128, 0), Math.max(Math.abs(p.z) - 128, 0));
+      expect(d).toBeGreaterThanOrEqual(last - 1e-2); last = d;
+      expect(Math.abs(p.y - t.height(p.x, p.z))).toBeLessThan(6);
+      // cars are lower than any house, everything else keeps the front line of its block
+      if (s.y > 2 && townTree(p.x, p.z, (x, z) => t.wide.townAt(x, z)) === 0.16) streets++;
+    }
+    expect(streets).toBe(0);
+    t.dispose();
   });
 });
 

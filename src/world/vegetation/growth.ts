@@ -41,15 +41,16 @@ function pine(rng: Rng, h: number): Plant {
       const tilt = lerp(-6, 48, Math.pow(c, 1.3)) * rad + rng.spread(0.2);
       const a = turn + (i / n) * 6.283 + rng.spread(0.45);
       const b = p.branch(trunk, y / (h * 0.97), { dir: azimuth(a, tilt), length: L, r0: 0.011 + L * 0.0115, r1: 0.006, segments: Math.max(3, Math.round(L / 0.55)), gnarl: 0.16, pull: (t) => lerp(-0.06, 0.34, t) });
-      const subs = Math.max(3, Math.round(L * 3.1));
+      const subs = Math.max(4, Math.round(L * 3.9));
       for (let k = 0; k < subs; k++) {
         const t = lerp(0.3, 0.97, (k + rng.next() * 0.7) / subs);
         const at = p.at(b, t);
         const s = p.branch(b, t, { dir: norm(add(add(at.dir, side(at.dir, rng.range(-0.35, 0.55) + (k % 2 ? Math.PI : 0)), 0.95), UP, 0.15)), length: L * rng.range(0.2, 0.36) * (1.25 - t * 0.6), r0: 0.011, r1: 0.004, segments: 2, gnarl: 0.3, tropism: 0.4 });
-        for (const q of [0.4, 0.7, 1]) tuft(p, p.at(s, q), q === 1 ? 3 : 1, rng.range(0.36, 0.52), 0.35);
+        for (const q of [0.35, 0.6, 0.82, 1]) tuft(p, p.at(s, q), q === 1 ? 4 : 1, rng.range(0.34, 0.5), 0.35);
       }
-      tuft(p, p.at(b, 1), 4, rng.range(0.42, 0.56), 0.4);
-      tuft(p, p.at(b, 0.84), 2, 0.46, 0.45);
+      tuft(p, p.at(b, 1), 5, rng.range(0.42, 0.56), 0.4);
+      tuft(p, p.at(b, 0.86), 2, 0.46, 0.45);
+      tuft(p, p.at(b, 0.72), 1, 0.46, 0.45);
     }
   }
   tuft(p, p.at(trunk, 1), 5, 0.6, 0.6);
@@ -103,6 +104,8 @@ function spruce(rng: Rng, h: number): Plant {
   }
   const top = p.at(trunk, 0.99);
   for (let i = 0; i < 4; i++) p.card(top, lean(UP, i ? 0.35 : 0.02, i * 2.1), side(UP, i * 1.3), 0.42, i);
+  // the slim top keeps more of its cards in the middle distance, or the trunk would show
+  for (const c of p.cards) c.rank *= lerp(1, 0.45, clamp((c.pos[1] / h - 0.55) / 0.35, 0, 1));
   return p;
 }
 
@@ -119,7 +122,7 @@ function birch(rng: Rng, h: number): Plant {
     turn += 2.4 + rng.spread(0.5);
     const L = R * Math.pow(Math.sin(Math.PI * clamp(0.18 + 0.8 * c, 0, 0.985)), 0.8) * rng.range(0.7, 1.2) + 0.35;
     const b = p.branch(trunk, lerp(crown, 0.985, c), {
-      dir: azimuth(turn, lerp(38, 62, c) * rad + rng.spread(0.15)), length: L * 1.12, r0: 0.007 + L * 0.0092, r1: 0.004, segments: Math.max(3, Math.round(L / 0.5)), gnarl: 0.13,
+      dir: azimuth(turn, lerp(38, 62, c) * rad + rng.spread(0.15)), length: L * 1.12, r0: 0.006 + L * 0.0072, r1: 0.003, segments: Math.max(3, Math.round(L / 0.5)), gnarl: 0.13,
       pull: (t) => lerp(0.05, -0.62, t * t),
     });
     const subs = Math.max(3, Math.round(L * 2.7));
@@ -206,7 +209,7 @@ function oak(rng: Rng, h: number): Plant {
   const cy = h * 0.6;
   const targets = clumpTargets(rng, [top[0], cy, top[2]], [R, h * 0.4, R * rng.range(0.85, 1.05)], 26, 34, h * 0.13, 120, (q) => q[1] > trunkH * 1.05 + Math.hypot(q[0], q[2]) * 0.12);
   colonize(p, { targets, step: h * 0.034, reach: h * 0.36, kill: h * 0.058, stem: s, up: 0.05, gnarl: 0.24, tip: 0.0058, pipe: 2.25, trunk: h * rng.range(0.017, 0.023), maxNodes: 1500 });
-  leafOut(p, { maxR: 0.026, every: 0.34, size: [0.66, 0.98], up: 0.3, roll: 1.1, from: 0, tip: 2 });
+  leafOut(p, { maxR: 0.028, every: 0.16, size: [0.62, 0.98], up: 0.25, roll: 1.4, from: 0, tip: 4 });
   return p;
 }
 
@@ -224,7 +227,7 @@ function olive(rng: Rng, h: number): Plant {
     const targets = clumpTargets(rng, c, [R * (stems > 1 ? 0.75 : 1), h * 0.34, R * (stems > 1 ? 0.75 : 1)], stems > 1 ? 9 : 15, 26, h * 0.14, 40, (q) => q[1] > h * 0.3);
     colonize(p, { targets, step: h * 0.04, reach: h * 0.45, kill: h * 0.062, stem: s, up: 0.06, gnarl: 0.36, tip: 0.0045, pipe: 2.05, trunk: (h * 0.032) / Math.sqrt(stems), maxNodes: 760 });
   }
-  leafOut(p, { maxR: 0.013, every: 0.24, size: [0.4, 0.6], up: 0.45, roll: 1.4, from: 0, tip: 2 });
+  leafOut(p, { maxR: 0.013, every: 0.17, size: [0.4, 0.6], up: 0.4, roll: 1.5, from: 0, tip: 3 });
   return p;
 }
 
@@ -241,7 +244,7 @@ function acacia(rng: Rng, h: number): Plant {
     targets.push([top[0] + Math.cos(a) * r, h * (0.93 - 0.2 * (r / R) ** 2) + rng.spread(h * 0.035), top[2] + Math.sin(a) * r]);
   }
   colonize(p, { targets, step: h * 0.045, reach: h * 0.8, kill: h * 0.06, stem: s, up: 0.1, gnarl: 0.24, tip: 0.0045, pipe: 2.15, trunk: h * 0.022, maxNodes: 900 });
-  leafOut(p, { maxR: 0.014, every: 0.3, size: [0.42, 0.62], up: 0.35, roll: 0.7, from: 0, tip: 2 });
+  leafOut(p, { maxR: 0.014, every: 0.2, size: [0.42, 0.64], up: 0.35, roll: 0.9, from: 0, tip: 3 });
   return p;
 }
 
@@ -262,10 +265,10 @@ function snag(rng: Rng, h: number): Plant {
   const p = new Plant(rng);
   p.flexLength = 6;
   const trunk = p.branch(-1, 0, { dir: [rng.spread(0.06), 1, rng.spread(0.06)], length: h, r0: h * 0.015, r1: h * 0.004, segments: Math.round(h / 0.7), gnarl: 0.02, taper: 0.8 });
-  for (let i = 0, n = Math.round(h * 3.6); i < n; i++) {
+  for (let i = 0, n = Math.round(h * 4.4); i < n; i++) {
     const c = rng.next();
-    const L = h * 0.13 * (1 - c * 0.7) * rng.range(0.15, 1.1);
-    const b = p.branch(trunk, lerp(0.2, 0.97, c), { dir: azimuth(rng.range(0, 6.28), lerp(-0.25, 0.3, c) + rng.spread(0.25)), length: L, r0: 0.006 + L * 0.011, r1: 0.003, segments: Math.max(2, Math.round(L / 0.4)), gnarl: 0.24, pull: (t) => lerp(-0.2, 0.25, t) });
+    const L = h * 0.17 * (1 - c * 0.65) * (rng.chance(0.3) ? rng.range(0.1, 0.3) : rng.range(0.4, 1.15));
+    const b = p.branch(trunk, lerp(0.2, 0.97, c), { dir: azimuth(rng.range(0, 6.28), lerp(-0.25, 0.3, c) + rng.spread(0.25)), length: L, r0: 0.01 + L * 0.0125, r1: 0.003, segments: Math.max(2, Math.round(L / 0.4)), gnarl: 0.24, pull: (t) => lerp(-0.2, 0.25, t) });
     if (L > 0.5) for (let k = 0; k < 2 + L; k++) { const at = p.at(b, rng.range(0.35, 1)); const d = norm(add(lean(at.dir, rng.range(0.3, 0.9), rng.range(0, 6.28)), UP, -0.1)); p.card(at, d, side(d, rng.range(0, 3)), rng.range(0.4, 0.7), rng.int(4)); }
   }
   return p;
@@ -280,7 +283,7 @@ function shrub(rng: Rng, h: number, slim: boolean): Plant {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + rng.spread(0.4);
     const tilt = (slim ? rng.range(58, 84) : rng.range(28, 80)) * rad;
-    const L = h * rng.range(0.7, 1.08);
+    const L = h * rng.range(0.56, 0.86);
     const root: V3 = [Math.cos(a) * h * 0.05, 0, Math.sin(a) * h * 0.05];
     const c = p.chains.length;
     p.branch(-1, 0, { dir: azimuth(a, tilt), length: L, r0: 0.006 + h * 0.0055, r1: 0.003, segments: 5, gnarl: 0.32, pull: (t) => (slim ? lerp(0.3, -0.9, t) : 0.25) }, root);
@@ -329,9 +332,9 @@ function palm(rng: Rng, h: number): Plant {
   const p = new Plant(rng);
   p.flexLength = 6;
   const bow = rng.range(0.04, 0.2), a = rng.range(0, 6.28);
-  const trunk = p.branch(-1, 0, { dir: norm([Math.cos(a) * bow, 1, Math.sin(a) * bow]), length: h * 0.98, r0: 0.17 + h * 0.004, r1: 0.12 + h * 0.002, segments: Math.max(6, Math.round(h / 0.7)), gnarl: 0.012, tropism: bow * 0.16, taper: 1.6 });
-  const L = clamp(1.9 + h * 0.13, 2.1, 3.5);
-  const green = 40 + rng.int(9), dead = 9 + rng.int(8);
+  const L = clamp(1.9 + h * 0.13, 1.8, 3.5) * (h < 5 ? 0.8 : 1);
+  const trunk = p.branch(-1, 0, { dir: norm([Math.cos(a) * bow, 1, Math.sin(a) * bow]), length: h - L * 0.62, r0: 0.17 + h * 0.004, r1: 0.12 + h * 0.002, segments: Math.max(6, Math.round(h / 0.7)), gnarl: 0.012, tropism: bow * 0.16, taper: 1.6 });
+  const green = 46 + rng.int(12), dead = 10 + rng.int(9);
   for (let i = 0; i < green + dead; i++) {
     const old = i >= green, c = old ? 1 : i / green;
     const turn = i * 2.39996 + rng.spread(0.18);
@@ -360,16 +363,18 @@ export function growHedge(seed: number, height: number, length: number, width: n
   const hx = length / 2, hz = width / 2;
   const put = (pos: V3, out: V3): void => {
     const wave = 0.03 * Math.sin(pos[0] * 2.3 + seed) + 0.025 * Math.sin(pos[1] * 3.1 + pos[0] * 1.1);
-    const d = norm(add(add(out, [rng.spread(1), rng.spread(0.9) + 0.35, rng.spread(1)], 0.8), UP, 0.2));
-    const q = add(pos, out, wave - leaf * rng.range(0.55, 0.85));
-    p.card(at(q), d, side(d, rng.range(0, 3.14)), leaf * rng.range(0.8, 1.2), rng.int(4));
+    // twigs lie against the skin, the shears took everything that stood out
+    const flat = Math.abs(out[1]) > 0.5;
+    const d = norm([out[0] * 0.3 + (out[0] ? 0 : rng.spread(1)), flat ? 0.25 : rng.range(0.1, 1), out[2] * 0.3 + (out[2] ? 0 : rng.spread(1))]);
+    const q = add(add(pos, out, wave - leaf * rng.range(0.1, 0.5)), d, -leaf * 0.5);
+    p.card(at(q), d, add(cross(d, out), [rng.spread(0.35), rng.spread(0.35), rng.spread(0.35)]), leaf * rng.range(0.85, 1.25), rng.int(4));
   };
   const each = (area: number, density: number, f: () => void): void => { for (let i = 0, m = Math.round(area * density); i < m; i++) f(); };
   for (const s of [-1, 1]) {
-    each(length * height, 34, () => put([rng.spread(hx), height * rng.range(0.04, 1), s * hz], [0, 0, s]));
-    each(width * height, 34, () => put([s * hx, height * rng.range(0.04, 1), rng.spread(hz)], [s, 0, 0]));
+    each(length * height, 62, () => put([rng.spread(hx), height * rng.range(0.04, 1), s * hz], [0, 0, s]));
+    each(width * height, 62, () => put([s * hx, height * rng.range(0.04, 1), rng.spread(hz)], [s, 0, 0]));
   }
-  each(length * width, 40, () => put([rng.spread(hx), height, rng.spread(hz)], UP));
+  each(length * width, 62, () => put([rng.spread(hx), height, rng.spread(hz)], UP));
   for (const c of p.cards) if (cross(c.side, c.dir)[1] < 0) c.side = [-c.side[0], -c.side[1], -c.side[2]];
   return p;
 }

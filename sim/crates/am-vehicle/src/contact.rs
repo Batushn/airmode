@@ -237,7 +237,7 @@ impl Contacts {
         self.active == 0 && !self.touching && self.spheres.iter().all(|s| !s.touching)
     }
 
-    /// Collects contacts at the current pose and changes the velocities. `prev` is the position one step ago, for the sweep of very fast impacts.
+    /// Collects contacts at the current pose and changes the velocities.
     pub fn solve(&mut self, b: &mut Body, pos: Vec3, att: Quat, dt: f64, world: &dyn CollisionWorld) {
         self.n = 0;
         self.prop_impulse = [0.0; 4];

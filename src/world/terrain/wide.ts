@@ -9,17 +9,30 @@ const text = (l: TerrainLayer) => `${l.texture} ${l.material ?? ''}`;
 const isRock = (l: TerrainLayer) => /rock|cliff|quarry|stone_wall/.test(text(l)) && !/sand_rocks|ground_rocks/.test(l.texture);
 const isSnow = (l: TerrainLayer) => /snow|ice/.test(text(l));
 
+const GREEN = /(?<!withered_)grass|forr?est|leaves|moss|wood_chip/;
+const BUILT = /concrete|asphalt|tiles|brick|pav(ing|ement)|cobble|hangar|metal|planks|rubber/;
+
+/** A layer without any rule would only lie in patches. */
+const EVERYWHERE: [number, number, number, number] = [-2e5, -1e5, 1e5, 2e5];
+
 export function themeOf(def: TerrainDef): Theme {
-  const base = def.layers[0] ? text(def.layers[0]) : '';
-  if (/snow|ice/.test(base)) return 'snow';
-  if (/withered|dry_ground|mud_cracked/.test(base)) return 'dry';
-  if (/grass|forr?est|leaves|moss|wood_chip/.test(base)) return 'lush';
-  return 'arid';
+  const base = def.layers[0];
+  if (base && isSnow(base)) return 'snow';
+  // what somebody painted into the square says nothing about the country around it
+  const own = def.layers.filter((l) => !/^(paint|path)/.test(l.mask ?? ''));
+  if (own.some((l) => GREEN.test(text(l)))) return 'lush';
+  if (own.some((l) => /withered/.test(l.texture))) return 'dry';
+  return base && !BUILT.test(text(base)) && /dry_ground|mud_cracked|laterite|sandstone|sand|desert/.test(text(base)) ? 'arid' : 'lush';
 }
 
-/** The layers of the map plus what distant mountains need and the map itself does not have. */
+/** The layers of the map plus what the country around needs and the map itself does not have: rock and snow for mountains, grass around paved places. */
 export function wideLayers(def: TerrainDef, relief: number): TerrainLayer[] {
   const out = def.layers.slice(0, 6);
+  if (out[0] && BUILT.test(text(out[0]))) {
+    const k = out.findIndex((l) => GREEN.test(text(l)));
+    if (k >= 0) out[k] = { ...out[k]!, mask: undefined, slope: undefined, height: EVERYWHERE };
+    else if (out.length < 6) out.push({ texture: 'leafy_grass', height: EVERYWHERE });
+  }
   if (relief < 200) return out;
   const theme = themeOf(def);
   if (out.length < 6 && !out.some(isRock)) out.push({ texture: theme === 'arid' ? 'red_sandstone_wall' : 'rock_face_03', slope: [30, 43, 90, 91], noise: 0.6, ...(theme === 'arid' ? {} : { tint: '#c4c4c0' }) });
@@ -31,15 +44,22 @@ export class Wide {
   readonly field: Field;
   /** Distance over which the difference at the border fades out. */
   readonly blend: number;
-  /** Three RGBA8 slices: layer weights like the terrain itself, then forest, farmland, settlement, free. */
+  /** Half the edge of the playable square. */
+  private readonly half: number;
+  /** Three RGBA8 slices: layer weights like the terrain itself, then forest, farmland, town, free. */
   readonly splat: Uint8Array;
   readonly forest: boolean;
   readonly farmland: boolean;
+  /** Houses stand somewhere: a town around the square or villages between the fields. */
+  readonly town: boolean;
+  /** Middle of the town with its towers. */
+  readonly core: { x: number; z: number } | null;
   readonly canopy = 13;
 
   constructor(readonly def: TerrainDef, heights: Float32Array, masks: Float32Array, n: number, size: number, readonly layers: TerrainLayer[], readonly relief: number, inner: Field, readonly res: number) {
     this.field = new Field(n, size, heights, masks);
     this.blend = this.fit(inner);
+    this.half = inner.size / 2;
     this.splat = new Uint8Array(res * res * 4 * 3);
     const theme = themeOf(def);
     // slopes of a 16 m grid are flatter than the real ones
@@ -51,7 +71,10 @@ export class Wide {
     const green = theme === 'lush' || theme === 'snow' || theme === 'dry';
     this.forest = kind === 'forest' || (green && kind !== 'none');
     this.farmland = (theme === 'lush' || theme === 'dry') && (kind === 'plains' || kind === 'city' || kind === 'hills' || kind === 'sea');
-    if (this.forest) this.plant(kind, theme);
+    this.town = kind === 'city' || (this.farmland && theme === 'lush');
+    const turn = (def.ops.length * 2.4 + this.half * 0.013) % (Math.PI * 2), away = this.half + 1300;
+    this.core = kind === 'city' ? { x: Math.cos(turn) * away, z: Math.sin(turn) * away } : null;
+    if (this.forest || this.town) this.plant(kind, theme);
   }
 
   /** The worse the wide map fits at the border, the longer the transition. */
@@ -66,11 +89,11 @@ export class Wide {
   }
 
   private plant(kind: string, theme: Theme): void {
-    const { res, splat: s, field: f } = this;
+    const { def, res, splat: s, field: f } = this;
     const slice = res * res * 4 * 2;
     const treeLine = this.relief > 900 ? this.relief * 0.3 : 1e9;
     const share = kind === 'forest' ? 0.78 : kind === 'hills' ? 0.42 : kind === 'mountains' ? 0.52 : kind === 'sea' ? 0.3 : 0.2;
-    const low = f.heights.reduce((a, b) => Math.min(a, b), 1e9);
+    const low = f.heights.reduce((a, b) => Math.min(a, b), 1e9), coast = def.ops.some((o) => o.op === 'coast'), shore = kind === 'sea' ? 2 : coast ? 0.5 : -1e9;
     for (let tz = 0; tz < res; tz++) for (let tx = 0; tx < res; tx++) {
       const x = ((tx + 0.5) / res - 0.5) * f.size, z = ((tz + 0.5) / res - 0.5) * f.size;
       const h = f.height(x, z), gx = f.sample(f.slope, 2, 0, x, z), gz = f.sample(f.slope, 2, 1, x, z), slope = Math.hypot(gx, gz) * 1.2;
@@ -82,11 +105,22 @@ export class Wide {
       w -= Math.max(0, slope - 0.75) * 3.5;
       w -= Math.max(0, (h - treeLine) / 70 + (n - 0.5) * 2);
       if (theme === 'dry') w -= 0.5;
-      const forest = Math.min(1, Math.max(0, w + 0.5));
-      s[o] = forest * 255;
+      // The edge of the woods runs in bays and spurs, it does not follow the border of the map
+      const od = Math.hypot(Math.max(Math.abs(x) - this.half, 0), Math.max(Math.abs(z) - this.half, 0));
+      const back = od > 140 ? 0 : 6 + Math.max(0, fbmNoise(x - 250, z + 610, 105) * 2.6 - 0.75) * 62;
+      const forest = Math.min(1, Math.max(0, w + 0.5)) * (od > 140 ? 1 : Math.min(1, Math.max(0, (od - back) / 16)));
+      const flat = 1 - Math.min(1, Math.max(0, (slope - 0.1) / 0.14));
+      let town = 0;
+      if (this.core) {
+        const d = Math.hypot(x - this.core.x, z - this.core.z);
+        town = ((fbmNoise(x + 70, z + 810, 1100) - 0.52) * 2 + 0.42 * Math.exp(-((od / 520) ** 2)) + 0.95 * Math.exp(-((d / 850) ** 2)) + 0.12) * Math.min(1, od / 14);
+      } else if (this.town) town = Math.min(0.5, (fbmNoise(x + 2000, z - 900, 900) - 0.70) * 7) * Math.min(1, Math.max(0, (od - 380) / 60));
+      town = Math.min(1, Math.max(0, town)) * Math.min(1, flat * 1.6) * Math.min(1, Math.max(0, h - shore));
+      const open = 1 - Math.min(1, Math.max(0, (town - 0.18) / 0.1));
+      s[o] = (this.forest && (!coast || h > shore) ? forest : 0) * open * 255;
+      s[o + 2] = town * 255;
       if (this.farmland) {
-        const flat = 1 - Math.min(1, Math.max(0, (slope - 0.1) / 0.14));
-        s[o + 1] = 255 * Math.min(1, Math.max(0, flat * (1 - forest) * (0.75 + (fbmNoise(x - 5000, z, 1500) - 0.5) * 2.2) * Math.min(1, (h - low) / 3)));
+        s[o + 1] = 255 * open * Math.min(1, Math.max(0, flat * (1 - forest) * (0.75 + (fbmNoise(x - 5000, z, 1500) - 0.5) * 2.2) * Math.min(1, (h - low) / 3)));
       }
     }
   }
@@ -113,6 +147,13 @@ export class Wide {
   }
   /** Share of forest 0..1. */
   forestAt(x: number, z: number): number { return this.at(x, z, 0); }
+  /** Density of the town 0..1, smooth like the texture in the shader. */
+  townAt(x: number, z: number): number {
+    const { res } = this, u = (x / this.field.size + 0.5) * res - 0.5, v = (z / this.field.size + 0.5) * res - 0.5, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= res - 1 || j >= res - 1) return 0;
+    const at = (a: number, b: number) => this.splat[res * res * 8 + (b * res + a) * 4 + 2]! / 255, p = u - i, q = v - j;
+    return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q;
+  }
   private at(x: number, z: number, use: 0 | 1): number {
     const u = Math.floor((x / this.field.size + 0.5) * this.res), v = Math.floor((z / this.field.size + 0.5) * this.res);
     return u < 0 || v < 0 || u >= this.res || v >= this.res ? 0 : this.splat[this.res * this.res * 8 + (v * this.res + u) * 4 + use] / 255;

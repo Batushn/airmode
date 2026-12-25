@@ -15,6 +15,7 @@ import { simModule } from '../sim/sim';
 import { hud, note, type CrashView, type PromptKind, type ResultView } from '../ui/hud-state';
 import { buildWorld } from '../world/build';
 import { Autopilot, CraftModel, planCourse, type FlightPlan } from './autopilot';
+import { suggestMedals } from './bot-flight';
 import type { BotJob, BotReply } from './bot-worker';
 import { CameraRig, TvDirector, type CameraMode, type Subject } from './cameras';
 import { MAX_SLICE } from './clock';
@@ -320,25 +321,37 @@ export class Session {
       engine.scene.add(g.root);
     } catch (e) { console.warn('ghost could not be built', e); }
   }
-  /** The author run is flown by the bot in a worker the first time it is wanted. */
+  /** The bot flies the course with this drone in the background, in calm air. */
+  private reference(course: CourseDef, levels: number[]): Promise<BotReply> {
+    this.worker?.terminate();
+    const worker = (this.worker = new Worker(new URL('./bot-worker.ts', import.meta.url), { type: 'module' }));
+    return new Promise<BotReply>((resolve) => {
+      worker.onmessage = (e: MessageEvent<BotReply>) => resolve(e.data);
+      worker.onerror = (e) => resolve({ ok: false, error: e.message });
+      void simModule().then((module) => {
+        const job: BotJob = {
+          module, params: this.params, course, drone: this.drone, map: this.req.map.id, levels,
+          gates: this.gates.map((g) => ({ matrix: g.matrix.toArray(), size: g.size, kind: g.kind, both: g.both })),
+          spawn: { pos: this.start.pos.toArray(), quat: this.start.quat.toArray() },
+        };
+        worker.postMessage(job);
+      });
+    }).finally(() => { worker.terminate(); if (this.worker === worker) this.worker = null; });
+  }
+  /** The author run, the first time it is wanted. */
   private askAuthor(): void {
     if (this.worker || this.ghosts.author || !this.course || !this.gates.length) return;
-    const course = this.course;
-    this.worker = new Worker(new URL('./bot-worker.ts', import.meta.url), { type: 'module' });
-    const done = (): void => { this.worker?.terminate(); this.worker = null; };
-    this.worker.onmessage = (e: MessageEvent<BotReply>) => {
-      done();
-      if (e.data.ok) void this.setGhost('author', e.data.run.recording); else console.warn(e.data.error);
-    };
-    this.worker.onerror = (e) => { done(); console.warn('bot worker failed', e.message); };
-    void simModule().then((module) => {
-      const job: BotJob = {
-        module, params: this.params, course, drone: this.drone, map: this.req.map.id, levels: [0.8, 0.9, 0.65, 0.5],
-        gates: this.gates.map((g) => ({ matrix: g.matrix.toArray(), size: g.size, kind: g.kind, both: g.both })),
-        spawn: { pos: this.start.pos.toArray(), quat: this.start.quat.toArray() },
-      };
-      this.worker?.postMessage(job);
+    void this.reference(this.course, [0.8, 0.9, 0.65, 0.5, 0.35]).then((r) => {
+      if (this.disposed) return;
+      if (r.ok) void this.setGhost('author', r.run.recording); else console.warn(r.error);
     });
+  }
+  /** Author time and medals for the course of this session with its drone. For map makers: `await __app.session.calibrate()`. */
+  async calibrate(): Promise<{ time: number; laps: number[]; level: number; medals: CourseDef['medals'] }> {
+    if (!this.course || !this.gates.length) throw new Error('this flight has no course');
+    const r = await this.reference(this.course, [0.5, 0.65, 0.8, 0.9]);
+    if (!r.ok) throw new Error(r.error);
+    return { time: r.run.time, laps: r.run.laps, level: r.level, medals: suggestMedals(r.run.time) };
   }
 
   // ───────────────────────────── Bot
@@ -424,6 +437,7 @@ export class Session {
   /** Puts a fresh drone somewhere. With `hold` it hangs in the air until the pilot gives throttle. */
   place(pos: Vector3, quat: Quaternion, hold?: { vel: Vector3 }, soc = 1): void {
     const { sim } = this.deps;
+    bus.emit('drone:before_reset');
     if (soc < 1) { sim.params[P['batt.soc']] = clamp(soc, 0.02, 1); sim.setParams(sim.params.slice()); }
     sim.reset(v3(pos), q4(quat));
     if (soc < 1) sim.setParams(this.params);
@@ -476,6 +490,7 @@ export class Session {
       if (dir.lengthSq() < 1e-4) dir.set(0, 0, -1);
       const pos = gatePos(gate, new Vector3());
       this.place(pos, levelLook(dir.normalize(), q), { vel: new Vector3() }, settings.value.gameplay.battery === 2 ? soc : 1);
+      this.bot?.joinGate(this.race.passed - 1);
       return;
     }
     // Free flight: the last place where the drone was flying upright, a little above it.
@@ -656,7 +671,7 @@ export class Session {
       i[I.turtle] = f.turtle ? 1 : 0;
       i[I.launch] = f.launch ? 1 : 0;
       i[I.link] = settings.peek().gameplay.radio_failsafe && this.signal.failsafe ? 0 : 1;
-      if (!this.extension) i[I.frozen] = this.hold || (race?.frozen && !f.launch) ? 1 : 0;
+      if (!this.extension?.ownsReset) i[I.frozen] = this.hold || (race?.frozen && !f.launch) ? 1 : 0;
       sim.step(h);
       this.time += h;
       const s = sim.state;
@@ -743,6 +758,8 @@ export class Session {
       const wait = this.bot ? 1.5 : g.reset_delay_s;
       if ((g.auto_reset || this.bot) && !f.turtle && this.crashAge >= wait) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(true); }
     }
+    // The bot does not fly back for a gate, it starts again from the last one.
+    if (this.demo && !this.hold && this.race?.state.missed && this.race.state.phase === 'running') { this.respawn(); return; }
     this.finishRace(dt);
   }
 
@@ -883,6 +900,7 @@ export class Session {
     if (this.finishAge >= 0) return;
     this.finishAge = 0;
     this.pendingResult = result;
+    if (!this.demo) void import('./debrief').then((m) => { if (!this.disposed) m.debrief(this, result); }).catch((e) => { console.warn('the coach has nothing to say', e); });
   }
   private finished(time: number, laps: number[], best: boolean): void {
     const { race, course } = this;
@@ -956,6 +974,7 @@ export class Session {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (!this.demo && this.req.mode === 'free' && this.recorder.duration > 40) { const rec = this.capture(), { id } = this.req.map; void import('./debrief').then((m) => { m.review({ recording: rec, gates: [], map: id, mode: 'free' }); }).catch(() => { /* marks of one flight less */ }); }
     for (const f of this.off) f();
     this.off.length = 0;
     this.worker?.terminate();

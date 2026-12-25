@@ -58,10 +58,26 @@ export function bounds(list) {
   return { min, max };
 }
 export const translate = (m, [x, y, z]) => { const pos = m.pos.slice(); for (let i = 0; i < pos.length; i += 3) { pos[i] += x; pos[i + 1] += y; pos[i + 2] += z; } return { ...m, pos }; };
-/** Turns around the vertical axis by quarter turns, counter clockwise seen from above. */
-export function quarter(m, n) {
-  const turn = (a) => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 3) { let x = a[i], z = a[i + 2]; for (let k = 0; k < (n & 3); k++) [x, z] = [z, -x]; o[i] = x; o[i + 1] = a[i + 1]; o[i + 2] = z; } return o; };
-  return n & 3 ? { ...m, pos: turn(m.pos), nrm: turn(m.nrm) } : m;
+/** Mirrors the mesh at the plane x = c. */
+export function mirror(m, c) {
+  const pos = m.pos.slice(), nrm = m.nrm.slice(), idx = m.idx.slice();
+  for (let i = 0; i < pos.length; i += 3) { pos[i] = 2 * c - pos[i]; nrm[i] = -nrm[i]; }
+  for (let i = 0; i < idx.length; i += 3) { idx[i] = m.idx[i + 1]; idx[i + 1] = m.idx[i]; }
+  return { ...m, pos, nrm, idx };
+}
+/** Only the connected pieces whose centre lies between two planes of constant x: separates plants that stand in one mesh. */
+export function slab(m, lo, hi) {
+  const map = remap(m, [[m.pos, 3, 1e4]]), root = pieces(m, map), box = new Map();
+  for (const v of m.idx) { const r = root(v), x = m.pos[v * 3], b = box.get(r) ?? box.set(r, [Infinity, -Infinity]).get(r); b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); }
+  const idx = [];
+  for (let t = 0; t < m.idx.length; t += 3) { const b = box.get(root(m.idx[t])), c = (b[0] + b[1]) / 2; if (c >= lo && c < hi) idx.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
+  return compact(m, Uint32Array.from(idx));
+}
+/** Function vertex -> representative of its connected piece. */
+function pieces(m, map) {
+  const parent = Uint32Array.from(map), root = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  for (let t = 0; t < m.idx.length; t += 3) { const a = root(m.idx[t]); parent[root(m.idx[t + 1])] = a; parent[root(m.idx[t + 2])] = a; }
+  return root;
 }
 
 /** Fraction of the triangle edges that belong to only one triangle: near 0 for solids, high for leaves, cloth and sheets. */
@@ -116,11 +132,56 @@ export function simplify(parts, target, { minError = 0, maxError = Infinity, nor
   return { parts: parts.map((m, i) => compact(m, best[i][0])), error: Math.max(...best.map((r) => r[1])) };
 }
 
+/**
+ * Permissive simplification merges vertices across the seams of the unwrap, and a triangle between two charts would show everything that
+ * lies between them in the atlas. Such triangles continue the chart of one of their corners instead.
+ */
+export function repairSeams(low, source) {
+  const key = (m, i) => `${Math.round(m.pos[i * 3] * 1e4)},${Math.round(m.pos[i * 3 + 1] * 1e4)},${Math.round(m.pos[i * 3 + 2] * 1e4)},${Math.round(m.uv[i * 2] * 4096)},${Math.round(m.uv[i * 2 + 1] * 4096)}`;
+  const map = remap(source, [[source.pos, 3, 1e4], [source.uv, 2, 4096]]), n = vertices(source), parent = Uint32Array.from(map), size = new Uint32Array(n), widest = new Float32Array(n), grad = new Float32Array(n * 6);
+  const root = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const { pos: p, uv: u, idx } = source;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = map[idx[t]], b = map[idx[t + 1]], c = map[idx[t + 2]], r = root(a);
+    parent[root(b)] = r; parent[root(c)] = r;
+    // Gradient of u and v over the surface of this triangle
+    const e = [0, 1, 2].map((k) => p[b * 3 + k] - p[a * 3 + k]), f = [0, 1, 2].map((k) => p[c * 3 + k] - p[a * 3 + k]);
+    const ee = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], ff = f[0] * f[0] + f[1] * f[1] + f[2] * f[2], ef = e[0] * f[0] + e[1] * f[1] + e[2] * f[2], det = ee * ff - ef * ef;
+    if (det < 1e-18) continue;
+    for (const v of [a, b, c]) if (det > widest[v]) {
+      widest[v] = det;
+      for (let q = 0; q < 2; q++) {
+        const d1 = u[b * 2 + q] - u[a * 2 + q], d2 = u[c * 2 + q] - u[a * 2 + q], x = (d1 * ff - d2 * ef) / det, y = (d2 * ee - d1 * ef) / det;
+        for (let k = 0; k < 3; k++) grad[v * 6 + q * 3 + k] = e[k] * x + f[k] * y;
+      }
+    }
+  }
+  for (let i = 0; i < n; i++) size[root(map[i])]++;
+  const at = new Map();
+  for (let i = 0; i < n; i++) if (map[i] === i) at.set(key(source, i), i);
+  const origin = Int32Array.from({ length: vertices(low) }, (_, i) => at.get(key(low, i)) ?? -1), chart = origin.map((i) => (i < 0 ? -1 : root(i)));
+  const pos = Array.from(low.pos), nrm = Array.from(low.nrm), uv = Array.from(low.uv), out = Uint32Array.from(low.idx);
+  for (let t = 0; t < out.length; t += 3) {
+    const tri = [out[t], out[t + 1], out[t + 2]], c = tri.map((v) => chart[v]);
+    if (c.includes(-1) || (c[0] === c[1] && c[1] === c[2])) continue;
+    const lead = c[0] === c[1] || c[0] === c[2] ? 0 : c[1] === c[2] ? 1 : [0, 1, 2].sort((x, y) => size[c[y]] - size[c[x]])[0];
+    const v = tri[lead], g = origin[v] * 6;
+    tri.forEach((w, k) => {
+      if (c[k] === c[lead]) return;
+      const d = [0, 1, 2].map((q) => low.pos[w * 3 + q] - low.pos[v * 3 + q]);
+      out[t + k] = pos.length / 3;
+      for (let q = 0; q < 3; q++) { pos.push(low.pos[w * 3 + q]); nrm.push(low.nrm[w * 3 + q]); }
+      for (let q = 0; q < 2; q++) uv.push(low.uv[v * 2 + q] + grad[g + q * 3] * d[0] + grad[g + q * 3 + 1] * d[1] + grad[g + q * 3 + 2] * d[2]);
+    });
+  }
+  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), uv: Float32Array.from(uv), idx: out };
+}
+
 /** Low poly mesh of positions only, for the physics. */
 export function collider(parts, target, maxError) {
   const all = join(parts), map = remap(all, [[all.pos, 3, 2e3]]);
   const m = compact(all, all.idx.map((i) => map[i]));
-  let idx = MeshoptSimplifier.simplify(m.idx, m.pos, 3, target * 3, maxError, ['ErrorAbsolute', 'Prune'])[0];
+  let idx = MeshoptSimplifier.simplify(m.idx, m.pos, 3, Math.min(m.idx.length, target * 3), maxError, ['ErrorAbsolute', 'Prune'])[0];
   if (idx.length > target * 3 * 1.5) idx = MeshoptSimplifier.simplifySloppy(m.idx, m.pos, 3, null, target * 3, 1)[0];
   const out = compact(m, idx);
   return { pos: out.pos, idx: out.idx };
@@ -128,9 +189,7 @@ export function collider(parts, target, maxError) {
 
 /** Leaves of the far LODs: whole leaves disappear and the others grow, so that the silhouette keeps its density. */
 export function thin(m, keep, grow = 0.75) {
-  const n = vertices(m), map = remap(m, [[m.pos, 3, 1e4]]), parent = Uint32Array.from({ length: n }, (_, i) => map[i]);
-  const root = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
-  for (let t = 0; t < m.idx.length; t += 3) { const a = root(m.idx[t]); parent[root(m.idx[t + 1])] = a; parent[root(m.idx[t + 2])] = a; }
+  const root = pieces(m, remap(m, [[m.pos, 3, 1e4]]));
   const leaves = new Map();
   for (let t = 0; t < m.idx.length; t += 3) { const r = root(m.idx[t]); (leaves.get(r) ?? leaves.set(r, []).get(r)).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
   const list = [...leaves.values()];

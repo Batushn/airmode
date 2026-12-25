@@ -8,7 +8,7 @@ import { Atlas } from './atlas';
 import { buildAntennas, buildCamera, buildCapacitor, buildExtras, buildReceiver, buildStack, buildVtx } from './avionics';
 import { Build, type Detail } from './ctx';
 import { bakeField, type Field } from './field';
-import { Geo, type V3 } from './geo';
+import { Geo, type V2, type V3 } from './geo';
 import { airframeMaterial, discMaterial, lensMaterial, makeUniforms, propMaterial, type DiscUniforms, type DroneUniforms } from './material';
 import { buildBattery, buildWires, discGeometry, motorBell, motorStator, propGeo, type BladeCut } from './power';
 
@@ -26,6 +26,8 @@ export interface DroneModelEx extends DroneModel {
   readonly levels: readonly (THREE.Object3D | undefined)[];
   /** Fixes the level of detail, null for automatic. */
   setLevel(level: 0 | 1 | 2 | null): void;
+  /** How strongly highlight() shows, 0..1: rim light on the part, less light on the rest. */
+  setGlow(strength: number): void;
 }
 
 const EXPOSURE = 1 / 170;
@@ -76,6 +78,8 @@ class Model implements DroneModelEx {
   private readonly inner: THREE.Object3D[] = [];
   private readonly propCache = new Map<string, THREE.BufferGeometry>();
   private readonly holder: LevelSwitch;
+  private readonly marks: { marked: THREE.Vector4; dimmed: THREE.Vector4 }[] = [];
+  private readonly outlines = new Map<string, V2[][]>();
   private explode = 0;
   private onboard = false;
   private disposed = false;
@@ -88,7 +92,7 @@ class Model implements DroneModelEx {
     this.u.dAtlas.value = this.atlas.texture;
     this.uSpin = { ...this.u, dBox1: { value: new THREE.Vector4(1, 1, 1, 0) } };
     const patch = <T extends THREE.Material>(m: T, glass = false): T => this.own(engine.materials.patch(m, { glass }));
-    const mark = () => ({ marked: new THREE.Vector4(0.62, 0.30, 0.07, 1.15), dimmed: new THREE.Vector4(0, 0, 0, 0.4) });
+    const mark = () => { const k = { marked: new THREE.Vector4(), dimmed: new THREE.Vector4() }; this.marks.push(k); return k; };
     const trio = (u: DroneUniforms) => { const k = mark(); return { plain: patch(airframeMaterial(u, true)), marked: patch(airframeMaterial(u, true, k.marked)), dimmed: patch(airframeMaterial(u, true, k.dimmed)) }; };
     const prop = (k?: THREE.Vector4) => { const m = propMaterial(this.uSpin); if (k) (m.userData.mark as THREE.IUniform<THREE.Vector4>).value = k; return patch(m, true); };
     const lens = patch(lensMaterial(), true), k = mark();
@@ -96,6 +100,7 @@ class Model implements DroneModelEx {
       ? { body: trio(this.u), spin: trio(this.uSpin), prop: { plain: prop(), marked: prop(k.marked), dimmed: prop(k.dimmed) }, other: { plain: lens, marked: lens, dimmed: lens } }
       : (null as never);
     this.flight = { body: patch(airframeMaterial(this.u, false)), spin: patch(airframeMaterial(this.uSpin, false)), prop: full ? this.mats.prop.plain : prop() };
+    this.setGlow(1);
     this.holder = new LevelSwitch(engine.camera, this.radius);
     this.root.add(this.holder);
   }
@@ -105,7 +110,7 @@ class Model implements DroneModelEx {
 
   async build(full: boolean): Promise<void> {
     const l = this.layout;
-    const mid = new Build(l, 1, this.atlas);
+    const mid = new Build(l, 1, this.atlas, this.outlines);
     parts(mid);
     const stator = motorStator(mid), bell = motorBell(mid);
     await pause();
@@ -140,11 +145,12 @@ class Model implements DroneModelEx {
     // Level 1: chase view. Two meshes, so that the on-board view can drop what sits around the lens.
     this.merged(1, mid, stator, bell);
     await pause();
-    const far = new Build(l, 2, this.atlas);
+    const far = new Build(l, 2, this.atlas, this.outlines);
     parts(far);
     this.merged(2, far, motorStator(far), motorBell(far));
     await pause();
     if (full && !this.disposed) await this.close();
+    this.outlines.clear();
     this.atlas.texture.needsUpdate = true;
 
     const cam = l.camera_, tilt = THREE.MathUtils.degToRad(cam.tilt);
@@ -199,7 +205,7 @@ class Model implements DroneModelEx {
 
   /** Level 0: one mesh per component, full materials. */
   private async close(): Promise<void> {
-    const l = this.layout, b = new Build(l, 0, this.atlas), level = this.level(0);
+    const l = this.layout, b = new Build(l, 0, this.atlas, this.outlines), level = this.level(0);
     const steps = [buildFrame, buildStack, (x: Build) => { buildCapacitor(x); buildCamera(x); buildVtx(x); buildAntennas(x); buildReceiver(x); }, buildBattery, buildExtras, buildWires];
     for (const s of steps) { s(b); await pause(); }
     const stator = motorStator(b);
@@ -296,13 +302,16 @@ class Model implements DroneModelEx {
   }
 
   highlight(kind: PartKind | null): void {
+    const stack = kind === 'fc' || kind === 'esc';
     for (const p of this.pieces) {
       if (!(p.mesh instanceof THREE.Mesh)) continue;
       // The four in one board and the flight controller are one stack to the eye.
       const set = this.mats[p.material];
-      p.mesh.material = kind === null ? set.plain : p.kind === kind ? set.marked : set.dimmed;
+      p.mesh.material = kind === null ? set.plain : p.kind === kind || (stack && (p.kind === 'fc' || p.kind === 'esc')) ? set.marked : set.dimmed;
     }
   }
+
+  setGlow(s: number): void { for (const k of this.marks) { k.marked.set(0.62 * s, 0.30 * s, 0.07 * s, 1 + 0.15 * s); k.dimmed.set(0, 0, 0, 1 - 0.6 * s); } }
 
   setLevel(level: 0 | 1 | 2 | null): void { this.holder.fixed = level; }
 
@@ -328,7 +337,7 @@ class LevelSwitch extends THREE.Object3D {
       const e = this.parent!.matrixWorld.elements, c = this.camera.matrixWorld.elements;
       const d = Math.hypot(e[12]! - c[12]!, e[13]! - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.radius;
       // Size in the picture with a bit of inertia against flicker at the border.
-      const near = this.last === 0 ? 4.6 : 4, far = this.last === 2 ? 34 : 40;
+      const near = this.last === 0 ? 3.5 : 3, far = this.last === 2 ? 34 : 40;
       want = this.onboard ? 1 : d < near ? 0 : d < far ? 1 : 2;
     }
     if (want === 0 && !this.levels[0]) want = 1;

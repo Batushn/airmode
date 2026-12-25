@@ -3,9 +3,9 @@ import { defaultSettings } from '../../../core/defaults';
 import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { FeedSettings } from '../../../core/types';
-import { allMaps, lastSession, pictures } from '../../content';
 import { SegmentedControl, Slider, Toggle } from '../../kit';
 import { parsePct, pct } from '../../lib/format';
+import { useSamplePicture } from '../../lib/sample';
 import { Group, Page } from './index';
 
 const D = defaultSettings().feed;
@@ -36,12 +36,12 @@ export function Goggles() {
 }
 
 const W = 480, H = 270;
-/** A map photo put through a small software version of the feed. Good enough to judge every slider without starting a flight. */
+/** The picture of the camera put through a small software version of the feed. Good enough to judge every slider without starting a flight. */
 export function FeedPreview({ feed }: { feed: FeedSettings }) {
   const ref = useRef<HTMLCanvasElement>(null), live = useRef(feed); live.current = feed;
-  const map = lastSession.value?.map ?? allMaps.value[1]?.id ?? allMaps.value[0]?.id;
+  const picture = useSamplePicture();
   useEffect(() => {
-    if (!map) return;
+    if (!picture) return;
     const c = ref.current!, g = c.getContext('2d', { willReadFrequently: true })!;
     const img = new Image(); let timer: ReturnType<typeof setInterval> | undefined, src: Uint8ClampedArray | undefined, dead = false;
     const out = g.createImageData(W, H);
@@ -53,7 +53,7 @@ export function FeedPreview({ feed }: { feed: FeedSettings }) {
       src = o.getImageData(0, 0, W, H).data;
       paint(); timer = setInterval(() => { if (!document.hidden) paint(); }, 80);
     };
-    img.src = pictures.url(map, false);
+    img.src = picture;
     let seed = 1;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     function paint() {
@@ -83,6 +83,6 @@ export function FeedPreview({ feed }: { feed: FeedSettings }) {
       g.putImageData(out, 0, 0);
     }
     return () => { dead = true; clearInterval(timer); };
-  }, [map]);
+  }, [picture]);
   return <figure class="feed"><canvas ref={ref} width={W} height={H} role="img" aria-label={t(L('Preview of the goggle picture', 'Gözlük görüntüsü önizlemesi'))} /></figure>;
 }

@@ -6,31 +6,34 @@ import { CONTROLS_DEFAULT } from '../../../core/defaults';
 import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { AxisBinding, ControlSettings, SwitchBinding } from '../../../core/types';
-import { BUTTON_AXIS, withThrottleOn, type DeviceInfo } from '../../../input/index';
+import { BUTTON_AXIS, STICK_MODES, withThrottleOn, type DeviceInfo } from '../../../input/index';
 import { Button, clickSound, EmptyState, Icon, IconButton, navEnabled, SegmentedControl, Slider, Tabs, Tag, Toggle } from '../../kit';
 import { parsePct, pct } from '../../lib/format';
+import { touchScreen } from '../../hud-state';
 import { keyName, KEY_GROUPS, SWITCH_GROUPS, type SwitchCommand } from '../../lib/commands';
 import { StickView } from '../../lib/sticks';
 import { CalibrationDialog } from './calibration';
 import { Group, Page } from './index';
 
+const AXES = { roll: L('Roll', 'Roll'), pitch: L('Pitch', 'Pitch'), yaw: L('Yaw', 'Yaw'), throttle: L('Throttle', 'Gaz') };
 type Sub = 'device' | 'switches' | 'keyboard' | 'touch';
-const sub = signal<Sub>('device');
+/** null: the pilot did not choose yet, the device decides. */
+const sub = signal<Sub | null>(null);
 const set = (p: Partial<ControlSettings>) => setSetting('controls', p);
 
 export function Controls() {
   const pads = app.input.connected.value, [key, setKey] = useState<string | null>(null);
   const pad = pads.find((p) => p.key === key) ?? pads.find((p) => p.key === app.input.activeDevice.value.device?.key) ?? pads[0];
-  const [cal, setCal] = useState(false);
+  const [cal, setCal] = useState(false), tab = sub.value ?? (!pads.length && touchScreen.value ? 'touch' : 'device');
   return (
     <>
       <Page side={pad ? <Monitor pad={pad} /> : undefined}>
-        <Tabs size="s" label={t(L('Controls', 'Kontroller'))} value={sub.value} onChange={(v) => { sub.value = v; }} tabs={[
+        <Tabs size="s" label={t(L('Controls', 'Kontroller'))} value={tab} onChange={(v) => { sub.value = v; }} tabs={[
           { id: 'device', label: t(L('Controller', 'Kumanda')) }, { id: 'switches', label: t(L('Switches', 'Anahtarlar')) }, { id: 'keyboard', label: t(L('Keyboard and mouse', 'Klavye ve fare')) }, { id: 'touch', label: t(L('Touch', 'Dokunmatik')) }]} />
-        {sub.value === 'device' && <Device pad={pad} pads={pads} onPick={setKey} calibrate={() => setCal(true)} />}
-        {sub.value === 'switches' && (pad ? <Switches pad={pad} /> : <NoPad />)}
-        {sub.value === 'keyboard' && <Keyboard />}
-        {sub.value === 'touch' && <Touch />}
+        {tab === 'device' && <Device pad={pad} pads={pads} onPick={setKey} calibrate={() => setCal(true)} />}
+        {tab === 'switches' && (pad ? <Switches pad={pad} /> : <NoPad />)}
+        {tab === 'keyboard' && <Keyboard />}
+        {tab === 'touch' && <Touch />}
       </Page>
       {cal && pad && <CalibrationDialog pad={pad} onClose={() => setCal(false)} />}
     </>
@@ -87,7 +90,7 @@ function Axes({ pad }: { pad: DeviceInfo }) {
           const a = p.axes[k];
           return (
             <div key={k} class="axis" style={{ '--c': `var(--axis-${k})` } as CSSProperties}>
-              <b>{t({ roll: L('Roll', 'Roll'), pitch: L('Pitch', 'Pitch'), yaw: L('Yaw', 'Yaw'), throttle: L('Throttle', 'Gaz') }[k])}</b>
+              <b>{t(AXES[k])}</b>
               <Slider compact label={t(L('Deadband', 'Ölü bölge'))} value={a.deadband ?? 0} default={pad.type === 'radio' ? 0 : .07} min={0} max={.3} step={.01} format={pct} parse={parsePct} onChange={(v) => save(k, { deadband: v })} />
               <Slider compact label="Expo" value={a.expo ?? 0} default={0} min={0} max={1} step={.05} format={pct} parse={parsePct} onChange={(v) => save(k, { expo: v })} />
               <Toggle label={t(L('Reversed', 'Ters'))} value={a.invert} onChange={(v) => save(k, { invert: v })} />
@@ -118,14 +121,13 @@ function Monitor({ pad }: { pad: DeviceInfo }) {
     return () => cancelAnimationFrame(id);
   }, [pad.key, axes, buttons]);
   const role = (i: number) => (['roll', 'pitch', 'yaw', 'throttle'] as const).find((k) => pad.profile.axes[k].index === i);
-  const names = { roll: L('Roll', 'Roll'), pitch: L('Pitch', 'Pitch'), yaw: L('Yaw', 'Yaw'), throttle: L('Throttle', 'Gaz') };
   const sw = (i: number) => (Object.entries(pad.profile.switches) as [SwitchCommand, SwitchBinding][]).find(([, b]) => b.kind === 'axis' && b.index === i)?.[0];
   const swName = (c?: SwitchCommand) => (c ? t(SWITCH_GROUPS.flatMap((g) => g.items).find(([k]) => k === c)?.[1] ?? L('Switch', 'Anahtar')) : '');
   return (
     <div class="monitor" ref={root} data-hit>
       <StickView read={() => app.input.preview(pad.key)} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} />
       <ul class="channels" aria-label={t(L('Channels', 'Kanallar'))}>
-        {Array.from({ length: axes }, (_, i) => { const r = role(i); return <li key={i} style={r ? { '--c': `var(--axis-${r})` } as CSSProperties : undefined}><span>CH{i + 1}</span><div class="channel-bar"><i data-ax={i} /></div><span class="t-num" data-val={i}>1500</span><em>{r ? t(names[r]) : swName(sw(i))}</em></li>; })}
+        {Array.from({ length: axes }, (_, i) => { const r = role(i); return <li key={i} style={r ? { '--c': `var(--axis-${r})` } as CSSProperties : undefined}><span>CH{i + 1}</span><div class="channel-bar"><i data-ax={i} /></div><span class="t-num" data-val={i}>1500</span><em>{r ? t(AXES[r]) : swName(sw(i))}</em></li>; })}
       </ul>
       {buttons > 0 && <div class="lamps" aria-label={t(L('Buttons', 'Düğmeler'))}>{Array.from({ length: buttons }, (_, i) => <span key={i} data-bt={i}>{i + 1}</span>)}</div>}
     </div>
@@ -217,7 +219,9 @@ function Touch() {
   return (
     <Group title={t(L('Touch sticks', 'Dokunmatik stickler'))} note={t(L('Put your thumbs anywhere on the left and right half of the screen, the sticks come to them. Good for a look around; for real training use a radio.', 'Başparmaklarını ekranın sol ve sağ yarısında istediğin yere koy, stickler oraya gelir. Göz atmak için iyi, ciddi antrenman için kumanda kullan.'))}>
       <SegmentedControl label={t(L('Layout', 'Düzen'))} value={c.touch_mode} onChange={(v) => set({ touch_mode: v })} options={([1, 2, 3, 4] as const).map((m) => ({ value: m, label: t(L('Mode {n}', 'Mod {n}'), { n: m }) }))} hint={t(L('Mode 2 has throttle and yaw on the left.', 'Mod 2’de gaz ve yaw solda.'))} />
-      <p class="touch-icon"><Icon name="touch" size={2.4} /></p>
+      <div class="thumbs">{[0, 2].map((i) => { const [x, y] = [STICK_MODES[c.touch_mode][i]!, STICK_MODES[c.touch_mode][i + 1]!]; return (
+        <dl key={i}><dt>{t(i ? L('Right thumb', 'Sağ başparmak') : L('Left thumb', 'Sol başparmak'))}</dt>
+          <dd style={{ '--c': `var(--axis-${y})` } as CSSProperties}><i class="up" />{t(AXES[y])}</dd><dd style={{ '--c': `var(--axis-${x})` } as CSSProperties}><i />{t(AXES[x])}</dd></dl>); })}</div>
     </Group>
   );
 }

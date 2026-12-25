@@ -21,7 +21,7 @@ function rackLoad(k: Kit, w: number, h: number, d: number): void {
 const rack = prefab({
   id: 'pallet_rack', en: 'Pallet racking', tr: 'Palet rafı', cat: 'industrial', tags: ['indoor', 'warehouse', 'gap'],
   params: [num('bays', 'Bays (2.7 m)', 'Göz (2,7 m)', 5, 1, 20), num('levels', 'Beam levels', 'Kiriş katı', 4, 1, 8), num('level_h', 'Level height (m)', 'Kat yüksekliği (m)', 1.9, 1.3, 3, 0.1), num('rows', 'Aisles + 1', 'Koridor + 1', 1, 1, 6), num('aisle', 'Aisle (m)', 'Koridor (m)', 3.2, 2.4, 6, 0.1), num('fill', 'Filled', 'Doluluk', 0.75, 0, 1, 0.05), bool('double', 'Back to back', 'Sırt sırta', true), color('frame', 'Frames', 'Dikme rengi', '#25507e'), color('beam', 'Beams', 'Kiriş rengi', '#d0641c'), wear(0.12), seed(1)],
-  tex: [...TEX.plank],
+  tex: [...TEX.pine],
   build(k, p) {
     const n = p.n('bays'), lv = p.n('levels'), lh = p.n('level_h'), rows = p.n('rows'), B = 2.7, D = 1.1, gap = 0.25, w = p.n('wear'), dbl = p.b('double'), deep = dbl ? D * 2 + gap : D, pitch = deep + p.n('aisle'), L = n * B, X = (i: number) => i * B - L / 2, H = lv * lh + 0.35;
     k.solid = 'metal';

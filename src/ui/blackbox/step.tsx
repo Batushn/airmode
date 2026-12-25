@@ -1,6 +1,6 @@
 // Step response of the three axes side by side: what the quad does after the stick asked for a new rate.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { StepResponse } from '../../core/analysis/step';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { FLICK_MS, flickShape, type StepNumbers, type StepResponse } from '../../core/analysis/step';
 import { L, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import { SegmentedControl } from '../kit';
@@ -12,11 +12,14 @@ import { percent } from './words';
 
 type Moves = 'all' | 'small' | 'large';
 const RATES: Record<Moves, [number, number]> = { all: [20, Infinity], small: [20, 250], large: [250, Infinity] };
+/** The stick of a thumb needs 40 ms for a move; the ideal step is what tuning tools draw and what no stick can do. */
+type Move = 'flick' | 'step';
 const SHOW_MS = 300;
 const TOP = 1.5;
 
 export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [number, number] }) {
   const [moves, setMoves] = useState<Moves>('all');
+  const [kind, setKind] = useState<Move>('flick');
   const [lo, hi] = RATES[moves];
   const key = (e: Entry, r: [number, number]): string => `${e.log.id}/${r[0].toFixed(2)}/${r[1].toFixed(2)}/${moves}`;
   const pa = part.value;
@@ -29,6 +32,9 @@ export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [num
         <SegmentedControl hideLabel size="s" label={t(L('Stick moves', 'Stick hareketleri'))} value={moves} onChange={setMoves} options={[
           { value: 'all', label: t(L('All moves', 'Tüm hareketler')) }, { value: 'small', label: t(L('Small, under 250 deg/s', 'Küçük, 250 derece/sn altı')) }, { value: 'large', label: t(L('Large, over 250 deg/s', 'Büyük, 250 derece/sn üstü')) },
         ]} />
+        <SegmentedControl hideLabel size="s" label={t(L('Test move', 'Deneme hareketi'))} value={kind} onChange={setKind} options={[
+          { value: 'flick', label: t(L('Quick flick', 'Hızlı stick')) }, { value: 'step', label: t(L('Ideal step', 'İdeal adım')) },
+        ]} />
         <span class="bb-grow" />
         <ul class="k-legend bb-legend">
           <li><i style={{ background: COLOR.target }} />{t(L('Stick asks', 'Stickin istediği'))}</li>
@@ -37,21 +43,31 @@ export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [num
         </ul>
       </div>
       <div class="bb-triple">
-        {AXIS_NAME.map((n, i) => <AxisStep key={i} name={n} a={A.data?.[i] ?? null} b={(b && B.data?.[i]) || null} ready={A.data !== null} compare={!!b} at={at} onAt={setAt} />)}
+        {AXIS_NAME.map((n, i) => <AxisStep key={i} name={n} a={A.data?.[i] ?? null} b={(b && B.data?.[i]) || null} ready={A.data !== null} kind={kind} compare={!!b} at={at} onAt={setAt} />)}
       </div>
     </div>
   );
 }
 
+/** Always about the flick: this is what the pilot feels, whichever curve is on screen. */
 function verdict(s: StepResponse): L10n {
+  const f = s.flick;
   if (s.confidence < 0.5 || s.segments < 4) return L('Too few clear stick moves for a sure answer', 'Kesin bir sonuç için net stick hareketi az');
-  if (s.overshoot > 12) return L('Swings past the target and comes back', 'Hedefi geçip geri sallanıyor');
-  if (s.steady < 0.93) return L('Stops short of the target', 'Hedefin altında kalıyor');
-  if (s.latencyMs > 32) return L('Follows softly and late', 'Yumuşak ve geç takip ediyor');
+  if (f.overshoot > 14 && f.latencyMs < 5) return L('Feedforward pushes it past the target', 'Feedforward hedefin ötesine itiyor');
+  if (f.overshoot > 12) return L('Swings past the target and comes back', 'Hedefi geçip geri sallanıyor');
+  if (f.steady < 0.93) return L('Stops short of the target', 'Hedefin altında kalıyor');
+  if (f.latencyMs > 30) return L('Follows softly and late', 'Yumuşak ve geç takip ediyor');
   return L('Quick and without a bounce', 'Hızlı ve sekmesiz');
 }
 
-function AxisStep({ name, a, b, ready, compare, at, onAt }: { name: L10n; a: StepResponse | null; b: StepResponse | null; ready: boolean; compare: boolean; at: number | null; onAt: (v: number | null) => void }) {
+interface Shown { curve: Float32Array; sigma: Float32Array; dt: number; n: StepNumbers; s: StepResponse }
+const pick = (s: StepResponse | null, kind: Move): Shown | null => s && (kind === 'flick' ? { curve: s.flick.curve, sigma: s.flick.sigma, dt: s.dt, n: s.flick, s } : { curve: s.curve, sigma: s.sigma, dt: s.dt, n: s, s });
+/** Stick of the test move, one value per millisecond. */
+const FLICK = (() => { let sum = 0; return Array.from(flickShape(1000), (v) => (sum += v)); })();
+
+function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt }: { name: L10n; a: StepResponse | null; b: StepResponse | null; ready: boolean; kind: Move; compare: boolean; at: number | null; onAt: (v: number | null) => void }) {
+  const a = useMemo(() => pick(ra, kind), [ra, kind]);
+  const b = useMemo(() => pick(rb, kind), [rb, kind]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const geo = useRef([0, 1]);
   const [size, setSize] = useState(0);
@@ -87,7 +103,9 @@ function AxisStep({ name, a, b, ready, compare, at, onAt }: { name: L10n; a: Ste
     g.strokeStyle = COLOR.target;
     g.lineWidth = 1.5;
     g.lineJoin = 'miter';
-    g.beginPath(); g.moveTo(l, Y(0)); g.lineTo(l + 0.75, Y(0)); g.lineTo(l + 0.75, Y(1)); g.lineTo(r, Y(1)); g.stroke();
+    g.beginPath(); g.moveTo(l, Y(0));
+    if (kind === 'step') { g.lineTo(l + 0.75, Y(0)); g.lineTo(l + 0.75, Y(1)); } else FLICK.forEach((v, ms) => g.lineTo(X(ms), Y(v)));
+    g.lineTo(r, Y(1)); g.stroke();
     g.save();
     g.beginPath(); g.rect(l, top, r - l, bottom - top); g.clip();
     g.lineJoin = 'round';
@@ -118,18 +136,19 @@ function AxisStep({ name, a, b, ready, compare, at, onAt }: { name: L10n; a: Ste
         g.beginPath(); g.arc(X(at), Y(v), 4, 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 2; g.strokeStyle = COLOR.surface; g.stroke();
       }
     }
-  }, [a, b, at, size]);
-  const val = (c: StepResponse | null): string => { const v = c && at !== null ? c.curve[Math.round(at / c.dt)] : undefined; return v === undefined ? '–' : percent(v * 100); };
-  const rows: [L10n, (s: StepResponse) => string][] = [
-    [L('Delay to half the step', 'Adımın yarısına gecikme'), (s) => `${number(s.latencyMs, 1)} ms`],
-    [L('Rise time', 'Yükselme süresi'), (s) => `${number(s.riseMs, 1)} ms`],
-    [L('Overshoot', 'Aşım'), (s) => percent(s.overshoot)],
-    [L('Settled after', 'Oturma süresi'), (s) => (s.settleMs >= 495 ? '> 500 ms' : `${number(s.settleMs, 0)} ms`)],
-    [L('Certainty', 'Kesinlik'), (s) => percent(s.confidence * 100)],
+  }, [a, b, kind, at, size]);
+  const val = (c: Shown | null): string => { const v = c && at !== null ? c.curve[Math.round(at / c.dt)] : undefined; return v === undefined ? '–' : percent(v * 100); };
+  const flick = kind === 'flick';
+  const rows: [L10n, (s: Shown) => string][] = [
+    [flick ? L('Behind the stick', 'Stickin gerisinde') : L('Delay to half the step', 'Adımın yarısına gecikme'), ({ n }) => `${number(n.latencyMs, 1)} ms`],
+    [L('Rise time', 'Yükselme süresi'), ({ n }) => `${number(n.riseMs, 1)} ms`],
+    [L('Overshoot', 'Aşım'), ({ n }) => percent(n.overshoot)],
+    [L('Settled after', 'Oturma süresi'), ({ n }) => (n.settleMs >= 470 ? '> 470 ms' : `${number(n.settleMs, 0)} ms`)],
+    [L('Certainty', 'Kesinlik'), ({ s }) => percent(s.confidence * 100)],
   ];
   return (
     <section class="k-card bb-axis" data-hit>
-      <header><h2 class="t-head">{t(name)}</h2><p class="t-small t-muted">{a ? t(verdict(a)) : ready ? t(L('No stick moves on this axis', 'Bu eksende stick hareketi yok')) : t(L('Calculating', 'Hesaplanıyor'))}</p></header>
+      <header><h2 class="t-head">{t(name)}</h2><p class="t-small t-muted">{ra ? t(verdict(ra)) : ready ? t(L('No stick moves on this axis', 'Bu eksende stick hareketi yok')) : t(L('Calculating', 'Hesaplanıyor'))}</p></header>
       <div class="bb-canvas">
         <canvas ref={canvas} role="img" aria-label={t(L('Step response {x}', '{x} adım cevabı'), { x: t(name) })}
           onPointerMove={(e) => { const q = e.currentTarget.getBoundingClientRect(); const [l, r] = geo.current; const ms = ((e.clientX - q.left - l) / (r - l)) * SHOW_MS; onAt(ms >= 0 && ms <= SHOW_MS ? ms : null); }} onPointerLeave={() => onAt(null)} />

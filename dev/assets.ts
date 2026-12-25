@@ -148,7 +148,7 @@ const views: Record<string, (o: Options) => Promise<unknown>> = {
       const r = size.length() / 2;
       const camera = new THREE.PerspectiveCamera(30, w / (h - 32), r * 0.02, r * 40);
       const yaw = THREE.MathUtils.degToRad(Number(o.yaw ?? 32)), pitch = THREE.MathUtils.degToRad(Number(o.pitch ?? 18));
-      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.84);
+      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.84) * Math.max(1, (h - 32) / w);
       camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(centre);
       camera.lookAt(centre);
       sun.position.set(-0.5, 0.9, 0.75).normalize().multiplyScalar(r * 4).add(centre);
@@ -183,11 +183,11 @@ const views: Record<string, (o: Options) => Promise<unknown>> = {
     for (let i = 0; i < n; i++) {
       const group = i < model.lods.length ? lodGroup(model, i) : new THREE.Group().add(new THREE.Mesh(model.collider!.toNonIndexed(), new THREE.MeshStandardMaterial({ color: 0x8899aa, flatShading: true, side: THREE.DoubleSide })));
       scene.add(group);
-      const camera = new THREE.PerspectiveCamera(30, w / innerHeight, r * 0.02, r * 40);
-      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.9) * Math.max(1, innerHeight / w);
+      const ch = Math.min(innerHeight, w * 1.4) , camera = new THREE.PerspectiveCamera(30, w / ch, r * 0.02, r * 40);
+      const dist = (r / Math.sin(THREE.MathUtils.degToRad(15))) * Number(o.zoom ?? 0.8) * Math.max(1, ch / w);
       camera.position.set(Math.sin(yaw) * 0.94, 0.33, Math.cos(yaw) * 0.94).multiplyScalar(dist).add(centre);
       camera.lookAt(centre);
-      cell(i * w, 0, w - 2, innerHeight);
+      cell(i * w, 0, w - 2, ch);
       renderer.render(scene, camera);
       scene.remove(group);
       label(i * w + 4, 4, w, i < model.lods.length ? `LOD${i} ${model.info.lods[i].tris} tris from ${model.lods[i].distance} m` : `collider ${model.collider!.index!.count / 3} tris`);
@@ -202,6 +202,7 @@ function lodGroup(model: LoadedModel, lod: number): THREE.Group {
     const m = new THREE.Mesh(p.geometry, p.material);
     m.applyMatrix4(p.matrix);
     m.castShadow = m.receiveShadow = true;
+    m.customDepthMaterial = p.material.userData.depthMaterial as THREE.Material | undefined;
     g.add(m);
   }
   return g;

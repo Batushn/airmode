@@ -197,13 +197,17 @@ describe('course', () => {
     expect(C.estimateCourse(course(6), g, 'whoop')!.lap).toBeGreaterThan(2);
     expect(C.estimateCourse(course(1), g.slice(0, 1), 'whoop')).toBeNull();
   });
-  it('reverses a circuit but keeps gate 1', () => {
-    const m = map([obj('o1', [0, 0, 0]), obj('o2', [0, 0, -20]), obj('o3', [20, 0, -20])], { courses: [{ ...C.newCourse(map()), id: 'c', gates: [{ object: 'o1' }, { object: 'o2' }, { object: 'o3' }] }] });
+  it('reverses a circuit but keeps gate 1, and never turns a building around', async () => {
+    await loadPrefabModules();
+    const m = map([obj('o1', [0, 0, 0], { prefab: 'gate_5ft' }), obj('o2', [0, 0, -20]), obj('o3', [20, 0, -20])], { courses: [{ ...C.newCourse(map()), id: 'c', gates: [{ object: 'o1' }, { object: 'o2' }, { object: 'o3' }] }] });
     const r = C.reverseCourse(m, 'c');
     expect(r.courses[0].gates.map((g) => g.object)).toEqual(['o1', 'o3', 'o2']);
     expect(Math.abs(r.objects[0].rot![1])).toBe(180);
+    expect(r.courses[0].gates[0].rot).toBeUndefined();
+    expect(r.objects[1].rot).toBeUndefined();
+    expect(Math.abs(r.courses[0].gates[2].rot![1])).toBe(180);
     expect(C.moveGate(m.courses[0], 0, 2).gates.map((g) => g.object)).toEqual(['o2', 'o3', 'o1']);
-  });
+  }, 60_000);
 });
 
 describe('files and links', () => {
@@ -310,6 +314,8 @@ describe('templates and presets', () => {
       expect(validateMap(m).filter((p) => p.level === 'error'), t.id).toEqual([]);
       expect(sanitizeMap(JSON.parse(formatMap(m))), t.id).toEqual(m);
       expect(shareUrl(m, 'https://x.example/').length, t.id).toBeLessThan(8000);
+      expect(m.objects.length + (m.terrain ? 1 : 0), t.id).toBeGreaterThan(0);
+      for (const o of m.objects) expect(getPrefab(o.prefab)!.params?.map((p) => p.key) ?? [], `${t.id} ${o.prefab}`).toEqual(expect.arrayContaining(Object.keys(o.params ?? {})));
     }
   });
   it('terrain shapes and moods stay inside the limits of the format', () => {
@@ -320,6 +326,12 @@ describe('templates and presets', () => {
   it('planting mixes only use pieces that exist', () => {
     expect(mixes().length).toBeGreaterThan(3);
     for (const m of mixes()) for (const i of m.recipe.items) expect(getPrefab(i.prefab), i.prefab).toBeDefined();
+  });
+  it('a container may be a gate when it can be flown through', () => {
+    const m = map([obj('o1', [0, 0, 0], { prefab: 'container_stack' }), obj('o2', [0, 0, -30], { prefab: 'gate_5ft' })], { courses: [{ ...C.newCourse(map()), gates: [{ object: 'o1' }, { object: 'o2' }], medals: { author: 10, gold: 11, silver: 13, bronze: 16 } }] });
+    const about = (openings: number): string[] => validateMap(m, { groundHeight: flat, openings: () => openings }).filter((p) => p.gate === 0).map((p) => p.text.en);
+    expect(about(1)).toEqual([]);
+    expect(about(0).join()).toContain('no opening');
   });
   it('a copy never shares data with the original', () => {
     const a = TEMPLATES[0].make('Pilot'), b = duplicateMap(a, 'Copycat');

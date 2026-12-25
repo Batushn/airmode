@@ -5,6 +5,7 @@
 // which is why there are neither cracks nor seams.
 import * as THREE from 'three';
 import { EDGE_GLSL } from './edge';
+import { TOWN_GLSL } from './town';
 
 export interface TerrainUniforms {
   /** cell, size, samples per side, half size */
@@ -30,6 +31,8 @@ export interface TerrainUniforms {
   terTint: THREE.IUniform<THREE.Vector3[]>;
   /** mean albedo and mean roughness */
   terAvg: THREE.IUniform<THREE.Vector4[]>;
+  /** how well the layer lets rain through, 1 = no puddles */
+  terSoak: THREE.IUniform<Float32Array>;
   /** brush ring of the editor: x, z, radius, strength (0 off) */
   terRing: THREE.IUniform<THREE.Vector4>;
   /** absorption of the water per metre and colour beyond that of its clearest one, movement of the surface */
@@ -112,57 +115,56 @@ vec3 terPosition() {
 }
 `;
 
-const FRAGMENT_PARS = /* glsl */ `
+export const TERRAIN_FUNCTIONS = /* glsl */ `
 varying highp vec3 vTerPos;
 varying vec2 vTerSlope;
 uniform vec4 terGeo; uniform highp vec4 terWide; uniform vec4 terLod; uniform highp vec3 terCam; uniform vec4 terRing;
 uniform sampler2D terF; uniform sampler2D terFO;
 uniform highp sampler2DArray terS; uniform highp sampler2DArray terSO;
 uniform highp sampler2DArray terAlb; uniform highp sampler2DArray terNrm; uniform highp sampler2DArray terArm;
-uniform vec4 terLay[6]; uniform vec3 terTint[6]; uniform vec4 terAvg[6]; uniform vec4 terWat;
+uniform vec4 terLay[6]; uniform vec3 terTint[6]; uniform vec4 terAvg[6]; uniform float terSoak[6]; uniform vec4 terWat;
 
-vec3 terAlbedo; vec3 terGrad; vec3 terSurf; float terHgt; vec3 terN; float terSun; float terSky; float terFlow; float terSnow;
+vec3 terAlbedo; vec3 terGrad; vec3 terSurf; float terHgt; vec3 terN; float terSun; float terSky; float terFlow; float terSnow; float terDrain;
 
 struct TerTex { vec4 a; vec3 g; vec3 r; };
 float terLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 // One projection of one layer. Every few repeats another copy, shifted and slightly turned, takes over where the heights agree.
-void terFetch(float l, vec2 uv, vec2 dx, vec2 dy, float turn, bool full, out vec4 a, out vec2 g, out vec3 r) {
-  float k = texture(amNoise, uv * 0.043 + l * 0.37).b * 7.0;
+void terFetch(float l, vec2 uv, vec2 dx, vec2 dy, float turn, bool broad, out vec4 a, out vec2 g, out vec3 r) {
+  float k = texture(amNoise, uv * 0.09 + l * 0.37).b * (broad ? 4.0 : 5.0);
   float i = floor(k), f = k - i;
   vec2 h0 = fract(sin(vec2(3.17, 7.31) * (i + 1.0 + l)) * 43.7), h1 = fract(sin(vec2(3.17, 7.31) * (i + 2.0 + l)) * 43.7);
   float t0 = (h0.x - 0.5) * turn, t1 = (h1.x - 0.5) * turn;
   mat2 r0 = mat2(cos(t0), sin(t0), -sin(t0), cos(t0)), r1 = mat2(cos(t1), sin(t1), -sin(t1), cos(t1));
-  bool first = f < 0.62, second = f > 0.38;
+  bool first = broad || f < 0.68, second = broad || f > 0.32;
   vec4 a0 = vec4(0.0), a1 = vec4(0.0);
   vec2 u0 = r0 * uv + h0, u1 = r1 * uv + h1;
   if (first) a0 = textureGrad(terAlb, vec3(u0, l), r0 * dx, r0 * dy);
   if (second) a1 = textureGrad(terAlb, vec3(u1, l), r1 * dx, r1 * dy);
-  float m = !second ? 0.0 : !first ? 1.0 : smoothstep(0.3, 0.7, (f - 0.38) / 0.24 + (a1.a - a0.a) * 0.7);
+  // blown up, two parts of a picture differ in brightness as a whole: a narrow seam would run through the ground like the grain of wood
+  float m = broad ? smoothstep(0.0, 1.0, f) : !second ? 0.0 : !first ? 1.0 : smoothstep(0.2, 0.8, (f - 0.32) / 0.36 + (a1.a - a0.a) * 0.7);
   a = mix(a0, a1, m);
-  g = vec2(0.0); r = vec3(1.0, terAvg[int(l)].w, 0.0);
-  if (full) {
-    // normal and roughness come from the stronger copy only
-    vec2 u = m > 0.5 ? u1 : u0; mat2 q = m > 0.5 ? r1 : r0;
-    vec2 t = textureGrad(terNrm, vec3(u, l), q * dx, q * dy).xy * 2.0 - 1.0;
-    g = transpose(q) * (t / max(sqrt(max(1.0 - dot(t, t), 0.0)), 0.3));
-    r = textureGrad(terArm, vec3(u, l), q * dx, q * dy).rgb;
-  }
+  // normal and roughness come from the stronger copy only
+  vec2 u = m > 0.5 ? u1 : u0; mat2 q = m > 0.5 ? r1 : r0;
+  // Scanned ground is never quite level. Less its mean tilt (the last mip), or each copy would catch the light from another side
+  vec2 t = (textureGrad(terNrm, vec3(u, l), q * dx, q * dy).xy - textureLod(terNrm, vec3(0.5, 0.5, l), 16.0).xy) * 2.0;
+  g = transpose(q) * (t / max(sqrt(max(1.0 - dot(t, t), 0.0)), 0.3));
+  r = textureGrad(terArm, vec3(u, l), q * dx, q * dy).rgb;
 }
 
-void terProject(float l, highp vec3 p, vec3 px, vec3 py, float inv, float steep, vec3 n, float turn, bool full, out TerTex o) {
+void terProject(float l, highp vec3 p, vec3 px, vec3 py, float inv, float steep, vec3 n, float turn, bool broad, out TerTex o) {
   o.a = vec4(0.0); o.g = vec3(0.0); o.r = vec3(0.0);
   vec4 a; vec2 g; vec3 r;
   if (steep < 1.0) {
     vec2 k = vec2(inv, -inv);
-    terFetch(l, p.xz * k, px.xz * k, py.xz * k, turn, full, a, g, r);
+    terFetch(l, p.xz * k, px.xz * k, py.xz * k, turn, broad, a, g, r);
     o.a = a * (1.0 - steep); o.r = r * (1.0 - steep); o.g = vec3(g.x, 0.0, -g.y) * (1.0 - steep);
   }
   if (steep > 0.0) {
     vec2 s = vec2(n.x < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0);
     float side = smoothstep(0.42, 0.58, abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3));
-    if (side > 0.0) { vec2 k = vec2(-s.x, 1.0) * inv; terFetch(l, p.zy * k, px.zy * k, py.zy * k, 0.0, full, a, g, r); float w = steep * side; o.a += a * w; o.r += r * w; o.g += vec3(0.0, g.y, -s.x * g.x) * w; }
-    if (side < 1.0) { vec2 k = vec2(s.y, 1.0) * inv; terFetch(l, p.xy * k, px.xy * k, py.xy * k, 0.0, full, a, g, r); float w = steep * (1.0 - side); o.a += a * w; o.r += r * w; o.g += vec3(s.y * g.x, g.y, 0.0) * w; }
+    if (side > 0.0) { vec2 k = vec2(-s.x, 1.0) * inv; terFetch(l, p.zy * k, px.zy * k, py.zy * k, 0.0, broad, a, g, r); float w = steep * side; o.a += a * w; o.r += r * w; o.g += vec3(0.0, g.y, -s.x * g.x) * w; }
+    if (side < 1.0) { vec2 k = vec2(s.y, 1.0) * inv; terFetch(l, p.xy * k, px.xy * k, py.xy * k, 0.0, broad, a, g, r); float w = steep * (1.0 - side); o.a += a * w; o.r += r * w; o.g += vec3(s.y * g.x, g.y, 0.0) * w; }
   }
 }
 
@@ -171,31 +173,42 @@ void terLayerAt(int i, highp vec3 p, vec3 px, vec3 py, float steep, float dist, 
   vec4 q = terLay[i];
   vec3 avg = max(terAvg[i].rgb, vec3(0.004));
   // The picture at its true size, 7 times and 45 times larger. Each keeps structure at distances where the finer one has become a flat average,
-  // never more than two of them are read.
-  if (farther < 1.0) terProject(l, p, px, py, q.x, steep, terN, 0.7, true, o);
+  // never more than two of them are read. A repeat that covers only a few dozen pixels would show as a woven pattern, so it goes before that.
+  // Snow has no such structure: its ripples blown up to metres would look like scratches.
+  float bold = 1.0 - 0.8 * q.w;
+  float foot = sqrt(length(cross(px, py))) * q.x;
+  farther = max(farther, smoothstep(0.014, 0.045, foot));
+  if (farther < 1.0) terProject(l, p, px, py, q.x, steep, terN, 0.7, false, o);
   else { o.a = vec4(avg, 0.5); o.g = vec3(0.0); o.r = vec3(1.0, terAvg[i].w, 0.0); }
   if (mid > 0.0) {
     TerTex b;
-    float vast = farther < 1.0 ? 0.0 : smoothstep(TER_FAR1, TER_FAR1 * 4.0, dist);
+    float vast = farther < 1.0 ? 0.0 : max(smoothstep(TER_FAR1, TER_FAR1 * 4.0, dist), smoothstep(0.014, 0.045, foot * 0.137));
     if (vast < 1.0) {
       terProject(l, p + 13.7, px, py, q.x * 0.137, steep, terN, 1.4, true, b);
-      vec3 ratio = clamp(b.a.rgb / avg, 0.35, 2.2);
+      // a single dark stone would come back every few steps as a dot of a pattern
+      vec3 ratio = clamp(b.a.rgb / avg, 0.6, 1.7);
       float k = mid * (1.0 - vast);
-      o.a.rgb = mix(o.a.rgb, avg, farther) * mix(vec3(1.0), ratio, k * 0.85);
+      o.a.rgb = mix(o.a.rgb, avg, farther) * mix(vec3(1.0), ratio, k * 0.85 * bold);
       o.a.a = mix(o.a.a, b.a.a, k * 0.5);
-      o.g = mix(o.g * (1.0 - farther), b.g, k * 0.6);
+      o.g = mix(o.g * (1.0 - farther), b.g, k * 0.6 * bold);
       o.r.r = mix(o.r.r, b.r.r, k * 0.6);
     }
+    // even this one repeats, after some hundred metres: on far mountains it would show as rows of bricks
+    vast *= 1.0 - smoothstep(0.012, 0.04, foot * 0.022);
     if (vast > 0.0) {
       terProject(l, p + 71.3, px, py, q.x * 0.022, steep, terN, 1.4, true, b);
-      o.a.rgb *= mix(vec3(1.0), clamp(b.a.rgb / avg, 0.35, 2.2), vast * 0.7);
-      o.g = mix(o.g, b.g, vast * (0.5 + 0.4 * steep));
+      o.a.rgb *= mix(vec3(1.0), clamp(b.a.rgb / avg, 0.55, 1.8), vast * 0.7 * bold);
+      o.g = mix(o.g, b.g, vast * (0.5 + 0.4 * steep) * bold);
       o.r.r = mix(o.r.r, b.r.r, vast * 0.7);
     }
   }
   o.a.rgb *= terTint[i];
   o.r.g = clamp(o.r.g * q.y, 0.03, 1.0);
 }
+
+#ifdef TER_TOWN
+${TOWN_GLSL}
+#endif
 
 void terShade() {
   highp vec3 p = vTerPos;
@@ -221,7 +234,9 @@ void terShade() {
   if (wide < 1.0) {
     f = texture(terF, clamp(uv, 0.0, 1.0) * ((terGeo.z - 1.0) / terGeo.z) + 0.5 / terGeo.z);
     // outside, the layers of the border run on, more and more scattered so that they do not smear into stripes
-    vec2 muv = clamp(uv + (n1.rg + n2.ba - 1.0) * min(od, 60.0) * 0.55 / terGeo.y, 0.0, 1.0);
+    // (by smooth noise: one with small detail would fold the map over itself into specks and loops)
+    vec2 stray = (vec2(texture(amNoise, p.xz / 300.0).b, texture(amNoise, p.zx / 330.0 + 0.4).b) - 0.5) * min(od * 0.6, 26.0) + (vec2(texture(amNoise, p.zx / 110.0).b, texture(amNoise, p.xz / 120.0 + 0.7).b) - 0.5) * min(od * 0.25, 8.0);
+    vec2 muv = clamp(uv + stray / terGeo.y, 0.0, 1.0);
     s0 = texture(terS, vec3(muv + fray, 0.0)); s1 = texture(terS, vec3(muv + fray, 1.0));
   }
   if (wide > 0.0) {
@@ -230,25 +245,51 @@ void terShade() {
     vec2 gm = 1.0 - abs(mod(g, 2.0) - 1.0);
     vec4 fo = texture(terFO, gm * ((terWide.y - 1.0) / terWide.y) + 0.5 / terWide.y);
     fo.xy *= gf;
-    vec2 go = gm + (n1.rg - 0.5) * 26.0 / terWide.x;
+    vec2 go = gm + (vec2(texture(amNoise, p.xz / 170.0).b, texture(amNoise, p.zx / 210.0 + 0.4).b) - 0.5) * 16.0 / terWide.x;
     f.zw = mix(f.zw, fo.zw, smoothstep(0.0, 40.0, od));
     f.xy = mix(vTerSlope, fo.xy, smoothstep(0.6, 1.0, od / terWide.z));
-    s0 = mix(s0, texture(terSO, vec3(go, 0.0)), wide); s1 = mix(s1, texture(terSO, vec3(go, 1.0)), wide);
-    cover = texture(terSO, vec3(go, 2.0)) * wide;
-    s1.w *= 1.0 - wide;
+    // the layers change over sooner than the heights: far out the border has nothing to say about the ground
+    float own = smoothstep(0.0, min(terWide.z, 170.0), od);
+    s0 = mix(s0, texture(terSO, vec3(go, 0.0)), own); s1 = mix(s1, texture(terSO, vec3(go, 1.0)), own);
+    cover = texture(terSO, vec3(go, 2.0)) * own;
+    s1.w *= 1.0 - own;
   }
   terN = normalize(vec3(-f.x, 1.0, -f.y));
   terSun = f.z; terSky = f.w; terFlow = s1.z;
 
-  // the two (three) strongest layers
   float w[6]; w[0] = s0.x; w[1] = s0.y; w[2] = s0.z; w[3] = s0.w; w[4] = s1.x; w[5] = s1.y;
-  int i0 = 0, i1 = 0, i2 = 0; float w0 = -1.0, w1 = -1.0, w2 = -1.0;
-  for (int i = 0; i < TER_LAYERS; i++) {
-    if (w[i] > w0) { w2 = w1; i2 = i1; w1 = w0; i1 = i0; w0 = w[i]; i0 = i; }
-    else if (w[i] > w1) { w2 = w1; i2 = i1; w1 = w[i]; i1 = i; }
-    else if (w[i] > w2) { w2 = w[i]; i2 = i; }
+  // Snow lies in patches with a clear edge at any distance. It competes with all bare ground together: against each layer alone it would win
+  // wherever two of them meet and draw their borders in white.
+  float white = 0.0;
+  for (int i = 0; i < TER_LAYERS; i++) white += w[i] * terLay[i].w;
+  if (white > 0.0 && white < 1.0) {
+    vec2 qs = mat2(0.8, 0.6, -0.6, 0.8) * p.xz;
+    float wind = (texture(amNoise, qs / 210.0).g - 0.5) * 0.52 + (n1.b - 0.5) * 0.20 + (texture(amNoise, qs / 27.0).g - 0.5) * 0.26 * (1.0 - smoothstep(500.0, 1600.0, dist)) + (texture(amNoise, qs / 7.1 + p.y * 0.07).r - 0.5) * 0.20 * (1.0 - smoothstep(150.0, 500.0, dist));
+    // here it ends in a step, there it thins out
+    float thin = mix(0.015, 0.10, smoothstep(0.35, 0.65, n1.g));
+    float lies = smoothstep(0.5 - thin, 0.5 + thin, white + wind * smoothstep(0.0, 0.12, white) * smoothstep(1.0, 0.88, white));
+    lies = mix(lies, white, smoothstep(900.0, 3500.0, dist));
+    for (int i = 0; i < TER_LAYERS; i++) w[i] *= terLay[i].w > 0.5 ? lies / max(white, 1e-3) : (1.0 - lies) / max(1.0 - white, 1e-3);
   }
-  float steep = smoothstep(0.66, 0.54, terN.y);
+
+  // the two (three) strongest layers
+  int i0 = 0, i1 = 0, i2 = 0; float w0 = 0.0, w1 = 0.0, w2 = 0.0, w3 = 0.0;
+  for (int i = 0; i < TER_LAYERS; i++) {
+    if (w[i] > w0) { w3 = w2; w2 = w1; i2 = i1; w1 = w0; i1 = i0; w0 = w[i]; i0 = i; }
+    else if (w[i] > w1) { w3 = w2; w2 = w1; i2 = i1; w1 = w[i]; i1 = i; }
+    else if (w[i] > w2) { w3 = w2; w2 = w[i]; i2 = i; }
+    else w3 = max(w3, w[i]);
+  }
+  // Less the first one that is left out: where two layers change rank nothing jumps
+  #if TER_TOP > 2
+    w0 -= w3; w1 -= w3; w2 -= w3;
+  #else
+    w0 -= w2; w1 -= w2;
+  #endif
+  w0 = max(w0, 0.005);
+  terDrain = 0.0;
+  for (int i = 0; i < TER_LAYERS; i++) terDrain += w[i] * terSoak[i];
+  float steep = smoothstep(0.80, 0.68, terN.y);
   float mid = smoothstep(7.0, 55.0, dist), farther = smoothstep(TER_FAR0, TER_FAR1, dist);
 
   #if TER_POM > 0
@@ -261,7 +302,7 @@ void terShade() {
     vec2 slope = v.xz / max(dot(v, terN), 0.22) * q.z * pom;
     float lod = log2(max(length(px.xz), length(py.xz)) * q.x * float(textureSize(terAlb, 0).x) + 1e-6);
     vec2 uvp = p.xz * k;
-    float kn = texture(amNoise, uvp * 0.043 + float(i0) * 0.37).b * 7.0;
+    float kn = texture(amNoise, uvp * 0.09 + float(i0) * 0.37).b * 7.0;
     float ki = floor(kn) + (fract(kn) > 0.5 ? 1.0 : 0.0);
     vec2 h0 = fract(sin(vec2(3.17, 7.31) * (ki + 1.0 + float(i0))) * 43.7);
     float t0 = (h0.x - 0.5) * 0.7; mat2 r0 = mat2(cos(t0), sin(t0), -sin(t0), cos(t0));
@@ -285,8 +326,7 @@ void terShade() {
   if (w1 > 0.02) {
     TerTex t1; terLayerAt(i1, p, px, py, steep, dist, mid, farther, t1);
     // Close up stones and tufts stick out of the layer that covers their surroundings, from afar both blend like paint
-    float soft = smoothstep(12.0, 90.0, dist);
-    float sharp = mix(2.6, 1.0, soft);
+    float soft = smoothstep(12.0, 90.0, dist), sharp = mix(2.6, 1.0, soft);
     // tufts and stones of a hand's to a step's width fray the border
     float torn = (texture(amNoise, p.xz / 3.1 + 0.3).b - 0.5) * 0.9 + (texture(amNoise, p.xz / 0.83).r - 0.5) * 0.7;
     torn *= (1.0 - soft) * (i0 < i1 ? 1.0 : -1.0);
@@ -336,7 +376,7 @@ void terShade() {
     float edge = smoothstep(0.25, 0.75, cover.r + (n1.b - 0.5) * 0.45 + (n2.r - 0.5) * 0.2);
     float closed = smoothstep(terLod.z * 0.9, terLod.z * 1.3, od);
     // Near the border real trees stand on dark litter, further out the woods are one surface of crowns 5 to 9 m wide
-    vec3 litter = vec3(0.042, 0.040, 0.019) * (0.7 + 0.6 * n1.r);
+    vec3 litter = mix(vec3(0.050, 0.044, 0.022), vec3(0.036, 0.052, 0.016), smoothstep(0.38, 0.62, n1.g * 0.6 + n2.b * 0.4)) * (0.6 + 0.8 * n2.r);
     a.rgb = mix(a.rgb, litter, edge * (1.0 - closed) * 0.85);
     edge *= closed;
     if (edge > 0.0) {
@@ -391,19 +431,22 @@ void terShade() {
     }
   }
   #endif
+  #ifdef TER_TOWN
+  if (cover.b > 0.02) terTown(p, dist, n1, n2, snow, a, g, r);
+  #endif
 
   if (under > 0.0) {
     // The way down and up again takes the warm colours first; waves focus the sun to a net of light on the shallow ground
     float down = under * (1.0 / max(sqrt(1.0 - (1.0 - pow(toCam.y / dist, 2.0)) * 0.5625), 0.3) + 1.0);
     a.rgb *= exp(-terWat.rgb * down) * 0.8;
-    float shallow = smoothstep(0.03, 0.35, under) * smoothstep(5.0, 1.0, under) * terWat.w * smoothstep(70.0, 25.0, dist);
+    float shallow = smoothstep(0.03, 0.35, under) * smoothstep(2.6, 0.5, under) * terWat.w * smoothstep(60.0, 15.0, dist);
     if (shallow > 0.0) {
       float tm = amCam.w * 0.06;
-      vec2 q = vTerPos.xz / 3.7;
+      vec2 q = vTerPos.xz / 2.9;
       float c0 = texture(amNoise, q + vec2(tm, tm * 0.6)).r - texture(amNoise, q * 1.13 - vec2(tm * 0.9, tm * 0.4) + 0.4).g;
       float c1 = texture(amNoise, q * 0.83 + vec2(-tm, tm * 0.8) + 0.7).b - texture(amNoise, q * 0.97 + vec2(tm * 0.5, -tm)).r;
-      float net = pow(1.0 - min(abs(c0) * 1.1, 1.0), 7.0) + pow(1.0 - min(abs(c1) * 1.1, 1.0), 7.0);
-      a.rgb *= 1.0 + shallow * (net * 1.5 - 0.45);
+      float net = pow(1.0 - min(abs(c0) * 1.4, 1.0), 4.0) + pow(1.0 - min(abs(c1) * 1.4, 1.0), 4.0);
+      a.rgb *= 1.0 + shallow * (net * 0.55 - 0.32);
     }
   }
   terSnow = snow;
@@ -427,20 +470,24 @@ const NORMAL_STAGE = /* glsl */ `
   float damp = max(wet * mix(0.6, 1.0, clamp(nw.y, 0.0, 1.0)), shore) * (1.0 - terSnow);
   if (damp > 0.0) {
     float level = smoothstep(0.90, 0.995, nw.y);
-    float pn = texture(amNoise, vTerPos.xz / 9.0).r * 0.55 + texture(amNoise, vTerPos.xz / 2.3).g * 0.15 + (1.0 - terHgt) * 0.3 + smoothstep(0.3, 0.7, terFlow) * 0.12;
-    float puddle = wet > 0.0 ? level * smoothstep(0.76 - wet * 0.26, 0.82 - wet * 0.2, pn) * (1.0 - terSnow) : 0.0;
+    vec2 qr = mat2(0.8, 0.6, -0.6, 0.8) * vTerPos.xz; // turned against each other the noises do not repeat as a grid
+    float pn = texture(amNoise, vTerPos.xz / 53.0).g * 0.36 + texture(amNoise, qr / 11.3).r * 0.32 + texture(amNoise, qr / 2.3).g * 0.12 + (1.0 - terHgt) * 0.2 + smoothstep(0.3, 0.7, terFlow) * 0.12;
+    // grass and litter let the water through, only packed or sealed ground keeps it
+    float rim = 0.71 - wet * 0.12 + terDrain * 0.15;
+    float puddle = wet > 0.0 ? level * smoothstep(rim, rim + 0.05, pn) * (1.0 - terSnow) : 0.0;
     float porous = clamp(terSurf.g * 1.3 - 0.2, 0.0, 1.0);
     diffuseColor.rgb *= mix(1.0, mix(0.85, 0.45, porous), max(damp, puddle));
-    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.5 + 0.05, damp);
+    roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.5 + 0.05, damp * (wet > 0.0 ? 1.0 : 0.35));
     roughnessFactor = mix(roughnessFactor, 0.045, puddle);
     g *= 1.0 - 0.93 * puddle;
     #if AM_QUALITY > 0
-    if (puddle > 0.0 && amFogC.w > 0.0) {
+    float close = 1.0 - smoothstep(5.0, 16.0, distance(vTerPos, terCam));
+    if (puddle > 0.0 && close > 0.0 && amFogC.w > 0.0) {
       vec2 q = vTerPos.xz * 5.5; vec2 ic = floor(q);
       float h = amHash(vec3(ic, 7.0)); float ph = fract(amCam.w * 1.3 + h);
       vec2 d = fract(q) - 0.5 - (vec2(h, fract(h * 17.0)) - 0.5) * 0.4;
       float r = length(d); float ring = sin((r - ph * 0.5) * 55.0) * smoothstep(0.06, 0.0, abs(r - ph * 0.5)) * (1.0 - ph);
-      g.xz += d / max(r, 1e-3) * ring * 0.5 * amFogC.w * puddle;
+      g.xz += d / max(r, 1e-3) * ring * 0.5 * amFogC.w * puddle * close;
     }
     #endif
   }
@@ -455,8 +502,10 @@ const AO_STAGE = /* glsl */ `
   vec3 pv = (vTerPos - amPrMin.xyz) * amPrInv.xyz;
   vec3 pe = (0.5 - abs(pv - 0.5)) * amPrDim.xyz;
   float baked = amPrMin.w < 0.5 ? 0.0 : clamp(min(min(pe.x, pe.y), pe.z), 0.0, 1.0);
-  float ao = mix(1.0, terSurf.r, 0.85) * mix(terSky, 1.0, baked);
-  reflectedLight.indirectDiffuse *= ao;
+  float open = mix(terSky, 1.0, baked), ao = mix(1.0, terSurf.r, 0.85) * open;
+  // What hides the sky is ground itself, half of it in the sun: canyons glow in the colour of their walls
+  vec3 walls = (1.0 - open) * terSurf.r * terAlbedo;
+  reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (ao + walls * 0.6) + walls * diffuseColor.rgb * RECIPROCAL_PI * amSunCol.rgb * (0.16 + 0.3 * max(amSun.y, 0.0));
   float nv = saturate(dot(geometryNormal, geometryViewDir));
   reflectedLight.indirectSpecular *= computeSpecularOcclusion(nv, ao, material.roughness);
 }
@@ -487,12 +536,22 @@ export function injectSurface(shader: Shader, uniforms: TerrainUniforms): void {
   f = swap(f, '#include <lights_fragment_begin>', `// ...and shadows of clouds blur into each other far away
 #define amCloud(p) (mix(amCloud(p), 0.85, smoothstep(1800.0, 6000.0, distance(p, terCam))) * terSun)
 #include <lights_fragment_begin>`);
+  // Rough ground shades itself at grazing angles. Without this every meadow turns white towards the sun.
+  f = swap(f, '#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+material.specularF90 = clamp(1.4 - 1.3 * material.roughness, 0.15, 1.0);`);
   f = swap(f, '#include <lights_fragment_end>', `#include <lights_fragment_end>\n${AO_STAGE}`);
   shader.fragmentShader = f;
 }
-/** Runs after the patch: puts the terrain functions between the declarations of the patch and main(). */
-export function injectFunctions(shader: Shader): void {
-  shader.fragmentShader = shader.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)/, (m) => `${FRAGMENT_PARS}\n${m}`);
+/**
+ * GLSL that uses the declarations of the material patch can only stand behind them, right in front of main().
+ * Call after Engine.materials.patch.
+ */
+export function lateFunctions(m: THREE.Material, code: string): void {
+  const patched = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    patched.call(m, s, r);
+    s.fragmentShader = s.fragmentShader.replace(/void\s+main\s*\(\s*(void)?\s*\)/, (main) => `${code}\n${main}`);
+  };
 }
 
 export function injectDepth(shader: Shader, uniforms: TerrainUniforms): void {

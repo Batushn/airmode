@@ -129,7 +129,7 @@ export function parseCsv(bytes: Uint8Array, name: string, extra: Record<string, 
   });
   if (lost / count > 0.002) {
     const p = ((lost / count) * 100).toFixed(1);
-    notes.push({ en: `${p} % of the frames are missing in this log and were filled in. Noise above a few hundred Hz is less exact.`, tr: `Bu logda karelerin %${p.replace('.', ',')} kadarı eksik, aradaki boşluklar dolduruldu. Birkaç yüz Hz üstündeki gürültü daha az kesin.` });
+    notes.push({ en: `${p} % of the frames are missing in this log and were filled in. Noise above a few hundred Hz is less exact.`, tr: `Bu logda karelerin %${p} kadarı eksik, aradaki boşluklar dolduruldu. Birkaç yüz Hz üstündeki gürültü daha az kesin.` });
   }
   const ch: FlightLog['ch'] = {};
   const poles = parseInt(headers.motor_poles ?? '', 10) || 14;
@@ -188,7 +188,7 @@ export function parseCsv(bytes: Uint8Array, name: string, extra: Record<string, 
   if (!ch.rpm0) notes.push({ en: 'No motor rpm in this log (bidirectional DShot was off): the rpm overlay is hidden.', tr: 'Bu logda motor devri yok (bidirectional DShot kapalıymış): devir çizgileri gizli.' });
   if (!ch.sp_roll) {
     if (!ch.rc_roll) throw new CsvError({ en: 'The log has neither setpoint nor rcCommand columns.', tr: 'Logda setpoint ve rcCommand sütunları yok.' });
-    notes.push({ en: 'No setpoint in this log: step response and tuning advice need it.', tr: 'Bu logda setpoint yok: adım tepkisi ve ayar önerileri için gerekli.' });
+    notes.push({ en: 'No setpoint in this log: step response and tuning advice need it.', tr: 'Bu logda setpoint yok: adım cevabı ve ayar önerileri için gerekli.' });
   }
   return {
     id: logId(), name, source: 'csv', hz, n: count, ch, markers: [],

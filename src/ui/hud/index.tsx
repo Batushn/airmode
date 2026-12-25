@@ -4,7 +4,7 @@ import { L, t } from '../../core/i18n';
 import { paused, settings } from '../../core/store';
 import { flying, hud, touching } from '../hud-state';
 import { IconButton, navEnabled } from '../kit';
-import { Countdown, Crash, Freestyle, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Warnings } from './flight';
+import { Countdown, Crash, Freestyle, FreeTasks, LapToast, LessonPanel, Note, Prompt, RaceClock, RaceHint, StatsOverlay, StickOverlay, Warnings } from './flight';
 import { Loading } from './loading';
 import { LostController, PauseMenu, PhotoBar, ReplayBar, Result, TouchButtons } from './menus';
 
@@ -25,6 +25,7 @@ export function GameLayer() {
       {show && <>
         <div class="hud-top"><RaceClock /><LapToast /><Freestyle /><RaceHint /></div>
         <LessonPanel />
+        <FreeTasks />
         <Countdown />
         <div class="hud-low"><Crash /><Prompt /><Note /><StickOverlay /></div>
       </>}

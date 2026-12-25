@@ -5,7 +5,7 @@ import type { L10n, TuneParams } from '../types';
 import type { Change } from './advice';
 import { AXES, flyingMask, type Channel, type FlightLog } from './log';
 import { analysisMask, analyse, packResistance, type Report } from './report';
-import { bandRms, coherence, crossSpectrum } from './spectrum';
+import { coherence, crossSpectrum } from './spectrum';
 
 /** Settings in the header of a blackbox log under the names of this simulator. */
 export function tuneFromHeaders(h: Record<string, string>): TuneParams {
@@ -79,7 +79,7 @@ export interface Fingerprint {
   packMohm: number | null;
   lagMs: number | null;
   noise: number;
-  /** RMS of sensor noise away from motors and resonances */
+  /** RMS of the white noise of the sensor up to half the log rate */
   floor: number;
   resonanceHz: number | null;
   cells: number | null;
@@ -116,14 +116,14 @@ export function fingerprint(log: FlightLog, report: Report = analyse(log)): Fing
     cells = Math.max(1, Math.round(v / 4.12));
   }
   const order = report.axes[0].orders;
-  const top = Math.min(600, log.hz / 2);
+  const top = log.hz / 2;
   return {
     report, authority,
     rpmPerVolt: rpmPerVolt(log), lift: lift(log),
     packMohm: c.vbat && c.ibat ? packResistance(c.vbat, c.ibat, log.hz) : null,
     lagMs: report.motors?.lagMs ?? null,
     noise: Math.hypot(...(order ? report.axes[0].orders!.harmonicRms : [0])),
-    floor: order ? bandRms(order.residual, top * 0.55, top * 0.95) / Math.sqrt(0.4) : 0,
+    floor: order ? Math.sqrt(order.floor * top) : 0,
     resonanceHz: report.axes[0].resonances[0]?.hz ?? report.axes[1].resonances[0]?.hz ?? null,
     cells,
   };
@@ -191,12 +191,12 @@ const SLOPES = [
   [0.5, 0.55, 0.19, 0, -0.65, 0, 0, 0, 0, 0],
   [0.1, 0.05, 0.95, 0, 0, -0.85, 0, 0, 0, 0],
   [0, 0, 0, 0, 0, 0, 0.96, 0, 0, 0],
-  [0, 0, 0, 0, 0, 0, 0, 0.95, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
   [0.6, 0.3, 0, 0, 0, 0, 0, 0, 1, 0],
   [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
 ];
 
-export interface PhysicalFit { list: PhysicalSuggestion[]; /** mean difference of the measurements before and after, in percent */ before: number; after: number; sim: Fingerprint }
+export interface PhysicalFit { list: PhysicalSuggestion[]; /** mean difference of the measurements before and after, in percent */ before: number; after: number; /** how many physical numbers this log could tell */ measured: number; sim: Fingerprint }
 /**
  * Finds the physical parameters that make the simulated quad behave like the real one. `fly` flies the sticks of the real log with a
  * parameter block. All measurements depend on several parameters, so the fit flies, measures, corrects and flies again; what the
@@ -239,7 +239,7 @@ export function fitPhysics(real: Fingerprint, fly: (params: Float32Array, round:
   const factors: Partial<Record<ParamKey, number>> = {};
   // Noise that does not follow its knob comes from somewhere else, so turning the knob would be a guess.
   use.forEach((i, q) => { if (i < 7 || Math.abs(best.y[q]) < 0.12) for (const k of KNOBS[i].keys) factors[k] = Math.exp(best.x[q]); });
-  return { list: suggestPhysics(real, first, (k) => start[P[k]], factors), before: 100 * size(error(flown0)), after: 100 * size(best.y), sim: best.f };
+  return { list: suggestPhysics(real, first, (k) => start[P[k]], factors), before: 100 * Math.expm1(size(error(flown0))), after: 100 * Math.expm1(size(best.y)), measured: n, sim: best.f };
 }
 /** Gauss elimination with pivoting. */
 function linear(A: number[][], b: number[]): number[] {
@@ -282,7 +282,7 @@ export function suggestPhysics(real: Fingerprint, sim: Fingerprint, value: (k: P
   const ratio = (a: number | null, b: number | null): number => (a && b && a > 0 && b > 0 ? a / b : NaN);
 
   if (real.cells && sim.cells && real.cells !== Math.round(value('batt.cells'))) {
-    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Pil hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek pil ${real.report.battery!.start.toFixed(1).replace('.', ',')} V ile başlıyor.` } });
+    out.push({ key: 'batt.cells', from: value('batt.cells'), to: real.cells, ratio: real.cells / value('batt.cells'), label: { en: 'Battery cells', tr: 'Pil hücre sayısı' }, reason: { en: `The real pack starts at ${real.report.battery!.start.toFixed(1)} V.`, tr: `Gerçek pil ${real.report.battery!.start.toFixed(1)} V ile başlıyor.` } });
   }
   const rpm = ratio(real.rpmPerVolt, sim.rpmPerVolt);
   add('motor.kv', rpm, { en: 'Motor KV', tr: 'Motor KV' }, (p, more) => ({ en: `The real motors turn ${p} % ${more ? 'faster' : 'slower'} per volt at the same output.`, tr: `Aynı çıkışta gerçek motorlar volt başına %${p} daha ${more ? 'hızlı' : 'yavaş'} dönüyor.` }));

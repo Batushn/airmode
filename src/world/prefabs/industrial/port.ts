@@ -17,11 +17,13 @@ export function corrugated(k: Kit, x0: number, x1: number, y0: number, y1: numbe
   k.hit(null, () => { for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const a = f[j], b = f[j + 1], xa = x0 + (i + a[0]) * p, xb = x0 + (i + b[0]) * p, l = Math.hypot(xb - xa, b[1] - a[1]); k.quad([xa, y0, z + a[1]], [xb, y0, z + b[1]], [xb, y1, z + b[1]], [xa, y1, z + a[1]], { uv: [[run, v0], [run + l, v0], [run + l, v0 + h], [run, v0 + h]], back: o.back }); run += l; } });
 }
 
-export interface BoxStyle { len: number; h?: number; css: string; wear: number; doors?: 'closed' | 'open' | 'through'; /** Faces nobody can see. */ hide?: { l?: boolean; r?: boolean; t?: boolean; b?: boolean; f?: boolean; e?: boolean }; logo?: Cell | null; code?: number; near?: number; /** Doors are always drawn plain, for ships and distant stacks. */ plain?: boolean }
+export interface BoxStyle { len: number; h?: number; css: string; wear: number; doors?: 'closed' | 'open' | 'through'; /** Faces nobody can see. */ hide?: { l?: boolean; r?: boolean; t?: boolean; b?: boolean; f?: boolean; e?: boolean }; logo?: Cell | null; code?: number; near?: number; /** Doors are always drawn plain, for ships and distant stacks. */ plain?: boolean; /** A closed box is one plain block beyond this distance: its posts of 16 cm are less than a pixel there. */ far?: number }
 /** ISO container, long axis z, doors at +z, standing on y = 0. */
 export function isoBox(k: Kit, o: BoxStyle): void {
   const L = o.len, H = o.h ?? 2.591, hide = o.hide ?? {}, css = o.css, w = o.wear, doors = o.doors ?? 'closed', near = o.near ?? 45, open = doors !== 'closed', inside = open;
   const light = parseInt(css.slice(1, 3), 16) * 0.3 + parseInt(css.slice(3, 5), 16) * 0.6 + parseInt(css.slice(5, 7), 16) * 0.1 > 120, ink = light ? '#1d2a35' : '#e9e7e0';
+  const range = k.range, far = open || range ? undefined : o.far, base = far ? [0, far] as [number, number] : range;
+  k.range = base;
   k.hit(null, () => {
     // Frame: posts, rails and castings
     k.steel(css, w + 0.06);
@@ -32,12 +34,12 @@ export function isoBox(k: Kit, o: BoxStyle): void {
     for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0.059, H - 0.059]) k.box(x * (W / 2 - 0.081), y, z * (L / 2 - 0.089), 0.166, 0.118, 0.182, { bevel: near ? 0.008 : 0 });
   });
   if (near) k.detail(28, () => { k.matte('#0c0b0a'); for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0.059, H - 0.059]) { k.at(x * (W / 2 + 0.0035), y, z * (L / 2 - 0.089), () => k.poly(Array.from({ length: 8 }, (_, i): P2 => [Math.cos(i / 8 * 6.283) * 0.04, Math.sin(i / 8 * 6.283) * 0.03]), [], 0.002), 90); k.at(x * (W / 2 - 0.081), y, z * (L / 2 + 0.0035), () => k.poly(Array.from({ length: 8 }, (_, i): P2 => [Math.cos(i / 8 * 6.283) * 0.032, Math.sin(i / 8 * 6.283) * 0.03]), [], 0.002), 0); } });
-  const y0 = 0.19, y1 = H - 0.085, range = k.range;
+  const y0 = 0.19, y1 = H - 0.085;
   const panel = (len: number, x0: number, depth: number, pitch: number, z: number, ya = y0, yb = y1, back = inside) => {
     k.steel(css, w);
-    if (near && !range) { k.near(near); corrugated(k, x0, x0 + len, ya, yb, { depth, pitch, z, back }); k.far(near); }
+    if (near && !range) { k.near(near); corrugated(k, x0, x0 + len, ya, yb, { depth, pitch, z, back }); k.range = [near, far ?? 1e5]; }
     k.ribbed(css, w).hit(null, () => k.quad([x0, ya, z - depth * 0.3], [x0 + len, ya, z - depth * 0.3], [x0 + len, yb, z - depth * 0.3], [x0, yb, z - depth * 0.3], { back }));
-    k.range = range;
+    k.range = base;
   };
   const sl = L - POST * 2;
   for (const s of [1, -1] as const) {
@@ -71,19 +73,32 @@ export function isoBox(k: Kit, o: BoxStyle): void {
       k.cbox(dw / 2, dh / 2, 0.01, dw, dh, 0.08, 'metal');
     };
     k.hit(null, () => {
-      const zf = L / 2 - 0.05, a = open ? -k.r(172, 178) : 0, b = open ? -k.r(150, 178) : 0;
-      // Right leaf seen from outside is hinged at +x, drawn mirrored
-      k.at(-W / 2 + POST - 0.02, 0.19, zf, () => leaf(-1), a);
-      k.at(W / 2 - POST + 0.02, 0.19, zf, () => k.at(0, 0, 0, () => leaf(1), 0, 0, 0, [-1, 1, 1]), -b);
+      // Open leaves are latched back along the sides, now and then one stands half open. The right one is drawn mirrored
+      const swing = () => (k.chance(0.75) ? -k.r(264, 268) : -k.r(120, 172)), a = open ? swing() : 0, b = open ? swing() : 0, zf = L / 2 - 0.05 + (open ? 0.06 : 0), hx = open ? W / 2 + 0.05 : W / 2 - POST + 0.02;
+      k.at(-hx, 0.19, zf, () => leaf(-1), a);
+      k.at(hx, 0.19, zf, () => k.at(0, 0, 0, () => leaf(1), 0, 0, 0, [-1, 1, 1]), -b);
       if (!open) k.detail(120, () => k.at(0, 0, L / 2, () => { if (o.code !== undefined) k.decal(`code${o.code % 4}` as Cell, 0.55, H - 0.52, 0.95, 0.19, { z: 0.03, tint: ink }); if (w > 0.15) streaks(k, -1, 1, H - 0.2, 1.5, { rust: true, z: 0.02, density: w * 1.2, alpha: 0.7 }); }));
     });
   }
+  if (doors === 'through') k.hit(null, () => { for (const s of [-1, 1]) k.at(s * (W / 2 + 0.05), 0.19, -L / 2 - 0.01, () => { k.steel(css, w).box(0, (H - 0.36) / 2, 0.52, 0.045, H - 0.36, 1.04); k.detail(40, () => { k.metal('#9ba0a1', w * 0.8); for (const z of [0.38, 0.8]) k.cyl([s * 0.06, -0.05, z], [s * 0.06, H - 0.3, z], 0.017, 0.017, 6); }, true); k.cbox(0, (H - 0.36) / 2, 0.52, 0.07, H - 0.36, 1.04, 'metal'); }, s * 1.5); });
   // Roof, floor and what carries it
   k.hit(null, () => {
-    if (!hide.t || open) k.at(0, H - 0.045, 0, () => { k.steel(css, clamp(w + 0.12, 0, 0.85)); if (near && !range) { k.near(near); corrugated(k, -sl / 2, sl / 2, -W / 2 + 0.05, W / 2 - 0.05, { pitch: 0.21, depth: 0.02, back: inside }); k.far(near); } k.ribbed(css, clamp(w + 0.12, 0, 0.85)).quad([-sl / 2, -W / 2 + 0.05, -0.01], [sl / 2, -W / 2 + 0.05, -0.01], [sl / 2, W / 2 - 0.05, -0.01], [-sl / 2, W / 2 - 0.05, -0.01], { back: inside }); k.range = range; }, 90, -90);
+    if (!hide.t || open) k.at(0, H - 0.045, 0, () => { k.steel(css, clamp(w + 0.12, 0, 0.85)); if (near && !range) { k.near(near); corrugated(k, -sl / 2, sl / 2, -W / 2 + 0.05, W / 2 - 0.05, { pitch: 0.21, depth: 0.02, back: inside }); k.range = [near, far ?? 1e5]; } k.ribbed(css, clamp(w + 0.12, 0, 0.85)).quad([-sl / 2, -W / 2 + 0.05, -0.01], [sl / 2, -W / 2 + 0.05, -0.01], [sl / 2, W / 2 - 0.05, -0.01], [-sl / 2, W / 2 - 0.05, -0.01], { back: inside }); k.range = base; }, 90, -90);
     if (!hide.b) { k.steel('#23211f', 0.45); k.quad([-W / 2 + 0.06, 0.15, -L / 2 + 0.1], [W / 2 - 0.06, 0.15, -L / 2 + 0.1], [W / 2 - 0.06, 0.15, L / 2 - 0.1], [-W / 2 + 0.06, 0.15, L / 2 - 0.1]); }
     if (open) { ply(k, 0.62); k.quad([-W / 2 + 0.05, 0.18, L / 2 - 0.06], [W / 2 - 0.05, 0.18, L / 2 - 0.06], [W / 2 - 0.05, 0.18, -L / 2 + 0.06], [-W / 2 + 0.05, 0.18, -L / 2 + 0.06]); k.detail(60, () => { for (let i = 0; i < 4; i++) k.floor(k.pick(['stain0', 'tyre']), k.r(-0.5, 0.5), 0.18, k.r(-L / 2 + 1, L / 2 - 1), k.r(0.8, 1.6), k.r(0.6, 1.2), k.r(0, 360), 0.6); }); }
   });
+  if (far) {
+    // The faces stand behind the sheets they replace, so that lettering and stains stay in front of them
+    const x = W / 2 - 0.02, z = L / 2 - 0.03;
+    k.far(far).ribbed(css, w).hit(null, () => {
+      if (!hide.r) k.quad([x, 0, z], [x, 0, -z], [x, H, -z], [x, H, z]);
+      if (!hide.l) k.quad([-x, 0, -z], [-x, 0, z], [-x, H, z], [-x, H, -z]);
+      if (!hide.f) k.quad([-x, 0, z], [x, 0, z], [x, H, z], [-x, H, z]);
+      if (!hide.e) k.quad([x, 0, -z], [-x, 0, -z], [-x, H, -z], [x, H, -z]);
+      if (!hide.t) k.at(0, H - 0.05, 0, () => k.quad([-z, -x, 0], [z, -x, 0], [z, x, 0], [-z, x, 0]), 90, -90);
+    });
+  }
+  k.range = range;
   // Collision: a closed box, or walls when it can be entered
   if (!open) k.cbox(0, H / 2, 0, W, H, L, 'metal');
   else { for (const s of [-1, 1]) k.cbox(s * (W / 2 - 0.03), H / 2, 0, 0.06, H, L, 'metal'); k.cbox(0, H - 0.05, 0, W, 0.1, L, 'metal'); k.cbox(0, 0.09, 0, W, 0.18, L, 'metal'); if (doors === 'open') k.cbox(0, H / 2, -L / 2 + 0.03, W, H, 0.08, 'metal'); }
@@ -125,7 +140,7 @@ const stack = prefab({
       const tall = (dc: number) => (hs[c + dc]?.[r] ?? 0) > t, li = k.i(0, 3), split = kind === 'mix' && !thru && k.chance(0.35);
       const hide = { l: tall(-1), r: tall(1), t: t < hs[c][r] - 1, b: t > 0 };
       k.at(x, t * H, z, () => {
-        const one = (len: number, off: number, f: boolean): unknown => k.at(0, 0, off, () => isoBox(k, { len, css: paint(k, p.s('color')), wear: w * k.r(0.4, 1.5), doors: thru ? 'through' : 'closed', hide: f ? { ...hide, l: hide.r, r: hide.l } : hide, logo: k.chance(0.7) ? (`logo${li}` as Cell) : null, code: li, near }), f ? 180 : 0);
+        const one = (len: number, off: number, f: boolean): unknown => k.at(0, 0, off, () => isoBox(k, { len, css: paint(k, p.s('color')), wear: w * k.r(0.4, 1.5), doors: thru ? 'through' : 'closed', hide: f ? { ...hide, l: hide.r, r: hide.l } : hide, logo: k.chance(0.7) ? (`logo${li}` as Cell) : null, code: li, near, far: 120 }), f ? 180 : 0);
         if (split) { one(6.058, -3.067, true); one(6.058, 3.067, false); } else one(ln, 0, flip);
       });
     }
@@ -185,14 +200,23 @@ const sts = prefab({
     const mh = zl + back * 0.45; k.steel('#dcdcd4', w * 0.8).box(0, gy + 3.4, mh, 6.6, 4, 9, { bevel: 0.06 }); k.steel('#8b9092', w).box(0, gy + 5.5, mh, 7, 0.2, 9.4); k.steel(css, w).box(0, gy + 1.25, mh, 7.2, 0.3, 9.6);
     for (const s of [-1, 1]) k.at(s * 3.32, gy + 1.4, mh, () => { k.detail(180, () => { for (let i = 0; i < 3; i++) k.decal('vent', -2.8 + i * 2.8, 2.6, 1.6, 0.9); }); streaks(k, -4.4, 4.4, 4, 2.4, { rust: true, density: 0.6 }); k.decal('logo0', 0, 1.2, 5.6, 1.45, { tint: '#24445c' }); }, s * 90);
     // Stairs up one leg, access walkways
-    k.at(bx + 0.9, 0, zl + 0.6, () => { const n = Math.max(2, Math.round((H - 2) / 3.2)), h = (H - 2) / n; for (let i = 0; i < n; i++) steelStair(k, [i % 2 ? 0.1 : 1.6, 2 + i * h, -(i % 2 ? 0.2 : 4)], [i % 2 ? 0.1 : 1.6, 2 + (i + 1) * h, -(i % 2 ? 4 : 0.2)], 0.8, { css, railCss: '#d8b63a', wear: w }); for (const z of [0.4, -4.6]) k.steel(css, w).box(0.9, H / 2 + 1, z, 0.14, H - 2, 0.14); k.detail(160, () => { for (let i = 0; i <= n; i++) { k.use(k.s.grating); k.quad([-0.4, 2 + i * h, i % 2 ? -3.9 : 0.5], [2.1, 2 + i * h, i % 2 ? -3.9 : 0.5], [2.1, 2 + i * h, i % 2 ? -4.8 : -0.3], [-0.4, 2 + i * h, i % 2 ? -4.8 : -0.3], { align: true }); } }); });
+    k.at(bx + 0.9, 0, zl + 0.6, () => { const n = Math.max(2, Math.round((H - 2) / 3.2)), h = (H - 2) / n; for (let i = 0; i < n; i++) steelStair(k, [i % 2 ? 0.1 : 1.6, 2 + i * h, -(i % 2 ? 0.2 : 4)], [i % 2 ? 0.1 : 1.6, 2 + (i + 1) * h, -(i % 2 ? 4 : 0.2)], 0.8, { css, railCss: '#d8b63a', wear: w }); 
+      k.steel(css, w); for (const x of [-0.46, 2.16]) for (const z of [0.52, -4.82]) k.box(x, H / 2 + 1, z, 0.13, H - 2, 0.13);
+      for (let i = 0; i <= n; i++) {
+        const y = 2 + i * h, z0 = i % 2 ? -4.8 : -0.35, z1 = i % 2 ? -3.85 : 0.5;
+        k.steel(css, w); for (const x of [-0.46, 2.16]) k.box(x, y - 0.08, -2.15, 0.07, 0.16, 5.3); for (const z of [z0, z1]) k.box(0.85, y - 0.08, z, 2.6, 0.16, 0.06);
+        k.detail(200, () => { k.use(k.s.grating); k.quad([-0.42, y, z1], [2.12, y, z1], [2.12, y, z0], [-0.42, y, z0], { align: true }); });
+        k.cbox(0.85, y - 0.03, (z0 + z1) / 2, 2.6, 0.06, z1 - z0, 'metal');
+        const zo = i % 2 ? z0 : z1; railing(k, [[-0.42, y, i % 2 ? z1 : z0], [-0.42, y, zo], [2.12, y, zo], [2.12, y, i % 2 ? z1 : z0]], { css: '#d8b63a', wear: w, toe: false });
+      }
+    });
     // Trolley with cab and spreader
     const run = raise > 5 ? G - 4 : G + O - 6, tz = zl - 3 - p.n('trolley') * run, ty = gy - 1.2, hy = Math.min(p.n('hoist'), H - 8);
     k.steel('#d3a019', w).box(0, gy + 0.7, tz, gx * 2 - 0.7, 0.6, 4.6, { bevel: 0.05 }); k.steel('#41474b', w).box(0.4, gy + 1.3, tz, 2.4, 0.7, 2.2, { bevel: 0.05 });
     k.at(-gx + 0.5, ty - 1.3, tz + 3.2, () => windscreen(k, 1.9, 2.3, 2.1, '#dedfd8', w));
-    spreader(k, hy + 2.6, tz, gy + 0.4, 12.19);
-    if (p.b('load')) k.at(0, hy, tz, () => isoBox(k, { len: 12.192, css: LINERS.orange, wear: 0.25, logo: 'logo1', code: 1 }));
-    if (on) { for (const x of [-bx, bx]) for (const z of [zs, zl]) flood(k, x * 0.96, portal - 1, z * 0.94, x > 0 ? 90 : -90, 62, true, 0.7, COOL, { power: 7, range: 34, realtime: x > 0 && z < 0 }); k.use(k.s.lamp('#ff2a1a', 7)).hit(null, () => k.box(0, apex + 0.8, zs + 1, 0.3, 0.45, 0.3, { bevel: 0.06 })); }
+    // Boxes hang parallel to the quay, as they lie on the ship
+    k.at(0, 0, tz, () => { spreader(k, hy + 2.6, 0, gy + 0.4, 12.19); if (p.b('load')) k.at(0, hy, 0, () => isoBox(k, { len: 12.192, css: LINERS.orange, wear: 0.25, logo: 'logo1', code: 1 })); }, 90);
+    if (on) { for (const x of [-bx, bx]) for (const z of [zs, zl]) flood(k, x * 0.96, portal - 1, z * 0.94, x > 0 ? 90 : -90, 62, true, 0.7, COOL, { power: 26, range: 60, realtime: x > 0 && z < 0 }); k.use(k.s.lamp('#ff2a1a', 7)).hit(null, () => k.box(0, apex + 0.8, zs + 1, 0.3, 0.45, 0.3, { bevel: 0.06 })); }
     k.detail(200, () => { for (const s of [1, -1]) k.at(0, 2.2, s > 0 ? zl : zs, () => { for (const x of [-1, 1]) k.decal('hazard', x * (bx - 0.8), 0, 3, 0.9, { z: 0.57 }); k.decal('n2', 0, 0, 0.9, 0.9, { z: 0.57 }); }, s > 0 ? 0 : 180); });
   },
 });
@@ -210,7 +234,8 @@ const gantry = prefab({
       if (lat) { k.steel(css, w); for (const z of [-1, 1]) lattice(k, [x, 2, z * (B / 2 - 0.4)], [x * 0.98, H, z * 1.3], { w0: 0.9, bays: Math.max(3, Math.round(H / 1.6)), chord: 0.11, brace: 0.06, style: 'z' }); }
       else for (const z of [-1, 1]) girder(k, [x, 2, z * (B / 2 - 0.5)], [x, H, z * (B / 2 - 0.5)], 0.7, 0.8, css, w, [0, 0, 1]);
       k.opening(x, 2.3 + (H - 3.4) / 2, 0, Math.max(1.3, B - 2.4) * (lat ? 0.7 : 1), H - 3.6, 90);
-      k.at(x + s * 0.55, 0, -B / 2 + 0.5, () => ladder(k, 0, 1.2, H, 0, { cage: true, wear: w }), s * 90);
+      if (lat) k.at(x + s * 0.62, 2, 0.4 - B / 2, () => k.at(0, 0, 0, () => ladder(k, 0, -0.6, H - 2, 0, { cage: true, wear: w }), s * 90), 0, Math.atan2(B / 2 - 1.7, H - 2) / DEG);
+      else k.at(x + s * 0.55, 0, -B / 2 + 0.5, () => ladder(k, 0, 1.2, H, 0, { cage: true, wear: w }), s * 90);
     }
     if (lat) { k.steel(css, w); for (const z of [-1.3, 1.3]) lattice(k, [-S / 2 - 2, H + 0.9, z], [S / 2 + 2, H + 0.9, z], { w0: 1.8, d0: 0.9, bays: Math.round((S + 4) / 1.8), chord: 0.13, brace: 0.075, style: 'z', up: [0, 1, 0] }); for (const x of [-S / 2, S / 2]) k.steel(css, w).box(x, H, 0, 0.5, 0.4, 3.6, { bevel: 0.03 }); }
     else for (const z of [-1, 1]) { girder(k, [-S / 2 - 0.4, H + 0.55, z * (B / 2 - 0.5)], [S / 2 + 0.4, H + 0.55, z * (B / 2 - 0.5)], 0.7, 1.3, css, w); catwalk(k, [-S / 2, H + 1.2, z * (B / 2 + 0.3)], [S / 2, H + 1.2, z * (B / 2 + 0.3)], 0.8, { wear: w }); }
@@ -219,7 +244,7 @@ const gantry = prefab({
     k.at(tx, H + (lat ? 1.95 : 1.35), 0, () => { k.steel('#3f4a52', w); for (const x of [-1.1, 1.1]) k.box(x, 0, 0, 0.3, 0.35, zz * 2 + 0.6, { bevel: 0.03 }); k.steel(css, w).box(0, 0.4, 0, 2.2, 0.5, 2, { bevel: 0.04 }); k.steel('#35607a', 0.3).cyl([-0.8, 0.9, 0], [0.8, 0.9, 0], 0.36, 0.36, 14, { caps: true }); });
     if (rub) { k.at(tx, 0, 0, () => spreader(k, H * 0.45 + 2.6, 0, H + 1.5, 6.06)); k.at(tx, H * 0.45, 0, () => isoBox(k, { len: 6.058, css: LINERS.blue, wear: 0.3, logo: 'logo2', code: 2 })); k.at(tx + 1.9, H - 1.9, -zz + 1.4, () => windscreen(k, 1.6, 2, 1.8, '#dedfd8', w), 0); k.steel('#31586f', w).box(-S / 2, 3, 0, 1.2, 1.6, 2.6, { bevel: 0.05 }); }
     else { k.hit(null, () => { k.steel('#26282a', 0.2); for (const [a, b] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) k.cyl([tx + a, H * 0.45 + 0.7, b], [tx + a, H + 2.2, b], 0.014, 0.014, 4); }); k.ccyl([tx, H * 0.45, 0], [tx, H + 1.8, 0], 0.2, 0.2, 4); k.steel(css, w).box(tx, H * 0.45 + 0.4, 0, 0.6, 0.7, 0.4, { bevel: 0.05 }); k.steel('#3a3d3f', 0.5).tube([[tx, H * 0.45 + 0.1, 0], [tx, H * 0.45 - 0.15, 0], [tx + 0.17, H * 0.45 - 0.34, 0], [tx, H * 0.45 - 0.52, 0], [tx - 0.18, H * 0.45 - 0.4, 0]], 0.05, 8, { caps: true }); k.at(S / 2 - 1.6, H - 1.5, -1.6, () => windscreen(k, 1.5, 1.9, 1.7, css, w)); }
-    if (p.b('lights')) for (const x of [-1, 1]) flood(k, x * S * 0.3, H - 0.3, 0, x > 0 ? 90 : -90, 72, true, 0.6, COOL, { power: 6, range: H * 2.2 });
+    if (p.b('lights')) for (const x of [-1, 1]) flood(k, x * S * 0.3, H + (lat ? -0.15 : -0.35), x * zz, x > 0 ? 90 : -90, 72, true, 0.6, COOL, { power: 6, range: H * 2.2 });
   },
 });
 
@@ -325,7 +350,7 @@ const ship = prefab({
     for (let b = 0; b < bays; b++) {
       const z = z0 - (b + 0.5) * 13.4; k.steel('#7c8487', w).box(0, F + 0.65, z, B - 1.6, 1.2, 12.6, { bevel: 0.05 });
       const hs = Array.from({ length: nc }, () => (k.chance(p.n('cargo') * 1.15) ? Math.max(1, Math.round(p.n('tiers') * k.r(0.55, 1.05))) : 0));
-      for (let c = 0; c < nc; c++) for (let t = 0; t < Math.min(hs[c], p.n('tiers')); t++) k.at((c - (nc - 1) / 2) * 2.5, F + 1.26 + t * 2.6, z, () => isoBox(k, { len: 12.19, css: LINERS[k.pick(NAMES)], wear: w * k.r(0.4, 1.4), hide: { l: (hs[c - 1] ?? 0) > t, r: (hs[c + 1] ?? 0) > t, t: t < hs[c] - 1, b: true }, logo: k.chance(0.6) ? (`logo${k.i(0, 3)}` as Cell) : null, near: 0 }));
+      for (let c = 0; c < nc; c++) for (let t = 0; t < Math.min(hs[c], p.n('tiers')); t++) k.at((c - (nc - 1) / 2) * 2.5, F + 1.26 + t * 2.6, z, () => isoBox(k, { len: 12.19, css: LINERS[k.pick(NAMES)], wear: w * k.r(0.4, 1.4), hide: { l: (hs[c - 1] ?? 0) > t, r: (hs[c + 1] ?? 0) > t, t: t < hs[c] - 1, b: true }, logo: k.chance(0.6) ? (`logo${k.i(0, 3)}` as Cell) : null, near: 0, far: 120 }));
       if (b < bays - 1) { k.steel('#8b9294', w); for (const x of [-B / 2 + 0.7, B / 2 - 0.7]) k.box(x, F + 3.4, z - 6.7, 0.3, 6.8, 0.5); for (const y of [2.6, 5.2]) k.box(0, F + 1.2 + y, z - 6.7, B - 1.4, 0.18, 0.6); }
     }
     if (on) { flood(k, 0, ty + 3.2, sz - sd * 0.2 - 0.6, 0, 34, true, 0.6, COOL, { power: 8, range: L * 0.6 }); for (const [x, c] of [[-1, '#ff2a1a'], [1, '#23ff66']] as const) k.use(k.s.lamp(c, 5)).hit(null, () => k.box(x * (sw * 0.53), F + (lv - 0.4) * sh, sz - sd * 0.42, 0.25, 0.3, 0.3)); }

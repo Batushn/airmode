@@ -1,5 +1,6 @@
 //! Completes and cleans a baked probe grid.
 use crate::bake::STRIDE;
+use crate::shield::solve;
 use am_core::*;
 
 /// Second pass over the complete grid: gives probes inside geometry (L0 = -1) values that make the surfaces around them come out right,
@@ -49,8 +50,8 @@ pub fn fix_invalid(dims: [u32; 3], data: &mut [f32]) {
     }
 
     // Binomial 3x3x3 filter that takes neighbours only in opposite pairs, so a gradient passes unchanged. A pair counts as far as its
-    // average agrees with the probe up to what noise explains, and not at all when one of the two is much brighter than the other:
-    // that is a wall or the edge of a lamp's reach.
+    // average agrees with the probe in every direction up to what noise explains, and not at all when one of the two is much brighter
+    // than the other: that is a wall or the edge of a lamp's reach.
     let light: Vec<f32> = (0..n).map(|i| bright(&probe(data, i))).collect();
     let mut smooth = data[..n * STRIDE].to_vec();
     for i in (0..n).filter(|&i| valid[i] && light[i] > 0.0) {
@@ -66,10 +67,13 @@ pub fn fix_invalid(dims: [u32; 3], data: &mut [f32]) {
                 continue;
             }
             let steps = [k % 3, k / 3 % 3, k / 9].iter().filter(|c| **c != 1).count();
-            let off = (0.5 * (la + lb) / light[i] - 1.0).abs() as f64;
+            let (pa, pb) = (probe(data, a), probe(data, b));
+            let gap: [f32; STRIDE] = core::array::from_fn(|c| 0.5 * (pa[c] + pb[c]) - own[c]);
+            let part = |c: usize| (0.2126 * gap[c] + 0.7152 * gap[c + 4] + 0.0722 * gap[c + 8]).abs();
+            let off = ((part(0) + part(1).max(part(2)).max(part(3))) / light[i]) as f64;
             let w = [0.0, 4.0, 2.0, 1.0][steps.min(3)] * (1.0 - smoothstep(0.05, 0.3, off) as f32);
             weight += 2.0 * w;
-            for ((s, a), b) in sum.iter_mut().zip(probe(data, a)).zip(probe(data, b)) {
+            for ((s, a), b) in sum.iter_mut().zip(pa).zip(pb) {
                 *s += w * (a + b);
             }
         }
@@ -159,32 +163,11 @@ impl Fit {
         }
         const PULL: f64 = 0.03;
         let mut a = self.a.map(|r| r.map(|v| v * k));
-        let mut b: [[f64; 4]; 3] = core::array::from_fn(|c| core::array::from_fn(|i| self.b[c][i] * k + PULL * mean[c * 4 + i]));
+        let b: [[f64; 4]; 3] = core::array::from_fn(|c| core::array::from_fn(|i| self.b[c][i] * k + PULL * mean[c * 4 + i]));
         for (i, r) in a.iter_mut().enumerate() {
             r[i] += PULL;
         }
-        // symmetric positive definite, so elimination needs no pivoting and no diagonal is ever below PULL
-        for i in 0..4 {
-            for j in i + 1..4 {
-                let m = a[j][i] / a[i][i];
-                for l in i..4 {
-                    a[j][l] -= m * a[i][l];
-                }
-                for r in &mut b {
-                    r[j] -= m * r[i];
-                }
-            }
-        }
-        let mut out = [0.0f32; STRIDE];
-        for (c, r) in b.iter().enumerate() {
-            let mut x = [0.0f64; 4];
-            for i in (0..4).rev() {
-                x[i] = (r[i] - (i + 1..4).map(|j| a[i][j] * x[j]).sum::<f64>()) / a[i][i];
-            }
-            for i in 0..4 {
-                out[c * 4 + i] = x[i] as f32;
-            }
-        }
-        out
+        let x = solve(a, b);
+        core::array::from_fn(|i| x[i / 4][i % 4] as f32)
     }
 }

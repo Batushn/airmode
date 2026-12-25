@@ -5,6 +5,7 @@ import { L, t } from '../core/i18n';
 import type { CourseDef, L10n, MapDef, ObjectDef, PrefabParams, Recording, ResolvedGate, Vec3 } from '../core/types';
 import type { Engine } from '../render/engine';
 import type { ISim } from '../sim/api';
+import { composeMatrix } from '../world/gates';
 import { getPrefab } from '../world/prefabs/registry';
 import type { MapProblem } from '../world/validate';
 import { EditorCamera, type CameraState, type FlyKey } from './camera';
@@ -319,14 +320,14 @@ export class Editor {
     const src = this.selectedObjects();
     if (!src.length) return;
     const xs = src.map((o) => X.objectXform(o, this.ground));
-    this.edit(L('Array', 'Dizi'), (m) => {
-      let out = m;
-      for (const copy of build(xs, src)) {
-        const { objects } = ops.cloneObjects(out, src);
-        out = ops.addObjects(out, objects.map((o, i) => X.withXform(o, o.snap ? X.followGround(xs[i], copy[i], this.ground) : copy[i], this.ground)));
-      }
-      return out;
-    });
+    const sel = src.map((o) => X.refObject(o.id));
+    let out = this.map;
+    for (const copy of build(xs, src)) {
+      const { objects } = ops.cloneObjects(out, src);
+      out = ops.addObjects(out, objects.map((o, i) => X.withXform(o, o.snap ? X.followGround(xs[i], copy[i], this.ground) : copy[i], this.ground)));
+      sel.push(...objects.map((o) => X.refObject(o.id)));
+    }
+    this.edit(L('Array', 'Dizi'), () => out, { sel });
   }
   group(): void { const ids = this.selectedIds(); if (ids.size > 1) this.edit(L('Group', 'Grupla'), (m) => ops.setGroup(m, ids, ops.newGroupId(m))); }
   ungroup(): void { this.edit(L('Ungroup', 'Grubu çöz'), (m) => ops.setGroup(m, this.selectedIds(), null)); }
@@ -400,12 +401,24 @@ export class Editor {
     this.resolvedGates().forEach((g, i) => {
       const e = g.matrix.elements, d = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z);
       if (d >= near) return;
-      const at = (a: number, b: number) => this.overlay.project(e[12] + e[0] * a + e[4] * b, e[13] + e[1] * a + e[5] * b, e[14] + e[2] * a + e[6] * b);
-      const c = at(0, 0), [w, h] = [g.size[0] / 2, g.size[1] / 2];
-      if (!c) return;
-      const quad = [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
+      const c = this.overlay.project(e[12], e[13], e[14]);
       // Far gates are small: a circle around the middle counts as well
-      if (Math.hypot(c.x - x, c.y - y) < 16 || (quad.every((q) => q !== null) && within(quad, x, y))) { best = i; near = d; }
+      if (c && (Math.hypot(c.x - x, c.y - y) < 16 || this.through(e, g.size, x, y))) { best = i; near = d; }
+    });
+    return best;
+  }
+  /** Is a point of the screen inside an opening? `e` is the frame of the opening in the world. */
+  private through(e: readonly number[], [w, h]: readonly [number, number], x: number, y: number): boolean {
+    const quad = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => this.overlay.project(e[12] + (e[0] * a + e[4] * b) / 2, e[13] + (e[1] * a + e[5] * b) / 2, e[14] + (e[2] * a + e[6] * b) / 2));
+    return quad.every((q) => q !== null) && within(quad, x, y);
+  }
+  /** Opening of a piece that the cursor points through, the closest one, or -1. */
+  openingAt(id: string, { x, y }: { x: number; y: number }): number {
+    const m = this.stage.matrix(id), v = new THREE.Vector3();
+    let best = -1, near = Infinity;
+    if (m) this.stage.info(id)!.openings.forEach((o, i) => {
+      const e = composeMatrix(o.pos, o.rot).premultiply(m).elements, d = v.set(e[12], e[13], e[14]).distanceTo(this.cam.pos);
+      if (d < near && this.through(e, o.size, x, y)) { best = i; near = d; }
     });
     return best;
   }
@@ -623,8 +636,10 @@ export class Editor {
 /** Start values for a camera that looks at the whole map. */
 export function overview(map: MapDef): CameraState {
   const s = map.spawns[0];
-  const r = map.scale === 'whoop' ? 4 : 26;
   const yaw = ((s?.yaw ?? 0) * Math.PI) / 180;
+  // Rooms have a ceiling, but it is only visible from below: from above one looks into the house like into a model
+  if (map.scale === 'whoop' && s) return { pos: [s.pos[0] + Math.sin(yaw) * 2.6, s.pos[1] + 5.4, s.pos[2] + Math.cos(yaw) * 2.6], yaw, pitch: -0.98, dist: 6.4, top: false, topHeight: 30 };
+  const r = map.scale === 'whoop' ? 4 : 26;
   const p: Vec3 = s ? [s.pos[0] + Math.sin(yaw) * r, s.pos[1] + r * 0.5, s.pos[2] + Math.cos(yaw) * r] : [0, r * 0.5, r];
   return { pos: p, yaw, pitch: -0.36, dist: r * 1.1, top: false, topHeight: 300 };
 }

@@ -7,6 +7,12 @@ export type P2 = readonly [number, number];
 export type Mat = THREE.Material;
 const RAD = Math.PI / 180;
 
+/** Smooth curve through a few points, for cables and straps. */
+export function curve(pts: readonly Vec3[], steps: number): Vec3[] {
+  const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  return c.getPoints(steps).map((p): Vec3 => [p.x, p.y, p.z]);
+}
+
 /** Growing vertex buffer. aWear = (dirt, edge wear, 0.5) and aWind = (sway, flutter, phase, 0.5) are read by the world material patch. */
 class Buffer3 {
   p: number[] = []; n: number[] = []; u: number[] = []; w: number[] = []; s: number[] = []; i: number[] = [];
@@ -126,7 +132,8 @@ export class Kit {
     const key = `${material.uuid}|${this.cast}|${this.nodeIndex}`;
     let b = this.buckets.get(key);
     if (!b) this.buckets.set(key, (b = { material, buffer: new Buffer3(), cast: this.cast, receive: true, node: this.nodeIndex }));
-    if (cloth) b.buffer.cloth = true;
+    // Without the attribute the shader bends everything that stands high, also sandbags and chairs
+    if (cloth || material.userData.sways === true) b.buffer.cloth = true;
     return b.buffer;
   }
   private vertex(b: Buffer3, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, dirt = 0, edge = 0, sway = 0, flutter = 0, phase = 0): number {
@@ -411,6 +418,13 @@ export class Kit {
   }
   solidPath(material: SurfaceMaterial, path: readonly Vec3[], r: number, closed = false): void {
     for (let i = 0; i + 1 < path.length + (closed ? 1 : 0); i++) this.solidRod(material, path[i]!, path[(i + 1) % path.length]!, r);
+  }
+  /** Flat bars along a path in the XY plane: `h` across the path, `d` along Z. */
+  solidBar(material: SurfaceMaterial, path: readonly Vec3[], h: number, d: number, closed = false): void {
+    for (let i = 0; i + 1 < path.length + (closed ? 1 : 0); i++) {
+      const a = path[i]!, b = path[(i + 1) % path.length]!, dx = b[0] - a[0], dy = b[1] - a[1];
+      this.solidBox(material, [Math.hypot(dx, dy) + h * 0.5, h, d], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [0, 0, Math.atan2(dy, dx) / RAD]);
+    }
   }
   /** Pose of a collider under the current transform (rigid transforms only). */
   private pose(pos: Vec3, rot?: Vec3): { pos: Vec3; rot?: Vec3 } {

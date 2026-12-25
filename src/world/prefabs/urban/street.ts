@@ -1,7 +1,7 @@
 // Street furniture, petrol station, billboards and the rooftop kit.
 import type { PrefabDef, PrefabParams } from '../../../core/types';
 import { flatRoof, shopFront, stairHead } from './buildings';
-import { brand, fascia, poster } from './lib/art';
+import { brand, poster } from './lib/art';
 import { arcPts, flag, num, rounded, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pColor, pLit, pNum, pSeed, pSel } from './lib/def';
 import { acUnit, antenna, circle, dish, railing, roofClutter, vent } from './lib/facade';
@@ -15,7 +15,9 @@ const foot = (b: Build, s: Surf, r: number): void => { b.box(s, [r * 3.4, 0.02, 
 
 function lamp(b: Build, p: PrefabParams): void {
   const st = str(p, 'style', 'modern'), on = flag(p, 'on', false), h = num(p, 'height', st === 'classic' ? 3.8 : 8);
-  if (st === 'classic') {
+  if (st === 'wall' && b.prop('street_lamp_02', [0, 2.4, 0], { back: true, c: 'metal', cullAt: 220 })) { if (on) b.light({ type: 'point', pos: [0, 3.3, 0.5], color: '#ffcf8c', intensity: 1.2, range: 11, bake: true, realtime: true }); return; }
+  if (st === 'lantern' && b.prop('street_lamp_01', [0, 0, 0], { fit: { axis: 1, size: h }, c: 'metal', cullAt: 220 })) { if (on) b.light({ type: 'point', pos: [0, h * 0.9, 0], color: '#ffcf8c', intensity: 1.3, range: 12, bake: true, realtime: true }); return; }
+  if (st === 'classic' || st === 'lantern' || st === 'wall') {
     const iron = b.pal('#1f2624', 0.5, 0.45); b.lathe(iron, [[0.17, 0], [0.17, 0.16], [0.13, 0.2], [0.12, 0.62], [0.085, 0.7], [0.075, 0.78], [0.05, 0.95], [0.042, h - 0.75], [0.07, h - 0.7], [0.04, h - 0.62], [0.05, h - 0.5]], [0, 0, 0], { seg: 16 });
     b.tube(iron, [[-0.28, h - 0.85, 0], [0.28, h - 0.85, 0]], 0.014, { seg: 6 }); for (const s of [-1, 1]) b.sphere(iron, 0.026, [s * 0.28, h - 0.85, 0], { seg: 8 });
     const y = h - 0.5; b.shadow(false, () => b.cyl(b.plain({ color: '#efe6d2', roughness: 0.2, transparent: true, opacity: 0.35, doubleSide: true }), [0.12, 0.2], 0.46, [0, y + 0.23, 0], { seg: 6, caps: 0, flat: true })); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.tube(iron, [[Math.sin(a) * 0.12, y, Math.cos(a) * 0.12], [Math.sin(a) * 0.2, y + 0.46, Math.cos(a) * 0.2]], 0.009, { seg: 4 }); }
@@ -48,18 +50,32 @@ function trafficLight(b: Build, p: PrefabParams): void {
 }
 
 function bench(b: Build, p: PrefabParams): void {
+  const kind = str(p, 'kind', 'park');
+  if (kind === 'plain' && b.prop('modular_street_seating/bench_plain', [0, 0, 0], { c: 'wood', cullAt: 160 })) return;
+  if (kind === 'painted' && b.prop('painted_wooden_bench', [0, 0, 0], { c: 'wood', cullAt: 160 })) return;
   const w = num(p, 'length', 1.8), wood = b.tuv('wood_floor_deck'), iron = b.pal('#23282a', 0.5, 0.5), n = Math.max(2, Math.round(w / 1.2));
   for (let i = 0; i < 4; i++) b.box(wood, [w, 0.035, 0.1], [0, 0.45 - (i === 0 ? 0.008 : 0), 0.2 - i * 0.115], { bevel: 0.006, grain: 0, tone: 0.85 + b.rng() * 0.2 }); for (let i = 0; i < 3; i++) b.box(wood, [w, 0.1, 0.032], [0, 0.6 + i * 0.12, -0.25 - i * 0.03], { bevel: 0.006, rot: [-14, 0, 0], grain: 0, tone: 0.85 + b.rng() * 0.2 });
   for (let i = 0; i < n; i++) { const x = -w / 2 + 0.2 + ((w - 0.4) * i) / (n - 1); b.sweep(iron, [[-0.025, -0.008], [0.025, -0.008], [0.025, 0.008], [-0.025, 0.008]], rounded([[x, 0, 0.24], [x, 0.41, 0.2], [x, 0.42, -0.18], [x, 0.92, -0.34]], 0.07, 4), { up: [1, 0, 0] }); b.sweep(iron, [[-0.025, -0.008], [0.025, -0.008], [0.025, 0.008], [-0.025, 0.008]], rounded([[x, 0, -0.3], [x, 0.41, -0.14]], 0.05), { up: [1, 0, 0] }); if (i === 0 || i === n - 1) b.tube(iron, rounded([[x, 0.42, 0.22], [x, 0.66, 0.24], [x, 0.66, -0.24]], 0.07, 4), 0.014, { seg: 7 }); }
   b.cbox('wood', [w, 0.08, 0.5], [0, 0.44, 0.02]); b.cbox('wood', [w, 0.45, 0.05], [0, 0.72, -0.29], [-14, 0, 0]); for (const x of [-w / 2 + 0.2, w / 2 - 0.2]) b.cbox('metal', [0.05, 0.42, 0.5], [x, 0.21, 0]);
 }
 function bin(b: Build, p: PrefabParams): void {
+  const can = str(p, 'kind', 'street'); if ((can === 'can' || can === 'rusty') && b.prop(`metal_trash_can/${can === 'can' ? 'clean' : 'rust'}`, [0, 0, 0], { c: 'metal', cullAt: 120 })) return;
   if (str(p, 'kind', 'street') === 'wheelie') { const c = b.pal(str(p, 'color', '#2f5a3a'), 0.55), d = b.pal('#17191a', 0.8); b.at([0, 0, 0], () => { b.extrude(c, [[-0.26, 0.1], [0.24, 0.1], [0.31, 0.98], [-0.3, 0.98]], 0.5, [0, 0, 0], { bevel: 0.03, rot: [0, 90, 0] }); b.box(c, [0.58, 0.05, 0.68], [0, 1.01, 0], { bevel: 0.02, rot: [3, 0, 0] }); b.box(c, [0.5, 0.05, 0.06], [0, 0.98, -0.36], { bevel: 0.02 }); for (const s of [-1, 1]) b.cyl(d, 0.1, 0.05, [s * 0.24, 0.1, -0.24], { rot: [0, 0, 90], seg: 14 }); }); b.cbox('plastic', [0.56, 1.0, 0.62], [0, 0.52, 0]); return; }
   const c = b.pal(str(p, 'color', '#2f5a3a'), 0.5, 0.2), g = b.pal('#26292b', 0.5, 0.5); b.cyl(g, 0.045, 1.05, [0, 0.52, -0.24], { seg: 10 }); b.lathe(c, [[0.18, 0.32], [0.22, 0.34], [0.24, 0.95], [0.25, 0.97], [0.225, 0.97], [0.2, 0.5]], [0, 0, 0], { seg: 22 }); for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; b.box(c, [0.02, 0.5, 0.01], [Math.sin(a) * 0.235, 0.64, Math.cos(a) * 0.235], { rot: [0, (a * 180) / Math.PI, 0] }); } b.lathe(g, [[0.26, 1.12], [0.2, 1.2], [0, 1.22]], [0, 0, 0], { seg: 20 }); for (const a of [0.6, 2.5, 4.6]) b.cyl(g, 0.01, 0.2, [Math.sin(a) * 0.22, 1.05, Math.cos(a) * 0.22], { seg: 5 }); b.ccyl('metal', 0.25, 0.9, [0, 0.75, 0]);
 }
 function hydrant(b: Build, p: PrefabParams): void {
+  const kind = str(p, 'kind', 'clean'); if (kind !== 'own' && b.prop(`fire_hydrant/${kind === 'aged' ? 'aged' : 'clean'}`, [0, 0, 0], { c: 'metal', cullAt: 140 })) return;
   const c = b.pal(str(p, 'color', '#a32a1c'), 0.45, 0.1), cap = b.pal('#c9b98a', 0.45, 0.2); b.lathe(c, [[0.17, 0], [0.17, 0.05], [0.115, 0.06], [0.11, 0.5], [0.15, 0.52], [0.15, 0.56], [0.125, 0.58], [0.12, 0.66], [0.08, 0.76], [0.03, 0.8], [0.03, 0.85], [0, 0.85]], [0, 0, 0], { seg: 18 });
   for (const [a, r] of [[0, 0.075], [90, 0.055], [270, 0.055]]) b.at([0, 0.42, 0], () => { b.cyl(c, r * 0.8, 0.12, [0, 0, 0.14], { rot: [90, 0, 0], seg: 14 }); b.cyl(cap, r, 0.05, [0, 0, 0.2], { rot: [90, 0, 0], seg: 8 }); b.cyl(cap, 0.018, 0.04, [0, 0, 0.24], { rot: [90, 0, 0], seg: 5 }); }, [0, a, 0]); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; b.cyl(cap, 0.012, 0.03, [Math.sin(a) * 0.145, 0.065, Math.cos(a) * 0.145], { seg: 6 }); } b.ccyl('metal', 0.14, 0.85, [0, 0.42, 0]);
+}
+function utility(b: Build, p: PrefabParams): void {
+  const wall = str(p, 'kind', 'street') === 'open'; if (b.prop(wall ? 'power_box_01' : 'utility_box_01', [0, wall ? 1.15 : 0, 0], { back: wall, c: 'metal', cullAt: 140 })) return;
+  const s = b.pal(wall ? '#b9bcbb' : '#6d8496', 0.5, 0.3), w = wall ? 0.4 : 0.52, h = wall ? 0.5 : 1.12, d = wall ? 0.16 : 0.42, y = wall ? 1.4 : h / 2, z = wall ? d / 2 : 0; b.box(s, [w, h, d], [0, y, z], { bevel: 0.01, c: 'metal' }); b.box(s, [w - 0.05, h - 0.12, 0.012], [0, y, z + d / 2 + 0.004], { bevel: 0.003 }); b.box(b.pal('#2a2d2f', 0.4, 0.6), [0.02, 0.1, 0.02], [w * 0.36, y, z + d / 2 + 0.016], { bevel: 0.004 });
+}
+function trash(b: Build, p: PrefabParams): void {
+  const n = num(p, 'bags', 4), r = b.rng, can = flag(p, 'can', true); if (can) bin(b, { kind: 'rusty' });
+  for (let i = 0; i < n; i++) { const a = 0.4 + i * 2.4 + r() * 0.5, q = (can ? 0.62 : 0.05) + 0.17 * Math.sqrt(i) + r() * 0.08, up = i >= 6, k = 0.85 + r() * 0.35, pos: P3 = [Math.sin(a) * q * (up ? 0.6 : 1), up ? 0.3 : 0, Math.cos(a) * q * (up ? 0.6 : 1)]; b.prop('trashbag', pos, { rot: [0, r() * 360, 0], scale: k, c: 'plastic', cut: i > 2 ? 1 : 0, cullAt: 120 }, () => b.cushion(b.pal('#17181a', 0.25), [0.5 * k, 0.5 * k, 0.44 * k], [pos[0], pos[1] + 0.25 * k, pos[2]], { round: 0.45, puff: 0.35, c: 'plastic' })); }
+  b.prop('cardboard_box_01', [(can ? -0.75 : -0.6), 0, -0.1], { rot: [0, 20 + r() * 40, 0], c: 'wood', cut: 1, cullAt: 120 });
 }
 function busStop(b: Build, p: PrefabParams): void {
   const g = b.pal('#3b4246', 0.4, 0.6), k = num(p, 'seed', 1), lit = num(p, 'lit', 0) > 0, gl = b.plain({ color: '#dfe9e8', roughness: 0.06, transparent: true, opacity: 0.18, doubleSide: true }), w = 4.0, d = 1.5, h = 2.4;
@@ -105,7 +121,7 @@ export function billboard(b: Build, p: PrefabParams): void {
 function bicycle(b: Build, c: Surf, lean = 0): void {
   const bk = b.pal('#161718', 0.6), al = b.pal('#a9adb0', 0.3, 0.9), R = 0.33; b.at([0, 0, 0], () => {
     for (const z of [-0.52, 0.52]) { const q = circle([0, R, z], R, 26, 'x'); b.tube(bk, q, 0.017, { closed: true, seg: 6 }); b.tube(al, circle([0, R, z], R - 0.022, 26, 'x'), 0.009, { closed: true, seg: 4 }); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.box(al, [0.003, R * 2 - 0.05, 0.003], [0, R, z], { rot: [(a * 180) / Math.PI / 2, 0, 0] }); } b.cyl(al, 0.022, 0.09, [0, R, z], { rot: [0, 0, 90], seg: 8 }); }
-    const bb: P3 = [0, 0.29, 0.06], st: P3 = [0, 0.76, 0.22], hd: P3 = [0, 0.8, -0.34], hb: P3 = [0, 0.66, -0.38], ra: P3 = [0, R, 0.52], fa: P3 = [0, R, -0.52]; for (const [p, q, r] of [[bb, st, 0.016], [st, hd, 0.016], [hb, bb, 0.019], [hd, hb, 0.02], [st, ra, 0.009], [bb, ra, 0.011]] as [P3, P3, number][]) b.tube(c, [p, q], r, { seg: 7 }); for (const x of [-0.055, 0.055]) b.tube(c, rounded([[0, 0.67, -0.38], [x, 0.62, -0.4], [x, R, -0.52]], 0.04, 2), 0.011, { seg: 6 }); void fa;
+    const bb: P3 = [0, 0.29, 0.06], st: P3 = [0, 0.76, 0.22], hd: P3 = [0, 0.8, -0.34], hb: P3 = [0, 0.66, -0.38], ra: P3 = [0, R, 0.52]; for (const [p, q, r] of [[bb, st, 0.016], [st, hd, 0.016], [hb, bb, 0.019], [hd, hb, 0.02], [st, ra, 0.009], [bb, ra, 0.011]] as [P3, P3, number][]) b.tube(c, [p, q], r, { seg: 7 }); for (const x of [-0.055, 0.055]) b.tube(c, rounded([[0, 0.67, -0.38], [x, 0.62, -0.4], [x, R, -0.52]], 0.04, 2), 0.011, { seg: 6 });
     b.tube(al, [st, [0, 0.93, 0.28]], 0.013, { seg: 6 }); b.cushion(bk, [0.13, 0.06, 0.26], [0, 0.95, 0.29], { n: 4, round: 0.4 }); b.tube(al, [hd, [0, 0.95, -0.38]], 0.013, { seg: 6 }); b.tube(bk, rounded([[-0.29, 0.96, -0.24], [-0.22, 0.96, -0.38], [0.22, 0.96, -0.38], [0.29, 0.96, -0.24]], 0.07, 3), 0.013, { seg: 6 }); b.cyl(al, 0.09, 0.006, [0.05, 0.29, 0.06], { rot: [0, 0, 90], seg: 18 }); for (const s of [-1, 1]) { b.box(al, [0.012, 0.17, 0.02], [s * 0.075, 0.29 - s * 0.085, 0.06]); b.box(bk, [0.09, 0.02, 0.07], [s * 0.125, 0.29 - s * 0.17, 0.06]); }
   }, [0, 0, lean]);
 }
@@ -122,7 +138,7 @@ function petrol(b: Build, p: PrefabParams): void {
   // shop behind the canopy
   const sw = W - 1, sd = 6, sz = -D / 2 - 4.5 - sd / 2, win = new Windows(b); b.at([0, 0.08, sz], () => { const ws = b.tex('painted_concrete', { tint: '#e8e6df' }); for (const [w, d, r] of [[sw, sd / 2, 0], [sd, sw / 2, 90], [sw, sd / 2, 180], [sd, sw / 2, -90]]) b.at([0, 0, 0], () => { b.at([0, 0, d], () => { if (r === 0) { shopFront(b, win, 0, sw - 0.6, 3.2, [4, 5, 0][k % 3], lit, 0, { door: 'right' }); for (const s of [-1, 1]) b.box(ws, [0.3, 3.8, 0.2], [s * (sw / 2 - 0.15), 1.9, -0.1]); b.box(ws, [sw, 0.62, 0.2], [0, 3.5, -0.1]); } else b.quad(ws, [-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, 3.8, 0], [-w / 2, 3.8, 0]); }); }, [0, r, 0]); b.box(dk, [sw + 0.5, 0.2, sd + 0.8], [0, 3.85, 0.1], { bevel: 0.03 }); b.box(b.tex('bitumen'), [sw, 0.02, sd], [0, 3.96, 0]); acUnit(b, [1.5, 3.97, -0.5]); acUnit(b, [2.5, 3.97, -0.5]); b.cbox('concrete', [sw, 3.9, sd], [0, 1.95, 0]); if (lit) b.light({ type: 'point', pos: [0, 2.6, sd / 2 + 1.5], color: '#fff2dc', intensity: 1.4, range: 9, bake: true }); }); win.flush();
   b.at([W / 2 + 2, 0, D / 2 + 1], () => { b.box(dk, [1.9, 6.4, 0.34], [0, 3.2, 0], { bevel: 0.04, c: 'metal' }); for (const s of [0, 180]) b.at([0, 0, 0], () => b.plane(b.art(`totem-${name}`, 260, 700, (g, w, h) => { g.fillStyle = br.bg; g.fillRect(0, 0, w, h); g.fillStyle = br.accent; g.fillRect(0, h * 0.25, w, 8); g.fillStyle = '#fff'; g.font = '900 52px "Arial Black", Arial'; g.fillText(name, w / 2, h * 0.13); ['95', 'DIESEL', '98', 'LPG'].forEach((q, i) => { const y = h * (0.36 + i * 0.155); g.fillStyle = '#0c0f10'; g.fillRect(w * 0.4, y - 34, w * 0.54, 68); g.fillStyle = '#ffcf4a'; g.font = '700 46px "Courier New", monospace'; g.fillText(['1.528', '1.604', '1.689', '0.842'][i], w * 0.67, y + 3); g.fillStyle = '#fff'; g.font = '700 24px Arial'; g.fillText(q, w * 0.2, y + 2); }); }, lit ? 'glow' : 'gloss'), 1.75, 4.7, [0, 3.9, 0.175]), [0, s, 0]); });
-  b.opening([0, 2.6, D / 2], [W - 1.5, 4.8]); void circle; void fascia;
+  b.opening([0, 2.6, D / 2], [W - 1.5, 4.8]);
 }
 
 // ───────────────────────────── Rooftops
@@ -152,11 +168,13 @@ function solar(b: Build, p: PrefabParams): void { const n = num(p, 'columns', 5)
 function rooftop(b: Build, p: PrefabParams): void { const W = num(p, 'width', 16), D = num(p, 'depth', 12), H = num(p, 'height', 3), ws = b.tex('concrete_wall_008', { tint: '#d6d2c8' }); for (const [w, d, r] of [[W, D / 2, 0], [D, W / 2, 90], [W, D / 2, 180], [D, W / 2, -90]]) b.at([0, 0, 0], () => b.quad(ws, [-w / 2, 0, d], [w / 2, 0, d], [w / 2, H + 0.9, d], [-w / 2, H + 0.9, d]), [0, r, 0]); flatRoof(b, W, D, H, ws); b.cbox('concrete', [W, H, D], [0, H / 2, 0]); stairHead(b, ws, [-W / 2 + 2.6, H, -D / 2 + 3], 0); b.lod(0, 120, () => roofClutter(b, W, D, H, Math.round((W * D) / 22), 0, [{ x: -W / 2 + 2.6, z: -D / 2 + 3, r: 3 }])); }
 
 export const street: PrefabDef[] = [
-  def('street_lamp', ['Street lamp', 'Sokak lambası'], 'urban', [pSel('style', ['Style', 'Tarz'], 'modern', { modern: ['LED arm', 'LED kollu'], double: ['Double arm', 'Çift kollu'], classic: ['Old town lantern', 'Eski fener'] }), pNum('height', ['Height', 'Yükseklik'], 8, 3, 14, 0.2), pBool('on', ['On', 'Yanık'], false)], (b, p) => lamp(b, str(p, 'style', 'modern') === 'classic' ? { ...p, height: Math.min(5, num(p, 'height', 3.8) === 8 ? 3.8 : num(p, 'height', 3.8)) } : p), ['city', 'light']),
+  def('street_lamp', ['Street lamp', 'Sokak lambası'], 'urban', [pSel('style', ['Style', 'Tarz'], 'modern', { modern: ['LED arm', 'LED kollu'], double: ['Double arm', 'Çift kollu'], classic: ['Hexagonal lantern', 'Altıgen fener'], lantern: ['Cast iron lantern', 'Döküm fener'], wall: ['Wall lantern', 'Duvar feneri'] }), pNum('height', ['Height', 'Yükseklik'], 8, 3, 14, 0.2), pBool('on', ['On', 'Yanık'], false)], (b, p) => lamp(b, ['classic', 'lantern', 'wall'].includes(str(p, 'style', 'modern')) ? { ...p, height: Math.min(5, num(p, 'height', 3.8) === 8 ? 3.8 : num(p, 'height', 3.8)) } : p), ['city', 'light']),
   def('traffic_light', ['Traffic light', 'Trafik ışığı'], 'urban', [pSel('state', ['Signal', 'Sinyal'], 'cycle', { cycle: ['Cycling', 'Döngü'], red: ['Red', 'Kırmızı'], amber: ['Amber', 'Sarı'], green: ['Green', 'Yeşil'], off: ['Off', 'Kapalı'] }), pBool('arm', ['Arm over the road', 'Yol üstü kol'], true)], trafficLight, ['city']),
-  def('bench', ['Bench', 'Bank'], 'urban', [pNum('length', ['Length', 'Uzunluk'], 1.8, 1.2, 4, 0.1)], bench, ['city', 'park']),
-  def('bin', ['Bin', 'Çöp kutusu'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'street', { street: ['Street bin', 'Sokak kutusu'], wheelie: ['Wheelie bin', 'Tekerlekli'] }), pColor('color', ['Colour', 'Renk'], '#2f5a3a')], bin, ['city', 'park']),
-  def('hydrant', ['Fire hydrant', 'Yangın musluğu'], 'urban', [pColor('color', ['Colour', 'Renk'], '#a32a1c')], hydrant, ['city']),
+  def('bench', ['Bench', 'Bank'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'park', { park: ['Park bench', 'Park bankı'], plain: ['Without a back', 'Arkalıksız'], painted: ['Painted wood', 'Boyalı ahşap'] }), pNum('length', ['Length', 'Uzunluk'], 1.8, 1.2, 4, 0.1)], bench, ['city', 'park']),
+  def('bin', ['Bin', 'Çöp kutusu'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'street', { street: ['Street bin', 'Sokak kutusu'], wheelie: ['Wheelie bin', 'Tekerlekli'], can: ['Zinc can', 'Çinko varil'], rusty: ['Rusty can', 'Paslı varil'] }), pColor('color', ['Colour', 'Renk'], '#2f5a3a')], bin, ['city', 'park']),
+  def('hydrant', ['Fire hydrant', 'Yangın musluğu'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'clean', { clean: ['Red', 'Kırmızı'], aged: ['Worn', 'Yıpranmış'], own: ['Own colour', 'Kendi rengin'] }), pColor('color', ['Colour', 'Renk'], '#a32a1c')], hydrant, ['city']),
+  def('utility_box', ['Electrical cabinet', 'Elektrik panosu'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'street', { street: ['Street cabinet', 'Sokak panosu'], open: ['Open fuse box on a wall', 'Duvarda açık sigorta kutusu'] })], utility, ['city', 'industrial']),
+  def('trash_pile', ['Rubbish', 'Çöp yığını'], 'urban', [pNum('bags', ['Bags', 'Poşet'], 4, 1, 9), pBool('can', ['With a can', 'Varilli'], true), pSeed()], trash, ['city']),
   def('bus_stop', ['Bus stop', 'Otobüs durağı'], 'urban', [pLit(), pSeed()], busStop, ['city']),
   def('road_sign', ['Road sign', 'Trafik levhası'], 'urban', [pSel('kind', ['Sign', 'Levha'], 'speed50', Object.fromEntries(Object.entries(SIGNS).map(([k, v]) => [k, v.n])))], sign, ['city', 'road']),
   def('bollard', ['Bollard', 'Duba'], 'urban', [pSel('kind', ['Kind', 'Tür'], 'steel', { steel: ['Steel', 'Çelik'], cast: ['Cast iron', 'Döküm'], concrete: ['Concrete', 'Beton'] })], bollard, ['city']),

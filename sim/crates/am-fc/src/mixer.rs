@@ -15,10 +15,12 @@ const CRASHFLIP_STICK_DEADBAND: f32 = 0.15;
 const CRASHFLIP_MOTOR_DEADBAND: f32 = 0.02;
 const DYN_LPF_THROTTLE_STEPS: f32 = 100.0;
 const DYN_LPF_UPDATE_DELAY_S: f32 = 0.005;
-/// Cell voltages between which sag compensation works: full and the warning level.
-const CELL_VOLTAGE_FULL: f32 = 4.2;
-const CELL_VOLTAGE_WARNING: f32 = 3.5;
+/// Cell voltages between which sag compensation works, in 0.01 V: full and the warning level.
+const CELL_VOLTAGE_FULL: f32 = 420.0;
+const CELL_VOLTAGE_WARNING: f32 = 350.0;
 const SAG_FILTER_HZ: f32 = 5.0;
+/// Period of the task that measures the battery voltage.
+const SAG_PERIOD_S: f32 = 0.005;
 
 /// Betaflight's `mixerQuadX`: roll, pitch and yaw share of each motor.
 const QUAD_X: [[f32; 3]; 4] = [[-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0], [1.0, 1.0, 1.0], [1.0, -1.0, -1.0]];
@@ -71,6 +73,10 @@ pub struct Mixer {
     idle_prev_rps: f32,
     sag_factor: f32,
     sag_lpf: Pt1,
+    /// Time since the last measurement, `None` before the first.
+    sag_age: Option<f32>,
+    /// Voltage per cell in whole steps of 0.01 V, as the firmware keeps it.
+    cell_voltage: f32,
     cells: f32,
     /// Quantised throttle of the last dynamic lowpass update, `None` before the first.
     dyn_lpf_throttle: Option<f32>,
@@ -118,7 +124,7 @@ impl Mixer {
         self.boost = q[p::FC_THROTTLE_BOOST].max(0.0) * 0.1;
         self.boost_lpf.k = pt1_gain(q[p::FC_THROTTLE_BOOST_CUTOFF].max(0.1), dt);
         self.sag_factor = clampf(q[p::FC_VBAT_SAG_COMP] / 100.0, 0.0, 1.5);
-        self.sag_lpf.k = pt1_gain(SAG_FILTER_HZ, dt);
+        self.sag_lpf.k = pt1_gain(SAG_FILTER_HZ, SAG_PERIOD_S);
         self.cells = q[p::BATT_CELLS].max(1.0);
     }
 
@@ -151,15 +157,32 @@ impl Mixer {
             self.idle_i = clampf(self.idle_i + error.max(-0.1) * idle.i, 0.0, max);
             increase = clampf(error * idle.p + self.idle_i + d, 0.0, max);
         }
-        let cell = self.sag_lpf.apply(c.vbat / self.cells);
+        self.measure_battery(c.vbat * 100.0);
         let mut high = self.high;
         if self.sag_factor > 0.0 && !c.crash_flip {
             let range = CELL_VOLTAGE_FULL - CELL_VOLTAGE_WARNING;
-            let goodness = 1.0 - clampf((CELL_VOLTAGE_FULL - cell) / range, 0.0, 1.0);
+            let goodness = 1.0 - clampf((CELL_VOLTAGE_FULL - self.cell_voltage) / range, 0.0, 1.0);
             high -= range / CELL_VOLTAGE_FULL * goodness * self.sag_factor * span;
         }
         let min = self.low + increase * span;
         (min, (high - min).max(0.0))
+    }
+
+    /// `voltageMeterADCRefresh()` and `getBatterySagCellVoltage()`. `vbat` in 0.01 V.
+    fn measure_battery(&mut self, vbat: f32) {
+        let vbat = vbat.round_ties_even();
+        match self.sag_age {
+            // the board was powered long before the first step
+            None => self.sag_lpf.state = vbat,
+            Some(age) => {
+                self.sag_age = Some(age + self.dt);
+                if age + self.dt < SAG_PERIOD_S * 0.999 {
+                    return;
+                }
+            }
+        }
+        self.sag_age = Some(0.0);
+        self.cell_voltage = (self.sag_lpf.apply(vbat).trunc() / self.cells).trunc();
     }
 
     /// `updateDynLpfCutoffs()`: at most every 5 ms and only for a change of a percent, the coefficients are expensive.
@@ -270,8 +293,9 @@ impl Mixer {
 
     /// `applyCrashFlipModeToMotors()`: the stick picks the motors on one side, everything else stands still.
     fn crash_flip(&mut self, rc: &Rc, min: f32, range: f32) {
-        let stick = [rc.deflection(0), rc.deflection(1), rc.deflection(2)];
-        let [roll, pitch, yaw] = stick.map(|s| s.abs());
+        // the smoothed stick in horizon mode only gives the direction
+        let stick = [0, 1, 2].map(|axis| rc.deflection(axis));
+        let [roll, pitch, yaw] = [0, 1, 2].map(|axis| rc.command(axis).abs());
         let toward = |s: f32| if s < 0.0 { 1.0 } else { -1.0 };
         let mut sign_roll = toward(stick[0]);
         let mut sign_pitch = toward(stick[1]);

@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import type { EnvDef } from '../../core/types';
 import type { Engine } from '../../render/engine';
+import { lateFunctions } from '../terrain/shader';
 import type { Terrain } from '../terrain/terrain';
-import { FLAKE_FRAGMENT, FLAKE_VERTEX, LEAF_FRAGMENT, LEAF_VERTEX, RAIN_FRAGMENT, RAIN_VERTEX, SPLASH_FRAGMENT, SPLASH_VERTEX } from './shaders';
+import { FLAKE_FRAGMENT, FLAKE_VERTEX, LEAF_FRAGMENT, LEAF_VERTEX, LIT, RAIN_FRAGMENT, RAIN_VERTEX, SPLASH_FRAGMENT, SPLASH_VERTEX, VEIL_FRAGMENT, VEIL_VERTEX } from './shaders';
 
 type Kind = 'none' | 'rain' | 'snow' | 'dust' | 'leaves';
 interface Layer { mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; max: number; u: Record<string, THREE.IUniform> }
@@ -55,14 +56,16 @@ export class Weather {
     this.quality = this.engine.settings.quality;
     const k = COUNT[this.engine.settings.quality];
     if (this.kind === 'rain') {
-      this.add('rain near', RAIN_VERTEX, RAIN_FRAGMENT, 5200 * k, { wBox: new THREE.Vector4(22, 15, 1, 0.8) });
-      this.add('rain far', RAIN_VERTEX, RAIN_FRAGMENT, 6500 * k, { wBox: new THREE.Vector4(74, 34, 2.4, 0.34) });
+      this.add('rain near', RAIN_VERTEX, RAIN_FRAGMENT, 10000 * k, { wBox: new THREE.Vector4(22, 15, 1, 0.75) });
+      this.add('rain far', RAIN_VERTEX, RAIN_FRAGMENT, 15000 * k, { wBox: new THREE.Vector4(74, 34, 2.4, 0.7) });
       if (this.quality !== 'low') this.add('splashes', SPLASH_VERTEX, SPLASH_FRAGMENT, 2200 * k, { wBox: new THREE.Vector4(26, 0, 1, 1) });
     } else if (this.kind === 'snow') {
-      this.add('snow near', FLAKE_VERTEX, FLAKE_FRAGMENT, 5200 * k, { wBox: new THREE.Vector4(20, 14, 1, 0) });
-      this.add('snow far', FLAKE_VERTEX, FLAKE_FRAGMENT, 7000 * k, { wBox: new THREE.Vector4(70, 36, 2.2, 0) });
-    } else if (this.kind === 'dust') this.add('dust', FLAKE_VERTEX, FLAKE_FRAGMENT, 2600 * k, { wBox: new THREE.Vector4(26, 14, 0.6, 1) });
-    else if (this.kind === 'leaves') this.add('leaves', LEAF_VERTEX, LEAF_FRAGMENT, 700 * k, { wBox: new THREE.Vector4(46, 22, 1, 0) }, false);
+      this.add('snow near', FLAKE_VERTEX, FLAKE_FRAGMENT, 12000 * k, { wBox: new THREE.Vector4(20, 14, 1, 0) });
+      this.add('snow far', FLAKE_VERTEX, FLAKE_FRAGMENT, 16000 * k, { wBox: new THREE.Vector4(70, 36, 2.2, 0) });
+    } else if (this.kind === 'dust') {
+      this.add('dust', FLAKE_VERTEX, FLAKE_FRAGMENT, 4200 * k, { wBox: new THREE.Vector4(24, 12, 0.6, 1) });
+      if (this.quality !== 'low') this.add('dust veils', VEIL_VERTEX, VEIL_FRAGMENT, 110 * k, { wBox: new THREE.Vector4(90, 12, 6, 1) });
+    } else if (this.kind === 'leaves') this.add('leaves', LEAF_VERTEX, LEAF_FRAGMENT, 2400 * k, { wBox: new THREE.Vector4(40, 20, 1, 0) }, false);
   }
 
   private add(name: string, vertexShader: string, fragmentShader: string, count: number, own: Record<string, THREE.Vector4>, transparent = true): void {
@@ -75,6 +78,7 @@ export class Weather {
     const m = new THREE.ShaderMaterial({ name, vertexShader, fragmentShader, uniforms: u, transparent, depthWrite: !transparent, side: THREE.DoubleSide });
     if (this.terrain) m.defines = { W_GROUND: 1 };
     this.engine.materials.patch(m, transparent ? { glass: true } : {});
+    lateFunctions(m, LIT);
     const mesh = new THREE.Mesh(quads(max), m);
     mesh.name = name;
     mesh.frustumCulled = false;
@@ -103,9 +107,9 @@ export class Weather {
     else if (this.kind === 'snow') this.fall.set(wx * 0.8, -1.3, wz * 0.8);
     else if (this.kind === 'dust') this.fall.set(wx, -0.04, wz);
     else this.fall.set(wx * 0.7, -1.1, wz * 0.7);
-    // Position in the falling pattern. Wrapped, so that floats stay exact during long sessions (every box divides 1.0 of it).
+    // Position in the falling pattern. After some hours it starts over, so that floats stay exact.
     this.drift.addScaledVector(this.fall, dt);
-    for (const a of ['x', 'y', 'z'] as const) if (Math.abs(this.drift[a]) > 1e5) this.drift[a] = 0;
+    if (this.drift.lengthSq() > 1e10) this.drift.set(0, 0, 0);
 
     const size = this.engine.size, cam = this.engine.camera, pixel = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(size.y, 1);
     for (const l of this.layers) {

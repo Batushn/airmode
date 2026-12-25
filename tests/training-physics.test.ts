@@ -1,10 +1,11 @@
-// The same lessons on the real physics, flown with the drone and the settings of the lesson.
+// The same lessons on the real physics, flown with the drone and the settings of the lesson. All of them take minutes, so a selection runs by default:
+//   LESSON=all npx vitest run tests/training-physics.test.ts      or LESSON=power-loop,roll, with FLY=1 for the results
 import { describe, expect, it } from 'vitest';
 import { LESSON_DEFS } from '../src/game/lessons/index';
 import { flyLesson } from '../src/game/lessons/ghost';
 import { demoSites, hasSim, newSim, realCraft, trainingGround } from './training.helpers';
 
-const only = process.env.LESSON?.split(',');
+const only = process.env.LESSON === 'all' ? undefined : (process.env.LESSON ?? 'first-moves,coordinated-turn,power-loop,trippy-spin,ladder,box-landing,terrain-follow,feel-d').split(',');
 describe.skipIf(!hasSim)('lessons on the real physics', async () => {
   const sim = await newSim();
   for (const def of LESSON_DEFS) if (!only || only.includes(def.id)) it(def.id, () => {

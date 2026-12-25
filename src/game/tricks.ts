@@ -3,7 +3,7 @@
 // inverted flight) have their own small state machines. No allocations while nothing happens.
 import type { L10n } from '../core/types';
 import { L } from '../core/i18n';
-import { clamp, wrap180, type Flight } from './lessons/flight';
+import { clamp, compass, wrap180, type Flight } from './lessons/flight';
 
 export type TrickId =
   | 'roll' | 'front_flip' | 'back_flip' | 'yaw_spin' | 'inverted' | 'inverted_yaw' | 'split_s' | 'immelmann' | 'power_loop' | 'matty_flip' | 'juicy_flick'
@@ -61,7 +61,8 @@ export interface NearMiss { id: TrickId; reason: 'short' | 'over' | 'no_height' 
 const ON = 85, OFF = 45, R = 0, P = 1, Y = 2;
 
 class Stroke {
-  axis = 0; sign = 1; ang = 0; h = 0;
+  /** `raw` is the angle when the rotation stopped, before the pilot corrected it. */
+  axis = 0; sign = 1; ang = 0; raw = 0; h = 0;
   t0 = 0; t1 = 0;
   /** up.y at start and end, lowest in between */
   u0 = 1; u1 = 1; um = 1;
@@ -95,11 +96,15 @@ export class TrickDetector {
   private gapT = 0; private gapW = 9;
   private proxT = 0; private proxBad = 0;
   private lastCourse = 0;
+  /** Compass direction the thrust points to, for the cone of a trippy spin. */
+  private lastLean = 0;
+  /** Rotation per axis before it was fast enough to count, deg. */
+  private readonly lead = new Float32Array(3);
   private cool = 0;
   constructor(private readonly probe: Probe | null = null) {}
 
   reset(): void {
-    this.n = 0; this.active = false; this.quiet = 0; this.rival = 0; this.idle = 0; this.near = null;
+    this.n = 0; this.active = false; this.quiet = 0; this.rival = 0; this.idle = 0; this.near = null; this.lead.fill(0);
     this.invT = 0; this.orb = 0; this.orbLen = 0; this.orbT = 0; this.tri = 0; this.triLen = 0; this.triT = 0; this.triDone = false; this.diving = false; this.cutT = 0; this.knifeT = 0;
     this.wallLen = 0; this.wallT = 0; this.gapT = 0; this.proxT = 0; this.cool = 0;
   }
@@ -132,13 +137,14 @@ export class TrickDetector {
   private begin(f: Flight, axis: number, w: number): void {
     if (this.n >= this.pool.length) { this.finishChain(f); this.n = 0; }
     const s = this.pool[this.n];
-    s.axis = axis; s.sign = Math.sign(w); s.ang = 0; s.h = 0; s.t0 = f.t; s.t1 = f.t; s.u0 = f.uy; s.um = f.uy; s.fy0 = f.fy; s.x0 = f.x; s.y0 = f.y; s.z0 = f.z; s.lo = f.y; s.hi = f.y;
+    s.axis = axis; s.sign = Math.sign(w); s.ang = this.lead[axis] * w > 0 ? this.lead[axis] : 0; s.h = 0; s.t0 = f.t; s.t1 = f.t; s.u0 = f.uy; s.um = f.uy; s.fy0 = f.fy; s.x0 = f.x; s.y0 = f.y; s.z0 = f.z; s.lo = f.y; s.hi = f.y;
     s.vx0 = f.vx; s.vz0 = f.vz; s.course0 = f.hspeed > 2 ? f.course : f.heading; s.heading0 = f.heading; s.turn = 0; s.len = 0; s.floor = f.agl; s.sp0 = f.speed;
     this.active = true; this.quiet = 0; this.rival = 0;
   }
   private strokes(f: Flight, dt: number): void {
     const wr = f.wr, wp = f.wp, wy = f.wy, ar = Math.abs(wr), ap = Math.abs(wp), ay = Math.abs(wy);
     if (!this.active) {
+      this.soft(R, wr, dt); this.soft(P, wp, dt); this.soft(Y, wy, dt);
       const axis = ar >= ap && ar >= ay ? R : ap >= ay ? P : Y, w = axis === R ? wr : axis === P ? wp : wy;
       if (Math.abs(w) > ON) this.begin(f, axis, w);
       else if (this.n) {
@@ -157,6 +163,11 @@ export class TrickDetector {
     this.rival = other > ON && other > 1.7 * Math.abs(w) ? this.rival + dt : 0;
     if (this.quiet > 0.06 || this.rival > 0.05) this.endStroke(f);
   }
+  private soft(axis: number, w: number, dt: number): void {
+    const l = this.lead, old = l[axis];
+    // Above the threshold the stroke itself begins and takes the lead over
+    if (Math.abs(w) <= ON) l[axis] = Math.abs(w) < 12 || old * w < 0 ? 0 : old + w * dt;
+  }
   private track(s: Stroke, f: Flight, dt: number, rotating: boolean): void {
     if (rotating) { if (f.uy < s.um) s.um = f.uy; s.t1 = f.t; s.u1 = f.uy; s.fy1 = f.fy; s.y1 = f.y; s.heading1 = f.heading; }
     if (f.y < s.lo) s.lo = f.y;
@@ -171,6 +182,7 @@ export class TrickDetector {
     this.active = false;
     const a = Math.abs(s.ang), h = Math.round(a / 180);
     s.h = h > 0 && Math.abs(a - 180 * h) <= 62 ? h : 0;
+    s.raw = s.ang;
     if (a < 100) {
       // A correction. It neither adds to the chain nor ends it.
       if (this.n) { const p = this.pool[this.n - 1]; p.turn += s.turn; p.len += s.len; if (s.lo < p.lo) p.lo = s.lo; if (s.hi > p.hi) p.hi = s.hi; if (s.floor < p.floor) p.floor = s.floor; if (p.axis === s.axis) p.ang += s.ang; }
@@ -181,7 +193,7 @@ export class TrickDetector {
       const p = this.pool[this.n - 1];
       if (p.axis === s.axis && p.sign === s.sign && s.t0 - p.t1 < 0.3) {
         // The pilot paused for a moment: still the same rotation
-        p.ang += s.ang; p.t1 = s.t1; p.u1 = s.u1; p.um = Math.min(p.um, s.um); p.fy1 = s.fy1; p.y1 = s.y1; p.lo = Math.min(p.lo, s.lo); p.hi = Math.max(p.hi, s.hi); p.floor = Math.min(p.floor, s.floor);
+        p.ang += s.ang; p.raw = p.ang; p.t1 = s.t1; p.u1 = s.u1; p.um = Math.min(p.um, s.um); p.fy1 = s.fy1; p.y1 = s.y1; p.lo = Math.min(p.lo, s.lo); p.hi = Math.max(p.hi, s.hi); p.floor = Math.min(p.floor, s.floor);
         p.turn += s.turn; p.len += s.len; p.heading1 = s.heading1;
         const b = Math.abs(p.ang), k = Math.round(b / 180);
         p.h = k > 0 && Math.abs(b - 180 * k) <= 62 ? k : 0;
@@ -257,8 +269,8 @@ export class TrickDetector {
   private emit(id: TrickId, q: Stroke[], i: number, j: number, f: Flight, count: number, value: number): void {
     const a = q[i], b = q[j];
     let lo = 1e9, floor = 1e9, err = 0;
-    for (let k = i; k <= j; k++) { lo = Math.min(lo, q[k].lo); floor = Math.min(floor, q[k].floor); err = Math.max(err, Math.abs(Math.abs(q[k].ang) - 180 * q[k].h)); }
-    const over = i === j ? Math.abs(a.ang) - 180 * a.h : 0;
+    for (let k = i; k <= j; k++) { lo = Math.min(lo, q[k].lo); floor = Math.min(floor, q[k].floor); err = Math.max(err, Math.abs(Math.abs(q[k].raw) - 180 * q[k].h)); }
+    const over = i === j ? Math.abs(a.raw) - 180 * a.h : 0;
     this.fire(id, count, value, f.t, b.t1 - a.t0, Math.max(0, a.y0 - lo), floor, 1 - clamp(err / 62, 0, 1) * 0.55, over, a.x0, a.y0, a.z0);
   }
   private fire(id: TrickId, count: number, value: number, t: number, duration: number, drop: number, floor: number, quality: number, over: number, x: number, y: number, z: number): void {
@@ -267,9 +279,16 @@ export class TrickDetector {
 
   // ───────── long manoeuvres
 
+  /** The way back of a juicy flick has begun: a short hang belongs to it. */
+  private get flicking(): boolean {
+    const a = this.n ? this.pool[this.n - 1] : null, b = this.active ? this.pool[this.n] : this.n > 1 ? a : null, first = this.active ? a : this.n > 1 ? this.pool[this.n - 2] : null;
+    return !!first && !!b && first.axis === P && b.axis === P && first.h === 1 && first.sign !== b.sign;
+  }
   private long(f: Flight, dt: number): void {
     const spin = Math.hypot(f.wr, f.wp);
-    const dc = f.hspeed > 1.2 ? wrap180(f.course - this.lastCourse) : 0;
+    const turned = f.hspeed > 1.2 ? wrap180(f.course - this.lastCourse) : 0;
+    // A jump is a craft that was moved or has just started to move, not a turn
+    const dc = Math.abs(turned) < 25 ? turned : 0;
     // Inverted flight
     if (f.uy < -0.72 && spin < 190) {
       if (this.invT === 0) { this.invFloor = f.agl; this.invY = f.y; this.invLow = f.y; }
@@ -279,7 +298,7 @@ export class TrickDetector {
     } else if (this.invT > 0) {
       this.invGrace += dt;
       if (this.invGrace > 0.15) {
-        if (this.invT > 0.6 && !this.triDone) this.fire('inverted', 1, this.invT, f.t, this.invT, Math.max(0, this.invY - this.invLow), this.invFloor, 1, 0, f.x, f.y, f.z);
+        if (this.invT > 0.6 && !this.triDone && !(this.invT < 1.2 && this.flicking)) this.fire('inverted', 1, this.invT, f.t, this.invT, Math.max(0, this.invY - this.invLow), this.invFloor, 1, 0, f.x, f.y, f.z);
         this.invT = 0;
       }
     }
@@ -295,12 +314,15 @@ export class TrickDetector {
         this.orb = 0; this.orbLen = 0; this.orbT = 0;
       }
     } else if (this.orbT > 0) { this.orbBad += dt; if (this.orbBad > 0.5) { this.orb = 0; this.orbLen = 0; this.orbT = 0; } }
-    // Trippy spin: the same upside down, with constant yaw
-    if (f.uy < -0.35 && f.hspeed > 1.5 && Math.abs(f.wy) > 40) {
-      this.tri += dc; this.triLen += f.hspeed * dt; this.triT += dt; this.triBad = 0;
+    // Trippy spin: the same upside down. The thrust draws a cone, so its direction goes around once, whatever the drift does to the path
+    const flat = Math.hypot(f.ux, f.uz), lean = flat > 0.3 ? compass(f.ux, f.uz) : this.lastLean, dl = wrap180(lean - this.lastLean);
+    this.lastLean = lean;
+    if (f.uy < -0.3 && flat > 0.35 && Math.abs(f.wy) > 40) {
+      if (Math.abs(dl) < 25) this.tri += dl;
+      this.triLen += f.hspeed * dt; this.triT += dt; this.triBad = 0;
       if (Math.abs(this.tri) >= 300) {
         const r = this.triLen / (Math.abs(this.tri) / 57.29578);
-        if (r > 0.8 && r < 40) { this.fire('trippy_spin', 1, r, f.t, this.triT, 0, f.agl, 1, 0, f.x, f.y, f.z); this.triDone = true; }
+        if (r > 0.3 && r < 40) { this.fire('trippy_spin', 1, r, f.t, this.triT, 0, f.agl, 1, 0, f.x, f.y, f.z); this.triDone = true; }
         this.tri = 0; this.triLen = 0; this.triT = 0;
       }
     } else if (this.triT > 0) { this.triBad += dt; if (this.triBad > 0.35) { this.tri = 0; this.triLen = 0; this.triT = 0; } }
@@ -317,8 +339,8 @@ export class TrickDetector {
         this.diving = false; this.diveTop = f.y;
       }
     }
-    // Throttle off, falling, then caught
-    if (f.throttle < 0.04 && f.vy < -1.5 && f.agl > 1) { if (this.cutT === 0) this.cutY = f.y; this.cutT += dt; }
+    // Throttle off, falling, then caught. Upside down that is the hang from above.
+    if (f.throttle < 0.04 && f.vy < -1.5 && f.agl > 1 && f.uy > -0.2) { if (this.cutT === 0) this.cutY = f.y; this.cutT += dt; }
     else if (this.cutT > 0) {
       if (f.throttle > 0.1 || f.vy > 0) {
         const h = this.cutY - f.y;
@@ -391,6 +413,74 @@ export function trickPoints(e: TrickEvent): number {
   // Low is brave: +40 % at 1 m, nothing above 12 m
   const risk = e.id === 'proximity' || e.id === 'gap' ? 1 : 1 + 0.4 * clamp((12 - e.floor) / 11, 0, 1);
   return Math.round((base * k * (0.55 + 0.45 * e.quality) * risk) / 5) * 5;
+}
+
+/** Seconds to continue a combo after its first trick. Every further trick shortens the time a little: a long combo has to keep moving. */
+const HOLD = 3.4, HOLD_MIN = 2;
+export const MAX_MULTIPLIER = 8;
+/** Seconds after which a repeated trick is half as stale. */
+const FRESH = 35;
+
+/**
+ * Points of a freestyle run. Tricks collect in a combo, the combo is multiplied by the number of different tricks in it and banked when the pilot takes a break.
+ * Repeating a trick pays less and less and recovers with time; a crash loses the open combo and a part of the banked score.
+ */
+export class Combo {
+  score = 0;
+  /** Points of the open combo, not multiplied yet. */
+  open = 0;
+  /** Tricks in the open combo. */
+  chain = 0;
+  best = 0;
+  crashes = 0;
+  private left = 0;
+  private length = HOLD;
+  private readonly different = new Set<TrickId>();
+  readonly flown = new Map<TrickId, { count: number; points: number; stale: number }>();
+
+  get multiplier(): number { return Math.min(MAX_MULTIPLIER, Math.max(1, this.different.size)); }
+  /** 0..1 time left to continue. */
+  get hold(): number { return this.open > 0 ? Math.max(0, this.left / this.length) : 0; }
+
+  /** @returns the points of this trick before the multiplier */
+  add(e: TrickEvent): number {
+    let f = this.flown.get(e.id);
+    if (!f) this.flown.set(e.id, (f = { count: 0, points: 0, stale: 0 }));
+    const points = Math.max(10, Math.round((trickPoints(e) * Math.pow(0.7, f.stale)) / 5) * 5);
+    f.count++; f.points += points; f.stale += 1;
+    this.open += points;
+    this.chain++;
+    this.different.add(e.id);
+    this.length = Math.max(HOLD_MIN, HOLD - 0.2 * (this.chain - 1));
+    this.left = this.length;
+    return points;
+  }
+  /** @param busy a rotation is still going on: the clock waits for it. @returns points banked in this step */
+  update(dt: number, busy: boolean): number {
+    const k = Math.pow(0.5, dt / FRESH);
+    for (const f of this.flown.values()) f.stale *= k;
+    if (this.open <= 0 || busy) return 0;
+    this.left -= dt;
+    return this.left <= 0 ? this.bank() : 0;
+  }
+  bank(): number {
+    const p = this.open * this.multiplier;
+    this.score += p;
+    if (p > this.best) this.best = p;
+    this.open = 0; this.chain = 0; this.different.clear(); this.left = 0;
+    return p;
+  }
+  /** @returns points taken from the banked score */
+  crash(): number {
+    const lost = Math.min(this.score, Math.max(150, Math.round((this.score * 0.08) / 10) * 10));
+    this.score -= lost;
+    this.crashes++;
+    this.drop();
+    return lost;
+  }
+  /** The run goes on without the open combo. */
+  drop(): void { this.open = 0; this.chain = 0; this.different.clear(); this.left = 0; }
+  reset(): void { this.drop(); this.score = 0; this.best = 0; this.crashes = 0; this.flown.clear(); }
 }
 
 export function isTrickId(id: string): id is TrickId { return id in TRICKS; }

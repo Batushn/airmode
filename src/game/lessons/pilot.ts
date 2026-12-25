@@ -170,13 +170,13 @@ export class AutoPilot {
       case 'climb': this.hold[1] = op.to; this.station(f, this.hold, this.heading, dt); return Math.abs(f.y - op.to) < 0.5 && Math.abs(f.vy) < 0.8;
       case 'level': {
         this.a[0] = 0; this.a[2] = 0; this.a[1] = G + clamp(-f.vy * 3, -6, 14);
-        this.attitude(f, this.a, this.heading, dt);
+        this.attitude(f, this.a, this.heading);
         return this.opT >= op.s;
       }
       case 'recover': {
         // Upright first, and only as much throttle as helps
         this.a[0] = clamp(-f.vx * 0.8, -4, 4); this.a[2] = clamp(-f.vz * 0.8, -4, 4); this.a[1] = G + clamp(-f.vy * 3, -3, 26);
-        this.attitude(f, this.a, f.heading, dt);
+        this.attitude(f, this.a, f.heading);
         if (f.uy < 0.3) o.throttle = 0;
         return this.opT >= op.s;
       }
@@ -195,7 +195,7 @@ export class AutoPilot {
         this.thrust(Math.abs(f.uy) > 0.97 ? 0.5 : op.accel);
         return this.opT >= op.s;
       }
-      case 'punch': this.a[0] = 0; this.a[1] = 1; this.a[2] = 0; this.attitude(f, this.a, this.heading, dt); o.throttle = this.raw(op.throttle); return this.opT >= op.s;
+      case 'punch': { const [hx, hz] = headingDir(this.heading), k = Math.tan((op.lean ?? 0) / DEG); this.a[0] = hx * k; this.a[1] = 1; this.a[2] = hz * k; this.attitude(f, this.a, this.heading); o.throttle = this.raw(op.throttle); return this.opT >= op.s; }
       case 'rates': o.roll = this.rates(0, op.roll ?? 0); o.pitch = this.rates(1, op.pitch ?? 0); o.yaw = this.rates(2, op.yaw ?? 0); o.throttle = this.raw(op.throttle); return this.opT >= op.s;
       case 'rotate': {
         const w = op.axis === 'roll' ? f.wr : op.axis === 'pitch' ? f.wp : f.wy;
@@ -214,7 +214,7 @@ export class AutoPilot {
         const h = this.ground(op.at[0], op.at[2]);
         const top = Math.max(op.at[1], h), above = f.y - top, d = Math.hypot(f.x - op.at[0], f.z - op.at[2]);
         if (f.landed || (f.contact && this.opT > 1) || above < 0.06) { o.throttle = 0; o.roll = o.pitch = o.yaw = 0; this.acc += dt; if (this.acc > 0.4) return true; return false; }
-        const want = d < 0.35 || above < 0.6 ? -clamp(above * 0.7, 0.3, 1.6) : 0;
+        const want = d < 0.35 || above < 0.6 ? -clamp(above * 0.55, 0.28, 1.5) : 0;
         this.q[0] = op.at[0]; this.q[1] = f.y + want * 0.55; this.q[2] = op.at[2];
         this.station(f, this.q, this.heading, dt, want);
         return this.opT > 40;
@@ -231,7 +231,7 @@ export class AutoPilot {
     this.a[0] = clamp((ex * k - f.vx) * 2.6, -9, 9);
     this.a[2] = clamp((ez * k - f.vz) * 2.6, -9, 9);
     this.a[1] = G + clamp((at[1] - f.y) * 4, -5, 7) + (vy - f.vy) * 3.2 + this.vint;
-    this.attitude(f, this.a, heading, dt);
+    this.attitude(f, this.a, heading);
   }
 
   private follow(look: 'path' | Vec3 | number | undefined, f: Flight, dt: number): boolean {
@@ -246,7 +246,7 @@ export class AutoPilot {
     this.s = t.closest(f.x, f.y, f.z, this.s, 0.8, 6);
     const v0 = this.speedAt(prof, t, this.s + f.speed * 0.12), v1 = this.speedAt(prof, t, this.s + f.speed * 0.12 + 0.8);
     const at = t.at(this.s, this.q), tn = t.tangent(this.s, this.tan);
-    const ahead = this.s + f.speed * 0.13, h = 0.9;
+    const ahead = this.s + f.speed * 0.13, h = 1.6;
     // centripetal acceleration from the turn of the tangent a little ahead
     const u1 = t.tangent(ahead + h, this.tan2);
     const kx1 = u1[0], ky1 = u1[1], kz1 = u1[2];
@@ -266,7 +266,7 @@ export class AutoPilot {
     const turn = wrap180(head - this.heading) / Math.max(dt, 1e-3);
     if (Math.abs(turn) < 600) this.spin += (clamp(turn, -250, 250) - this.spin) * Math.min(1, dt / 0.12);
     this.heading = head;
-    this.attitude(f, this.a, head, dt, this.spin * 0.8);
+    this.attitude(f, this.a, head, this.spin * 0.8);
     return this.s >= t.length - 0.6 || this.opT > 240;
   }
   /** Behind a moving target, nose on it. The target starts like the one of the tracking goal. */
@@ -280,7 +280,7 @@ export class AutoPilot {
     const head = compass(m[0] - f.x, m[2] - f.z);
     this.spin += (clamp(wrap180(head - this.heading) / Math.max(dt, 1e-3), -200, 200) - this.spin) * Math.min(1, dt / 0.12);
     this.heading = head;
-    this.attitude(f, this.a, head, dt, this.spin * 0.6);
+    this.attitude(f, this.a, head, this.spin * 0.6);
     return this.opT > op.s;
   }
   private speedAt(p: Float32Array, t: Track, s: number): number {
@@ -302,7 +302,7 @@ export class AutoPilot {
       this.a[0] = hx * (op.speed - vu) * 2.5 + hz * (side * 2.4 + vs * 2.6);
       this.a[2] = hz * (op.speed - vu) * 2.5 - hx * (side * 2.4 + vs * 2.6);
       this.a[1] = G + clamp((y - f.y) * 5 - f.vy * 3.5, -6, 10);
-      this.attitude(f, this.a, op.heading, dt);
+      this.attitude(f, this.a, op.heading);
       if (u > -lead) { this.phase = op.dir === 'power' ? 2 : 1; this.acc = 0; }
       return false;
     }
@@ -344,7 +344,7 @@ export class AutoPilot {
   }
 
   /** Turns a wanted specific force (world, m/s^2) and heading into sticks. */
-  private attitude(f: Flight, a: Vec3, heading: number, dt: number, yawRate = 0): void {
+  private attitude(f: Flight, a: Vec3, heading: number, yawRate = 0): void {
     // Too high in a fast turn means less thrust, not more bank
     const o = this.out, ay = Math.max(a[1], 0.55 * Math.min(G, Math.hypot(a[0], a[2]))), l = Math.hypot(a[0], ay, a[2]) || 1;
     let ux = a[0] / l, uy = ay / l, uz = a[2] / l;
@@ -376,8 +376,8 @@ export class AutoPilot {
     const er = (ex * f.rx + ey * f.ry + ez * f.rz) * k, eu = (ex * f.ux + ey * f.uy + ez * f.uz) * k, ef = (ex * f.fx + ey * f.fy + ez * f.fz) * k;
     // Rotation about right + = nose up, about up + = yaw left, about forward + = roll right
     // The turn itself is fed forward on all three axes: a banked quad turns with pitch and yaw together
-    o.roll = this.rates(0, clamp(ef * 9 - yawRate * f.fy, -620, 620));
-    o.pitch = this.rates(1, clamp(-er * 9 + yawRate * f.ry, -620, 620));
+    o.roll = this.rates(0, clamp(ef * 7.5 - yawRate * f.fy, -620, 620));
+    o.pitch = this.rates(1, clamp(-er * 7.5 + yawRate * f.ry, -620, 620));
     o.yaw = this.rates(2, clamp(-eu * 5 + yawRate * f.uy, -380, 380));
   }
   private thrust(a: number): void {

@@ -4,7 +4,7 @@ import type { ParamSpec, PrefabContext, PrefabDef, PrefabParams, PrefabPart, Pre
 import { settings } from '../../core/store';
 import { sprites } from './bake';
 import { barkMaterial } from './bark';
-import { type LeafLookup, leafMaterial } from './foliage';
+import { type LeafLookup, leafMaterial, patchWith } from './foliage';
 import { growHedge, growPlant } from './growth';
 import { ImpostorAtlas } from './impostor';
 import { Canopy, leafGeometry, woodCollider, woodGeometry } from './mesh';
@@ -32,7 +32,7 @@ function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): K
   if (!k) {
     const l = s.leaf;
     const bare = season === 'winter';
-    const look: LeafLookup = { through: new THREE.Vector3(...(bare ? [0, 0, 0] as const : l.through)), round: bare ? 0.3 : l.round, roughness: bare ? 0.9 : l.roughness, self: bare ? 0.1 : l.self, snow };
+    const look: LeafLookup = { through: new THREE.Vector3(...(bare ? [0, 0, 0] as const : season === 'autumn' ? l.through.map((v) => v * 0.7) as [number, number, number] : l.through)), round: bare ? 0.3 : l.round, roughness: bare ? 0.9 : l.roughness, self: bare ? 0.1 : l.self, snow };
     const leaves = s.twig(season)();
     k = { leaves, leafMaterial: leafMaterial(ctx, leaves.target, look), bark: barkMaterial(ctx, s.bark, snow), far: [], look, users: new WeakSet() };
     kits.set(key, k);
@@ -41,8 +41,20 @@ function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): K
   return k;
 }
 
-const TILE_SCALE = { low: 0.5, medium: 0.75, high: 1, ultra: 1 } as const;
+const TILE_SCALE = { low: 0.5, medium: 0.75, high: 1, ultra: 1.25 } as const;
 const PER_ATLAS = 4;
+
+/** Dark block of twigs inside a hedge: nobody can look through it. */
+function hedgeCore(length: number, height: number, width: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(length - 0.34, height * 0.86, Math.max(0.1, width - 0.36), 1, 1, 1).translate(0, height * 0.43, 0);
+  return g;
+}
+const cores = new WeakMap<object, THREE.Material>();
+function coreMaterial(ctx: PrefabContext): THREE.Material {
+  let m = cores.get(ctx);
+  if (!m) cores.set(ctx, (m = patchWith(ctx)(new THREE.MeshStandardMaterial({ name: 'hedge core', color: new THREE.Color(0.006, 0.009, 0.004), roughness: 1, envMapIntensity: 0.3 }))));
+  return m;
+}
 
 /** Hedges are long: a picture from one side cannot stand for them, so far away they are drawn with few large cards. */
 function buildHedge(ctx: PrefabContext, p: PrefabParams): PrefabResult {
@@ -52,9 +64,10 @@ function buildHedge(ctx: PrefabContext, p: PrefabParams): PrefabResult {
   const canopy = new Canopy(plant.cards, s.leaf.area, 0.2), cells = kit.leaves.cells, sway = s.sway;
   const leaves = (keep: number, grow: number): THREE.BufferGeometry => leafGeometry(plant, { cells, canopy, sway, keep, grow, segments: 1, droop: 0 });
   const wood = woodGeometry(plant, { minRadius: 0.002, repeat: s.repeat, sway, canopy, sides: () => 4 });
-  const near = leaves(1, 1);
+  const near = leaves(1, 1), core = hedgeCore(length, height, width);
   return {
     parts: [
+      { geometry: core, material: coreMaterial(ctx), castShadow: true, receiveShadow: false, range: [0, Infinity] },
       { geometry: wood, material: kit.bark, castShadow: false, receiveShadow: true, range: [0, 14] },
       { geometry: near, material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [0, 14] },
       { geometry: leaves(s.mid, 1.42), material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [14, 45] },
@@ -76,14 +89,14 @@ export function buildTree(ctx: PrefabContext, s: Species, p: { variant: number; 
   const lod: Lod = big ? { near: 11, mid: 42, shadows: true } : { near: 9, mid: 30, shadows: p.height > 0.8 };
   const sway = s.sway;
   const wood = woodGeometry(plant, {
-    minRadius: big ? 0.0032 : 0.0024, repeat: s.repeat, sway, canopy, flare: s.flare, ridges: s.flare > 0.3 ? 5 : 0, sink: big ? 0.5 : 0.1,
+    minRadius: big ? 0.0032 : 0.0024, repeat: s.repeat, sway, canopy, young: s.young, flare: s.flare, ridges: s.flare > 0.3 ? 5 : 0, sink: big ? 0.5 : 0.1,
     sides: (r) => (r > 0.16 ? 14 : r > 0.09 ? 10 : r > 0.045 ? 7 : r > 0.02 ? 5 : 3),
     dirt: (q, r) => 0.45 * Math.exp(-Math.max(0, q[1]) / 0.35) * (r > 0.05 ? 1 : 0.3),
   });
   const cells = kit.leaves.cells;
-  const leaves = leafGeometry(plant, { cells, canopy, sway, keep: 1, grow: 1, segments: s.leaf.segments, droop: s.leaf.droop });
-  const midWood = woodGeometry(plant, { minRadius: big ? 0.013 : 0.007, repeat: s.repeat, sway, canopy, skip: 2, sink: big ? 0.5 : 0.1, flare: s.flare, sides: (r) => (r > 0.1 ? 7 : r > 0.04 ? 4 : 3) });
-  const midLeaves = leafGeometry(plant, { cells, canopy, sway, keep: s.mid, grow: 0.94 / Math.sqrt(s.mid), segments: 1, droop: 0 });
+  const leaves = leafGeometry(plant, { cells, canopy, sway, keep: 1, grow: 1, segments: s.leaf.segments, droop: s.leaf.droop, fold: s.leaf.fold });
+  const midWood = woodGeometry(plant, { minRadius: big ? s.midWood ?? 0.013 : 0.007, repeat: s.repeat, sway, canopy, young: s.young, skip: 2, sink: big ? 0.5 : 0.1, flare: s.flare, sides: (r) => (r > 0.1 ? 7 : r > 0.04 ? 4 : 3) });
+  const midLeaves = leafGeometry(plant, { cells, canopy, sway, keep: s.mid, grow: 0.94 / Math.sqrt(s.leaf.fold ? 1 : s.mid), segments: s.leaf.fold ? 3 : 1, droop: s.leaf.fold ? s.leaf.droop : 0, fold: s.leaf.fold ? s.leaf.fold : undefined, far: 1 });
 
   const box = new THREE.Box3();
   for (const g of [wood, leaves]) if (g.boundingBox && !g.boundingBox.isEmpty()) box.union(g.boundingBox);
@@ -93,7 +106,7 @@ export function buildTree(ctx: PrefabContext, s: Species, p: { variant: number; 
   const half = box.max.y / 2;
   const k = TILE_SCALE[settings.value.graphics.quality];
   let atlas = kit.far[kit.far.length - 1];
-  if (!atlas || atlas.full) kit.far.push((atlas = new ImpostorAtlas(ctx, PER_ATLAS, [s.tile[0] * k, s.tile[1] * k], kit.look)));
+  if (!atlas || atlas.full) kit.far.push((atlas = new ImpostorAtlas(ctx, PER_ATLAS, [Math.round(s.tile[0] * k), Math.round(s.tile[1] * k)], kit.look)));
   const card = atlas.add([{ geometry: wood, atlas: null, color: rgb(s.barkFar) }, { geometry: leaves, atlas: kit.leaves.target, color: new THREE.Color(1, 1, 1) }], { radius: radius * 1.01, half: half * 1.01, center: half });
 
   const parts: PrefabPart[] = [
@@ -125,7 +138,7 @@ function prefab(id: string, s: Species, o: { height?: [number, number, number]; 
   if (s.snow) params.push(SNOW);
   return {
     id, name: o.name ?? s.name, category: 'tree', tags: ['vegetation', 'variants', ...(o.tags ?? [])], params,
-    needs: () => { void sprites(s.habit === 'palm' ? 'ground' : 'leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
+    needs: () => { void sprites('leaf'); return typeof s.bark === 'object' ? { textures: [s.bark.texture] } : {}; },
     build: (ctx, q: PrefabParams) => buildTree(ctx, s, { variant: Number(q.variant ?? 1), height: Number(q.height ?? def), season: (q.season as Season | undefined) ?? 'summer', snow: q.snow === true ? 1 : 0 }),
   };
 }

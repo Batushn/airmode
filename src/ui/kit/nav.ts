@@ -75,9 +75,12 @@ export function moveFocus(dir: Direction): void {
   }
   const a = from.getBoundingClientRect();
   const horizontal = dir === 'left' || dir === 'right';
+  const header = from.closest('.screen-head');
   let best: HTMLElement | undefined, score = Infinity;
   for (const el of list) {
     if (el === from || from.contains(el) || el.contains(from)) continue;
+    // Sideways stays in the header or in the content, otherwise a list row next to a tall panel would jump up into the tabs.
+    if (horizontal && el.closest('.screen-head') !== header) continue;
     const b = el.getBoundingClientRect();
     const ahead = dir === 'right' ? b.left - a.right : dir === 'left' ? a.left - b.right : dir === 'down' ? b.top - a.bottom : a.top - b.bottom;
     const centre = dir === 'right' ? b.left + b.width / 2 - a.left - a.width / 2 : dir === 'left' ? a.left + a.width / 2 - b.left - b.width / 2 : dir === 'down' ? b.top + b.height / 2 - a.top - a.height / 2 : a.top + a.height / 2 - b.top - b.height / 2;
@@ -162,7 +165,8 @@ export function installNav(): () => void {
     const el = e.target as HTMLElement, typing = el.matches?.('input[type=text], textarea');
     const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, Direction | undefined>)[e.key];
     if (dir) {
-      if (typing || el.matches?.('select') || (el.matches?.('input[type=range]') && (dir === 'left' || dir === 'right'))) return;
+      // Sideways changes the value of a slider or a menu. Up and down leave it, a pilot without Tab in mind would be stuck otherwise; Alt+Down still opens the menu.
+      if (typing || (el.matches?.('select, input[type=range]') && (dir === 'left' || dir === 'right' || e.altKey))) return;
       inputDevice.value = 'keyboard'; e.preventDefault(); moveFocus(dir);
     } else if (e.key === 'Escape') { if (!typing) { e.preventDefault(); goBack(); } }
     else if (e.key === 'Enter' && el.matches?.('[role=option]')) { e.preventDefault(); el.click(); }

@@ -21,7 +21,7 @@ export function trickProgram(id: string, near?: Vec3): DemoOp[] {
     case 'immelmann': return [{ do: 'rotate', axis: 'pitch', deg: -95, rate: 300, throttle: 0.85 }, { do: 'rotate', axis: 'pitch', deg: -85, rate: 400, throttle: 0.12 }, { do: 'rotate', axis: 'roll', deg: 180, rate: 620, throttle: 0.05 }, { do: 'recover', s: 1.4 }];
     case 'juicy_flick': return [up, { do: 'rotate', axis: 'pitch', deg: -180, rate: 640, throttle: 0.05 }, { do: 'rates', throttle: 0.03, s: 0.35 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 640, throttle: 0.05 }, level];
     case 'rubiks_cube': return [{ do: 'punch', throttle: 0.8, s: 0.45 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 660, throttle: 0.05 }, { do: 'rotate', axis: 'roll', deg: 360, rate: 660, throttle: 0.05 }, { do: 'rotate', axis: 'pitch', deg: 180, rate: 660, throttle: 0.05 }, level];
-    case 'trippy_spin': return [{ do: 'punch', throttle: 0.95, s: 0.55 }, { do: 'cone', tilt: 124, spin: 165, accel: 13, s: 2.35 }, { do: 'level', s: 2.4 }];
+    case 'trippy_spin': return [{ do: 'punch', throttle: 0.95, s: 0.55, lean: 7 }, { do: 'cone', tilt: 124, spin: 165, accel: 13, s: 2.35 }, { do: 'level', s: 2.4 }];
     case 'power_loop': { const at = near ?? BAR.at, r = 3.4; return [{ do: 'loop', at: [at[0], at[1] + 0.35, at[2]], r, heading: 0, speed: 9, dir: 'power' }, level]; }
     case 'matty_flip': { const at = near ?? BAR.at, r = 2.7; return [{ do: 'loop', at: [at[0], at[1] + 0.2, at[2]], r, heading: 0, speed: 6.5, dir: 'matty' }, { do: 'level', s: 1.6 }]; }
     case 'dive': return [{ do: 'rotate', axis: 'pitch', deg: 82, rate: 320, throttle: 0.05 }, { do: 'rates', throttle: 0.03, s: 1.25 }, { do: 'rotate', axis: 'pitch', deg: -70, rate: 260, throttle: 0.35 }, { do: 'level', s: 2 }];

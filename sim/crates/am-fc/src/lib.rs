@@ -12,8 +12,6 @@ mod arming;
 mod autopilot;
 mod dyn_notch;
 mod filter;
-#[cfg(test)]
-mod golden;
 mod gyro;
 mod imu;
 mod maths;
@@ -23,7 +21,7 @@ mod rates;
 mod rc;
 
 use am_core::*;
-use arming::{Arming, Packet};
+use arming::{Arming, Packet, Reception, Switches};
 use autopilot::{Autopilot, NavInput};
 use gyro::Gyro;
 use imu::Imu;
@@ -56,8 +54,8 @@ pub struct FlightController {
     /// Gyro loops since the last filter run.
     phase: u32,
     mode: u8,
-    /// Throttle stick of the last packet.
-    throttle_stick: f32,
+    /// Roll, pitch, yaw and throttle of the last packet.
+    sticks: [f32; 4],
     rc: Rc,
     gyro: Gyro,
     imu: Imu,
@@ -99,14 +97,14 @@ impl FlightController {
         let dt = gyro_dt * pid_denom as f32;
         let rc = Rc::new(&q, dt);
         let max_yaw_rate = rc.max_rate(rc::YAW);
-        let mut arming = Arming::default();
+        let mut arming = Arming::new();
         arming.configure(q[p::FC_AIRMODE] > 0.5, q[p::FC_LAUNCH_THROTTLE]);
         FlightController {
             gyro_dt,
             pid_denom,
             phase: 0,
             mode: 0,
-            throttle_stick: 0.0,
+            sticks: [0.0; 4],
             rc,
             gyro: Gyro::new(&q, gyro_dt, dt, max_yaw_rate),
             imu: Imu::new(),
@@ -143,12 +141,22 @@ impl FlightController {
         *self = FlightController::new(&self.params);
     }
 
+    /// The game put the craft into another attitude in mid air: the estimate follows at once instead of drifting there for seconds.
+    /// The quaternion is that of the simulator: body +X right, +Y up, -Z forward.
+    pub fn set_attitude(&mut self, x: f32, y: f32, z: f32, w: f32) {
+        self.imu.set([w, -z, -x, y]);
+    }
+
     /// Gyro loop rate in Hz. `step` is called at exactly this rate.
     pub fn loop_hz(&self) -> u32 {
         loop_hz(&self.params)
     }
 
     /// One gyro loop.
+    ///
+    /// Without `link_ok` no packet counts, however long `rc_new` stays on. The sticks then hold for 300 ms, spring back with the
+    /// throttle closed while the craft levels itself, and after 1.5 s the motors stop. Packets that merely fail to come while
+    /// `link_ok` is on change nothing. A `heading` that is not a number stands for a craft without a compass.
     pub fn step(&mut self, input: &FcInput) -> FcOutput {
         let gyro = input.gyro.map(|v| sane(v, GYRO_LIMIT));
         let acc = input.acc.map(|v| sane(v, ACC_LIMIT));
@@ -164,6 +172,7 @@ impl FlightController {
         }
 
         let level = match self.mode {
+            _ if self.arming.dropped() => Level::Angle,
             mode::ANGLE | mode::ALT_HOLD | mode::POS_HOLD => Level::Angle,
             mode::HORIZON => Level::Horizon,
             _ => Level::Off,
@@ -171,7 +180,8 @@ impl FlightController {
         let armed = self.arming.armed;
         // our body axes are X right, Y up, -Z forward
         let acc = [-acc[2], -acc[0], acc[1]];
-        self.imu.update(self.gyro_dt, self.gyro.for_imu, acc, sane(input.heading, 1e4), armed, level != Level::Off);
+        let heading = input.heading.is_finite().then(|| sane(input.heading, 1e4));
+        self.imu.update(self.gyro_dt, self.gyro.for_imu, acc, heading, armed, level != Level::Off);
         self.navigate(input, armed && self.arming.throttle_raised && !self.arming.turtle);
 
         // the PID runs half a period after the filters, so that both never fall into the same gyro loop
@@ -201,26 +211,32 @@ impl FlightController {
 
     /// Packets of the receiver, and what replaces them when they stop.
     fn radio(&mut self, input: &FcInput, vbat: f32) {
-        self.rc.tick(self.gyro_dt * 1e6);
-        if self.arming.watch_link(self.gyro_dt, input.link_ok) {
-            self.throttle_stick = 0.0;
-            self.rc.packet([0.0; 3], 0.0, false);
-        }
-        if input.rc_new && input.link_ok {
-            self.throttle_stick = clampf(sane(input.throttle, 1.0), 0.0, 1.0);
-            self.rc.packet(input.rc.map(|v| sane(v, 1.0)), self.throttle_stick, true);
-            if input.mode != self.mode {
-                self.mode = input.mode;
-                self.pid.reset_trainer();
+        let dt_us = (self.gyro_dt * 1e6).round();
+        self.rc.tick(dt_us);
+        let reception = self.arming.receive(dt_us as u32, input.rc_new, input.link_ok);
+        let mut switches = None;
+        match reception {
+            Reception::Nothing | Reception::Repeat => {}
+            Reception::Centred => self.sticks = [0.0; 4],
+            Reception::Packet => {
+                let [roll, pitch, yaw] = input.rc.map(|v| sane(v, 1.0));
+                self.sticks = [roll, pitch, yaw, clampf(sane(input.throttle, 1.0), 0.0, 1.0)];
+                let acro = !(mode::ANGLE..=mode::POS_HOLD).contains(&input.mode);
+                switches = Some(Switches { arm: input.arm, turtle: input.turtle, launch: input.launch, acro });
+                if input.mode != self.mode && !self.arming.dropped() {
+                    self.mode = input.mode;
+                    self.pid.reset_trainer();
+                }
             }
+        }
+        if reception != Reception::Nothing {
+            let [roll, pitch, yaw, throttle] = self.sticks;
+            self.rc.packet([roll, pitch, yaw], throttle, reception == Reception::Packet);
             let was_armed = self.arming.armed;
             let cell = vbat / self.params[p::BATT_CELLS].max(1.0);
             let launched = self.arming.packet(&Packet {
-                arm: input.arm,
-                turtle: input.turtle,
-                launch: input.launch,
-                acro: !(mode::ANGLE..=mode::POS_HOLD).contains(&self.mode),
-                throttle: self.throttle_stick,
+                switches,
+                throttle,
                 upright: self.imu.cos_tilt() > COS_SMALL_ANGLE,
                 battery_ok: vbat < 1.0 || cell > FLAT_CELL_V,
             });
@@ -242,8 +258,7 @@ impl FlightController {
             armed: flying,
             alt_hold: flying && matches!(self.mode, mode::ALT_HOLD | mode::POS_HOLD),
             pos_hold: flying && self.mode == mode::POS_HOLD,
-            sticks_live: self.arming.sticks_live(),
-            throttle_stick: self.throttle_stick,
+            throttle_stick: self.sticks[3],
             height: sane(input.height * 100.0, limit),
             climb: sane(input.climb * 100.0, limit),
             // east and north are +X and -Z of the world

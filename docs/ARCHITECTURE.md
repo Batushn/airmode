@@ -69,15 +69,38 @@ class Engine {
   resize(): void;
   readonly stats: { fps; frameMs; gpuMs; calls; triangles; scale };
   screenshot(w?: number, h?: number): Promise<Blob>;
+  // Additions: world
+  setLights(list: MapLight[]): void;                     // real-time lamps of the map, the nearest ones light the scene. engine.lights (LightPool) adds and moves single lamps
+  setWind(x, z, turbulence, gust); setWetness(v); setGround(color);                 // change while flying without setEnvironment
+  readonly sun: { dir, color, visible }; readonly environmentSh; readonly lampScale; readonly exposure;   // for bakers and custom shaders
+  invalidateShadows(): void;                             // after something large appeared or vanished
+  // Additions: camera. setLens(null) = flat picture with camera.fov (editor, garage). setFeed also takes multipath 0..1 (reflections, analog ghosts),
+  // standard 'pal'|'ntsc' and drops 0..1 (water on the lens, pass Weather.lens)
+  cut(): void;                                           // the camera jumped: no smear across the cut, exposure fits at once
+  project(world, out): boolean; ray(x, y, out): Ray;     // through the lens, picture coordinates 0..1 from the top left
+  // Additions: life cycle
+  precompile(root?): Promise<void>;                      // compiles in the background, then draws one picture. Call it before a map is shown
+  onContext(cb: (e: 'lost' | 'restored') => void); readonly contextLost; readonly timings;   // GPU ms per pass (medians)
+  dispose(): void;
 }
 class Materials {                                         // src/render/materials.ts, implements the material part of PrefabContext
   material(texture: TextureId, opts?: MaterialOpts): THREE.MeshStandardMaterial;   // sync: textures stream in, average colour until then
   plain(opts): THREE.MeshStandardMaterial;
   patch<T extends THREE.Material>(m: T, opts?: MaterialOpts & { wind?: boolean }): T;   // fog, probes, cascaded shadows, LOD dither; call for EVERY custom material in the world
+  adopt(model: LoadedModel): LoadedModel;                // patches all parts of a glTF model
+  settled(): Promise<void>; trim(scene): void;           // all requested textures arrived; forget materials nobody draws any more (after a map was disposed)
+  // patch() and material() also take translucency 0..1, glass, fade (distance range by fadeRange(geometry, near, far, band)), local (mapping sticks to a moving object)
 }
 
 // src/world/build.ts
-function buildWorld(def: MapDef, engine: Engine, sim: Sim | null, onProgress?: (p: number, label: L10n) => void): Promise<BuiltWorld>;
+function buildWorld(def: MapDef, engine: Engine, sim: Sim | null, onProgress?: (p: number, label: L10n) => void): Promise<LiveWorld>;
+interface LiveWorld extends BuiltWorld {                  // edits a running map: addObject, updateObject, removeObject, batch, pick, raycast, objectBounds, setEnvironment,
+  /* ... */                                               // rebuildTerrain/Water/Grass, refreshCourses, refreshScatter, syncPhysics, rebake, problems (see the comments in the file)
+}
+// src/world/gates.ts               gateCrossed(gate, p0, p1, radius): 'pass' | 'wrong_way' | null
+// src/world/validate.ts            readMap(json: unknown): { map, problems } | null   untrusted input, clamps everything;  validateMap(def, info?): MapProblem[]
+// src/world/prefabs/context.ts     prefabs that keep materials or textures of their own free them with ctx.onDispose(fn) and ctx.onTrim(used => ...)
+// dev/world.html                   viewer for every module: ?prefab=<id>;<param>=<value>,<id2>  ?category=<category or tag>  ?map=<id or url>  ?stress=4000  (more in dev/world.ts)
 // src/world/prefabs/registry.ts
 function registerPrefabs(defs: PrefabDef[]): void; function getPrefab(id: string): PrefabDef | undefined; const allPrefabs: () => PrefabDef[];
 // src/world/terrain/terrain.ts
@@ -95,8 +118,16 @@ class Terrain {
   setLayers(layers: TerrainLayer[]): Promise<void>;                   // new rules or textures without generating again
   serialize(): { sculpt?: string; paint?: string };                   // fields of TerrainDef
   update(dt, t, camera); dispose();
+  readonly ready: Promise<void>;                                      // woods, hedges and skylines beyond the square; create() does not wait for them, a loading screen should
+  readonly albedo: THREE.Color;                                       // mean ground colour for engine.setGround
+  readonly version: number;                                           // grows with every change of heights or layers
+  setBrushRing(x, z, radius);                                         // editor cursor drawn on the ground, radius 0 hides it
+  setWater({ y, sigma, still } | null); colorMap(): DataArrayTexture; uniforms;    // used by Water and Grass
 }
+// src/world/terrain/shader.ts      TERRAIN_HEIGHT: GLSL `float terHeight(vec2 lattice)`, the height the ground really has inside and outside the square (with Terrain.uniforms)
+//                                  lateFunctions(material, glsl): puts GLSL that uses declarations of the material patch in front of main(), call after materials.patch
 // src/world/water/water.ts         class Water { constructor(def: WaterDef, engine: Engine, terrain?: Terrain); root; update(dt, t, camera); dispose() }
+//                                  WaterDef.frozen = ice with cracks and blown snow. Physics: heights below water.y are ice, so collision takes max(height, water.y) and env.water_y stays off
 // src/world/weather/weather.ts     class Weather { constructor(engine: Engine, env: EnvDef, terrain?: Terrain); root; setEnvironment(env); lens: number /* 0..1 drops on the lens */; update(dt, t, camera, velocity?: Vector3); dispose() }
 // src/world/vegetation/index.ts    registers tree/bush/rock prefabs; class Grass { constructor(terrain, def, engine); root; update(...); dispose() }
 
@@ -128,9 +159,14 @@ function checkCompatibility(c: DroneConfig): DroneStats['issues'];
 
 - WebGL2 through `THREE.WebGLRenderer`, linear HDR half float targets, reversed or logarithmic depth is up to the engine (near 0.02 m on whoops, far 4 km on mountains: no z-fighting on props and gates).
 - Every material in the world passes through `Materials.patch`. The patch adds: cascaded sun shadows, aerial perspective (fog colour sampled from the blurred sky in view direction, height falloff), probe volume GI, specular occlusion from the probes, screen-door LOD cross-fade.
-- **Probe volume**: three RGBA16F 3D textures for R, G, B holding `(L0, L1x, L1y, L1z)`; irradiance/pi for normal n is `max(0, L0 + dot(L1, n))`, sky light included. Inside the volume (soft 1-cell border) it replaces the ambient diffuse of the environment map; the specular of the environment map is multiplied with `clamp(lum(probe)/lum(sky irradiance), 0, 1)`. Outside, the plain environment light is used. Data: `ProbeVolumeData { min: Vec3; max: Vec3; dims: Vec3; r: Uint16Array; g: Uint16Array; b: Uint16Array }` (half floats).
+- **Probe volume**: three RGBA16F 3D textures for R, G, B holding `(L0, L1x, L1y, L1z)`; irradiance/pi for normal n is close to `L0 + dot(L1, n)`, sky light included. The shader evaluates it with a curve of the same mean and direction that cannot turn negative (`amProbeEval`); it is black when L0 is 0, so the baker keeps `|L1| <= 2 L0`. Inside the volume (soft 1-cell border) it replaces the ambient diffuse of the environment map; the specular of the environment map is multiplied with `clamp(lum(probe)/lum(sky irradiance), 0, 1)`. Outside, the plain environment light is used. Data: `ProbeVolumeData { min: Vec3; max: Vec3; dims: Vec3; r: Uint16Array; g: Uint16Array; b: Uint16Array }` (half floats).
+  The shader does not evaluate that sum literally: next to a patch of sunlight it turns negative and stains the wall black. It uses a curve with the same mean and direction that stays above zero (`amProbeEval` in `src/render/glsl.ts`), and samples the volume 0.45 cells along the normal plus 0.3 cells towards the camera. The border fades over one cell outside `min`/`max`, so fit the volume to the room, not larger. Probes inside walls (L0 < 0 from the baker) must be filled before `setProbes`.
 - **Instancing** (`src/world/instancing.ts`): every prefab object is drawn by `InstanceBatch` meshes, `isBatchedMesh === true`, one instanced multi-draw per material. Custom vertex code must honour `USE_BATCHING` (`batchingMatrix`, exactly like the three.js chunks) and `USE_BATCHING_COLOR`. The LOD cross-fade of an instance comes from `float getBatchingFade()`, which the patched chunk `batching_pars_vertex` defines together with the macro `AM_BATCH_FADE`: `v` in -1..1, pass it through a (flat) varying and with a screen-door threshold `b` in 0..1 keep the pixel when `v >= 0.0 ? b < v : b >= 1.0 + v` (1 = opaque, no fade). Without the macro the fade is 1.
 - Light-view passes that do not run through three's own shadow map set `camera.userData.shadow = true`, so that the batches use their shadow LODs and light culling. Materials with alpha test or vertex motion put a matching depth material in `material.userData.depthMaterial` (it becomes `customDepthMaterial`).
+- **Vertex attributes** the patch reads when they exist: `aWear` vec3 (dirt in cavities 0..1, worn edges 0..1, 0.5), `aWind` vec4 (sway, flutter, phase, all 0..1, then 0.5; needs `wind: true`), `aRange` vec4 (written by `fadeRange`; needs `fade: true`).
+- **Cutouts**: opaque standard materials with `alphaTest` get alpha to coverage as long as MSAA is on. The engine owns `alphaToCoverage` and the blend state of those materials, setting them by hand has no effect.
+- **Custom shaders** (`ShaderMaterial` through `Materials.patch`): write linear light that is already exposed, 1 = display white, to `gl_FragColor` at the end of `main()`. The patch adds the haze and the encoding of highlights behind it. The uniform block `AmFrame` (camera, sun, exposure, wind, wetness, see `src/render/frame.ts`) and `vAmPos` (world position) are there. Multiply scene radiance with `amExpo.x` and emitters with `amExpo.y`. The alpha of an opaque material is the share of ambient light that the occlusion pass may darken: 0 = none.
+- **Layers**: objects on `LAYER_SHADOW_ONLY` (from `src/render/engine.ts`) cast shadows and are not drawn.
 - Lights: one shadowed sun or moon with cascades, up to 8 real-time point/spot lights near the camera, everything else is baked into the probes or emissive with bloom.
 - Look: photographic. Correct exposure, neutral AgX/ACES-like tone curve, real texel density (metres, never stretched), contact shadows, dirt and edge wear, no pure black, no plastic look, no empty horizons.
 

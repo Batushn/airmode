@@ -1,6 +1,6 @@
 // A lesson as part of a session: feeds the lesson runner, shows its marks and its ghost, and turns its state into the panel of the interface.
 import { Quaternion, Vector3 } from 'three';
-import { L } from '../core/i18n';
+import { L, lang } from '../core/i18n';
 import { go, progress } from '../core/store';
 import type { GameplaySettings, InputFrame, L10n, Recording, ResolvedGate, Vec3 } from '../core/types';
 import { buildDroneModel, toSimParams } from '../drone/index';
@@ -8,6 +8,7 @@ import { hud, note, type LessonGoalView } from '../ui/hud-state';
 import { gateAt } from './gate-math';
 import { Ghost } from './ghost';
 import { LessonMarkers } from './lesson-markers';
+import { LessonCues } from './lessons/cues';
 import { GatesGoal, type Gauge } from './lessons/goals';
 import { flyLesson, GHOST_HZ, GHOST_STRIDE, type StepGhost } from './lessons/ghost';
 import { lessonById, lessonHud, LESSONS, LessonRunner, nextLesson, type LessonHost, type LessonHud } from './lessons/index';
@@ -26,13 +27,14 @@ function specOf(g: ResolvedGate): GateSpec {
 }
 const resolved = (g: GateSpec): ResolvedGate => gateAt(g.at, -g.heading, [g.size[0], g.size[1]], { pitch: g.pitch ?? 0, both: g.both, kind: g.shape === 'flag' ? 'flag' : 'gate' });
 
-function gaugeText(g: Gauge): string { return `${Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? Math.round(g.value) : g.value.toFixed(1)}${g.unit === '°' || g.unit === '%' ? '' : ' '}${g.unit}`; }
+function gaugeText(g: Gauge): string { const v = `${Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? Math.round(g.value) : g.value.toFixed(1)}${g.unit === '°' || g.unit === '%' ? '' : ' '}${g.unit}`; return lang.peek() === 'tr' ? v.replace('.', ',') : v; }
 
 export class Training implements SessionExtension {
   readonly ownsReset = true;
   readonly gameplay: Partial<GameplaySettings>;
   readonly runner: LessonRunner;
   private readonly markers = new LessonMarkers();
+  private readonly cues = new LessonCues();
   private readonly courses: Record<string, GateSpec[]> = {};
   private gates: ResolvedGate[] = [];
   private epoch = -1;
@@ -62,7 +64,7 @@ export class Training implements SessionExtension {
       courses: this.courses, spots: this.spots, spawns: this.spawns,
     };
     this.runner = new LessonRunner(def, host);
-    engine.scene.add(this.markers.root);
+    engine.scene.add(this.markers.root, this.cues.root);
     if (def.camera === 'los') s.setCamera('los', true);
     this.off = lessonHud.subscribe((h) => { hud.lesson.value = h && h.phase !== 'done' ? this.view(h) : null; });
   }
@@ -146,6 +148,8 @@ export class Training implements SessionExtension {
     this.markers.update(dt, engine.exposure);
     this.s.guide.root.visible = this.gates.length > 0 && !this.s.replay && !this.s.photo;
     this.markers.root.visible = !this.s.replay && !this.s.photo && this.runner.phase !== 'done';
+    this.cues.root.visible = this.markers.root.visible;
+    if (this.cues.root.visible) this.cues.update(dt, this.runner, engine.camera, engine.exposure, this.ground);
     if (this.s.guide.root.visible) this.s.guide.update(dt, this.s.subject.pos, this.s.subject.vel.length(), engine.exposure, false);
     if (this.ghost) {
       const d = this.ghost.recording.data, end = d[d.length - 12];
@@ -166,7 +170,7 @@ export class Training implements SessionExtension {
     s.finish({
       kind: 'lesson', map: s.req.map, drone: s.drone.name, stars: r.stars, score: r.score, time: r.time,
       lesson: { id: def.id, title: def.title, note: lessonNote },
-      goals: [{ label: L('All steps flown', 'Bütün adımlar uçuldu'), done: true, star: 1 }, ...r.criteria.map((c) => ({ label: c.text, done: c.ok, value: c.value, star: c.star }))],
+      goals: [{ label: L('All steps flown', 'Bütün adımlar uçuldu'), done: !r.skipped, star: 1 }, ...r.criteria.map((c) => ({ label: c.text, done: c.ok && !r.skipped, value: c.value, star: c.star }))],
       next: other && { label: { en: `Next: ${other.title.en}`, tr: `Sıradaki: ${other.title.tr}` }, run: () => this.open(other.id) },
     });
   }
@@ -185,6 +189,7 @@ export class Training implements SessionExtension {
     this.runner.dispose();
     this.hideGhost();
     this.markers.dispose();
+    this.cues.dispose();
     hud.lesson.value = null;
   }
 }

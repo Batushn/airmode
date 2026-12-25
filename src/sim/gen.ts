@@ -23,7 +23,7 @@ export const PARAM_DEFS = [
   {"key":"fc.pidsum_limit","index":17,"def":500,"min":100,"max":1000,"step":1,"unit":"","desc":"PID sum limit roll/pitch"},
   {"key":"fc.pidsum_limit_yaw","index":18,"def":400,"min":100,"max":1000,"step":1,"unit":"","desc":"PID sum limit yaw"},
   {"key":"fc.iterm_limit","index":19,"def":400,"min":0,"max":500,"step":1,"unit":"","desc":"I term limit"},
-  {"key":"fc.iterm_windup","index":20,"def":80,"min":30,"max":100,"step":1,"unit":"%","desc":"Motor saturation level where I stops growing"},
+  {"key":"fc.iterm_windup","index":20,"def":80,"min":30,"max":100,"step":1,"unit":"%","desc":"I term limit as a share of the PID sum limit"},
   {"key":"fc.iterm_relax","index":21,"def":1,"min":0,"max":4,"step":1,"unit":"enum","desc":"0 off, 1 RP, 2 RPY, 3 RP inc, 4 RPY inc"},
   {"key":"fc.iterm_relax_type","index":22,"def":1,"min":0,"max":1,"step":1,"unit":"enum","desc":"0 gyro, 1 setpoint"},
   {"key":"fc.iterm_relax_cutoff","index":23,"def":15,"min":1,"max":50,"step":1,"unit":"Hz","desc":"I term relax cutoff"},

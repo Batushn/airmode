@@ -1,2 +1,5 @@
 import { registerPrefabs } from '../registry';
-registerPrefabs([]);
+import { pieces } from './pieces';
+import { sets } from './sets';
+
+registerPrefabs([...sets, ...pieces]);

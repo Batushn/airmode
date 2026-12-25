@@ -20,7 +20,7 @@ function lazy<P extends object = Record<string, never>>(dir: string, name: strin
     const [bad, setBad] = useState(false);
     useEffect(() => {
       if (C) return;
-      moduleExport(dir, name).then((x) => { if (!x) throw new Error(`${dir} has no ${name}`); got = x as unknown as ComponentType<P>; set(() => got); })
+      moduleExport(dir, name).then((x) => { if (!x) throw new Error(`src/ui/${dir}/index does not export ${name}`); got = x as unknown as ComponentType<P>; set(() => got); })
         .catch((e) => { console.error('screen failed to load', e); setBad(true); toast(L('This part could not be loaded. Check the connection.', 'Bu bölüm yüklenemedi. Bağlantını kontrol et.'), { kind: 'error' }); if (screen) back(); });
     }, []);
     if (C) return <C {...p} />;

@@ -32,7 +32,7 @@ float amOpticalDepth(vec3 v) {
 }
 // Radiance of infinitely thick haze in a view direction: the blurred sky just above the horizon plus the forward peak of the sun.
 vec3 amHaze(vec3 dir) {
-  vec3 d = normalize(vec3(dir.x, max(dir.y, 0.0) * 0.6 + 0.07, dir.z));
+  vec3 d = normalize(vec3(dir.x, max(dir.y, 0.0) * 0.6 + 0.24, dir.z));
   vec3 c = textureLod(AM_ENV, amEnvDir(d), amFogC.x).rgb * amExpo.w;
   c = mix(c, amFogB.rgb, amFogB.w);
   float mu = max(dot(dir, amSun.xyz), 0.0);
@@ -52,6 +52,11 @@ vec3 amApplyFog(vec3 c, vec3 wp) {
 }
 `;
 
+const SPIRAL = Array.from({ length: 16 }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / 16), a = i * 2.39996323;
+  return `amShadowTap(q + k * vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)}))`;
+}).join(' + ');
+
 /** Cascaded sun shadow. Quality comes from AM_SHADOW: 0 none, 1 four taps, 2 nine taps, 3 contact hardening. */
 export const SHADOW_GLSL = /* glsl */ `
 #if AM_SHADOW > 0
@@ -59,50 +64,63 @@ uniform highp sampler2DShadow amShadowMap;
 #if AM_SHADOW > 2
 uniform highp sampler2D amBlockerMap;
 #endif
-float amShadowTap(vec2 uv, float z) {
+float amShadowTap(vec3 p) {
   #ifdef USE_REVERSED_DEPTH_BUFFER
-    return texture(amShadowMap, vec3(uv, z));
+    return texture(amShadowMap, p);
   #else
-    return texture(amShadowMap, vec3(uv, 1.0 - z));
+    return texture(amShadowMap, vec3(p.xy, 1.0 - p.z));
   #endif
 }
-float amCascade(int c, vec3 wp, vec3 n, float slope) {
+// foot: half a pixel laid out on the surface along its long side, w its length, wide: its short side. Ground seen at a flat angle has pixels
+// that are metres deep, the filter grows along with them. Otherwise shadows of poles and trees break into crawling dots at a distance.
+float amCascade(int c, vec3 wp, vec3 n, float slope, vec4 foot, float wide) {
   vec2 ls = vec2(dot(amShX.xyz, wp), dot(amShY.xyz, wp));
   float texel = amShC[c].w;
+  float reach = min(foot.w, 0.012 / amShC[c].x);
+  vec3 fw = foot.xyz * (reach / max(foot.w, 1e-5));
+  vec3 ax = vec3(vec2(dot(amShX.xyz, fw), dot(amShY.xyz, fw)) * amShC[c].x * amShT[c].zw, dot(amShZ.xyz, fw) * amShD[c].x);
+  // Turned a little against the pattern of the filter, so that every tap lands on a place of its own along the pixel.
+  #if AM_SHADOW == 1
+    const vec2 turn = vec2(1.0, 0.5);
+  #elif AM_SHADOW == 2
+    const vec2 turn = vec2(0.75, 0.25);
+  #else
+    const vec2 turn = vec2(1.0, 0.0);
+  #endif
+  ax *= dot(ax.xy, turn) < 0.0 ? -1.0 : 1.0;
   #if AM_SHADOW > 2
-    float top = texture(amBlockerMap, (ls * amShC[c].x + amShC[c].yz) * amShT[c].zw + amShT[c].xy).r;
+    vec2 at = (ls * amShC[c].x + amShC[c].yz) * amShT[c].zw + amShT[c].xy;
+    float top = textureLod(amBlockerMap, at, 0.0).r;
+    if (reach > texel * 2.0) top = max(top, max(textureLod(amBlockerMap, at + ax.xy * 0.7, 0.0).r - ax.z * 0.7, textureLod(amBlockerMap, at - ax.xy * 0.7, 0.0).r + ax.z * 0.7));
     float here = dot(amShZ.xyz, wp) * amShD[c].x + amShD[c].y;
     float gap = (top - here) / amShD[c].x;
-    // Nothing between this point and the sun: most of a sunlit map ends here after one fetch.
+    // Nothing between this point and the sun: most of a sunlit map ends here.
     if (gap < texel) return 1.0;
     float radius = clamp(gap * amShMisc.y * 0.5 / texel, 0.75, 5.0);
   #else
-    float radius = 1.0;
+    float radius = 1.2;
   #endif
-  vec3 p = wp + n * (texel * (0.6 + radius * 0.9) * (0.35 + slope));
+  radius = max(radius, min(0.5 + wide / texel, 4.0));
+  vec3 p = wp + n * (texel * (0.6 + radius * 0.9) * (0.35 + slope) + reach * 0.02);
   ls = vec2(dot(amShX.xyz, p), dot(amShY.xyz, p));
-  vec2 uv = (ls * amShC[c].x + amShC[c].yz) * amShT[c].zw + amShT[c].xy;
-  float z = dot(amShZ.xyz, p) * amShD[c].x + amShD[c].y + texel * 0.6 * amShD[c].x;
-  float s = 0.0;
-  vec2 px = vec2(amShMisc.z, amShMisc.z) * radius;
+  vec3 q = vec3((ls * amShC[c].x + amShC[c].yz) * amShT[c].zw + amShT[c].xy, dot(amShZ.xyz, p) * amShD[c].x + amShD[c].y + texel * 0.6 * amShD[c].x);
+  float px = amShMisc.z * radius;
+  ax *= max(1.0 - px / max(length(ax.xy), 1e-7), 0.0);
+  // Unit disc -> shadow map, stretched along the pixel.
+  mat2x3 k = mat2x3(vec3(px, 0.0, 0.0) + ax * turn.x, vec3(0.0, px, 0.0) + ax * turn.y);
+  float s;
   #if AM_SHADOW == 1
-    s = amShadowTap(uv + px * vec2(-0.5, -0.5), z) + amShadowTap(uv + px * vec2(0.5, -0.5), z)
-      + amShadowTap(uv + px * vec2(-0.5, 0.5), z) + amShadowTap(uv + px * vec2(0.5, 0.5), z);
+    s = amShadowTap(q + k * vec2(-0.5, -0.5)) + amShadowTap(q + k * vec2(0.5, -0.5)) + amShadowTap(q + k * vec2(-0.5, 0.5)) + amShadowTap(q + k * vec2(0.5, 0.5));
     s *= 0.25;
   #elif AM_SHADOW == 2
-    s = amShadowTap(uv, z) * 4.0
-      + (amShadowTap(uv + vec2(px.x, 0.0), z) + amShadowTap(uv - vec2(px.x, 0.0), z) + amShadowTap(uv + vec2(0.0, px.y), z) + amShadowTap(uv - vec2(0.0, px.y), z)) * 2.0
-      + amShadowTap(uv + px, z) + amShadowTap(uv - px, z) + amShadowTap(uv + vec2(px.x, -px.y), z) + amShadowTap(uv + vec2(-px.x, px.y), z);
+    s = amShadowTap(q) * 4.0
+      + (amShadowTap(q + k[0]) + amShadowTap(q - k[0]) + amShadowTap(q + k[1]) + amShadowTap(q - k[1])) * 2.0
+      + amShadowTap(q + k[0] + k[1]) + amShadowTap(q - k[0] - k[1]) + amShadowTap(q + k[0] - k[1]) + amShadowTap(q - k[0] + k[1]);
     s *= 1.0 / 16.0;
   #else
-    // Two rings and the centre. Each hardware tap already averages 2x2 texels, so the pattern stays free of noise and bands.
-    s = amShadowTap(uv, z);
-    s += amShadowTap(uv + px * vec2(0.5, 0.0), z) + amShadowTap(uv + px * vec2(0.1545, 0.4755), z) + amShadowTap(uv + px * vec2(-0.4045, 0.2939), z)
-       + amShadowTap(uv + px * vec2(-0.4045, -0.2939), z) + amShadowTap(uv + px * vec2(0.1545, -0.4755), z);
-    s += amShadowTap(uv + px * vec2(0.9511, 0.3090), z) + amShadowTap(uv + px * vec2(0.5878, 0.8090), z) + amShadowTap(uv + px * vec2(0.0, 1.0), z)
-       + amShadowTap(uv + px * vec2(-0.5878, 0.8090), z) + amShadowTap(uv + px * vec2(-0.9511, 0.3090), z) + amShadowTap(uv + px * vec2(-0.9511, -0.3090), z)
-       + amShadowTap(uv + px * vec2(-0.5878, -0.8090), z) + amShadowTap(uv + px * vec2(0.0, -1.0), z) + amShadowTap(uv + px * vec2(0.5878, -0.8090), z)
-       + amShadowTap(uv + px * vec2(0.9511, -0.3090), z);
+    // Seen from any side the taps of a spiral line up evenly, rings would show as steps in wide penumbras. Each hardware tap already averages
+    // 2x2 texels, so the pattern stays free of noise.
+    s = ${SPIRAL};
     s *= 1.0 / 16.0;
   #endif
   return s;
@@ -112,14 +130,19 @@ float amSunShadow(vec3 wp, vec3 n) {
   int count = int(amShMisc.x);
   float ndl = clamp(dot(n, amSun.xyz), 0.0, 1.0);
   float slope = sqrt(1.0 - ndl * ndl);
+  vec3 v = wp - amCam.xyz;
+  float d = max(length(v), 1e-4), nv = dot(n, v) / d, wide = amShMisc.w * d;
+  vec4 foot;
+  foot.xyz = (v / d - n * nv) * (wide / max(abs(nv), 0.01));
+  foot.w = length(foot.xyz);
   for (int i = 0; i < ${MAX_CASCADES}; i++) {
     if (i >= count) break;
     vec2 e = abs(ls * amShC[i].x + amShC[i].yz - 0.5);
     float edge = (0.485 - max(e.x, e.y)) * 24.0;
     if (edge <= 0.0) continue;
-    float s = amCascade(i, wp, n, slope);
+    float s = amCascade(i, wp, n, slope, foot, wide);
     // Cross-fade to the next cascade in a narrow frame, the last one ends in full light.
-    return edge >= 1.0 ? s : mix(i == count - 1 ? 1.0 : amCascade(i + 1, wp, n, slope), s, edge);
+    return edge >= 1.0 ? s : mix(i == count - 1 ? 1.0 : amCascade(i + 1, wp, n, slope, foot, wide), s, edge);
   }
   return 1.0;
 }
@@ -135,8 +158,8 @@ struct AmProbe { vec4 r; vec4 g; vec4 b; float w; };
 AmProbe amProbeAt(vec3 wp, vec3 n) {
   AmProbe o = AmProbe(vec4(0.0), vec4(0.0), vec4(0.0), 0.0);
   if (amPrMin.w < 0.5) return o;
-  // Half a cell along the surface normal keeps the light of the other side of a wall out.
-  vec3 p = (wp + n * (0.45 * amPrInv.w) - amPrMin.xyz) * amPrInv.xyz;
+  // A step along the surface normal and towards the camera, which is on the right side of the wall, keeps the light of the other side out.
+  vec3 p = (wp + (n * 0.45 + normalize(amCam.xyz - wp) * 0.3) * amPrInv.w - amPrMin.xyz) * amPrInv.xyz;
   // Full strength up to the last sample, then one cell to fade: walls that close a tightly fitted volume keep the baked light.
   vec3 e = (0.5 - abs(p - 0.5)) * amPrDim.xyz;
   o.w = clamp(1.0 + min(min(e.x, e.y), e.z), 0.0, 1.0);
@@ -150,8 +173,14 @@ AmProbe amProbeAt(vec3 wp, vec3 n) {
   o.b = texture(amProbeMap, uvw + vec3(0.0, 0.0, 2.0 * slab));
   return o;
 }
-// Irradiance / pi in scene units (not exposed yet).
-vec3 amProbeEval(AmProbe o, vec3 n) { vec4 b = vec4(1.0, n); return max(vec3(dot(o.r, b), dot(o.g, b), dot(o.b, b)), 0.0); }
+// Irradiance / pi in scene units (not exposed yet). The plain sum L0 + dot(L1, n) turns negative next to a patch of sunlight, which leaves black
+// stains on the wall around it. This curve has the same mean and the same direction and stays above zero (after Geomerics, 2010).
+vec3 amProbeEval(AmProbe o, vec3 n) {
+  vec3 l0 = max(vec3(o.r.x, o.g.x, o.b.x), 0.0), len = vec3(length(o.r.yzw), length(o.g.yzw), length(o.b.yzw));
+  vec3 k = min(len * 0.5 / max(l0, 1e-6), 1.0);
+  vec3 q = clamp(0.5 + 0.5 * vec3(dot(o.r.yzw, n), dot(o.g.yzw, n), dot(o.b.yzw, n)) / max(len, 1e-6), 0.0, 1.0);
+  return l0 * ((1.0 - k) / (1.0 + k) + 4.0 * k * pow(q, 1.0 + 2.0 * k));
+}
 `;
 
 export const LIGHT_LOOP_GLSL = /* glsl */ `

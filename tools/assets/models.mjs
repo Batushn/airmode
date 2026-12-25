@@ -1,17 +1,18 @@
 // Models: Poly Haven glTF -> one glb per catalog id with LODs, collision mesh, KTX2 textures and meshopt compression.
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join as path } from 'node:path';
 import { Document, Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRMaterialsEmissiveStrength, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './catalog.mjs';
-import { api, credit, download, encodeBasis, halve, hashOf, kb, OUT, pool, readPixels, readState, srgb8, toLinear, withTemp, writeState } from './lib.mjs';
-import { bounds, collider, join, openness, rebakeNormals, simplify, thin, translate, tris, weld } from './mesh.mjs';
+import { api, credit, download, encodeBasis, halve, hashOf, kb, OUT, pool, readPixels, readState, SRC, srgb8, toLinear, writeState } from './lib.mjs';
+import { bounds, collider, join, mirror, openness, rebakeNormals, repairSeams, simplify, slab, thin, translate, tris, weld } from './mesh.mjs';
 import { GROUPS, SPECS } from './model-specs.mjs';
 import { fetchModel } from './source-model.mjs';
 
-const VERSION = 1;
+const VERSION = 3;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
 export const modelJobs = () => Object.entries(MODELS).flatMap(([group, ids]) => ids.map((id) => {
@@ -79,7 +80,8 @@ function buildLods(parts, spec, leafy) {
   const b = bounds(parts.map((p) => p.mesh)), size = Math.hypot(...b.max.map((v, i) => v - b.min[i])), radius = size / 2, meshes = parts.map((p) => p.mesh);
   const total = (l) => l.reduce((n, m) => n + tris(m), 0);
   const wrap = (r) => r.parts.map((m, i) => ({ material: parts[i].material, mesh: m })).filter((p) => p.mesh.idx.length);
-  const first = simplify(meshes, spec.tris, { minError: size * 2e-4, permissive: spec.foliage });
+  const first = simplify(meshes, spec.tris, { minError: size * 2e-4, permissive: spec.foliage || spec.permissive });
+  if (spec.permissive) first.parts = first.parts.map((m, k) => repairSeams(m, meshes[k]));
   const lods = [{ parts: wrap(first), distance: 0, error: first.error }];
   const leaf = parts.map((p) => leafy(p.material));
   let last = total(first.parts);
@@ -89,11 +91,14 @@ function buildLods(parts, spec, leafy) {
     if (last <= 60 || target > last * 0.8) return;
     const from = spec.foliage ? first.parts.map((m, k) => (leaf[k] ? thin(m, ratio ** 0.8) : m)) : first.parts;
     let r = simplify(from, target, { maxError: size * 0.12, permissive: spec.foliage });
-    if (total(r.parts) > target * 1.4) r = simplify(from, target, { maxError: size * 0.12, permissive: true, normals: 0.1 });
+    if (total(r.parts) > target * 1.4) {
+      r = simplify(from, target, { maxError: size * 0.12, permissive: true, normals: 0.1 });
+      if (!spec.foliage) r.parts = r.parts.map((m, k) => (tris(m) ? repairSeams(m, meshes[k]) : m));
+    }
     const n = total(r.parts);
     if (n > last * 0.8 || !n) return;
     const near = [2.5 * radius + 3, 6 * radius + 9, 14 * radius + 22][i] ?? 0;
-    const pixels = spec.foliage ? near * 1.6 : Math.min((first.error + r.error) * 480, size * 45 + 60);
+    const pixels = spec.foliage ? near * 1.6 : Math.min((first.error + r.error) * 480, near * 2.5);
     lods.push({ parts: wrap(r), distance: Math.max(near, pixels, (lods.at(-1).distance || 0) * 1.6), error: r.error });
     last = n;
   });
@@ -117,11 +122,14 @@ function textureBuilder(id, dir, spec, doc) {
     if (!e) throw new Error(`${id}: no map "${key}"`);
     return download(e, `models/${id}/${src}/textures/${e.url.split('/').pop()}`);
   };
-  const texture = (name, levels, o) => withTemp(async (tmp) => {
-    const f = path(tmp, 't.ktx2');
-    await encodeBasis(levels, { ...o, out: f });
+  // Encoding takes most of the time, so its results are kept: changes of the geometry rebuild in a second.
+  const texture = async (name, levels, o) => {
+    const hash = createHash('sha1').update(JSON.stringify(o));
+    for (const l of levels) hash.update(l.data);
+    const f = path(SRC, 'encoded', `${hash.digest('hex')}.ktx2`);
+    if (!existsSync(f)) await encodeBasis(levels, { ...o, out: f });
     return doc.createTexture(name).setMimeType('image/ktx2').setImage(new Uint8Array(readFileSync(f)));
-  });
+  };
 
   const albedo = (uri, cut, veil = false) => once(`a|${uri}|${cut}`, async () => {
     const n = res[0], ch = cut ? 4 : 3, rgb = await readPixels(await file(uri), n, 3), alpha = cut ? await readPixels(await mapFile(cut), n, 1) : NONE;
@@ -220,10 +228,20 @@ async function build({ id, group, spec }, key) {
   for (const m of modules) {
     m.spec = { ...spec, ...m };
     const byMaterial = new Map();
-    for (const r of source.roots) if (m.nodes.includes(r.name)) for (const p of r.parts) if (!dropped(p.material)) (byMaterial.get(p.material) ?? byMaterial.set(p.material, []).get(p.material)).push(p.mesh);
+    for (const n of m.nodes) {
+      const { node, move, flip } = typeof n === 'string' ? { node: n } : n, r = source.roots.find((q) => q.name === node);
+      if (!r) throw new Error(`module ${m.id}: no node ${node}`);
+      for (const p of r.parts) {
+        if (dropped(p.material)) continue;
+        let g = move ? translate(p.mesh, move) : p.mesh;
+        if (flip !== undefined) g = mirror(g, flip);
+        if (m.slab) g = slab(g, ...m.slab);
+        (byMaterial.get(p.material) ?? byMaterial.set(p.material, []).get(p.material)).push(g);
+      }
+    }
     let parts = [...byMaterial].map(([material, list]) => ({ material, mesh: weld(join(list)) }));
     const box = bounds(parts.map((p) => p.mesh));
-    const o = m.pivot ? facadePivot(m.pivot, box, wallOf(m.pivot.suffix)) : m.spec.origin === 'keep' ? [0, 0, 0] : pivot(m.spec.origin, box);
+    const o = m.pivot ? facadePivot(m.pivot, box, wallOf(m.pivot.suffix)) : m.at ?? (m.spec.origin === 'keep' ? [0, 0, 0] : pivot(m.spec.origin, box));
     parts = parts.map((p) => ({ ...p, mesh: translate(p.mesh, o.map((v) => -v)) }));
     m.high = parts;
     Object.assign(m, buildLods(parts, m.spec, leafy));
@@ -306,6 +324,8 @@ async function build({ id, group, spec }, key) {
     };
   }
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: spec.bake || spec.foliage ? 8 : 10, quantizeTexcoord: 12, cleanup: false }));
+  // Quantisation leaves the float originals behind, which nothing uses any more.
+  for (const a of doc.getRoot().listAccessors()) if (a.listParents().every((p) => p.propertyType === 'Root' || p.propertyType === 'Buffer')) a.dispose();
   const glb = await io.writeBinary(doc), out = `models/${id}.glb`;
   writeFileSync(path(OUT, out), glb);
   const textures = doc.getRoot().listTextures().reduce((n, t) => n + t.getImage().byteLength, 0);
@@ -316,7 +336,7 @@ async function build({ id, group, spec }, key) {
 
 export async function buildModels(only, { force, jobs = 1 } = {}) {
   await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
-  (await import('node:fs')).mkdirSync(path(OUT, 'models'), { recursive: true });
+  mkdirSync(path(OUT, 'models'), { recursive: true });
   const list = modelJobs().filter((j) => !only || only.has(j.id) || only.has(j.group));
   let done = 0;
   await pool(list, jobs, async (job) => {
@@ -330,4 +350,3 @@ export async function buildModels(only, { force, jobs = 1 } = {}) {
     } catch (e) { console.error(`${job.id}: ${e.stack}`); process.exitCode = 1; }
   });
 }
-export const modelFileSize = (id) => statSync(path(OUT, `models/${id}.glb`)).size;

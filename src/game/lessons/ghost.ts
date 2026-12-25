@@ -61,8 +61,10 @@ export function flyLesson(def: LessonDef, o: DemoOptions = {}): DemoFlight {
       close(); epoch = runner.epoch; step = runner.index; idle = 0;
       f.update(craft.state, pilot.out, 0);
       if (o.pilot) pilot.configure(o.pilot);
-      const air = runner.phase === 'ready' || runner.phase === 'card' || (f.agl > 0.3 && !f.contact);
-      pilot.run([...(air && !pilot.out.arm ? [{ do: 'arm' as const }] : []), ...(!air && runner.step.demo === undefined && !['arm', 'sticks', 'ack'].includes(runner.step.goal.type) ? [{ do: 'arm' as const }, { do: 'climb' as const, to: f.y + 2.2 }] : []), ...stepProgram(runner.step, f, o.courses, o.spots)]);
+      const air = runner.phase === 'ready' || runner.phase === 'card' || (f.y - (o.ground?.(f.x, f.z) ?? 0) > 0.3 && !f.contact);
+      // In the air the waiting phase arms; on the ground the pilot does it, and takes off unless the demo wants something else
+      const hands = ['arm', 'sticks', 'ack'].includes(runner.step.goal.type);
+      pilot.run([...(!air && !hands && !f.armed ? [{ do: 'arm' as const }] : []), ...(!air && !hands && runner.step.demo === undefined ? [{ do: 'climb' as const, to: f.y + 2.2 }] : []), ...stepProgram(runner.step, f, o.courses, o.spots)]);
     }
     const waiting = runner.phase === 'ready' || runner.phase === 'card', out = waiting ? pilot.out : pilot.update(f, dt);
     if (pilot.done) { idle += dt; if (idle > 2.5 && runner.phase === 'fly') { idle = 0; pilot.run(stepProgram(runner.step, f, o.courses, o.spots)); } } else idle = 0;

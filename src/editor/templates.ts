@@ -70,7 +70,7 @@ export const TEMPLATES: Template[] = [
     id: 'canyon', name: L('Canyon', 'Kanyon'), text: L('Red rock with a winding floor. Fly low, dive from the rim.', 'Kıvrılan tabanıyla kızıl kayalar. Alçaktan uç, kenardan dal.'), category: 'freestyle',
     make: (author) => base(author, {
       name: L('My canyon', 'Kanyonum'), category: 'freestyle', difficulty: 3, tags: ['canyon', 'dry'],
-      env: { sky: 'desert', fog: { density: 0.0004, height_falloff: 0.004 }, wind: { x: 3, z: -1, turbulence: 0.4, gust: 2 }, ambience: ['wind'], grade: { temperature: 0.08 } },
+      env: { sky: 'clear_morning', fog: { density: 0.0004, height_falloff: 0.004 }, wind: { x: 3, z: -1, turbulence: 0.4, gust: 2 }, ambience: ['wind'], grade: { temperature: 0.08 } },
       terrain: {
         size: 600, resolution: 513, horizon: 'mountains',
         ops: [
@@ -78,10 +78,10 @@ export const TEMPLATES: Template[] = [
           { op: 'canyon', path: [[-300, 120], [-180, 60], [-90, 90], [0, 0], [70, -80], [180, -60], [300, -140]], width: 95, depth: 44, wall: 0.75, floor_width: 34, noise: 0.45 },
           { op: 'erode', iterations: 50, strength: 0.6, seed: 3 },
         ],
-        layers: [{ texture: 'red_laterite_soil_stones', material: 'dirt' }, { texture: 'red_sandstone_wall', slope: [28, 40, 90, 91], material: 'rock', noise: 0.4 }, { texture: 'dry_ground_rocks', mask: 'flow', material: 'dirt', noise: 0.4 }, ...PAINT.slice(0, 2)],
+        layers: [{ texture: 'dry_ground_rocks', tint: '#ffd9bd', material: 'dirt' }, { texture: 'red_laterite_soil_stones', mask: 'noise', noise: 0.6, material: 'dirt' }, { texture: 'cliff_side', slope: [31, 40, 90, 91], scale: 9, tint: '#ffc8a6', material: 'rock', noise: 0.5 }, ...PAINT.slice(0, 2)],
       },
       scatter: scatters({ items: mix(['bush_dry', 5], ['tree_dead', 1], ['tree_acacia', 1]), count: 260, seed: 9, slope_max: 22, min_distance: 3, cluster: 0.4, scale: [0.7, 1.2] }),
-      spawns: [{ pos: [0, 0.1, 0], yaw: 40, snap: true }], bounds: { radius: 290, ceiling: 180 },
+      spawns: [{ pos: [0, 0.1, 0], yaw: -43, snap: true }], bounds: { radius: 290, ceiling: 180 },
     }),
   },
   {
@@ -119,7 +119,7 @@ export const TEMPLATES: Template[] = [
       for (const [x, z, yaw] of [[-5, -36, 180], [5, 26, 0], [-5, 44, 180], [24, -5, 90], [-28, 5, 270], [5, -64, 0]] as const) k.put(['car', 'van'], [x, 0.02, z], yaw, { seed: Math.abs(x + z) }, { snap: true });
       return base(author, {
         name: L('My city', 'Şehrim'), category: 'freestyle', difficulty: 3, tags: ['city'], objects: k.objects,
-        env: { sky: 'golden_hour', fog: { density: 0.0009, height_falloff: 0.01 }, wind: { x: 2, z: 0, turbulence: 0.5, gust: 2 }, ambience: ['city'] },
+        env: { sky: 'golden_hour', sky_rotation: 326, fog: { density: 0.0009, height_falloff: 0.01 }, wind: { x: 2, z: 0, turbulence: 0.5, gust: 2 }, ambience: ['city'] },
         terrain: {
           size: 260, resolution: 257, horizon: 'city', ops: [{ op: 'flat', height: 0 }],
           layers: [{ texture: 'concrete_pavers', material: 'concrete' }, { texture: 'leafy_grass', mask: 'paint0', material: 'grass', grass: 0.9 }, { texture: 'asphalt_02', mask: 'paint1', material: 'asphalt' }, { texture: 'gravel_ground_01', mask: 'paint2', material: 'dirt' }],
@@ -132,16 +132,18 @@ export const TEMPLATES: Template[] = [
     id: 'stadium', name: L('Night stadium', 'Gece stadyumu'), text: L('Dark sky, floodlights and LED gates.', 'Karanlık gökyüzü, projektörler ve LED kapılar.'), category: 'race',
     make: (author) => {
       const k = new Kit();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put(['floodlight_mast', 'flood_mast', 'floodlight', 'light_mast', 'light_tower'], [sx * 52, 0, sz * 34], (Math.atan2(sx * 52, sz * 34) * 180) / Math.PI, undefined, { snap: true });
-      for (const [x, z, yaw] of [[0, -46, 180], [0, 46, 0], [-64, 0, 270], [64, 0, 90]] as const) k.put(['grandstand', 'tribune', 'stand', 'bleachers'], [x, 0, z], yaw, undefined, { snap: true });
+      // Masts shine along their -Z side, stands look to their +Z side
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.put('floodlight_mast', [sx * 40, 0, sz * 32], Math.round((Math.atan2(sx * 40, sz * 32) * 180) / Math.PI), { height: 20, lamps: 14 }, { snap: true });
+      for (const [x, z, yaw] of [[0, -50, 0], [0, 50, 180], [-62, 0, 90], [62, 0, 270]] as const) k.put('grandstand', [x, 0, z], yaw, { lit: 1, sections: z ? 4 : 3 }, { snap: true });
+      k.put('scoreboard', [-34, 0, -39], 35, { width: 8, height: 4 }, { snap: true });
       return base(author, {
         name: L('Night race', 'Gece yarışı'), category: 'race', difficulty: 3, tags: ['night', 'led'], objects: k.objects,
-        env: { sky: 'night', exposure: 0.4, fog: { density: 0.0022, height_falloff: 0.02 }, bloom: 1.2, wind: { x: 0.5, z: 0, turbulence: 0.1, gust: 0.4 }, ambience: ['night', 'crowd'] },
+        env: { sky: 'night', exposure: 0.9, fog: { density: 0.0022, height_falloff: 0.02 }, bloom: 1.2, wind: { x: 0.5, z: 0, turbulence: 0.1, gust: 0.4 }, ambience: ['night', 'crowd'] },
         terrain: {
           size: 200, resolution: 129, horizon: 'city', ops: [{ op: 'flat', height: 0 }], grass: { density: 0.5, height: 0.05 },
           layers: [{ texture: 'leafy_grass', material: 'grass', grass: 0.7 }, { texture: 'rubberized_track', mask: 'paint0', material: 'asphalt' }, ...PAINT.slice(1)],
         },
-        spawns: [{ pos: [0, 0.1, 20], yaw: 0, snap: true }], bounds: { radius: 95, ceiling: 60 },
+        spawns: [{ pos: [0, 0.1, 6], yaw: 0, snap: true }], bounds: { radius: 95, ceiling: 60 },
       });
     },
   },
@@ -149,10 +151,13 @@ export const TEMPLATES: Template[] = [
     id: 'whoop', name: L('Whoop house', 'Whoop evi'), text: L('A living room for tiny drones. Every gap counts.', 'Minik dronlar için bir oturma odası. Her aralık önemli.'), category: 'indoor',
     make: (author) => {
       const k = new Kit();
+      // Two rooms with an arch between them. The kitchen is turned around: its open side meets the wall of the living room.
+      k.put(['living_room', 'room'], [0, 0, 0], 0, { w: 6, d: 4.8, wall_s: 'arch', wall_s_at: -0.9, lit: 0.5 });
+      k.put(['kitchen', 'room'], [0.6, 0, 4.42], 180, { w: 4.8, d: 3.8, wall_n: 'solid', wall_s: 'none', lit: 0.6 });
       return base(author, {
-        name: L('Living room GP', 'Oturma odası GP'), category: 'indoor', scale: 'whoop', difficulty: 2, tags: ['whoop'], drone: 'whoop65', objects: k.objects,
+        name: L('Living room GP', 'Oturma odası GP'), category: 'indoor', scale: 'whoop', difficulty: 2, tags: ['whoop'], drone: 'whoop-65', objects: k.objects,
         env: { sky: 'indoor_day', wind: { x: 0, z: 0, turbulence: 0, gust: 0 }, ambience: ['indoor'] },
-        spawns: [{ pos: [0, 0.05, 2.4], yaw: 0 }], bounds: { radius: 10, ceiling: 6 },
+        spawns: [{ pos: [0.9, 0.05, 1.7], yaw: 0 }], bounds: { radius: 10, ceiling: 6 },
       });
     },
   },

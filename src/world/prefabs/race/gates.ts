@@ -506,7 +506,8 @@ function tower(k: Kit, H: number, pr: Print) {
       k.rod(m, [sx * (x + side - 0.03), H, sz * (x + side - 0.03)], [sx * (x + 0.035), H - 0.5, sz * (x + 0.035)], r * 0.7, 8);
       if (H > 3) { k.rod(m, [sx * (x + 0.035), H * 0.45, sz * (x + 0.035)], [sx * (x + H * 0.16), 0.02, sz * (x + H * 0.16)], r * 0.8, 8); if (k.detail < 2) { k.box(m, [0.18, 0.01, 0.18], [sx * (x + H * 0.16), 0.005, sz * (x + H * 0.16)], 0.002); sandbag(k, [sx * (x + H * 0.16), 0.01, sz * (x + H * 0.16)], sx * sz * 45); } }
     }
-    for (let y = 1.9; y < H - 0.4; y += 1.52) for (const s of [-1, 1]) { k.rod(m, [-x - 0.035, y, s * (x + 0.035)], [x + 0.035, y, s * (x + 0.035)], r * 0.8, 8); k.rod(m, [s * (x + 0.035), y, -x - 0.035], [s * (x + 0.035), y, x + 0.035], r * 0.8, 8); }
+    // the rungs sit between the printed chevrons and below the logo, see wallMaterial
+    for (let y = H - 1.37; y > exit + 0.1; y -= 1.4) for (const s of [-1, 1]) { k.rod(m, [-x - 0.035, y, s * (x + 0.035)], [x + 0.035, y, s * (x + 0.035)], r * 0.8, 8); k.rod(m, [s * (x + 0.035), y, -x - 0.035], [s * (x + 0.035), y, x + 0.035], r * 0.8, 8); }
   }, 20, 70);
   k.opening([0, H, 0], [w, w], [-90, 0, 0]);
   k.opening([0, exit / 2, x], [w, exit], [0, 180, 0]);

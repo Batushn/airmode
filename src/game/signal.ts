@@ -135,6 +135,6 @@ export class SignalModel {
     this.lq += (lq - this.lq) * ease(dt, 0.15);
     if (this.lq < 3) this.lost += dt; else this.lost = 0;
   }
-  /** Radio silence long enough for the receiver to declare failsafe. */
-  get failsafe(): boolean { return this.lost > 0.4; }
+  /** No packets arrive. The flight controller holds, levels and then stops the motors by itself, with Betaflight's timing. */
+  get failsafe(): boolean { return this.lost > 0; }
 }

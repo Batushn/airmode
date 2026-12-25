@@ -10,6 +10,7 @@ import { clamp, Flight, StickMeter } from './flight';
 import { FAILS, GatesGoal, makeGoal, Metrics, VIOLATIONS, type FailId, type GoalEnv, type GoalState } from './goals';
 import type { LabResult } from './lab';
 import { attitudeQuat, headingQuat } from './model';
+import { stepMarkers } from './marks';
 import { criterionText, formatMetric } from './stars';
 import { FAIL_TIPS, Rolling, Tipster, tipText, type TipContext } from './tips';
 import type { Criterion, GateSpec, LessonDef, MarkerDef, MetricId, StartPose, StepDef, StickAnim } from './types';
@@ -40,7 +41,8 @@ export interface LessonHost {
 
 export type LessonPhase = 'card' | 'ready' | 'fly' | 'praise' | 'fail' | 'done';
 export interface CriterionResult { star: 2 | 3; text: L10n; value: string; ok: boolean }
-export interface LessonResult { id: string; stars: 1 | 2 | 3; score: number; time: number; resets: number; criteria: CriterionResult[]; tips: L10n[]; metrics: Partial<Record<MetricId, number>> }
+/** No star when every step was skipped, one when some were. */
+export interface LessonResult { id: string; stars: 0 | 1 | 2 | 3; skipped: number; score: number; time: number; resets: number; criteria: CriterionResult[]; tips: L10n[]; metrics: Partial<Record<MetricId, number>> }
 export interface LabEntry { step: string; tag: L10n; tune: TuneParams; result: LabResult }
 
 /** Snapshot for the overlay, replaced about ten times per second. */
@@ -118,11 +120,11 @@ export class LessonRunner {
     this.tipCtx = { f: this.flight, r: this.rolling, goal: null as unknown as GoalState, type: 'hold', mode: 0, violated: 0, gateU: 0, gateV: 0, passes: 0, near: null };
   }
   get step(): StepDef { return this.def.steps[this.index]; }
-  get markers(): MarkerDef[] { return this.step?.markers ?? []; }
+  get markers(): MarkerDef[] { return this.step ? stepMarkers(this.step, this.host.spots) : []; }
   get mode(): number { return this.step.mode ?? this.def.mode ?? 0; }
 
   start(): void {
-    this.index = 0; this.time = 0; this.resets = 0; this.assist = 0; this.result = null; this.lab.length = 0; this.airT = 0;
+    this.index = 0; this.time = 0; this.resets = 0; this.assist = 0; this.skipped = 0; this.result = null; this.lab.length = 0; this.airT = 0;
     this.meter.reset(); this.metrics.reset(); this.tips.reset(true); this.rolling.reset(); this.flight.reset();
     this.place(this.step.start ?? this.def.start);
     this.enter();
@@ -135,8 +137,9 @@ export class LessonRunner {
     if (this.phase === 'fly') { this.resets++; this.failsHere++; this.attempt++; }
     this.restart();
   }
-  /** Leaves the step behind without a star penalty beyond the first star. Nobody gets stuck. */
-  skip(): void { if (this.phase === 'done') return; this.metrics.set('assist', 2); this.assist = 2; this.advance(); }
+  /** Leaves the step behind. Nobody gets stuck, but the second and third star are for lessons that were flown completely. */
+  skip(): void { if (this.phase === 'done') return; if (this.step.goal.type !== 'ack') this.skipped++; this.advance(); }
+  private skipped = 0;
 
   private get airStart(): boolean { return (this.step.start ?? this.def.start).air ?? false; }
 
@@ -148,8 +151,8 @@ export class LessonRunner {
     if (this.host.setTune) this.host.setTune(s.tune ?? null);
     this.saved = this.metrics.snapshot();
     this.fresh();
-    // The first card and cards that move the drone wait for the pilot; the others fly on
-    this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.index === 0 || s.start || s.tune ? 'card' : 'fly');
+    // The first card and cards that move the drone wait for the pilot, also when the step before was skipped without flying; the others fly on
+    this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.placed || s.start || s.tune ? 'card' : 'fly');
     if (!this.opts.silent) bus.emit('lesson:step', { index: this.index, done: false });
   }
   private fresh(): void {
@@ -269,18 +272,19 @@ export class LessonRunner {
   private finish(): void {
     const m = this.metrics;
     m.set('time', this.time); m.set('resets', this.resets); m.set('assist', this.assist); m.set('smooth', this.meter.score);
-    const { stars, criteria } = judge(this.def, m);
+    const { stars: earned, criteria } = judge(this.def, m), tasks = this.def.steps.filter((s) => s.goal.type !== 'ack').length, { skipped } = this;
+    const stars = skipped >= tasks ? 0 : skipped ? 1 : earned;
     const worst = Object.entries(this.tips.counts).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => tipText(id)).filter((x): x is L10n => !!x);
     const metrics: LessonResult['metrics'] = {};
     for (const c of [...this.def.two, ...this.def.three]) metrics[c.m] = m.get(c.m);
-    this.result = { id: this.def.id, stars, score: scoreOf(this.def, m, stars), time: this.time, resets: this.resets, criteria, tips: worst, metrics };
+    this.result = { id: this.def.id, stars, skipped, score: stars ? scoreOf(this.def, m, stars) : 0, time: this.time, resets: this.resets, criteria, tips: worst, metrics };
     this.host.setTune?.(null);
     this.host.setSlowmo?.(1);
     this.setPhase('done');
     if (this.opts.silent) return;
     lessonHud.value = this.hud();
     bus.emit('lesson:done', { stars });
-    void setProgress(this.def.id, stars, this.result.score);
+    if (stars) void setProgress(this.def.id, stars, this.result.score);
   }
   /** Call when the session ends. */
   dispose(): void { this.host.setTune?.(null); this.host.setSlowmo?.(1); this.host.sim.input[I.frozen] = 0; if (!this.opts.silent) lessonHud.value = null; }
@@ -290,8 +294,10 @@ export class LessonRunner {
     let message: L10n | null = null, level: LessonHud['level'] = 'info';
     if (this.phase === 'fail' && this.fail) { message = FAILS[this.fail]; level = 'fail'; }
     else if (this.phase === 'praise') { message = PRAISES[(this.index + this.resets) % PRAISES.length]; level = 'good'; }
-    else if (this.phase === 'ready') message = f.armed ? L('Give some throttle to take over', 'Devralmak için biraz gaz ver') : L('Throttle to zero, then arm', 'Gazı sıfırla, sonra arm et');
+    // Arming is explained by the prompt of the game, in the words of the controller that is used
+    else if (this.phase === 'ready') message = f.armed ? L('Give some throttle to take over', 'Devralmak için biraz gaz ver') : null;
     else if (g.note) message = g.note;
+    else if (!f.armed && !['arm', 'sticks', 'ack', 'land'].includes(s.goal.type)) message = null;
     else if (g.violation && this.violated > 0.35) { message = VIOLATIONS[g.violation]; level = 'warn'; }
     return {
       id: this.def.id, title: this.def.title, phase: this.phase, step: this.index, steps: this.def.steps.length, stepTitle: s.title, text: s.text, focus: s.focus, sticks: s.sticks,

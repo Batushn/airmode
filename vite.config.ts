@@ -2,6 +2,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
+import { offline } from './tools/offline';
 
 const TYPES: Record<string, string> = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.js': 'text/javascript', '.svg': 'image/svg+xml',
@@ -33,7 +34,7 @@ function livePublic(): Plugin {
 // Relative base: the same build works on GitHub Pages (/airmode/), on a custom domain and from a local folder.
 export default defineConfig({
   base: './',
-  plugins: [preact(), livePublic()],
+  plugins: [preact(), livePublic(), offline()],
   server: { port: 5199, strictPort: true, hmr: false, watch: { ignored: ['**/sim/**', '**/.cache/**', '**/public/**', '**/assets-src/**'] } },
   worker: { format: 'es' },
   build: {

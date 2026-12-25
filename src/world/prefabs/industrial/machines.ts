@@ -1,7 +1,7 @@
 // Construction and yard machines. All of them stand on y = 0 and look along -z.
 import { clamp, DEG, type Kit, type P2, type P3 } from './kit';
 import { bool, color, num, prefab, seed, wear } from './define';
-import { bent, railing, TEX, WARM } from './parts';
+import { bent, grit, pine, railing, TEX, WARM } from './parts';
 import { cylinder, lamp, track, wheel, windscreen } from './vehicle';
 
 const DARK = '#2b2e31';
@@ -21,7 +21,7 @@ const web = (k: Kit, pts: P2[], t: number): void => { k.at(0, 0, 0, () => k.poly
 
 const excavator = prefab({
   id: 'excavator', en: 'Excavator', tr: 'Ekskavatör', cat: 'vehicle', tags: ['construction', 'quarry'],
-  params: [num('swing', 'Swing (deg)', 'Kule dönüşü (derece)', 20, -180, 180, 5), num('boom', 'Boom (deg)', 'Bom (derece)', 42, 10, 65), num('stick', 'Stick (deg)', 'Kol (derece)', 95, 45, 140), num('curl', 'Bucket (deg)', 'Kova (derece)', 40, -30, 110), num('size', 'Size', 'Boyut', 1, 0.6, 2.2, 0.05), color('color', 'Colour', 'Renk', '#d99a1c'), wear(0.25), seed(1)],
+  params: [num('swing', 'Swing (deg)', 'Kule dönüşü (derece)', 20, -180, 180, 5), num('boom', 'Boom (deg)', 'Bom (derece)', 42, 10, 65), num('stick', 'Stick (deg)', 'Kol (derece)', 95, 45, 140), num('curl', 'Bucket (deg)', 'Kova (derece)', 40, -30, 110), num('size', 'Size', 'Boyut', 1, 0.6, 2.2, 0.05), color('color', 'Colour', 'Renk', '#d0860a'), wear(0.25), seed(1)],
   build(k, p) {
     const css = p.s('color'), w = p.n('wear'), S = p.n('size');
     k.solid = 'metal';
@@ -57,7 +57,7 @@ const excavator = prefab({
 
 const loader = prefab({
   id: 'wheel_loader', en: 'Wheel loader', tr: 'Lastikli yükleyici', cat: 'vehicle', tags: ['construction', 'quarry'],
-  params: [num('lift', 'Arm (deg)', 'Kol açısı (derece)', -20, -38, 40), num('tilt', 'Bucket (deg)', 'Kova (derece)', 20, -50, 50), num('steer', 'Articulation (deg)', 'Belden kırma (derece)', 0, -35, 35), bool('load', 'Loaded', 'Dolu', true), num('size', 'Size', 'Boyut', 1, 0.6, 2, 0.05), color('color', 'Colour', 'Renk', '#dba11f'), wear(0.25), seed(1)],
+  params: [num('lift', 'Arm (deg)', 'Kol açısı (derece)', -20, -38, 40), num('tilt', 'Bucket (deg)', 'Kova (derece)', 20, -50, 50), num('steer', 'Articulation (deg)', 'Belden kırma (derece)', 0, -35, 35), bool('load', 'Loaded', 'Dolu', true), num('size', 'Size', 'Boyut', 1, 0.6, 2, 0.05), color('color', 'Colour', 'Renk', '#d18a0c'), wear(0.25), seed(1)],
   tex: [...TEX.gravel],
   build(k, p) {
     const css = p.s('color'), w = p.n('wear'), a = p.n('lift');
@@ -79,7 +79,7 @@ const loader = prefab({
           const we = w + 0.15, W = 2.75, pr: P2[] = [[0.12, 0.82], [0.02, 0.45], [0.06, 0.05], [0.28, -0.2], [0.62, -0.28], [1.25, -0.28]];
           k.steel(css, we); for (let i = 0; i < 5; i++) k.steel(i > 2 ? '#7a736b' : css, i > 2 ? 0.5 : we).beam([0, pr[i][1], -pr[i][0]], [0, pr[i + 1][1], -pr[i + 1][0]], W, 0.035, { up: [0, pr[i + 1][0] - pr[i][0], pr[i + 1][1] - pr[i][1]] });
           for (const s of [-1, 1]) k.at(s * W / 2, 0, 0, () => k.steel(css, we).poly([...pr, [0.85, 0.12], [0.35, 0.72]], [], 0.035), 90); k.steel('#7a746c', 0.4); for (let i = 0; i < 8; i++) k.box(-W / 2 + (i + 0.5) * W / 8, -0.27, -1.32, 0.12, 0.05, 0.24, { bevel: 0.012 });
-          if (p.b('load')) k.hit('dirt', () => k.tex('gravel_floor', { variation: 0.4 }, 0.8).grid(14, 7, (u, v) => { const n = Math.sin(u * 19) * Math.sin(v * 13 + u * 5) * 0.03; return [(u - 0.5) * W * 0.97, 0.05 + Math.sin(u * Math.PI) ** 0.6 * Math.sin((0.12 + v * 0.8) * Math.PI) * 0.62 + n - (1 - Math.sin(u * Math.PI)) * 0.1 , -(1.12 - v * 1.0)]; }));
+          if (p.b('load')) k.hit('dirt', () => grit(k, 0.8).grid(14, 7, (u, v) => { const n = Math.sin(u * 19) * Math.sin(v * 13 + u * 5) * 0.03; return [(u - 0.5) * W * 0.97, 0.05 + Math.sin(u * Math.PI) ** 0.6 * Math.sin((0.12 + v * 0.8) * Math.PI) * 0.62 + n - (1 - Math.sin(u * Math.PI)) * 0.1 , -(1.12 - v * 1.0)]; }));
         }, 0, p.n('tilt'));
         lamp(k, -0.75, 1.95, -1.9, 0.22, 0.16, WARM, 0); lamp(k, 0.75, 1.95, -1.9, 0.22, 0.16, WARM, 0);
       }, p.n('steer'));
@@ -89,7 +89,7 @@ const loader = prefab({
 
 const dump = prefab({
   id: 'dump_truck', en: 'Quarry dump truck', tr: 'Damperli kaya kamyonu', cat: 'vehicle', tags: ['quarry', 'construction'],
-  params: [num('tip', 'Body raised (deg)', 'Damper açısı (derece)', 0, 0, 58), bool('load', 'Loaded', 'Dolu', true), num('size', 'Size', 'Boyut', 1, 0.6, 1.8, 0.05), color('color', 'Colour', 'Renk', '#d8a01e'), wear(0.3), seed(1)],
+  params: [num('tip', 'Body raised (deg)', 'Damper açısı (derece)', 0, 0, 58), bool('load', 'Loaded', 'Dolu', true), num('size', 'Size', 'Boyut', 1, 0.6, 1.8, 0.05), color('color', 'Colour', 'Renk', '#cf8a0e'), wear(0.3), seed(1)],
   tex: [...TEX.gravel, ...TEX.stone],
   build(k, p) {
     const css = p.s('color'), w = p.n('wear'), tip = p.n('tip');
@@ -110,13 +110,13 @@ const dump = prefab({
       k.at(0, 1.85, 2.75, () => {
         const we = w + 0.08, W0 = 3.3, z0 = -5.0, z1 = 0.9;
         k.steel(css, we);
-        k.profile([-W0 / 2, 0, 0], [W0 / 2, 0, 0], [[-z1, 0.35], [2.9, -0.02], [4.4, 0.35], [4.55, 1.75], [6.95, 1.85], [6.95, 1.95], [4.4, 1.86], [4.3, 0.42], [2.88, 0.1], [-z1, 0.47]].map(([a, b]): P2 => [a, b]), [0, 1, 0]);
-        for (const s of [-1, 1]) { k.at(s * (W0 / 2 + 0.04), 0, 0, () => k.steel(css, we).poly([[-z1, 0.35], [2.9, -0.02], [4.45, 0.35], [4.6, 1.86], [2.5, 1.86], [-z1, 1.35]], [], 0.08), 90); k.steel(css, we + 0.05); for (const f of [0.2, 1.3, 2.4, 3.5]) k.box(s * (W0 / 2 + 0.13), 0.95, -f, 0.12, 1.55, 0.16, { bevel: 0.02 }); k.beam([s * (W0 / 2 + 0.1), 1.36, z1], [s * (W0 / 2 + 0.1), 1.88, -2.5], 0.18, 0.14, { up: [0, 1, 0] }); k.box(s * (W0 / 2 + 0.1), 1.9, -3.55, 0.18, 0.14, 2.1); }
-        k.steel(css, we).box(0, 1.92, z0 - 0.95, W0 + 0.7, 0.1, 1.95, { bevel: 0.02 }); for (let i = -2; i <= 2; i++) k.box(i * 0.75, 1.82, z0 - 0.9, 0.12, 0.14, 1.9);
+        k.profile([W0 / 2, 0, 0], [-W0 / 2, 0, 0], [[-z1, 0.35], [2.9, -0.02], [4.4, 0.35], [4.55, 2.66], [6.95, 2.76], [6.95, 2.86], [4.4, 2.77], [4.3, 0.42], [2.88, 0.1], [-z1, 0.47]].map(([a, b]): P2 => [a, b]), [0, 1, 0]);
+        for (const s of [-1, 1]) { k.at(s * (W0 / 2 + 0.04), 0, 0, () => k.steel(css, we).poly([[-z1, 0.35], [2.9, -0.02], [4.45, 0.35], [4.6, 2.74], [4.1, 2.74], [3.1, 1.86], [2.5, 1.86], [-z1, 1.35]], [], 0.08), 90); k.steel(css, we + 0.05); for (const f of [0.2, 1.3, 2.4, 3.5]) k.box(s * (W0 / 2 + 0.13), 0.95, -f, 0.12, 1.55, 0.16, { bevel: 0.02 }); k.beam([s * (W0 / 2 + 0.1), 1.36, z1], [s * (W0 / 2 + 0.1), 1.88, -2.5], 0.18, 0.14, { up: [0, 1, 0] }); k.box(s * (W0 / 2 + 0.1), 1.9, -2.85, 0.18, 0.14, 0.8); k.beam([s * (W0 / 2 + 0.1), 1.9, -3.2], [s * (W0 / 2 + 0.1), 2.76, -4.15], 0.18, 0.14, { up: [0, 1, 0] }); }
+        k.steel(css, we).box(0, 2.83, z0 - 0.75, W0 + 0.7, 0.1, 2.35, { bevel: 0.02 }); for (let i = -2; i <= 2; i++) k.box(i * 0.75, 2.73, z0 - 0.9, 0.12, 0.14, 1.9);
         k.detail(120, () => { for (const s of [-1, 1]) k.at(s * (W0 / 2 + 0.085), 0, 0, () => k.decal('logo3', s * 1.85, 0.95, 1.9, 0.5, { tint: '#22282c' }), s * 90); });
-        if (p.b('load') && tip < 25) { k.hit('rock', () => k.tex('gravel_floor', { variation: 0.4 }, 0.82).grid(12, 14, (u, v) => { const e = Math.sin((0.06 + u * 0.88) * Math.PI), f = Math.sin((0.12 + v * 0.83) * Math.PI); return [(u - 0.5) * W0 * 0.98, 0.95 + 1.35 * e ** 0.7 * f + Math.sin(u * 23 + v * 9) * Math.cos(v * 27) * 0.05 - (1 - f) * 0.25, 0.75 - v * 5.0]; })); k.hit(null, () => { k.tex('rock_wall_08', { variation: 0.4 }, 0.85); for (let i = 0; i < 26; i++) { const u = k.r(0.15, 0.85), v = k.r(0.12, 0.85), s = k.r(0.18, 0.6); k.chunk((u - 0.5) * W0, 0.92 + 1.35 * Math.sin(u * Math.PI) ** 0.7 * Math.sin(v * Math.PI), 0.7 - v * 4.8, s, s * 0.7, s * 0.85, 0.35); } }); }
+        if (p.b('load') && tip < 25) { k.hit('rock', () => grit(k, 0.82).grid(12, 14, (u, v) => { const e = Math.sin((0.06 + u * 0.88) * Math.PI), f = Math.sin((0.12 + v * 0.83) * Math.PI); return [(u - 0.5) * W0 * 0.98, 0.95 + 1.35 * e ** 0.7 * f + Math.sin(u * 23 + v * 9) * Math.cos(v * 27) * 0.05 - (1 - f) * 0.25, 0.75 - v * 5.0]; })); k.hit(null, () => { k.tex('rock_wall_08', { variation: 0.4 }, 0.85); for (let i = 0; i < 26; i++) { const u = k.r(0.15, 0.85), v = k.r(0.12, 0.85), s = k.r(0.18, 0.6); k.chunk((u - 0.5) * W0, 0.92 + 1.35 * Math.sin(u * Math.PI) ** 0.7 * Math.sin(v * Math.PI), 0.7 - v * 4.8, s, s * 0.7, s * 0.85, 0.35); } }); }
       }, 0, -tip);
-      beacon(k, -1.1, 4.42, -2.6);
+      beacon(k, 1.95, 3.74, -3.9);
     }, 0, 0, 0, p.n('size'));
   },
 });
@@ -124,11 +124,11 @@ const dump = prefab({
 const forklift = prefab({
   id: 'forklift', en: 'Forklift', tr: 'Forklift', cat: 'vehicle', tags: ['warehouse', 'indoor'],
   params: [num('lift', 'Fork height (m)', 'Çatal yüksekliği (m)', 0.35, 0.05, 3.8, 0.05), bool('load', 'Pallet with boxes', 'Kolili palet', false), color('color', 'Colour', 'Renk', '#d0671c'), wear(0.15), seed(1)],
-  tex: [...TEX.plank],
+  tex: [...TEX.pine],
   build(k, p) {
     const css = p.s('color'), w = p.n('wear'), f = p.n('lift'), mast = Math.max(2.15, f * 0.55 + 1.3);
     k.solid = 'metal';
-    for (const s of [-1, 1]) { k.at(s * 0.46, 0.34, -0.72, () => wheel(k, 0.34, 0.24, '#d8d6cc')); k.at(s * 0.44, 0.27, 0.92, () => wheel(k, 0.27, 0.2, '#d8d6cc')); }
+    for (const s of [-1, 1]) { k.at(s * 0.46, 0.34, -0.72, () => wheel(k, 0.34, 0.24, '#d8d6cc', { lugs: 0 })); k.at(s * 0.44, 0.27, 0.92, () => wheel(k, 0.27, 0.2, '#d8d6cc', { lugs: 0 })); }
     k.steel(css, w); k.box(0, 0.42, 0.1, 1.06, 0.42, 1.5, { bevel: 0.06 }); k.box(0, 0.78, 0.42, 0.96, 0.4, 0.95, { bevel: 0.08 }); k.steel(DARK, w).box(0, 0.62, 1.12, 1.08, 0.85, 0.5, { bevel: 0.16 }); k.steel(css, w).box(0, 0.78, -0.62, 0.95, 0.55, 0.12, { bevel: 0.03 }); k.steel(DARK, 0.3).box(0, 0.6, -0.25, 0.98, 0.04, 0.62);
     k.matte('#17181a').box(0, 1.04, 0.36, 0.5, 0.13, 0.48, { bevel: 0.05 }); k.box(0, 1.34, 0.62, 0.48, 0.55, 0.12, { bevel: 0.05 }); k.hit(null, () => { k.cyl([0, 1.02, -0.5], [0, 1.18, -0.34], 0.025, 0.025, 6); k.tube(Array.from({ length: 13 }, (_, i): P3 => { const a = i / 12 * 6.2832; return [Math.cos(a) * 0.17, 1.19 + Math.sin(a) * 0.11, -0.34 + Math.sin(a) * 0.12]; }), 0.016, 6); });
     // Overhead guard
@@ -146,7 +146,7 @@ const forklift = prefab({
 /** Four-way pallet 1.2 x 0.8 m, long side along x, standing on y = 0. */
 export function pallet(k: Kit, sx = 1.2, sz = 0.8): void {
   const n = sz > 0.9 ? 7 : 5;
-  k.tex('wood_planks_grey', { variation: 0.3 }, k.r(0.85, 1));
+  pine(k, k.r(0.8, 1));
   for (const z of [-1, 0, 1]) { k.hit(null, () => { k.box(0, 0.011, z * (sz / 2 - 0.05), sx, 0.022, 0.1); for (const x of [-1, 0, 1]) k.box(x * (sx / 2 - 0.0725), 0.061, z * (sz / 2 - 0.05), 0.145, 0.078, 0.1); }); }
   k.hit(null, () => { for (const x of [-1, 0, 1]) k.box(x * (sx / 2 - 0.0725), 0.111, 0, 0.145, 0.022, sz); for (let i = 0; i < n; i++) k.box(0, 0.133, -sz / 2 + 0.05 + (i / (n - 1)) * (sz - 0.1), sx, 0.022, i % 2 ? 0.1 : 0.12); });
   k.cbox(0, 0.072, 0, sx, 0.144, sz, 'wood');
@@ -169,7 +169,7 @@ export function cartons(k: Kit, y0: number, w: number, d: number, layers: number
 }
 
 /** Cab and chassis of a heavy road truck, front axle at z = -2.6. */
-function chassis(k: Kit, css: string, w: number, axles: number[], len: number): void {
+export function chassis(k: Kit, css: string, w: number, axles: number[], len: number): void {
   k.steel(DARK, w); for (const s of [-1, 1]) k.box(s * 0.42, 0.92, len / 2 - 3.6, 0.1, 0.28, len, { bevel: 0.012 });
   for (const z of axles) { const dual = z > 0; for (const s of [-1, 1]) { if (dual) for (const q of [0.78, 1.1]) k.at(s * q, 0.52, z, () => wheel(k, 0.52, 0.28, '#d8d6cc')); else k.at(s * 1.06, 0.52, z, () => wheel(k, 0.52, 0.32, '#d8d6cc')); } k.steel(DARK, 0.4).cyl([-0.9, 0.52, z], [0.9, 0.52, z], 0.12, 0.12, 8); for (const s of [-1, 1]) { k.matte('#1b1c1e', 0.3); k.hit(null, () => k.at(s * (dual ? 0.95 : 1.06), 0.52, z, () => k.lathe([[0.64, -0.3], [0.64, 0.3]], 10, { a0: 0.05, a1: Math.PI - 0.05 }), 0, 0, -90)); } }
   k.at(0, 0.98, -3.05, () => {
@@ -193,7 +193,7 @@ const mixer = prefab({
     const a = 13, o: P3 = [0, 2.0, -1.35], L = 5.0;
     const prof: P2[] = [[0, 0], [0.5, 0.02], [0.72, 0.22], [1.16, 1.35], [1.2, 1.9], [1.17, 2.5], [0.62, 4.6], [0.56, L]];
     const turn = p.b('turning');
-    if (turn) { const base = k.world(...o); k.nodes.push({ animate: (t, out) => { const c = Math.cos(t * 0.9), s = Math.sin(t * 0.9), A = (90 - a) * DEG, ca = Math.cos(A), sa = Math.sin(A); out.set(c, -s, 0, 0, ca * s, ca * c, -sa, 0, sa * s, sa * c, ca, 0, 0, 0, 0, 1).setPosition(...base); } }); k.node = 0; }
+    if (turn) { const base = k.world(...o); k.nodes.push({ animate: (t, out) => { const c = Math.cos(t * 0.9), s = Math.sin(t * 0.9), A = -a * DEG, ca = Math.cos(A), sa = Math.sin(A); out.set(c, -s, 0, 0, ca * s, ca * c, -sa, 0, sa * s, sa * c, ca, 0, 0, 0, 0, 1).setPosition(...base); } }); k.node = 0; }
     // In the node frame the drum axis is local z after a quarter turn
     const body = () => k.at(0, 0, 0, () => { k.steel(dr, w).lathe(prof, 28, { solidSeg: 12 }); k.steel('#3a3835', 0.3).lathe([[0.55, L], [0.4, L - 0.5]], 24, { inside: true }); k.detail(120, () => { k.steel('#e2dfd4', w); for (let q = 0; q < 2; q++) { const R = (y: number) => { for (let i = 0; i < prof.length - 1; i++) if (y <= prof[i + 1][1]) { const f = (y - prof[i][1]) / (prof[i + 1][1] - prof[i][1]); return prof[i][0] + (prof[i + 1][0] - prof[i][0]) * f; } return 0.56; }; k.hit(null, () => k.grid(26, 1, (u, v) => { const y = 0.9 + u * 3.3, g = q * Math.PI + u * 5.2 + v * 0.34, r = R(y) + 0.008; return [Math.cos(g) * r, y, Math.sin(g) * r]; }, { back: true })); } }); k.steel('#8b8f90', 0.3).lathe([[0.66, 4.28], [0.76, 4.3], [0.76, 4.42], [0.64, 4.44]], 28); }, 0, turn ? 90 : 0);
     if (turn) { body(); k.node = undefined; } else k.at(...o, body, 0, 90 - a);
@@ -215,7 +215,7 @@ const smallMixer = prefab({
     k.at(0, 0.98, 0, () => {
       k.steel(css, w).lathe([[0, -0.36], [0.2, -0.35], [0.33, -0.2], [0.36, 0], [0.34, 0.12], [0.22, 0.42], [0.225, 0.44]], 20, { solidSeg: 10 }); k.steel('#8d8880', 0.4).lathe([[0.02, -0.33], [0.31, -0.19], [0.34, 0], [0.32, 0.11], [0.205, 0.42]], 20, { inside: true, solidSeg: 10 });
       k.steel('#3c4043', 0.5); k.hit(null, () => { k.lathe([[0.365, -0.03], [0.4, -0.025], [0.4, 0.025], [0.36, 0.03]], 24, { crease: 5 }); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.2832; k.at(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4, () => k.box(0, 0, 0, 0.025, 0.05, 0.04), -a / DEG); } });
-      k.detail(50, () => { k.matte('#a9a498', 0.2); for (let i = 0; i < 12; i++) { const a = k.r(0, 6.28), y = k.r(-0.1, 0.4); k.chunk(Math.cos(a) * (y < 0.12 ? 0.36 : 0.36 - (y - 0.12) * 0.45), y, Math.sin(a) * (y < 0.12 ? 0.36 : 0.36 - (y - 0.12) * 0.45), 0.09, 0.09, 0.05, 0.5); } });
+      k.detail(50, () => { k.matte('#a9a498', 0.2); for (let i = 0; i < 12; i++) { const a = k.r(0, 6.28), y = k.r(-0.1, 0.4); k.chunk(Math.cos(a) * (y < 0.12 ? 0.36 : 0.36 - (y - 0.12) * 0.45), y, Math.sin(a) * (y < 0.12 ? 0.36 : 0.36 - (y - 0.12) * 0.45), 0.045, 0.045, 0.02, 0.8); } });
     }, 0, clamp(p.n('tilt'), -30, 80));
     k.steel(css, w).box(-0.5, 0.92, 0, 0.26, 0.4, 0.36, { bevel: 0.03 }); k.steel('#33383b', w); k.tube([[0.4, 0.92, 0], [0.5, 0.92, 0]], 0.02, 6); k.tube(Array.from({ length: 15 }, (_, i): P3 => [0.5, 0.92 + Math.sin(i / 14 * 6.2832) * 0.21, Math.cos(i / 14 * 6.2832) * 0.21]), 0.014, 6);
   },

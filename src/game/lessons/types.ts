@@ -201,7 +201,8 @@ export type DemoOp =
   /** Hold attitude rates and throttle. */
   | { do: 'rates'; roll?: number; pitch?: number; yaw?: number; throttle: number; s: number }
   /** Punch, 0..1 throttle for s seconds with level attitude */
-  | { do: 'punch'; throttle: number; s: number }
+  /** `lean`: degrees nose down while climbing, for some speed at the top */
+  | { do: 'punch'; throttle: number; s: number; lean?: number }
   | { do: 'level'; s: number }
   /** Upright from any attitude and caught, again and again. */
   | { do: 'recover'; s: number }

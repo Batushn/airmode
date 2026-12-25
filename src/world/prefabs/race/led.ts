@@ -83,7 +83,7 @@ function frame(k: Kit, o: Outline, light: THREE.Material, z: number, solid: bool
     const tp = k.detail === 0 || !round ? t : t.filter((_, i) => i % (k.detail === 1 ? 2 : 3) === 0);
     for (const s of [-1, 1]) k.at([0, 0, s * 0.0265], null, () => k.noShadow(() => k.tube(light, tp, 0.0125, { closed: true, radial: k.detail === 2 ? 14 : 8 })));
     if (k.detail === 0 && !round) for (const p of mid) k.box(coat(k.ctx, '#2a2d31', { rough: 0.35, metal: 0.7 }), [0.07, 0.07, 0.046], [p[0], p[1], 0], 0.005);
-    if (solid && k.detail === 0) k.solidPath('metal', o.length > 16 ? mid.filter((_, i) => i % 2 === 0) : mid, 0.026, true);
+    if (solid && k.detail === 0) k.solidBar('metal', o.length > 16 ? mid.filter((_, i) => i % 2 === 0) : mid, 0.046, 0.076, true);
   });
 }
 function square(k: Kit, m: THREE.Material, path: Outline, h: number): void {
@@ -111,6 +111,7 @@ function stand(k: Kit, o: Outline, y0: number): void {
   const low = Math.min(...o.map((p) => p[1]));
   for (const s of [-1, 1]) {
     k.box(m, [0.3, 0.012, 0.62], [s * half, 0.006, 0], 0.003);
+    if (k.detail === 0) k.solidBox('metal', [0.3, 0.012, 0.62], [s * half, 0.006, 0]);
     if (y0 > 0.12) {
       k.box(m, [0.05, y0, 0.05], [s * half, y0 / 2 + 0.006, 0], 0.004);
       if (k.detail === 0) k.solidBox('metal', [0.05, y0, 0.05], [s * half, y0 / 2, 0]);
@@ -121,6 +122,7 @@ function stand(k: Kit, o: Outline, y0: number): void {
   // supply and controller with a cable to the frame
   if (k.detail < 2) {
     k.box(coat(k.ctx, '#23262a', { rough: 0.55 }), [0.16, 0.09, 0.1], [half - 0.02, 0.057, -0.2], 0.008);
+    if (k.detail === 0) k.solidBox('plastic', [0.16, 0.1, 0.1], [half - 0.02, 0.05, -0.2]);
     k.tube(rubber(k.ctx), [[half, 0.06, -0.15], [half + 0.05, 0.02, -0.06], [half + 0.03, Math.max(0.06, y0 * 0.6), -0.03], [half, Math.max(0.05, y0), -0.02]], 0.004, { radial: 6 });
   }
 }

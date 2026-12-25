@@ -431,7 +431,7 @@ function Zones({ laps, cmp, view, cursor, whole }: { laps: { mine: Pick2; ref: P
   };
   return (
     <section class="k-card ra-zones" data-hit>
-      <div class="ra-gap"><b class="t-wide t-num">{delta(gap)}</b><span class="t-small t-muted">{gap > 0 ? t(L('seconds slower than the reference', 'saniye referanstan yavaş')) : gap < 0 ? t(L('seconds faster than the reference', 'saniye referanstan hızlı')) : t(L('exactly the same time', 'tam olarak aynı süre'))}</span></div>
+      <div class="ra-gap"><b class="t-wide t-num">{delta(gap)}</b><span class="t-small t-muted">{gap > 0 ? t(L('seconds slower than the reference', 'saniye referansın gerisinde')) : gap < 0 ? t(L('seconds faster than the reference', 'saniye referansın önünde')) : t(L('exactly the same time', 'tam olarak aynı süre'))}</span></div>
       <ol>{zones.map((z, i) => (
         <li key={i}><button type="button" onClick={() => { const pad = (z.to - z.from) * 0.8; view.value = clampView([z.from - pad, z.to + pad], whole, 4); cursor.value = (z.from + z.to) / 2; }}>
           <i>{i + 1}</i><b class="t-num">{delta(z.loss, 2)} s</b><span>{why(z)}</span></button></li>))}

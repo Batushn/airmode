@@ -4,7 +4,8 @@
 //   ?map=<demo | demo-night | id of src/maps | url of a json file>
 //   ?stress=4000                     thousands of mixed objects, prints build time, calls and triangles
 //   &quality=low|medium|high|ultra &sky=<id> &ground=<texture id|none> &probes=1 &yaw=35 &pitch=12 &dist=1 (times the size) &fov=40 &hud=1
-//   window.__app: show(spec, params?), sheet(category), orbit(yaw, pitch, dist, target?), cam([pos],[target],fov?), sky(id, env?), lod(n), stats(), bench(s), leaks()
+//   &sim=1 loads the real simulator, then __app.colliders(n) compares collision shapes with what is drawn (percent of rays that disagree, per prefab)
+//   window.__app: show(spec, params?), sheet(category), orbit(yaw, pitch, dist, target?), cam([pos],[target],fov?), sky(id, env?), floor(id), stats(), bench(s), preset(level), slow(n) (build time per prefab), leaks()
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
@@ -15,6 +16,7 @@ import { buildWorld, type LiveWorld } from '../src/world/build';
 import { rng } from '../src/world/prefabs/context';
 import { allPrefabs, getPrefab, loadPrefabModules, resolveParams } from '../src/world/prefabs/registry';
 import { readMap } from '../src/world/validate';
+import { loadSim } from '../src/sim/sim';
 
 const q = new URLSearchParams(location.search);
 // three.js reports broken geometry without saying where it came from
@@ -29,6 +31,14 @@ const controls = new OrbitControls(cam, canvas);
 engine.setLens(null);
 engine.setFeed({ style: 'clean', signal: 1, vignette: 0, grain: 0, sharpen: 0.2 });
 await loadPrefabModules();
+// how long each prefab takes to build, for __app.slow()
+const spent = new Map<string, { ms: number; builds: number }>();
+for (const d of allPrefabs()) {
+  const build = d.build.bind(d);
+  d.build = (ctx, p) => { const t = performance.now(); try { return build(ctx, p); } finally { const e = spent.get(d.id) ?? { ms: 0, builds: 0 }; e.ms += performance.now() - t; e.builds++; spent.set(d.id, e); } };
+}
+const slow = (count = 12): string => [...spent].sort((a, b) => b[1].ms - a[1].ms).slice(0, count).map(([id, e]) => `${id} ${e.ms.toFixed(0)} ms / ${e.builds}`).join(', ');
+const sim = q.has('sim') ? await loadSim() : null;
 
 const env: EnvDef = { sky: q.get('sky') ?? 'noon_clouds', exposure: n('ev', 0), wind: { x: 2.5, z: 1, turbulence: 0.3, gust: 0.4 } };
 const ground = new THREE.Mesh(new THREE.CircleGeometry(900, 64).rotateX(-Math.PI / 2));
@@ -49,7 +59,7 @@ async function load(def: MapDef): Promise<void> {
   const t0 = performance.now();
   let last = t0, name = '';
   const log: string[] = [];
-  world = await buildWorld(def, engine, null, (_p, l) => { if (l.en === name) return; const now = performance.now(); if (name) log.push(`${name} ${(now - last).toFixed(0)}`); name = l.en; last = now; });
+  world = await buildWorld(def, engine, sim, (_p, l) => { if (l.en === name) return; const now = performance.now(); if (name) log.push(`${name} ${(now - last).toFixed(0)}`); name = l.en; last = now; });
   built = performance.now() - t0;
   console.log(`[dev] ${def.id}: ${def.objects.length} objects in ${built.toFixed(0)} ms (${log.join(', ')})`);
   await engine.materials.settled();
@@ -79,6 +89,7 @@ function look(pos: Vec3, target: Vec3, f = fov): void { cam.fov = f; cam.positio
 async function show(spec: string, params: PrefabParams = {}, yaw = n('yaw', 35), pitch = n('pitch', 12), dist = n('dist', 1)): Promise<object> {
   const items = spec.split(',').map((s) => { const [id, ...rest] = s.split(';'); return { id: id!, params: { ...params, ...Object.fromEntries(rest.map((r) => { const [k, v] = r.split('='); return [k!, parse(v ?? '')]; })) } }; });
   const objects: ObjectDef[] = [];
+  floor(q.get('ground') ?? 'asphalt_track');
   await load(base(spec.slice(0, 60), []));
   let x = 0;
   for (const [i, it] of items.entries()) {
@@ -101,6 +112,7 @@ async function show(spec: string, params: PrefabParams = {}, yaw = n('yaw', 35),
 const matches = (d: PrefabDef, c: string): boolean => d.category === c || !!d.tags?.includes(c) || c === 'all';
 async function sheet(category: string, yaw = 28, pitch = 24): Promise<object> {
   const defs = allPrefabs().filter((d) => matches(d, category));
+  floor(q.get('ground') ?? 'asphalt_track');
   await load(base(`sheet ${category}`, []));
   const cols = Math.ceil(Math.sqrt(defs.length * 1.6));
   let z = 0, x = 0, deep = 0;
@@ -153,7 +165,7 @@ async function map(id: string): Promise<object> {
   }
   const r = readMap(raw);
   if (!r) throw new Error(`no map ${id}`);
-  ground.visible = !r.map.terrain && ground.visible;
+  floor(r.map.terrain ? 'none' : q.get('ground') ?? 'asphalt_track');
   await load(r.map);
   for (const p of [...r.problems, ...world!.problems()]) console.log(`[dev] ${p.level}: ${p.text.en} ${p.object ?? ''}`);
   const s = world!.spawns[0];
@@ -176,6 +188,36 @@ async function bench(seconds = 2): Promise<object> {
   while (performance.now() < end) { const t = performance.now(); w.update(1 / 120, time, cam); cpu += performance.now() - t; k++; if (k % 20 === 0) await settle(1); }
   return { updateMs: +(cpu / k).toFixed(3), fps: Math.round(engine.stats.fps), gpu: +engine.stats.gpuMs.toFixed(2), frameMs: +engine.stats.frameMs.toFixed(2), calls: engine.stats.calls, ktris: Math.round(engine.stats.triangles / 1000) };
 }
+/** Switches the graphics preset of the running page and measures it. */
+async function preset(level: QualityLevel): Promise<object> {
+  engine.applySettings({ ...GRAPHICS_PRESETS[level], auto_resolution: false, probes: n('probes', 0) > 0, motion_blur: 0 });
+  await settle(30);
+  return { level, ...(await bench(1.5)), passes: engine.timings };
+}
+/** Rays from all around every object: what the simulator hits against the triangles on screen. 5 cm apart counts as different. */
+function colliders(rays = 200): object {
+  const w = world!;
+  if (!sim) return { error: 'open the page with &sim=1' };
+  w.syncPhysics(); w.update(1 / 60, time, cam);
+  const r = rng(5), ray = new THREE.Ray(), b = new THREE.Vector3(), c = new THREE.Vector3(), out: Record<string, { missing: number; extra: number; moved: number; n: number }> = {};
+  for (const o of w.def.objects) {
+    const bounds = w.objectBounds(o.id);
+    if (!bounds) continue;
+    bounds.getCenter(c); bounds.getSize(b);
+    const reach = b.length() * 0.8 + 1, e = (out[o.prefab] ??= { missing: 0, extra: 0, moved: 0, n: 0 });
+    for (let i = 0; i < rays; i++) {
+      const a = r() * Math.PI * 2, h = r() * 1.1 - 0.1;
+      ray.origin.set(c.x + Math.cos(a) * reach, Math.max(bounds.min.y + 0.05, c.y + h * reach), c.z + Math.sin(a) * reach);
+      ray.direction.set(c.x + (r() - 0.5) * b.x, c.y + (r() - 0.5) * b.y, c.z + (r() - 0.5) * b.z).sub(ray.origin).normalize();
+      const seen = w.raycast(ray, reach * 2.2)?.distance ?? Infinity, ground = w.terrain ? null : ray.direction.y < 0 ? -ray.origin.y / ray.direction.y : null;
+      const t = sim.raycast(ray.origin.toArray(), ray.direction.toArray(), reach * 2.2)?.t ?? Infinity;
+      if (ground !== null && ground < Math.min(seen, t)) continue;
+      e.n++;
+      if (Number.isFinite(seen) && t > seen + 0.05) e[Number.isFinite(t) ? 'moved' : 'missing']++; else if (Number.isFinite(t) && t < seen - 0.05) e[Number.isFinite(seen) ? 'moved' : 'extra']++;
+    }
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, (['missing', 'extra', 'moved'] as const).map((x) => Math.round((100 * v[x]) / Math.max(1, v.n))).join('/')]));
+}
 /** Builds and disposes the current world a few times and compares what the renderer holds. */
 async function leaks(times = 3): Promise<object> {
   const def = world!.def, mem = engine.renderer.info.memory, out: object[] = [];
@@ -197,9 +239,8 @@ function loop(now: number): void {
   if (q.has('hud') && frames % 20 === 0) hud.textContent = `${engine.stats.fps.toFixed(0)} fps  ${JSON.stringify(stats())}`;
   requestAnimationFrame(loop);
 }
-Object.assign(window, { __app: { engine, THREE, get world() { return world; }, show, sheet, stress, map, orbit, cam: look, sky, floor, stats, bench, leaks, settle, prefabs: () => allPrefabs().map((d) => d.id), defaults: (id: string) => resolveParams(getPrefab(id)!, {}) } });
+Object.assign(window, { __app: { engine, THREE, get world() { return world; }, show, sheet, stress, map, orbit, cam: look, sky, floor, stats, bench, slow, preset, leaks, colliders, settle, prefabs: () => allPrefabs().map((d) => d.id), defaults: (id: string) => resolveParams(getPrefab(id)!, {}) } });
 await engine.setEnvironment(env);
-engine.setGround(new THREE.Color(0.1, 0.1, 0.1));
 requestAnimationFrame(loop);
 const params: PrefabParams = {};
 for (const [k, v] of q) if (k.startsWith('p.')) params[k.slice(2)] = parse(v);

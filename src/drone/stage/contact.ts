@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { lightSamples, type LightSample } from './light';
 
-const SAMPLES = 144;
+const SAMPLES = 256;
 const tmp = new THREE.Color();
 
 export class ContactShadow {
@@ -23,7 +23,7 @@ export class ContactShadow {
   private moving = false;
   private turn = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, size = 768) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, readonly size = 768) {
     this.target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
     this.texture = this.target.texture;
     this.material = new THREE.ShaderMaterial({

@@ -15,7 +15,7 @@ const LAYOUT = {
   fogC: 6, // mip of the environment used as haze colour, phase g, wavelength dependence, rain amount
   wind: 7, // xz direction * speed, y turbulence, w gust
   shX: 8, shY: 9, shZ: 10, // world -> light space rows
-  shMisc: 11, // cascade count, tan of the sun radius * 2, atlas texel size (uv), blocker map available
+  shMisc: 11, // cascade count, tan of the sun radius * 2, atlas texel size (uv), half the angle of a pixel
   shC: 12, // [4] scale, offset xy, world size of a texel
   shT: 16, // [4] tile offset xy, tile scale xy
   shD: 20, // [4] depth scale, depth offset, -, -

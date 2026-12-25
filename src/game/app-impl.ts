@@ -4,7 +4,7 @@ import type { AppApi, ReplayControls, ShowroomView } from '../core/app';
 import { bus } from '../core/events';
 import { L } from '../core/i18n';
 import { back, paused, route, settings } from '../core/store';
-import type { DroneConfig, MapDef, Recording, SessionRequest } from '../core/types';
+import type { DroneConfig, InputFrame, MapDef, Recording, SessionRequest } from '../core/types';
 import type { GameAudio } from '../audio/index';
 import type { Input } from '../input/index';
 import type { Osd } from '../osd/index';
@@ -57,6 +57,8 @@ export class App implements AppApi {
   private raf = 0;
   private lastDrawn = 0;
   private failures = 0;
+  /** Sees every frame, with the pilot's input while a session runs. Used by the attract mode. */
+  watcher: ((dt: number, input: InputFrame | null) => void) | null = null;
   private readonly off: (() => void)[] = [];
 
   constructor(p: AppParts) {
@@ -105,11 +107,13 @@ export class App implements AppApi {
       this.session?.frame(dt, input);
       this.fitOsd();
       this.frames++;
+      this.watcher?.(dt, input);
       return;
     }
     if (this.loading) return;
     this.stage.frame(dt);
     this.frames++;
+    this.watcher?.(dt, null);
   }
   private readonly picture = { w: 0, h: 0 };
   /** The display lies exactly over the picture of the goggles, which is narrower than the window when the camera is 4:3. */

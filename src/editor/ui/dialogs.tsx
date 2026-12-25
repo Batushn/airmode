@@ -101,6 +101,8 @@ function Import({ onClose }: Close) {
 const WHY: Record<MapVersion['why'], L10n> = { auto: L('While you were working', 'Çalışırken'), save: L('Saved by you', 'Senin kaydettiğin'), test: L('Before a test flight', 'Deneme uçuşundan önce'), restore: L('Before going back', 'Geri dönmeden önce') };
 function Versions({ onClose }: Close) {
   const d = useDesigner(), list = d.versions.value;
+  // Autosave adds versions on its own while the window is closed
+  useEffect(() => { void d.refreshVersions(); }, []);
   return (
     <Dialog open size="m" icon="replay" title={t(L('Older versions', 'Eski sürümler'))} onClose={onClose}>
       {!list.length ? <EmptyState icon="replay" title={t(L('No versions yet', 'Henüz sürüm yok'))} text={t(L('One is kept every few minutes, with Ctrl S and before every test flight. The last 20 stay.', 'Birkaç dakikada bir, Ctrl S ile ve her deneme uçuşundan önce bir sürüm saklanır. Son 20 sürüm kalır.'))} />

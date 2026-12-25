@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, DEG, lerp, rect, smooth, type Kit, type P2, type P3 } from './kit';
 import { bool, color, num, prefab, seed, select, wear } from './define';
-import { asphalt, catwalk, conc, concFloor, concSlab, COOL, corr, dist, flood, footing, glazing, ladder, lattice, pipe, plan, railing, redBrick, sheets, slab, steelStair, streaks, TEX, valve } from './parts';
+import { asphalt, catwalk, conc, concFloor, concSlab, COOL, corr, dist, flood, footing, glazing, ladder, lattice, pipe, plan, railing, redBrick, sheets, slab, steelStair, streaks, TEX, valve, grit } from './parts';
 import { platform, stackPipe } from './halls';
 
 const TAU = Math.PI * 2;
@@ -66,7 +66,7 @@ const tank = prefab({
     const n = p.n('cols'), m = p.n('rows'), R = p.n('radius'), H = p.n('height'), css = p.s('color'), w = p.n('wear'), S = R * 2 + 7;
     const X = (i: number) => (i - (n - 1) / 2) * S, Z = (j: number) => (j - (m - 1) / 2) * S, W = n * S / 2, D = m * S / 2;
     k.solid = 'concrete';
-    k.tex('gravel_floor', { variation: 0.4 }, 0.9).box(0, 0.04, 0, W * 2, 0.08, D * 2, { align: true, skip: '-y' });
+    grit(k, 0.9).box(0, 0.04, 0, W * 2, 0.08, D * 2, { align: true, skip: '-y' });
     if (p.b('bund')) for (const s of [-1, 1]) { conc(k, 0.92); k.box(0, 0.55, s * D, W * 2 + 0.3, 1.1, 0.3, { bevel: 0.03, align: true }); k.box(s * W, 0.55, 0, 0.3, 1.1, D * 2 - 0.3, { bevel: 0.03, align: true }); for (const q of [0, 180]) { k.at(0, 0, s * D, () => { streaks(k, -W, W, 1.1, 1, { z: 0.15, density: 0.8 }); footing(k, -W, W, 0.05, 0.5, { z: 0.15 }); }, q); k.at(s * W, 0, 0, () => { streaks(k, -D, D, 1.1, 1, { z: 0.15, density: 0.8 }); footing(k, -D, D, 0.05, 0.5, { z: 0.15 }); }, q + 90); } }
     k.hit('metal', () => {
       for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) k.at(X(i), 0, Z(j), () => {
@@ -125,8 +125,8 @@ const cooling = prefab({
     conc(k, 0.85).lathe([[r(0) + 2.2, 0], [r(0) + 2.2, 0.9], [r(0) + 1.95, 0.9], [r(0) + 1.95, 0]], 64, { crease: 5, solidSeg: 40 });
     k.lathe([[2.2, 0], [2.2, h0 * 0.8], [1.9, h0 * 0.8], [1.9, 0]], 24, { crease: 5 });
     k.detail(500, () => {
-      for (let i = 0; i < 26; i++) { const top = k.chance(0.7), y = top ? H - 0.6 : k.r(0.4, 0.9) * H, w = k.r(2.5, 6) * H / 80; k.wrap(k.pick(['streak0', 'streak1', 'streak0', 'leak']), (q) => r(q), k.r(0, TAU), y, w, H * k.r(0.12, 0.4), { alpha: st, rows: 4, seg: 4, flipX: k.chance(0.5) }); }
-      for (let i = 0; i < 14; i++) k.wrap('streak1', (q) => r(q), k.r(0, TAU), h0 + 9, k.r(3, 6), 8, { alpha: st * 0.8, rows: 2 });
+      for (let i = 0; i < 26; i++) { const top = k.chance(0.7), y = top ? H - 0.6 : k.r(0.4, 0.9) * H, w = k.r(2.5, 6) * H / 80; k.wrap(k.pick(['streak0', 'streak1', 'streak0', 'leak']), (q) => r(q), k.r(0, TAU), y, w, H * k.r(0.12, 0.4), { alpha: top ? st : st * 0.7, rows: 5, seg: 4, flipX: k.chance(0.5), fade: !top }); }
+      for (let i = 0; i < 14; i++) k.wrap('streak1', (q) => r(q), k.r(0, TAU), h0 + 9, k.r(3, 6), 8, { alpha: st * 0.8, rows: 3, fade: true });
     });
     k.detail(120, () => { for (let i = 0; i < 24; i++) { const a = k.r(0, TAU), q = Math.sqrt(k.rnd()) * rb; k.floor('stain0', Math.cos(a) * q, 0.09, Math.sin(a) * q, k.r(3, 7), k.r(3, 6), k.r(0, 360), 0.8); } });
     if (p.b('lights')) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; k.use(k.s.lamp('#ff2a1a', 6)).hit(null, () => k.box(Math.cos(a) * (r(H) + 0.9), H + 1.25, Math.sin(a) * (r(H) + 0.9), 0.3, 0.35, 0.3, { bevel: 0.05 })); }
@@ -189,7 +189,7 @@ const water = prefab({
       railing(k, Array.from({ length: 25 }, (_, i): P3 => [Math.cos(i / 24 * TAU) * R * 1.13, top + 0.02, Math.sin(i / 24 * TAU) * R * 1.13]), { css: '#9aa19f', wear: w, every: 1.6 });
       k.at(0, 0, rs + 0.02, () => { k.steel('#5b6a63', w).box(0, 1.55, 0.35, 1, 2.1, 0.7, { bevel: 0.02 }); });
       k.at(0, 0, rs + 0.15, () => ladder(k, 0, 3, H - 1.5, 0, { cage: true }), 0);
-      k.detail(300, () => { for (let i = 0; i < 14; i++) k.wrap(k.pick(['streak0', 'streak1', 'leak']), () => R * 1.18, k.r(0, TAU), top - 0.05, k.r(1.2, 2.4), 1.3, { alpha: 0.9 }); for (let i = 0; i < 5; i++) k.wrap('streak1', () => rs, k.r(0, TAU), H - 2, k.r(1, 1.8), H * 0.4, { alpha: 0.7 }); });
+      k.detail(300, () => { for (let i = 0; i < 14; i++) k.wrap(k.pick(['streak0', 'streak1', 'leak']), () => R * 1.18, k.r(0, TAU), top - 0.05, k.r(1.2, 2.4), 1.3, { alpha: 0.9 }); for (let i = 0; i < 5; i++) k.wrap('streak1', () => rs, k.r(0, TAU), H - 2, k.r(1, 1.8), H * 0.4, { alpha: 0.7, fade: true }); });
       return;
     }
     const n = R > 5 ? 8 : 6, spread = 1.32, top = H + R * 1.55;
@@ -198,7 +198,7 @@ const water = prefab({
       const lv = Math.max(2, Math.round(H / 6));
       for (let i = 0; i < n; i++) {
         k.hit('concrete', () => conc(k, 0.88).box(...leg(i, 0.25), 1.1, 0.7, 1.1, { bevel: 0.05 }));
-        k.steel(css, w).cyl(leg(i, 0.5), [leg(i, H)[0], H + R * 0.3, leg(i, H)[2]], 0.17, 0.17, 10);
+        k.steel(css, w).cyl(leg(i, 0.5), [leg(i, H)[0], H + R * 0.6, leg(i, H)[2]], 0.17, 0.17, 10);
         for (let l = 0; l < lv; l++) { const a = lerp(0.6, H, l / lv), b = lerp(0.6, H, (l + 1) / lv); k.steel(css, w + 0.05); if (l > 0) k.beam(leg(i, a), leg(i + 1, a), 0.13, 0.13, { caps: false }); k.hit(null, () => { k.beam(leg(i, a), leg(i + 1, b), 0.035, 0.035, { caps: false }); k.beam(leg(i + 1, a), leg(i, b), 0.035, 0.035, { caps: false }); }); k.ccyl(leg(i, a), leg(i + 1, b), 0.025, 0.025, 3); k.ccyl(leg(i + 1, a), leg(i, b), 0.025, 0.025, 3); }
         if (H / lv > 3.4 && i % 2 === 0) { const a = leg(i, H / lv * 1.5), b = leg(i + 1, H / lv * 1.5), g = Math.atan2((a[2] + b[2]) / 2, (a[0] + b[0]) / 2); k.opening((a[0] + b[0]) / 2, 0.6 + H / lv * 0.45, (a[2] + b[2]) / 2, dist(a, b) * 0.6, 2.2, 90 - g / DEG); }
       }
@@ -287,7 +287,7 @@ const turbine = prefab({
     k.solid = 'metal';
     k.hit('concrete', () => conc(k, 0.88).cyl([0, -0.3, 0], [0, 0.5, 0], r0 * 2.4, r0 * 2, 24, { capB: true }));
     const n = 5; for (let i = 0; i < n; i++) { const a = lerp(0.5, H - 1, i / n), b = lerp(0.5, H - 1, (i + 1) / n); k.steel(white, 0.04).lathe([[lerp(r0, r1, i / n), a], [lerp(r0, r1, (i + 1) / n), b]], 32, { solidSeg: 14, shade: (_g, y) => lerp(0.86, 1, smooth(0, 6, y)) }); k.steel('#c2c5c4', 0.08).lathe([[lerp(r0, r1, (i + 1) / n) + 0.02, b - 0.08], [lerp(r0, r1, (i + 1) / n) + 0.02, b + 0.08]], 32); }
-    k.detail(300, () => { for (let i = 0; i < 6; i++) k.wrap('streak1', (y) => lerp(r0, r1, y / H), k.r(0, TAU), H - 1.5, r1 * 1.1, H * 0.14, { alpha: 0.5 }); k.wrap('grime', () => r0, 0, 2, r0 * 3, 1.4, { alpha: 0.5 }); k.wrap('grime', () => r0, Math.PI, 2, r0 * 3, 1.4, { alpha: 0.5 }); });
+    k.detail(300, () => { for (let i = 0; i < 6; i++) k.wrap('streak1', (y) => lerp(r0, r1, y / H), k.r(0, TAU), H - 1.5, r1 * 1.1, H * 0.14, { alpha: 0.5, fade: true }); k.wrap('grime', () => r0, 0, 2, r0 * 3, 1.4, { alpha: 0.5 }); k.wrap('grime', () => r0, Math.PI, 2, r0 * 3, 1.4, { alpha: 0.5 }); });
     k.at(0, 0.5, r0, () => { k.steel('#8d9492', 0.1).box(0, 1.3, 0.02, 0.95, 2.1, 0.12, { bevel: 0.02 }); }); steelStair(k, [0, 0.4, r0 + 1.6], [0, 0.95, r0 + 0.4], 1, { css: '#8d9492' });
     const u = R / 43, hub: P3 = [0, H + 1.4 * u, 4.1 * u];
     // Nacelle: rounded box lofted from sections
@@ -342,8 +342,8 @@ const floodmast = prefab({
     k.metal('#a2a8aa', w).lathe([[r0, 0.4], [r0 * 0.4, H]], 12, { solidSeg: 8 }); k.lathe([[r0 + 0.22, 0.4], [r0 + 0.22, 0.46], [r0, 0.46]], 12, { crease: 5 });
     k.steel('#7c8482', w).box(0, 1.5, r0 + 0.02, 0.28, 0.8, 0.08, { bevel: 0.01 });
     k.detail(90, () => { k.at(0, 0, r0 + 0.065, () => k.decal('voltage', 0, 1.6, 0.2, 0.2)); k.metal('#a2a8aa', w); for (let y = 3; y < H - 1; y += 0.4) { const q = lerp(r0, r0 * 0.4, y / H); k.box((Math.round(y / 0.4) % 2 ? 1 : -1) * (q + 0.08), y, 0, 0.2, 0.02, 0.02); } });
-    if (p.s('head') === 'ring') { k.metal('#a2a8aa', w).lathe([[0.9, H - 0.6], [0.98, H - 0.6], [0.98, H - 0.5], [0.9, H - 0.5], [0.9, H - 0.6]], 20, { crease: 5, solidSeg: 10 }); for (let i = 0; i < 4; i++) k.box(0, H - 0.55, 0, 0.06, 0.08, 1.9); k.at(0, 0, 0, () => k.box(0, H - 0.55, 0, 1.9, 0.08, 0.06)); for (let i = 0; i < n; i++) { const a = (i / n) * 360; k.at(0, 0, 0, () => flood(k, 0, H - 0.75, -1.05, 0, 40, on, 0.55, COOL, { light: i % Math.ceil(n / 4) === 0, power: 10, range: H * 2.4 }), a); } }
-    else { const c = Math.ceil(Math.sqrt(n * 2)), rows = Math.ceil(n / c), bw = c * 0.72; for (let j = 0; j < rows; j++) { k.metal('#a2a8aa', w).box(0, H - 0.2 - j * 0.78, 0, bw, 0.09, 0.09); for (let i = 0; i < c && j * c + i < n; i++) flood(k, -bw / 2 + (i + 0.5) * 0.72, H + 0.02 - j * 0.78, -0.16, 0, 34, on, 0.55, COOL, { light: i === Math.floor(c / 2) && j === 0, power: 4 + n * 1.6, range: H * 3, realtime: true }); } k.metal('#a2a8aa', w); for (const s of [-1, 1]) k.box(s * bw * 0.36, H - 0.2 - (rows - 1) * 0.39, 0.03, 0.07, rows * 0.78, 0.07); }
+    if (p.s('head') === 'ring') { k.metal('#a2a8aa', w).lathe([[0.9, H - 0.6], [0.98, H - 0.6], [0.98, H - 0.5], [0.9, H - 0.5], [0.9, H - 0.6]], 20, { crease: 5, solidSeg: 10 }); for (let i = 0; i < 4; i++) k.box(0, H - 0.55, 0, 0.06, 0.08, 1.9); k.at(0, 0, 0, () => k.box(0, H - 0.55, 0, 1.9, 0.08, 0.06)); for (let i = 0; i < n; i++) { const a = (i / n) * 360; k.at(0, 0, 0, () => flood(k, 0, H - 0.75, -1.05, 0, 40, on, 0.55, COOL, { light: i % Math.ceil(n / 4) === 0, power: 9 * n / 4 * 2, range: H * 3 }), a); } }
+    else { const c = Math.ceil(Math.sqrt(n * 2)), rows = Math.ceil(n / c), bw = c * 0.72; for (let j = 0; j < rows; j++) { k.metal('#a2a8aa', w).box(0, H - 0.2 - j * 0.78, 0, bw, 0.09, 0.09); for (let i = 0; i < c && j * c + i < n; i++) flood(k, -bw / 2 + (i + 0.5) * 0.72, H + 0.02 - j * 0.78, -0.16, 0, 34, on, 0.55, COOL, { light: i === Math.floor(c / 2) && j === 0, power: n * 8, range: H * 4, realtime: true }); } k.metal('#a2a8aa', w); for (const s of [-1, 1]) k.box(s * bw * 0.36, H - 0.2 - (rows - 1) * 0.39, 0.03, 0.07, rows * 0.78, 0.07); }
   },
 });
 

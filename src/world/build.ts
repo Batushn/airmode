@@ -91,7 +91,10 @@ export async function buildWorld(def: MapDef, engine: Engine, sim: ISim | null, 
   return world;
 }
 
-const breathe = () => new Promise<void>((r) => { setTimeout(r, 0); });
+/** Lets the loading screen draw. Hidden tabs get no frames and slow timers, so nothing waits there. */
+const breathe = (): Promise<void> => (globalThis.document?.hidden ? Promise.resolve() : new Promise((r) => { setTimeout(r, 0); }));
+/** Longest time in ms that placing objects blocks the page. One heavy prefab can still take longer. */
+const SLICE = 32;
 const IDLE_KINDS = 8;
 const NATURE = new Set(['nature', 'rock', 'tree']);
 
@@ -140,11 +143,13 @@ class World implements LiveWorld {
 
     report(0.52, LABEL.objects);
     await breathe();
+    if (!(await this.prepare(def.objects, (p) => report(0.52 + p * 0.08, LABEL.objects)))) return;
     for (const o of def.objects) this.insert(o);
     this.refreshCourses();
 
     report(0.6, LABEL.nature);
     await breathe();
+    if (!(await this.prepare(def.scatter.flatMap((s) => s.items), (p) => report(0.6 + p * 0.05, LABEL.nature)))) return;
     this.placeScatter();
     await this.rebuildGrass();
     await Promise.all([this.rebuildWater(), this.makeWeather()]);
@@ -169,7 +174,7 @@ class World implements LiveWorld {
 
   private async makeTerrain(report: Progress): Promise<void> {
     const { def, engine } = this;
-    if (!def.terrain) return;
+    if (!def.terrain) { engine.setGround(BARE); return; }
     report(0.05, LABEL.terrain);
     const { Terrain: T } = await import('./terrain/terrain');
     this.terrain = await T.create(def.terrain, engine, def.env, simTools());
@@ -224,7 +229,8 @@ class World implements LiveWorld {
     this.terrain?.root.removeFromParent();
     this.terrain?.dispose();
     this.terrain = next;
-    if (next) { this.root.add(next.root); engine.setGround(next.albedo); }
+    if (next) this.root.add(next.root);
+    engine.setGround(next?.albedo ?? BARE);
     // They read heights and colours of the ground
     await Promise.all([this.rebuildGrass(), this.rebuildWater(), this.makeWeather()]);
     if (!this.disposed) this.resnap();
@@ -241,6 +247,18 @@ class World implements LiveWorld {
       seen.set(protoKey(d.id, params), { def: d, params });
     }
     await this.context.preload([...seen.values()], onProgress);
+  }
+  /** Builds shapes in slices, so that the loading screen stays alive. False when the map was closed meanwhile. */
+  private async prepare(items: { prefab: string; params?: PrefabParams }[], onProgress: (p: number) => void): Promise<boolean> {
+    let since = performance.now();
+    for (let i = 0; i < items.length && !this.disposed; i++) {
+      if (getPrefab(items[i]!.prefab)) this.kind(items[i]!.prefab, items[i]!.params);
+      if (performance.now() - since < SLICE) continue;
+      onProgress((i + 1) / items.length);
+      await breathe();
+      since = performance.now();
+    }
+    return !this.disposed;
   }
   private kind(prefab: string, raw?: PrefabParams): Kind | null {
     const d = getPrefab(prefab);
@@ -276,14 +294,7 @@ class World implements LiveWorld {
     if (nodes.length) this.movers.set(handle, nodes.map((node) => ({ id: this.nextDynamic++, node, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), fresh: true })));
   }
 
-  async addObject(o: ObjectDef): Promise<void> {
-    if (this.entries.has(o.id)) return this.updateObject(o);
-    await this.preload([o]);
-    if (this.disposed) return;
-    this.insert(o);
-    if (!this.def.objects.some((x) => x.id === o.id)) this.def.objects.push(o);
-    this.edited();
-  }
+  addObject(o: ObjectDef): Promise<void> { return this.updateObject(o); }
   async updateObject(o: ObjectDef): Promise<void> {
     const old = this.entries.get(o.id);
     const i = this.def.objects.findIndex((x) => x.id === o.id);
@@ -293,16 +304,29 @@ class World implements LiveWorld {
       old.def = o;
       this.instances.move(old.handle, this.matrixFor(o));
       for (const m of this.movers.get(old.handle) ?? []) m.fresh = true;
-    } else {
-      await this.preload([o]);
-      if (this.disposed) return;
+      this.edited();
+      return;
+    }
+    await this.preload([o]);
+    await this.soon(() => {
       // The object may have been changed again or deleted while its assets were loading
-      const now = this.def.objects.find((x) => x.id === o.id);
-      if (now !== o) return;
+      if (this.def.objects.find((x) => x.id === o.id) !== o) return;
       this.drop(o.id);
       this.insert(o);
-    }
-    this.edited();
+    });
+  }
+  private jobs: (() => void)[] = [];
+  private jobRun: Promise<void> | null = null;
+  /** Changes that arrive together (a pasted group, undo) share one geometry upload, and an object never disappears for a frame while its shape changes. */
+  private soon(job: () => void): Promise<void> {
+    this.jobs.push(job);
+    return (this.jobRun ??= breathe().then(() => {
+      const jobs = this.jobs;
+      this.jobs = [];
+      this.jobRun = null;
+      if (this.disposed) return;
+      this.batch(() => { for (const j of jobs) j(); this.edited(); });
+    }));
   }
   removeObject(id: string): void {
     this.drop(id);
@@ -329,6 +353,7 @@ class World implements LiveWorld {
     const idle = [...this.kinds.values()].filter((k) => k.proto.uses === 0);
     if (idle.length <= IDLE_KINDS * 2) return;
     for (const k of idle.slice(0, -IDLE_KINDS)) { this.instances.removeProto(k.proto); this.kinds.delete(k.key); }
+    this.context.trim(new Set([...this.kinds.values()].flatMap((k) => k.result.parts.map((p) => p.material))));
   }
   private edited(): void {
     if (this.holding) { this.waiting = true; return; }
@@ -460,7 +485,7 @@ class World implements LiveWorld {
     if (!this.disposed) this.engine.setProbes(data);
   }
   problems(): MapProblem[] {
-    return validateMap(this.def, { groundHeight: (x, z) => this.groundHeight(x, z), objectBounds: (id) => this.objectBounds(id), gates: this.gates });
+    return validateMap(this.def, { groundHeight: (x, z) => this.groundHeight(x, z), objectBounds: (id) => this.objectBounds(id), gates: this.gates, openings: (id) => this.objectInfo(id)?.openings.length ?? 0 });
   }
 
   // ── frame loop
@@ -539,6 +564,8 @@ class World implements LiveWorld {
   }
 }
 
+/** Light that bounces up in maps without terrain: worn concrete and asphalt. */
+const BARE = new THREE.Color(0.13, 0.125, 0.118);
 const UP = new THREE.Vector3(0, 1, 0);
 const EYE = new THREE.Vector3();
 const M = new THREE.Matrix4();

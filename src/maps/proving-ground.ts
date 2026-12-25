@@ -21,13 +21,14 @@ const runway: ObjectDef[] = [
   put('strip2', 'road', RUNWAY.x, RUNWAY.north, 180, { length: strip, lanes: 2, surface: 'old', marking: 'dashed', crossing: 'start', sidewalk_left: false, sidewalk_right: false, seed: 5 }),
   ...row(22, (i) => put(`edge${i}`, 'cone', i % 2 ? 4.9 : -4.9, RUNWAY.start - Math.floor(i / 2) * 10, 0, { height: 0.46 })),
   ...[RUNWAY.start, RUNWAY.finish].flatMap((z, i) => [-1, 1].map((s) => put(`line${i}${s < 0 ? 'w' : 'e'}`, 'flag_feather', s * 6.4, z, s < 0 ? 90 : 270, { height: 4, color: i ? RED : GREEN, accent: WHITE, sponsor: i ? 'signal9' : 'volterra', side: s < 0 ? 'right' : 'left' }))),
-  ...[0, 25, 50, 75, 100].map((m) => put(`metre${m}`, 'float_number', 8.6, RUNWAY.start - m, 180, { value: m, size: 1.1, height: 0.35, color: '#f4f2ea', glow: false })),
+  ...[0, 20, 40, 60, 80].map((m) => put(`metre${m}`, 'float_number', 8.6, RUNWAY.start - m, 0, { value: m, size: 1.1, height: 0.35, color: '#f4f2ea', glow: false })),
 ];
 
 // ───────── hover box, pads, circle
 
 const hover: ObjectDef[] = [
   put('pad', 'pad_launch', LAUNCH[0], LAUNCH[2], 0, { diameter: 2.4 }),
+  ...[-1, 1].map((s) => put(`gateway${s}`, 'flag_feather', s * 5.2, LAUNCH[2] - 7, s < 0 ? 90 : 270, { height: 4.6, color: ORANGE, accent: INK, side: s < 0 ? 'right' : 'left' })),
   put('box', 'target_rings', HOVER[0], HOVER[2], 0, { size: 6, count: 2, color: YELLOW, accent: WHITE }),
   ...[[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([x, z], i) => put(`corner${i}`, 'cone', HOVER[0] + x * 1.15, HOVER[2] + z * 1.15, 0, { height: 0.7 })),
   ...Object.entries(PADS).map(([id, p], i) => put(`pad_${id}`, 'pad_landing', p[0], p[2], 0, { size: 3, color: [RED, BLUE, GREEN, ORANGE][i] })),
@@ -107,7 +108,7 @@ const pits: ObjectDef[] = [
   put('car0', 'car', 3, 120, 172, { body: 'suv', paint: 'red', seed: 3 }),
   put('car1', 'car', 6.4, 120.6, 185, { body: 'hatch', paint: 'silver', seed: 7 }),
   put('car2', 'car', 9.9, 120.2, 176, { body: 'sedan', paint: 'blue', seed: 9 }),
-  put('camper', 'caravan', 40, 119, 200, { seed: 2 }),
+  put('camper', 'caravan', 40, 119, 200, { stripe: '#2d6a8a' }),
   ...[-34, 47].map((x, i) => put(`bench${i}`, 'bench', x, 98, 180 + i * 8)),
   ...[[-12, -132, 0], [50, -118, 335], [44, -24, 270], [118, 40, 270], [-42, 34, 90]].map(([x, z, h], i) => put(`banner${i}`, 'banner', x, z, h, { width: 5, height: 1, color: DESIGNS[(i + 1) % 6][0], sponsor: DESIGNS[(i + 1) % 6][2] })),
   put('tyres0', 'tyre_stack', 37.6, -88, 340, { count: 3, height: 3, paint: 'red' }),
@@ -169,7 +170,7 @@ const map: MapDef = {
     ],
     layers: [
       { texture: 'leafy_grass', grass: 1, cover: 'lawn' },
-      { texture: 'leafy_grass', mask: 'paint0', noise: 0.12, grass: 1, cover: 'lawn', tint: '#c9d79a' },
+      { texture: 'leafy_grass', mask: 'paint0', noise: 0.12, grass: 1, cover: 'lawn', tint: '#b5e4ae' },
       { texture: 'sparse_grass', mask: 'noise', noise: 0.4, grass: 0.8, cover: 'lawn' },
       { texture: 'grass_path_2', mask: 'paint1', noise: 0.7, grass: 0.25, cover: 'lawn' },
       { texture: 'gravel_ground_01', mask: 'path', noise: 0.5 },
@@ -189,8 +190,8 @@ const map: MapDef = {
     { pos: [84, 0.05, 72], yaw: 0, snap: true },
   ],
   courses: [
-    { id: 'club', name: L('Club circuit', 'Kulüp parkuru'), kind: 'race', laps: 3, gates: club, medals: { bronze: 105, silver: 78, gold: 60, author: 51 }, drone: 'race-5' },
-    { id: 'tour', name: L('Obstacle tour', 'Engel turu'), kind: 'sprint', laps: 1, gates: tour, medals: { bronze: 48, silver: 34, gold: 26, author: 22 }, drone: 'race-5' },
+    { id: 'club', name: L('Club circuit', 'Kulüp parkuru'), kind: 'race', laps: 3, gates: club, medals: { bronze: 90, silver: 66, gold: 51, author: 43 }, drone: 'race-5' },
+    { id: 'tour', name: L('Obstacle tour', 'Engel turu'), kind: 'sprint', laps: 1, gates: tour, medals: { bronze: 42, silver: 28, gold: 20.5, author: 16.5 }, drone: 'race-5' },
   ],
   spots: [
     spot('Water tower', 'Su kulesi', [TOWER.at[0], TOWER.h + 3, TOWER.at[2] + 12], 0, -20),

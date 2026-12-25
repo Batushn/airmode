@@ -11,7 +11,10 @@
 // cut       { material: alpha map of the API } alpha tested
 // veil      the same, blended: wire mesh
 // drop      node or material names (RegExp) that are left out
-// modules   (names) => [{ id, nodes, main?, ... }] splits a kit; every field above can be overridden per module
+// permissive  lets LOD0 merge across the seams of the unwrap, for models that would stay far above their budget
+// modules   (names) => [{ id, nodes, ... }] splits a kit; every field above can be overridden per module.
+//           nodes are names or { node, move: [x, y, z], flip: x } for kits that come exploded (flip mirrors at a plane of constant x),
+//           at: [x, y, z] is the origin of the module in the source, slab: [lo, hi] keeps only the pieces between two planes of constant x
 export const TEX = { S: [512, 512, 256], M: [1024, 512, 512], L: [1024, 1024, 512], XL: [2048, 2048, 1024], FACADE: [1024, 1024, 512] };
 
 export const GROUPS = {
@@ -40,6 +43,28 @@ function facade(names) {
   return list;
 }
 
+/** Origins of the pier: in the middle of each section on the walking surface, sections follow each other every 2.93 m. */
+const PIER = { section_01: { at: [0, 2.64, -1.6] }, section_02: { at: [0, 2.64, -4.53] }, section_03: { at: [0, 2.64, -7.46] }, section_04: { at: [0, 2.64, -10.39] }, section_05: { at: [0, 2.64, -5.78] }, planks: { at: [0, 2.64, 2.19] } };
+
+/** The parts of this kit hang apart in the source. Together a storey is 4 m high; the origin is on the walking surface below it, at the wall. */
+function fireEscape() {
+  const part = (name, y) => ({ node: `modular_fire_escape_${name}`, move: [0, y, 0] }), at = [0, -2.88, -0.78];
+  return [
+    { id: 'storey', nodes: [part('stairs', -2), part('platform_middle', -3), part('railing_middle', -4), part('platform_railing', -3.88)], at },
+    { id: 'bottom', nodes: [part('platform_bottom', 0), part('railing_bottom', -1)], at },
+    { id: 'ladder', nodes: [part('ladder_bottom', 0)], origin: 'wall' },
+  ];
+}
+/** Also exploded: 20 cm sideways and 10 cm in height. */
+function streetSeating() {
+  const middle = -1.16, end = { node: 'legs_single', move: [0.2, 0, 0] }, arm = { node: 'arm_rest_01', move: [0.2, -0.1, 0] };
+  const base = [end, { ...end, flip: middle }, 'seat', { node: 'crossbar', move: [0, 0.1, 0] }, { node: 'suspended_support_01', move: [0, 0.1, 0] }];
+  return [
+    { id: 'bench', nodes: [...base, arm, { ...arm, flip: middle }, { node: 'back_support_r', move: [0.1, 0.02, 0] }, { node: 'back_support_l', move: [-0.1, 0.02, 0] }, { node: 'seat_back', move: [0, 0.02, 0] }] },
+    { id: 'bench_plain', nodes: base },
+  ];
+}
+
 export const SPECS = {
   // ── rocks
   boulder_01: { tris: 7000 },
@@ -58,14 +83,14 @@ export const SPECS = {
   mountainside: { tris: 18000, src: '2k', tex: [2048, 2048, 512], solid: 1500 },
 
   // ── wood
-  pine_roots: { main: 'a', tris: 6000, solid: 0, modules: each(/_(a|b)$/) },
+  pine_roots: { main: 'a', tris: 6000, tex: TEX.M, solid: 0, modules: each(/_(a|b)$/) },
   root_cluster_01: { tris: 12000, solid: 700 },
 
   // ── plants
   fern_02: { main: 'b', cut: { fern_02: 'Alpha' }, modules: each(/_([a-d])$/) },
   shrub_02: { main: 'a', cut: { shrub_02: 'Alpha' }, modules: each(/_([a-d])$/) },
   shrub_03: { main: 'a', cut: { shrub_03: 'Alpha' }, tex: [512, 512, 256], modules: each(/_([a-d])$/) },
-  shrub_04: { cut: { shrub_04: 'Alpha' }, tris: 12000 },
+  shrub_04: { main: 'c', cut: { shrub_04: 'Alpha' }, tris: 5000, modules: (names) => [[-1, 0.092], [0.092, 0.238], [0.238, 0.39], [0.39, 2]].map((slab, i) => ({ id: 'abcd'[i], nodes: names, slab })) },
   potted_plant_01: { cut: { potted_plant_01_leaves: 'leaves_alpha' }, tris: 14000, solid: 150, tags: ['indoor'] },
   potted_plant_04: { foliage: false, tris: 3500, tex: TEX.S, tags: ['indoor'] },
   pachira_aquatica_01: { main: 'd', tris: 10000, modules: (names) => ['a', 'b', 'c', 'd'].map((v) => ({ id: v, nodes: names.filter((n) => n.endsWith(`_bark_${v}`) || n.endsWith(`_leaves_${v}`)) })) },
@@ -73,7 +98,7 @@ export const SPECS = {
 
   // ── industrial
   modular_factory_facade: { main: 'window_centered_large_01', tris: 4000, tex: TEX.FACADE, solid: 150, glass: { modular_factory_facade_windows_glass: 'opaque' }, modules: facade, tags: ['facade', 'kit'], twoSided: false },
-  modular_fire_escape: { main: 'storey', tris: 7000, origin: 'keep', solid: 400, modules: byPrefix({ storey: /platform_middle|railing_middle|stairs/, bottom: /platform_bottom|railing_bottom/, ladder: /ladder/, landing: /platform_middle|platform_railing/ }) },
+  modular_fire_escape: { main: 'storey', tris: 7000, solid: 400, modules: fireEscape, tags: ['kit'] },
   modular_chainlink_fence: {
     main: 'panel_2m', tris: 3000, solid: 60, veil: { modular_chainlink_fence_wire: 'wire_alpha' }, tags: ['fence', 'kit'],
     modules: byPrefix({ panel_2m: /_double$/, panel_1m: /fence$/, post: /post_middle$/, post_end: /_end_01$/, post_corner: /start_01_corner_01$/, gate: /door_(frame|gate|latch)$/, corner_outer: /corner_outer$/, corner_inner: /corner_inner$/, brace: /corner_support$/ }),
@@ -109,9 +134,9 @@ export const SPECS = {
   hanging_industrial_lamp: { origin: 'top', solid: 60, tags: ['light', 'ceiling'], glass: { hanging_industrial_lamp_glass: 0.18 } },
   mounted_fluorescent_lights: { main: 'b', origin: 'top', tris: 1500, solid: 0, tex: TEX.S, tags: ['light', 'ceiling'], modules: each(/_([a-g])$/) },
   modular_airduct_rectangular_01: { main: 'double_01', tris: 1800, solid: 60, tags: ['kit', 'duct'], modules: each(/_01_((?:single|double|tripple|corner|bend|transition_double|splitter|half|connector|vent|vent_closed|brace_wire)_\d+)$/) },
-  worn_metal_rack: { tris: 5000 }, steel_frame_shelves_01: { tris: 4000 },
+  worn_metal_rack: { tris: 5000 }, steel_frame_shelves_01: { tris: 4000, scale: 0.1 },
   tool_cart: { tris: 6000 },
-  plastic_crate_01: { tris: 4000, solid: 60 },
+  plastic_crate_01: { tris: 4000, solid: 60, permissive: true },
   plastic_jerrycan: { tris: 2500, tex: TEX.S, solid: 60 }, metal_jerrycan: { tris: 2500, tex: TEX.S, solid: 60 },
   trashbag: { tris: 2500, solid: 60 },
   drill_press_01: { tris: 8000, solid: 250 },
@@ -122,15 +147,12 @@ export const SPECS = {
   street_lamp_02: { tris: 6000, glass: { street_lamp_02_glass: 0.3 }, tags: ['light'] },
   fire_hydrant: { main: 'clean', tris: 5000, solid: 150, modules: (names) => [{ id: 'clean', nodes: names.filter((n) => !/aged/.test(n)) }, { id: 'aged', nodes: names.filter((n) => /aged/.test(n)) }] },
   covered_car: { tris: 7000, solid: 300 },
-  modular_street_seating: {
-    main: 'bench', tris: 5000, solid: 80,
-    modules: byPrefix({ bench: /^(crossbar|legs_double|legs_single|suspended_support_01|back_support_[rl]|arm_rest_0[12]|seat|seat_back)$/, bench_plain: /^(legs_double|suspended_support_02|seat_bench)$/ }),
-  },
+  modular_street_seating: { main: 'bench', tris: 5000, solid: 80, modules: streetSeating },
   painted_wooden_bench: { solid: 60 }, wooden_picnic_table: { tris: 5000 }, planter_box_01: { solid: 60 }, planter_box_02: { solid: 60 },
   water_manhole_cover: { tris: 2500, tex: TEX.M, solid: 0 },
   ocean_buoy: { tris: 6000 }, lateral_sea_marker: { tris: 7000 },
   lifebuoy: { tris: 3000, tex: TEX.S, solid: 120 },
-  modular_wooden_pier: { main: 'section_02', tris: 6000, tex: TEX.L, solid: 400, origin: 'keep', tags: ['kit', 'pier'], modules: each(/_(section_\d+|planks|poles)$/) },
+  modular_wooden_pier: { main: 'section_02', tris: 6000, tex: TEX.L, solid: 400, tags: ['kit', 'pier'], modules: (names) => each(/_(section_\d+|planks|poles)$/)(names).map((m) => ({ ...m, ...PIER[m.id] })) },
   dutch_ship_medium: { tris: 26000, tex: TEX.L, solid: 2500, origin: 'keep', cut: { dutch_ship_medium_sails: 'sails_alpha' }, twoSidedMaterials: /sails/ },
 
   // ── indoor

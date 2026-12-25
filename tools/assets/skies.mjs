@@ -19,7 +19,7 @@ const SOIL = [0.15, 0.14, 0.1], SNOW = [0.72, 0.75, 0.8], SAND = [0.36, 0.28, 0.
  * kind, ev: exposure intent. lux: rough real illuminance, to scale artificial light. haze: degrees above the horizon that fade into haze.
  * wb: white balance multipliers. ground: albedo of the lower half in the lighting copy.
  * sun.ratio: the photograph hides or clips the sun, so its strength is given as a fraction of the sky irradiance.
- * milk: aerosol near the horizon, [strength, e-folding height in degrees]. The photographs were taken in very clean air and look like dusk there.
+ * milk: aerosol near the horizon, [strength, e-folding height in degrees, brightness relative to the mean sky]. The photographs were taken in very clean air and look like dusk there.
  * sun.boost: thin cloud in front of the sun took too much of its light for the crisp shadows this sky is meant for.
  */
 const LOOK = {
@@ -40,7 +40,7 @@ const LOOK = {
   cloudy_night: { kind: 'night', ev: -2.3, lux: 2 },
   moonrise: { kind: 'night', ev: -2.4, lux: 0.4, stars: true },
   snow: { kind: 'overcast', ev: 0, lux: 25000, ground: SNOW },
-  desert: { kind: 'day', ev: 0, lux: 60000, haze: 9, milk: [0.7, 6], ground: SAND },
+  desert: { kind: 'day', ev: 0, lux: 60000, haze: 9, milk: [0.8, 7, 2.6], ground: SAND },
 };
 const ROOM_LOOK = {
   indoor_day: { ev: -0.1, lux: 600 },
@@ -237,9 +237,9 @@ async function buildSky(id, slug, key) {
   for (let i = 0; i < hz.length; i++) horizon[i % 3] += hz[i] / w;
   const skyE = irradiance(shrink(painted, w, h, 16), w / 16, h / 16, [0, 1, 0]);
   if (look.milk) {
-    const [strength, height] = look.milk, up = skyE.map((v) => v / Math.PI), grey = lum(...up);
+    const [strength, height, level = 1.75] = look.milk, up = skyE.map((v) => v / Math.PI), grey = lum(...up);
     // Aerosol scatters white light: brighter than the mean sky, with a trace of its blue. The side of the sun is brighter.
-    const milk = (d) => { const c = sun ? Math.max(0, d[0] * sun.dir[0] + d[1] * sun.dir[1] + d[2] * sun.dir[2]) : 0, g = 1.75 * (1 + 0.7 * c ** 3); return up.map((v, k) => (v * 0.35 + grey * [0.63, 0.65, 0.69][k]) * g); };
+    const milk = (d) => { const c = sun ? Math.max(0, d[0] * sun.dir[0] + d[1] * sun.dir[1] + d[2] * sun.dir[2]) : 0, g = level * (1 + 0.7 * c ** 3); return up.map((v, k) => (v * 0.35 + grey * [0.63, 0.65, 0.69][k]) * g); };
     const rows = Math.ceil(((height * 5) / 180) * h);
     for (let x = 0; x < w; x++) { const m = milk(direction(x, Math.floor(h / 2) - 1, w, h)); for (let k = 0; k < 3; k++) hz[x * 3 + k] += (m[k] - hz[x * 3 + k]) * strength; }
     for (let y = Math.floor(h / 2) - rows; y < h / 2; y++) {
@@ -327,7 +327,7 @@ export async function buildSkies(only, { force } = {}) {
   const jobs = [
     ...Object.entries(SKIES).map(([id, slug]) => ({ id, settings: [VERSION, slug, LOOK[id]], run: (key) => buildSky(id, slug, key) })),
     ...Object.entries(ROOMS).map(([id, slug]) => ({ id, settings: [VERSION, slug, ROOM_LOOK[id], 2], run: (key) => buildRoom(id, slug, key) })),
-    { id: 'studio', settings: [VERSION, 'studio', 2], run: (key) => writeRoom('studio', renderStudio(2048, 1024), 1024, { ev: 0, lux: 1500, top: 3 }, { credits: [], tags: ['studio', 'garage'], key }) },
+    { id: 'studio', settings: [VERSION, 'studio', 3], run: (key) => writeRoom('studio', renderStudio(2048, 1024), 1024, { ev: 0, lux: 1500, top: 2.5 }, { credits: [], tags: ['studio', 'garage'], key }) },
   ];
   for (const j of jobs) {
     if (only && !only.has(j.id)) continue;

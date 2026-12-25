@@ -54,7 +54,7 @@ void dSurface(inout vec3 alb) {
     // Position along the visible float, -1..1 over its two crossings.
     float along = warp ? (mod(c.y + c.x, 4.0) + f.y - 0.5) : (mod(c.x + c.y - 2.0, 4.0) + f.x - 0.5);
     float across = warp ? f.x : f.y;
-    float fade = 1.0 - smoothstep(0.16, 0.5, px / 1.9);
+    float fade = 1.0 - smoothstep(0.12, 0.40, px / 1.9);
     float crown = across * 2.0;
     // Pressed flat under the resin: the tows hardly stand out, they catch the light because their fibres run in different directions.
     vec2 sl = warp ? vec2(crown * 0.13, along * along * along * 0.13) : vec2(along * along * along * 0.13, crown * 0.13);
@@ -63,24 +63,28 @@ void dSurface(inout vec3 alb) {
     // Filaments inside the tow.
     float fil = dHash(vec2(floor((across + 0.5) * 26.0), warp ? c.x : c.y + 71.0));
     float gap = smoothstep(0.40, 0.5, abs(across)), under = smoothstep(0.55, 1.0, abs(along));
-    alb *= 1.75 * mix(0.95, (0.78 + 0.44 * fil) * (1.0 - 0.38 * gap) * (1.0 - 0.30 * under) * (warp ? 1.16 : 0.84), fade);
-    dAniso = 0.86 * mix(0.35, 1.0, fade);
+    fil = mix(0.5, fil, 1.0 - smoothstep(0.012, 0.035, px / 1.9));
+    alb *= 1.2 * mix(0.95, (0.78 + 0.44 * fil) * (1.0 - 0.38 * gap) * (1.0 - 0.30 * under) * (warp ? 1.10 : 0.90), fade);
+    // The fibre direction turns over the edge of a tow; a hard switch would draw black and white saw teeth.
+    dAniso = mix(0.68, 0.46, 1.0 - smoothstep(0.03, 0.15, px / 1.9)) * mix(0.3, 1.0, fade) * smoothstep(0.0, clamp(0.9 * px / 1.9, 0.08, 0.3), min(0.5 - abs(across), 1.0 - abs(along)));
     dRough = clamp(dRough + (fil - 0.5) * 0.08 * fade, 0.05, 1.0);
     // Graphite reflects more than plastic, but less than metal.
-    dMetal = 0.55;
+    dMetal = 0.40;
   } else if (pat == 2) {
     // Cut edge: plies of 0.25 mm, dusty from the router.
-    float fade = 1.0 - smoothstep(0.08, 0.2, fw.y);
+    float fade = 1.0 - smoothstep(0.045, 0.11, fw.y);
     float ply = sin(uv.y * 25.13), g = dHash(floor(vec2(uv.x * 5.0, uv.y * 4.0)));
     alb *= mix(1.15, 0.75 + 0.5 * step(0.0, ply) + 0.5 * (g - 0.5), fade);
     dSlope = vec2((g - 0.5) * 0.25, cos(uv.y * 25.13) * 0.18) * fade;
   } else if (pat == 3) {
     // Fused filament: 0.24 mm layers with slightly uneven lines.
-    float fade = 1.0 - smoothstep(0.1, 0.26, fw.y);
-    float w = dNoise(vec3(uv.x * 0.12, floor(uv.y / 0.24) * 3.7, 1.0));
+    float fade = 1.0 - smoothstep(0.035, 0.095, fw.y);
+    float w = mix(0.5, dNoise(vec3(uv.x * 0.12, floor(uv.y / 0.24) * 3.7, 1.0)), fade);
     float ph = fract(uv.y / 0.24) - 0.5;
     dSlope = vec2((w - 0.5) * 0.12, ph * 1.5) * fade;
-    alb *= mix(0.94, 1.0 - 0.42 * smoothstep(0.30, 0.5, abs(ph)), fade) * (0.92 + 0.16 * w);
+    alb *= mix(0.91, 1.0 - 0.42 * smoothstep(0.30, 0.5, abs(ph)), fade) * (0.92 + 0.16 * w) * (0.95 + 0.1 * smudge);
+    // Seen from further away the ribs are only a satin sheen.
+    dRough = min(1.0, dRough + 0.10 * (1.0 - fade));
   } else if (pat == 4 || pat == 12) {
     // Turned (4) or brushed (12) metal: fine grooves that stretch the highlight.
     float s = pat == 4 ? uv.y : uv.y;
@@ -101,11 +105,11 @@ void dSurface(inout vec3 alb) {
   } else if (pat == 6) {
     // Nylon webbing with rubber print.
     vec2 q = uv / vec2(1.25, 0.8); q.x += 0.5 * mod(floor(q.y), 2.0);
-    vec2 f = fract(q) - 0.5; float fade = 1.0 - smoothstep(0.35, 0.9, px / 0.8);
+    vec2 f = fract(q) - 0.5; float fade = 1.0 - smoothstep(0.2, 0.45, px / 0.8);
     dSlope = f * vec2(0.55, 0.8) * fade; alb *= mix(0.85, 1.0 - 0.7 * dot(f, f) * 1.6, fade);
   } else if (pat == 7) {
     // Enamelled wire laid turn by turn.
-    float p = fract(uv.y / 0.36) - 0.5, fade = 1.0 - smoothstep(0.14, 0.34, fw.y);
+    float p = fract(uv.y / 0.36) - 0.5, fade = 1.0 - smoothstep(0.06, 0.15, fw.y);
     dSlope = vec2(0.0, p * 2.1 * fade);
     alb *= mix(0.75, 1.0 - 0.8 * smoothstep(0.3, 0.5, abs(p)), fade); dFib = vec2(1.0, 0.0); dAniso = 0.6;
   } else if (pat == 8) {
@@ -123,13 +127,13 @@ void dSurface(inout vec3 alb) {
   } else if (pat == 9) {
     // Moulded plastic with an eroded tool finish.
     float fade = 1.0 - smoothstep(0.08, 0.25, px); vec3 o = vDObj * 5.0;
-    float n = dNoise(o); dSlope = vec2(dNoise(o + vec3(0.3, 0.0, 0.2)) - n, dNoise(o + vec3(0.0, 0.3, 0.2)) - n) * 0.26 * fade;
+    float n = dNoise(o); dSlope = vec2(dNoise(o + vec3(0.3, 0.0, 0.2)) - n, dNoise(o + vec3(0.0, 0.3, 0.2)) - n) * 0.11 * fade;
   } else if (pat == 10) {
     float n = dNoise(vDObj * 2.2); alb *= 0.7 + 0.5 * n;
   } else if (pat == 11) {
     // LEDs: u >= 0 is the position along a user strip, u < 0 keeps the vertex colour.
-    vec3 own = uv.x < 0.0 ? alb * 5.0 : (dLed.w > 0.5 ? dHue(uv.x * 0.9 + dTime * 0.35) * 0.9 + 0.03 : dLed.rgb);
-    dGlow = own * (uv.x < 0.0 ? 1.0 : 9.0); alb = vec3(0.6);
+    vec3 own = uv.x < -0.5 ? alb * 5.0 : (dLed.w > 0.5 ? dHue(uv.x * 0.9 + dTime * 0.35) * 0.9 + 0.03 : dLed.rgb);
+    dGlow = own * (uv.x < -0.5 ? 1.0 : 9.0); alb = vec3(0.6);
   }
   // Black anodising is a thin dyed layer over bright metal, it never gets as dark as paint.
   if (dMetal > 0.8) alb = alb * 0.93 + 0.05;
@@ -144,7 +148,7 @@ vec3 dT = vec3(1.0, 0.0, 0.0), dB = vec3(0.0, 1.0, 0.0);
   vec3 a = cross(q1, normal), b = cross(normal, q0);
   dT = a * s0.x + b * s1.x; dB = a * s0.y + b * s1.y;
   float d = max(dot(dT, dT), dot(dB, dB));
-  if (d > 0.0) { float k = inversesqrt(d); dT *= k; dB *= k; normal = normalize(normal + dT * dSlope.x + dB * dSlope.y); }
+  if (d > 1e-22) { float k = inversesqrt(d); dT *= k; dB *= k; normal = normalize(normal + dT * dSlope.x + dB * dSlope.y); }
 }
 `;
 const FRAG_MATERIAL = /* glsl */ `
@@ -157,7 +161,11 @@ const FRAG_MATERIAL = /* glsl */ `
   if (dAniso > 0.0 && dl > 1e-8) {
     material.anisotropy = dAniso; material.alphaT = mix(pow2(material.roughness), 1.0, pow2(dAniso));
     material.anisotropyT = dF * inversesqrt(dl); material.anisotropyB = normalize(cross(normal, material.anisotropyT));
-  } else { material.anisotropy = 0.0; material.alphaT = pow2(material.roughness); }
+  } else {
+    // Any valid frame will do; the one three derives from constant coordinates is zero and poisons the pixel with NaN.
+    material.anisotropy = 0.0; material.alphaT = pow2(material.roughness);
+    material.anisotropyT = normalize(cross(normal, abs(normal.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))); material.anisotropyB = cross(normal, material.anisotropyT);
+  }
 #endif
 `;
 const FRAG_AO = /* glsl */ `
@@ -204,7 +212,7 @@ export function injectSurface(s: Shader, u: DroneUniforms, mark: THREE.IUniform<
     .replace('#include <roughnessmap_fragment>', () => '#include <roughnessmap_fragment>\nroughnessFactor = dRough;')
     .replace('#include <metalnessmap_fragment>', () => '#include <metalnessmap_fragment>\nmetalnessFactor = dMetal;')
     .replace('#include <normal_fragment_maps>', () => `#include <normal_fragment_maps>\n${FRAG_NORMAL}`)
-    .replace('#include <emissivemap_fragment>', () => '#include <emissivemap_fragment>\ntotalEmissiveRadiance += dGlow + dMark.rgb * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);')
+    .replace('#include <emissivemap_fragment>', () => '#include <emissivemap_fragment>\ntotalEmissiveRadiance += dGlow + dMark.rgb * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.4) * 1.7;')
     .replace('#include <lights_physical_fragment>', () => `#include <lights_physical_fragment>\n${FRAG_MATERIAL}`)
     .replace('#include <aomap_fragment>', () => `#include <aomap_fragment>\n${FRAG_AO}`);
 }
@@ -234,6 +242,8 @@ export function propMaterial(u: DroneUniforms): THREE.MeshStandardMaterial {
         float dNv = max(abs(dot(normal, normalize(vViewPosition))), 0.12);
         float dOp = 1.0 - pow(max(1.0 - vDCol.a, 0.0), 1.0 / dNv);
         dOp = clamp(dOp, 0.0, 1.0) * dFade;
+        // Pale dye swallows little of what is behind it, smoke and black swallow a lot.
+        float dCover = dOp * mix(0.96, 0.50, smoothstep(0.02, 0.62, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
         #define opacity dOp`)
       .replace(FRAG_AO, () => /* glsl */ `
         #if defined(USE_ENVMAP) && defined(STANDARD)
@@ -253,7 +263,7 @@ export function propMaterial(u: DroneUniforms): THREE.MeshStandardMaterial {
 /** Premultiplied output: only the diffuse part is thinned by the opacity. Overrides whatever the opaque chunk wrote. */
 const GLASS_OUT = /* glsl */ `
 { float hi = clamp(max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)), 0.0, 1.0);
-  gl_FragColor = vec4(totalDiffuse * opacity + totalSpecular * dFade + totalEmissiveRadiance, clamp(opacity + hi * (1.0 - opacity) * dFade, 0.0, 1.0)); }
+  gl_FragColor = vec4(totalDiffuse * dCover * 0.86 + totalSpecular * dFade + totalEmissiveRadiance, clamp(dCover + hi * (1.0 - dCover) * dFade, 0.0, 1.0)); }
 `;
 
 /** Front glass of the camera and of the action camera. Goes through the glass path of the engine. */

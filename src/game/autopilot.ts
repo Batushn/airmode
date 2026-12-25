@@ -139,10 +139,12 @@ export class CraftModel {
   /** @param level 0 careful .. 1 on the limit */
   limits(level: number): CraftLimits {
     const l = clamp(level, 0, 1);
-    const thrust = Math.max(1.35 * G, this.maxThrust * (0.24 + 0.5 * l));
-    const vmax = Math.min(this.maxSpeed * (0.4 + 0.5 * l), 45);
+    // Small craft fly through small gates: the same reaction time has to leave less than half the error.
+    const size = Math.sqrt(clamp(this.radius / 0.1, 0.4, 1)) * (this.duct > 0.3 ? 0.88 : 1);
+    const thrust = Math.max(1.35 * G, G + (this.maxThrust * (0.24 + 0.5 * l) - G) * size);
+    const vmax = Math.min(this.maxSpeed * (0.4 + 0.5 * l) * size, 45);
     return {
-      thrust, vmax, turn: Math.min(this.maxRate * 0.6 * DEG, 2.6 + 5.4 * l), brake: 0.36 + 0.16 * l,
+      thrust, vmax, turn: Math.min(this.maxRate * 0.6 * DEG, (2.6 + 5.2 * l) * size), brake: 0.36 + 0.16 * l, gateCare: 30 + 75 * l,
       drag: this.drag, rotorDrag: 0.55 * this.rotorResistance(0.5 * thrust, 0.6 * vmax),
       full: 0.93 * this.maxThrust, unload: 0.85 * this.unload * Math.sqrt(this.maxThrust),
     };
@@ -233,8 +235,9 @@ export class StickPilot {
     const measured = state[S.acc_y] * G + this.craft.topDrag * axial * speed;
     const sure = clamp(this.lastThrust / (0.25 * this.craft.maxThrust + 0.5 * G), 0, 1);
     if (this.lastThrust > 2 && measured > 1 && !state[S.in_contact] && this.calm > 0.08) this.gain += (clamp(measured / this.lastThrust, 0.6, 1.5) - this.gain) * ease(dt, 0.35) * sure * sure;
-    const aligned = clamp(bodyUp.dot(want), 0, 1);
-    const thrust = size * aligned;
+    // While the body is still turning no thrust fits exactly. The height counts three times: what was meant for braking must not lift the craft.
+    const flat = bodyUp.x * bodyUp.x + bodyUp.z * bodyUp.z;
+    const thrust = Math.max(0, (3 * bodyUp.y * force.y + bodyUp.x * force.x + bodyUp.z * force.z) / (3 * bodyUp.y * bodyUp.y + flat));
     s.throttle = clamp(this.craft.stickForThrust(this.craft.staticThrust(thrust / this.gain, axial)), 0, 1);
     this.lastThrust += (this.craft.thrustAt(this.craft.thrustForStick(s.throttle), axial) - this.lastThrust) * ease(dt, 0.05);
     return s;
@@ -261,7 +264,7 @@ export function planCourse(course: Pick<CourseDef, 'kind' | 'laps' | 'gates' | '
   const circuit = isCircuit(course as CourseDef);
   const laps = o.endless && circuit ? 3 : Math.max(1, course.laps);
   const passes = circuit ? passCount({ ...course, laps } as CourseDef) : gates.length;
-  const line = planLine({ gates, circuit, passes, start: o.start, via: course.line as Vec3[] | undefined, limits, radius: craft.radius, clear: o.clear, cut: 0.25 + 0.45 * level });
+  const line = planLine({ gates, circuit, passes, start: o.start, via: course.line as Vec3[] | undefined, limits, radius: craft.radius, clear: o.clear, cut: 0.2 + 0.35 * level });
   const profile = speedProfile(line, limits, 0.5, 0);
   const loop = o.endless && circuit;
   const n = gates.length;
@@ -288,6 +291,7 @@ export class Autopilot {
   worst = 0;
   private readonly lag: number;
   private airborne = false;
+  private stalled = 0;
   /** Seconds in the air. */
   private flying = 0;
   private readonly hold = new Vector3();
@@ -300,7 +304,7 @@ export class Autopilot {
     this.lag = 0.055 + (params ? params[P['rx.latency_ms']] * 1e-3 : 0.007) + clamp(craft.radius - 0.1, 0, 0.3) * 0.15;
     this.pilot = new StickPilot(craft);
   }
-  reset(): void { this.s = 0; this.error = this.worst = 0; this.airborne = this.holding = false; this.flying = 0; this.bias.set(0, 0, 0); this.axis.set(0, 1, 0); this.pilot.reset(); }
+  reset(): void { this.s = 0; this.error = this.worst = 0; this.airborne = this.holding = false; this.flying = this.stalled = 0; this.bias.set(0, 0, 0); this.axis.set(0, 1, 0); this.pilot.reset(); }
   get sticks(): Sticks { return this.pilot.sticks; }
   /** End of the line reached. */
   get done(): boolean { return this.holding; }
@@ -311,6 +315,17 @@ export class Autopilot {
     this.airborne = true;
     this.flying = 1;
     this.holding = false;
+  }
+  /** Goes on from gate pass `pass` (0 is the first), for a start behind a gate. */
+  joinGate(pass: number): void {
+    if (!this.plan) return;
+    this.s = this.plan.line.gateS[Math.min(pass, this.plan.line.gateS.length - 1)] ?? 0;
+    this.airborne = true;
+    this.flying = 1;
+    this.stalled = 0;
+    this.holding = false;
+    this.bias.set(0, 0, 0);
+    this.pilot.reset();
   }
   /** Stay at a point, nose in the direction of `dir`. */
   hover(at: Vector3, dir: Vector3): void { this.hold.copy(at); head.copy(dir); this.holding = true; }
@@ -333,7 +348,11 @@ export class Autopilot {
     this.flying += dt;
     if (plan.loopFrom && this.s >= plan.loopFrom) this.s -= plan.loopBy;
     const v = vel.length();
-    this.s = Math.max(this.s, nearestOn(line, pos, this.s - 0.5, this.s + Math.max(1, v * dt * 3 + 0.02 * v + line.ds * 3)));
+    const before = this.s;
+    this.s = Math.max(before, nearestOn(line, pos, before - 0.5, before + Math.max(1, v * dt * 3 + 0.02 * v + line.ds * 3)));
+    // Pushed off the line by wind or a collision there may be no closer point ahead: then the target moves on by itself and pulls the craft along.
+    this.stalled = this.s - before > 0.3 * dt ? 0 : this.stalled + dt;
+    if (this.stalled > 0.8) this.s += 2 * dt;
     if (this.s >= line.length - Math.max(0.3, line.ds * 2)) {
       this.hold.copy(lineAt(line.pos, line, line.length, ref));
       this.holding = true;

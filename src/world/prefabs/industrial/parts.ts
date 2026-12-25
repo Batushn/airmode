@@ -4,25 +4,34 @@ import type { Cell } from './surfaces';
 
 // ── canonical surfaces, so that prefabs share materials (one material = one draw call for the whole map)
 export const TEX = {
-  conc: ['concrete_wall_008', 'damaged_concrete_floor'], slab: ['concrete_slab_wall'], floor: ['concrete_floor_worn_001', 'damaged_concrete_floor'], precast: ['concrete_wall_001'],
-  block: ['concrete_block_wall'], brick: ['worn_brick_wall'], red: ['red_brick'], broke: ['broken_brick_wall'], plaster: ['worn_cracked_plaster'], corr: ['corrugated_iron_02'], corrRust: ['rusty_corrugated_iron'],
-  cladding: ['box_profile_metal_sheet'], plank: ['wood_planks_grey'], ply: ['plywood'], osb: ['oriented_strand_board'], asphalt: ['asphalt_02'], ballast: ['gravel_ground_01'], roofing: ['bitumen'],
+  conc: ['concrete_wall_008', 'damaged_concrete_floor'], slab: ['concrete_slab_wall'], floor: ['garage_floor', 'damaged_concrete_floor'], precast: ['concrete_wall_001'],
+  block: ['concrete_block_wall'], brick: ['worn_brick_wall'], red: ['red_brick'], broke: ['broken_brick_wall'], plaster: ['white_plaster_02'], corr: ['corrugated_iron_02'], corrRust: ['rusty_corrugated_iron'],
+  cladding: ['box_profile_metal_sheet'], plank: ['wood_planks_grey'], ply: ['plywood'], osb: ['oriented_strand_board'], asphalt: ['asphalt_02'], ballast: ['gravel_floor'], pine: ['raw_plank_wall'], roofing: ['bitumen'],
   plate: ['metal_plate'], gravel: ['gravel_floor'], sand: ['sand_01'], stone: ['rock_wall_08'], shutter: ['painted_metal_shutter'],
 } as const;
-export const conc = (k: Kit, shade = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 3.1 } }, shade);
-export const concFloor = (k: Kit, shade = 0.9): Kit => k.tex('concrete_floor_worn_001', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.45, scale: 3.7 } }, shade);
+/** The scanned wall is khaki; the tone brings it back to cement grey. */
+export const conc = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 3.1 } }, [0.75 * s, 0.82 * s, 1.0 * s]);
+/** Old slab, dusty. */
+export const concFloor = (k: Kit, s = 0.9): Kit => k.tex('garage_floor', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.28, scale: 3.7 } }, [0.86 * s, 1.0 * s, 1.15 * s]);
+export const render = (k: Kit, s = 1): Kit => k.tex('white_plaster_02', { variation: 0.5, scale: 2.4 }, [0.86 * s, 0.93 * s, s]);
 export const concSlab = (k: Kit, shade = 0.95): Kit => k.tex('concrete_slab_wall', { variation: 0.4 }, shade);
 export const precast = (k: Kit, shade = 0.9): Kit => k.tex('concrete_wall_001', { variation: 0.5 }, shade);
 export const block = (k: Kit, shade = 1): Kit => k.tex('concrete_block_wall', { variation: 0.4 }, shade);
 export const brick = (k: Kit, shade = 1): Kit => k.tex('worn_brick_wall', { variation: 0.4 }, shade);
-export const redBrick = (k: Kit, shade = 0.92): Kit => k.tex('red_brick', { variation: 0.5 }, shade);
+/** The scanned set is new and orange; old works brick is browner and sooty. */
+export const redBrick = (k: Kit, s = 0.92): Kit => k.tex('red_brick', { variation: 0.5 }, [0.74 * s, 0.82 * s, 0.92 * s]);
 export const corr = (k: Kit, shade = 1): Kit => k.tex('corrugated_iron_02', { variation: 0.5 }, shade);
 export const corrRust = (k: Kit, shade = 1): Kit => k.tex('rusty_corrugated_iron', { variation: 0.5 }, shade);
+/** Crushed stone: the scanned set is tan, quarries and railways are grey. */
+export const grit = (k: Kit, s = 1): Kit => k.tex('gravel_floor', { variation: 0.4 }, [0.46 * s, 0.63 * s, 0.96 * s]);
 export const plank = (k: Kit, shade = 1): Kit => k.tex('wood_planks_grey', { variation: 0.3 }, shade);
 export const ply = (k: Kit, shade = 0.9): Kit => k.tex('plywood', { variation: 0.3 }, shade);
 export const osb = (k: Kit, shade = 0.9): Kit => k.tex('oriented_strand_board', { variation: 0.3 }, shade);
 export const asphalt = (k: Kit, shade = 1): Kit => k.tex('asphalt_02', { variation: 0.5 }, shade);
-export const ballast = (k: Kit, shade = 1): Kit => k.tex('gravel_ground_01', { variation: 0.4 }, shade);
+/** Broken stone of 4 to 6 cm, a little brown from the brake dust. */
+export const ballast = (k: Kit, s = 1): Kit => k.tex('gravel_floor', { variation: 0.5, scale: 6.2, normalScale: 1.6 }, [0.4 * s, 0.52 * s, 0.76 * s]);
+/** Sawn softwood that has been outside for a year: pallets, boards, crates. */
+export const pine = (k: Kit, s = 1): Kit => k.tex('raw_plank_wall', { variation: 0.3 }, [0.56 * s, 0.6 * s, 0.66 * s]);
 export const roofing = (k: Kit, shade = 1): Kit => k.tex('bitumen', { variation: 0.5 }, shade);
 export const chequer = (k: Kit, shade = 1): Kit => k.tex('metal_plate', { variation: 0.3 }, shade);
 
@@ -144,7 +153,7 @@ export function gusset(k: Kit, p: P3, s: number, axis: 'x' | 'z' = 'z'): void { 
 
 // ── openings
 /** Steel glazing in the local XY plane, lower left corner at x, y. */
-export function glazing(k: Kit, x: number, y: number, w: number, h: number, nx: number, ny: number, o: { broken?: number; css?: string; wear?: number; bar?: number; frame?: number; far?: number; z?: number; collide?: boolean } = {}): void {
+export function glazing(k: Kit, x: number, y: number, w: number, h: number, nx: number, ny: number, o: { broken?: number; /** Tint: dark for clean office glass. */ glass?: P3; css?: string; wear?: number; bar?: number; frame?: number; far?: number; z?: number; collide?: boolean } = {}): void {
   const broken = o.broken ?? 0.3, bar = o.bar ?? 0.03, fr = o.frame ?? 0.05, z = o.z ?? 0;
   const paint = () => k.steel(o.css ?? '#59625c', o.wear ?? 0.55);
   k.hit(null, () => {
@@ -161,7 +170,7 @@ export function glazing(k: Kit, x: number, y: number, w: number, h: number, nx: 
   const pw = w / nx, ph = h / ny;
   const old = k.range; if (!old) k.near(260);
   k.hit(null, () => {
-    k.use(k.s.glass, 1, 1);
+    k.use(k.s.glass, o.glass ?? 1, 1);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const x0 = x + i * pw, y0 = y + j * ph, x1 = x0 + pw, y1 = y0 + ph;
       const u = k.r(0, 0.6), v = k.r(0, 0.6), f = 0.4;
@@ -217,9 +226,9 @@ export function rubble(k: Kit, x: number, y: number, z: number, r: number, h: nu
   const n = o.n ?? Math.round(18 + r * r * 5), a0 = k.r(0, 9), a1 = k.r(0, 9);
   const mound = (a: number) => r * (0.82 + 0.16 * Math.sin(a * 2 + a0) + 0.12 * Math.sin(a * 5 + a1));
   k.hit(null, () => {
-    k.tex('gravel_floor', { variation: 0.4 }, 0.8);
+    grit(k, 0.8);
     k.at(x, y, z, () => {
-      k.grid(18, 5, (u, v) => { const a = -u * Math.PI * 2, R = mound(-a) * (1 - v), s = 1 - (1 - v) ** 2; return [Math.cos(a) * R, h * s * (0.82 + 0.16 * Math.sin(a * 3 + a1) * (1 - v)) - 0.02, Math.sin(a) * R]; }, { solid: false });
+      k.grid(30, 6, (u, v) => { const a = -u * Math.PI * 2, R = mound(-a) * (1 + 0.05 * Math.sin(a * 13 + a0) + 0.03 * Math.sin(a * 23 + a1)) * Math.max(0.01, 1 - v), s = 1 - (1 - v) ** 2; return [Math.cos(a) * R, h * s * (0.82 + 0.16 * Math.sin(a * 3 + a1) * (1 - v)) - 0.02, Math.sin(a) * R]; }, { solid: false });
     });
   });
   if (o.collide !== false) k.hit('concrete', () => k.at(x, y, z, () => { const pts: P3[] = [[0, h * 0.85, 0]], tri: number[] = []; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; pts.push([Math.cos(a) * mound(a) * 0.95, 0, Math.sin(a) * mound(a) * 0.95]); tri.push(0, 1 + ((i + 1) % 9), 1 + i); } k.collide(pts, tri); }));
@@ -248,8 +257,10 @@ export function streaks(k: Kit, x0: number, x1: number, y: number, h: number, o:
 /** Moss and splash dirt along the foot of a wall. */
 export function footing(k: Kit, x0: number, x1: number, y: number, h = 0.7, o: { z?: number; moss?: number; alpha?: number } = {}): void {
   k.detail(170, () => {
-    const n = Math.max(1, Math.round((x1 - x0) / 4)), w = (x1 - x0) / n;
-    for (let i = 0; i < n; i++) k.decal(k.chance(o.moss ?? 0.45) ? 'moss' : 'grime', x0 + (i + 0.5) * w, y + h / 2, w, h * k.r(0.8, 1.15), { z: (o.z ?? 0) + 0.007, alpha: o.alpha ?? 0.9, flipX: k.chance(0.5) });
+    // Both ends of the pictures fade out, so neighbours overlap; moss grows in patches on top of the dirt
+    const n = Math.max(1, Math.round((x1 - x0) / 4)), w = (x1 - x0) / n, z = (o.z ?? 0) + 0.007;
+    for (let i = 0; i < n; i++) k.decal('grime', clamp(x0 + (i + 0.5) * w, x0, x1), y + h / 2, n > 1 && i > 0 && i < n - 1 ? w * 1.18 : w * 1.05, h * k.r(0.85, 1.15), { z, alpha: o.alpha ?? 0.9, flipX: k.chance(0.5) });
+    for (let i = 0; i < n; i++) if (k.chance(o.moss ?? 0.45)) { const mw = w * k.r(0.5, 0.95); k.decal('moss', x0 + i * w + mw / 2 + k.rnd() * (w - mw), y + h * 0.42, mw, h * k.r(0.7, 1), { z: z + 0.002, alpha: o.alpha ?? 0.9, flipX: k.chance(0.5) }); }
   });
 }
 export function graffiti(k: Kit, x: number, y: number, w: number, o: { z?: number; big?: boolean } = {}): void {
@@ -271,7 +282,17 @@ export interface PipeOpts { css?: string; wear?: number; bend?: number; seg?: nu
 export function pipe(k: Kit, pts: P3[], r: number, o: PipeOpts = {}): void {
   const paint = () => { if (o.clad) k.metal(o.css ?? '#a9adae', o.wear ?? 0.12); else k.steel(o.css ?? '#7c8482', o.wear ?? 0.35); };
   paint();
-  k.tube(rounded(pts, o.bend ?? r * 3, 5), r, o.seg ?? (r > 0.35 ? 18 : r > 0.12 ? 12 : 8), { caps: true });
+  const seg = o.seg ?? (r > 0.35 ? 18 : r > 0.12 ? 12 : 8);
+  k.tube(rounded(pts, o.bend ?? r * 3, 5), r, seg, { caps: true });
+  // Blind flanges on both ends: a bolted ring, then the dished plate
+  if (r > 0.06 && !o.clad) k.hit(null, () => {
+    k.steel('#5b5750', 0.62);
+    for (const [e, n] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]] as const) {
+      const l = dist(e, n), at = (m: number): P3 => mid(e, n, m / l), R = r * 1.34 + 0.02;
+      k.cyl(at(0.05), at(0), R, R, seg, { caps: true }); k.cyl(at(-0.012), at(-0.055), R, R * 0.97, seg, { caps: true });
+      k.detail(35, () => { const nb = r > 0.2 ? 12 : 8; k.along(e, n, () => { for (let i = 0; i < nb; i++) { const a = (i / nb) * 6.2832, q = r * 1.17 + 0.01; k.box(Math.cos(a) * q, 0, Math.sin(a) * q, 0.034, 0.17, 0.034); } }); });
+    }
+  });
   const every = o.flange ?? 6;
   if (every <= 0) return;
   k.detail(o.far ?? 100, () => {

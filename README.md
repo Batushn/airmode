@@ -1,5 +1,78 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<h1 align="center">AIRMODE</h1>
 
-# dronesimnew
+<p align="center">
+An open-source acro FPV drone simulator that runs in the browser.<br>
+Rust and WebAssembly for the physics, WebGL2 for the picture. No install, no account.
+</p>
 
-Created in [T3 Code](https://t3.codes).
+<p align="center">
+<a href="https://batushn.github.io/airmode/"><b>Fly now</b></a> ·
+<a href="README.tr.md">Türkçe</a> ·
+<a href="docs/PHYSICS.md">How real is the physics?</a> ·
+<a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+![AIRMODE](docs/img/hero.jpg)
+
+## What it is
+
+AIRMODE is made for practice. The drone in it is a motor, propeller, battery and frame model checked against thrust-stand tables, and it is
+flown by a port of the Betaflight control loop, so your rates, PIDs and filters do here what they do on the bench. Paste the `diff` of your real
+quad, plug in your radio over USB, and work on the thing you crashed last weekend.
+
+- **Physics**: 8 kHz loop, blade element propellers with inflow, propwash, vortex ring state, ground effect, battery sag, motor heat, prop damage.
+  [docs/PHYSICS.md](docs/PHYSICS.md) lists every model, its source and where it misses the measured data.
+- **Flight controller**: Betaflight 2026.12 rates, PID, feedforward, I-term relax, dynamic notch, RPM filter, TPA, airmode, turtle mode, launch
+  control, failsafe, angle, horizon, altitude and position hold. Compared value by value with the original C code.
+- **Workshop**: build a quad from frames, motors, props, packs, ESCs, cameras and antennas. Weight, inertia, thrust, hover time and compatibility are
+  computed, not made up. 14 ready builds from a 27 g whoop to a 10 inch lifter.
+- **Tuning**: every value a tuner expects, live in flight, with a step response bench, CLI import and export, and a blackbox viewer with spectrum and
+  advice.
+- **Training**: a curriculum from the first hover to matty flips, with a ghost that shows the sticks, and feedback that says what went wrong.
+- **20 maps**: race tracks, bandos, a port, a canyon, mountains, a whoop house at real scale.
+- **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
+- **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
+
+## Controls
+
+| | |
+| --- | --- |
+| **Radio** | Connect it over USB as a joystick (EdgeTX, OpenTX and most toy radios) and follow the calibration. This is how it is meant to be flown. |
+| **Gamepad** | Works after a one-minute setup. |
+| **Keyboard** | For looking around. `W A S D` throttle and yaw, arrows pitch and roll, `Space` arm, `R` reset, `Esc` menu. |
+| **Phone** | Two touch sticks. |
+
+Chromium based browsers have the lowest input latency. A dedicated GPU is good to have, the *low* preset is made for integrated ones.
+
+## Build it yourself
+
+Needs Node 22 or newer and Rust with the `wasm32-unknown-unknown` target.
+
+```
+npm ci
+npm run gen     # tables shared by Rust and TypeScript
+npm run sim     # physics to public/airmode_sim.wasm
+npm run dev
+```
+
+`npm test` runs the TypeScript tests, `npm run sim:test` the physics tests, `npm run build` writes the site to `dist/`.
+
+| Folder | |
+| --- | --- |
+| `sim/` | Rust workspace: flight controller, vehicle, collision and light baking, terrain, WebAssembly interface |
+| `schema/params.mjs` | Every parameter of the simulation, the source of the generated tables |
+| `src/` | Engine, world, workshop, game, editor and interface |
+| `dev/` | Viewer pages for single parts of the game |
+| `docs/` | [Architecture](docs/ARCHITECTURE.md), [physics](docs/PHYSICS.md), [assets](docs/ASSETS.md), [maps](docs/MAPS.md) |
+
+## Limits worth knowing
+
+A simulator is a model. AIRMODE does not claim to be identical to your quad: thrust is within about 6 % of the thrust-stand tables on average
+and up to 18 % off in the worst row, frames do not flex, and wakes do not know walls. The document on physics says so in detail. Report what feels
+wrong with a blackbox log, that is the most useful bug report there is.
+
+## Licence and credits
+
+Code: [GPL-3.0-or-later](LICENSE). The flight controller is derived from [Betaflight](https://github.com/betaflight/betaflight) and its
+contributors. Textures, skies and scanned models are CC0 from [Poly Haven](https://polyhaven.com), listed in [docs/ASSETS.md](docs/ASSETS.md).
+AIRMODE is not affiliated with Betaflight or with any manufacturer. Brands inside the game are invented.

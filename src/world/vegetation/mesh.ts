@@ -115,6 +115,8 @@ export interface WoodOpts {
   /** Sway of the crown per squared height. */
   sway: number;
   canopy?: Canopy | null;
+  /** Radius below which wood counts as a young twig, for barks that change with age. */
+  young?: number;
   /** Dirt on the bark by height and radius, 0..1. */
   dirt?: (p: V3, r: number) => number;
 }
@@ -171,14 +173,14 @@ function tube(b: Buf, c: Chain, o: WoodOpts, roll: number): void {
     const sky = o.canopy ? o.canopy.light(p).sky : 1;
     // inside the crown it is dark: the ambient light of the engine knows nothing about leaves
     const dirt = clamp((o.dirt?.(p, r) ?? 0) + (1 - sky) * CROWN_SHADE, 0, 1);
-    const bend = c.bend[i]!;
+    const bend = c.bend[i]!, young = o.young ? 1 - smooth(o.young * 0.45, o.young, r) : 0;
     const sway = swayAt(h, bend, o.sway);
     const start = b.count;
     for (let j = 0; j <= sides; j++) {
       const a = (j / sides) * Math.PI * 2;
       const lobe = o.ridges ? 1 + flare * (0.5 + 0.8 * Math.max(0, Math.sin(a * o.ridges + roll))) + 0.035 * Math.sin(a * 3 + h * 1.7 + roll) : 1 + flare;
       const n: V3 = [s[0] * Math.cos(a) + t[0] * Math.sin(a), s[1] * Math.cos(a) + t[1] * Math.sin(a), s[2] * Math.cos(a) + t[2] * Math.sin(a)];
-      b.vertex(add(p, n, r * lobe), flare > 0.02 ? norm([n[0], n[1] + flare * 0.6, n[2]]) : n, (j / sides) * around, along * vScale, sway, 0, c.phase * smooth(0, 0.35, bend), dirt, 0, 0.5, sky);
+      b.vertex(add(p, n, r * lobe), flare > 0.02 ? norm([n[0], n[1] + flare * 0.6, n[2]]) : n, (j / sides) * around, along * vScale, sway, 0, c.phase * smooth(0, 0.35, bend), dirt, young, 0.5, sky);
     }
     if (first >= 0) for (let j = 0; j < sides; j++) {
       const p0 = start - (sides + 1) + j, p1 = start + j;
@@ -201,10 +203,12 @@ export interface LeafOpts {
   grow: number;
   /** Quads along a card. */
   segments: number;
+  /** 1: this level throws no shadow of its own leaves, the shader darkens the crown instead. */
+  far?: number;
   /** How far the tip sinks, in card lengths. */
   droop: number;
-  /** 0 flat card normal .. 1 light direction of the crown. */
-  round?: number;
+  /** Bends both halves up along the middle: the section of a palm leaf. */
+  fold?: number;
 }
 
 export function leafGeometry(plant: Plant, o: LeafOpts): THREE.BufferGeometry {
@@ -221,19 +225,21 @@ export function leafGeometry(plant: Plant, o: LeafOpts): THREE.BufferGeometry {
     const hue = (c.rank * 7.13) % 1;
     const levels = o.segments;
     const start = b.count;
+    const xs = o.fold ? [-0.5, 0, 0.5] : [-0.5, 0.5];
     for (let k = 0; k <= levels; k++) {
       const v = k / levels;
       const along = v - cell.base;
       const sink = o.droop * v * v * L * (1 - 0.6 * Math.abs(c.dir[1]));
       const mid = add(add(c.pos, c.dir, along * L), [0, -1, 0], sink);
-      for (const x of [-0.5, 0.5]) {
-        const p = add(mid, c.side, x * W);
+      for (const x of xs) {
+        const p = add(add(mid, c.side, x * W * (o.fold ? 1 - 0.3 * o.fold : 1)), face, Math.abs(x) * W * (o.fold ?? 0));
         // the crown is lit like a volume: every corner leans away from the centre of its card a little
         const n = norm(add(add(light.dir, face, 0.35), sub(p, center), 0.55 / L));
-        b.vertex(p, n, x < 0 ? cell.u0 : cell.u1, cell.v0 + (cell.v1 - cell.v0) * v, swayAt(p[1], c.bend, o.sway), 0.25 + 0.75 * v, c.phase, light.sky, hue, 0.5);
+        b.vertex(p, n, cell.u0 + (cell.u1 - cell.u0) * (x + 0.5), cell.v0 + (cell.v1 - cell.v0) * v, swayAt(p[1], c.bend, o.sway), 0.25 + 0.75 * v, c.phase, light.sky, hue, 0.5, o.far ?? 0);
       }
     }
-    for (let k = 0; k < levels; k++) { const i = start + k * 2; b.tri(i, i + 1, i + 3); b.tri(i, i + 3, i + 2); }
+    const w = xs.length;
+    for (let k = 0; k < levels; k++) for (let j = 0; j + 1 < w; j++) { const i = start + k * w + j; b.tri(i, i + 1, i + w + 1); b.tri(i, i + w + 1, i + w); }
   }
   return b.geometry('aLeaf');
 }

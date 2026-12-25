@@ -88,7 +88,7 @@ export function house(b: Build, h: HouseSpec, switchAt = 60): void {
   const m = h.solid ?? 'brick'; b.cbox(m, [L, H, D], [0, H / 2, 0]);
   b.cmesh(m === 'wood' ? 'wood' : 'concrete', (t) => { const X = L / 2 + gh, ez = run + oh, ey = H - sy * oh, s = t.pal('#fff'); t.quad(s, [-X, ey, ez], [X, ey, ez], [X, R + th, 0], [-X, R + th, 0]); t.quad(s, [X, ey, -ez], [-X, ey, -ez], [-X, R + th, 0], [X, R + th, 0]); t.quad(s, [X, ey, ez], [-X, ey, ez], [-X, ey, -ez], [X, ey, -ez]); for (const q of [X, -X]) t.quad(s, [q, ey, ez], [q, ey, -ez], [q, R + th, 0], [q, R + th, 0]); });
 }
-const gableTri = (b: Build, s: Surf, w: number, H: number, R: number, holes: Hole[] = []): void => { void holes; b.mesh(s, [-w / 2, H, 0, w / 2, H, 0, 0, R, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2], [-w / 2, H, w / 2, H, 0, R]); };
+const gableTri = (b: Build, s: Surf, w: number, H: number, R: number): void => { b.mesh(s, [-w / 2, H, 0, w / 2, H, 0, 0, R, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2], [-w / 2, H, w / 2, H, 0, R]); };
 const rowHoles = (n: number, w: number, y: number, ww: number, hh: number, margin = 0.9): Hole[] => Array.from({ length: n }, (_, i) => ({ x: n === 1 ? 0 : -w / 2 + margin + ww / 2 + ((w - 2 * margin - ww) * i) / (n - 1), y, w: ww, h: hh }));
 
 // ───────────────────────────── The houses

@@ -2,7 +2,7 @@
 // real simulator, so a ghost can be flown ahead of time in a few milliseconds and unit tests run without wasm.
 import { I, INPUT_COUNT, S, STATE_COUNT } from '../../sim/gen';
 import type { Quat, Vec3 } from '../../core/types';
-import { clamp, type Flight } from './flight';
+import { clamp } from './flight';
 
 const G = 9.80665, RAD = Math.PI / 180;
 
@@ -133,5 +133,3 @@ export function attitudeQuat(heading: number, nose: number, bank: number): Quat 
   // Y(a) * X(b) * Z(c)
   return [ca * sb * cc + sa * cb * sc, sa * cb * cc - ca * sb * sc, ca * cb * sc - sa * sb * cc, ca * cb * cc + sa * sb * sc];
 }
-export type FlightSource = { state: Float32Array; input: Float32Array; step(dt: number): void; reset(p: Vec3, q: Quat): void; teleport(p: Vec3, q: Quat, v: Vec3): void };
-export type { Flight };

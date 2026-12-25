@@ -5,8 +5,8 @@ import { flag, num, str, type Build, type P2, type P3, type Surf } from './lib/b
 import { def, pBool, pNum, pSeed, pSel } from './lib/def';
 
 const KERB = 0.13, SKIRT = 0.9;
-interface RoadSurfs { road: Surf; paint: Surf; yellow: Surf; kerb: Surf; walk: Surf; gutter: Surf; dirt: Surf }
-const surfs = (b: Build, kind: string): RoadSurfs => ({ road: kind === 'old' ? b.tex('worn_asphalt', { variation: 0.6, tint: '#a9b6c4' }) : b.tex(kind === 'cobble' ? 'cobblestone_floor_04' : 'asphalt_02', { variation: 0.6 }), paint: b.pal('#c4c3bb', 0.72), yellow: b.pal('#c79a2a', 0.72), kerb: b.tex('concrete_wall_001', { tint: '#d8d5cd' }), walk: b.tex('concrete_pavers'), gutter: b.tex('concrete_wall_008', { tint: '#b9b6af' }), dirt: b.tex('dirt_floor') });
+interface RoadSurfs { road: Surf; paint: Surf; kerb: Surf; walk: Surf; dirt: Surf }
+const surfs = (b: Build, kind: string): RoadSurfs => ({ road: kind === 'old' ? b.tex('worn_asphalt', { variation: 0.6, tint: '#a9b6c4' }) : b.tex(kind === 'cobble' ? 'cobblestone_floor_04' : 'asphalt_02', { variation: 0.6 }), paint: b.pal('#c4c3bb', 0.72), kerb: b.tex('concrete_wall_001', { tint: '#d8d5cd' }), walk: b.tex('concrete_pavers'), dirt: b.tex('dirt_floor') });
 
 /** Path frame: arc of `bend` degrees over the length, rising linearly with a sag in the middle. Starts at the origin along -Z. */
 function pathOf(L: number, bend: number, rise: number, sag: number): (s: number, x: number, y: number) => P3 {
@@ -104,7 +104,7 @@ function junction(b: Build, p: PrefabParams): void {
   roadway(b, S); pavement(b, S, 10);
   for (const a of arms) quad(b, S.dirt, a, [[-h, ext, -SKIRT], [h, ext, -SKIRT], [h, ext, 0], [-h, ext, 0]]);
   b.wear = b.grime = undefined;
-  const solid = (m: Build): RoadSurfs => { const f = m.pal('#fff'); return { road: f, paint: f, yellow: f, kerb: f, walk: f, gutter: f, dirt: f }; };
+  const solid = (m: Build): RoadSurfs => { const f = m.pal('#fff'); return { road: f, paint: f, kerb: f, walk: f, dirt: f }; };
   b.cmesh('asphalt', (m) => roadway(m, solid(m))); b.cmesh('concrete', (m) => pavement(m, solid(m), 5));
 }
 

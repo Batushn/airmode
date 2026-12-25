@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { L } from '../../core/i18n';
 import type { GateDef, MapDef, ObjectDef, Vec3 } from '../../core/types';
 import { allPrefabs } from '../../world/prefabs/registry';
-import { flowYaws, patchCourse, startBlock } from '../course';
+import { composeMatrix } from '../../world/gates';
+import { flowYaws, isGate, patchCourse, startBlock } from '../course';
 import { ACCENT, INK, getPrefab, type Editor } from '../editor';
 import { addObjects, idSource, withGates } from '../ops';
 import type { Overlay } from '../overlay';
 import { GHOST } from '../stage';
 import { objectXform, refObject, round, setXforms, snapTo, withXform, wrapDeg, yawOf, type Xform } from '../xform';
+import { standBeside } from './place';
 import type { Hint, Pointer, Tool } from './tool';
 
 export class GateTool implements Tool {
@@ -59,22 +61,28 @@ export class GateTool implements Tool {
     if (!hit) { ed.stage.setGhost(null); this.spot = null; return; }
     if (hit.object) {
       const c = ed.course.peek(), open = ed.stage.info(hit.object)?.openings ?? [];
-      if (open.length) {
-        // Tower and cube gates: the opening closest to the cursor
+      let best = ed.openingAt(hit.object, ed.pointer);
+      if (best < 0 && open.length && isGate(ed.object(hit.object)?.prefab)) {
+        // The frame of a gate means the gate. Towers and cubes have several openings: the one closest to the cursor.
         const m = ed.stage.matrix(hit.object)!;
-        let best = 0, d = Infinity;
+        let d = Infinity;
         open.forEach((o, i) => { const k = new THREE.Vector3(...o.pos).applyMatrix4(m).distanceTo(hit.point); if (k < d) { d = k; best = i; } });
+      }
+      // Everything else is something to stand on: the roof of a container, the floor of a room
+      if (best >= 0) {
         const taken = c?.gates.some((g) => g.object === hit.object && (g.opening ?? 0) === best);
         if (!taken || open.length > 1) { this.use = { id: hit.object, opening: best }; ed.stage.setGhost(null); this.spot = null; return; }
       }
     }
-    const pr = ed.prefs.peek();
-    const p: Vec3 = [hit.point.x, hit.point.y, hit.point.z];
-    if (pr.gridOn !== ed.pointer.ctrl) { p[0] = snapTo(p[0], pr.grid); p[2] = snapTo(p[2], pr.grid); if (!hit.object) p[1] = ed.ground(p[0], p[2]); }
-    const pts = this.centers();
-    const last = pts[pts.length - 1];
-    const yaw = last ? yawOf(p[0] - last[0], p[2] - last[2]) : this.facing();
-    const snap = !hit.object && ed.hasTerrain && pr.ground;
+    const pr = ed.prefs.peek(), pts = this.centers(), last = pts[pts.length - 1];
+    const towards = (q: { x: number; z: number }): number => (last ? yawOf(q.x - last[0], q.z - last[2]) : this.facing());
+    const on = ed.pointer.alt ? hit : standBeside(ed, hit, wrapDeg(towards(hit.point) + this.twist));
+    const p: Vec3 = [on.point.x, on.point.y, on.point.z];
+    if (pr.gridOn !== ed.pointer.ctrl) { p[0] = snapTo(p[0], pr.grid); p[2] = snapTo(p[2], pr.grid); if (!on.object) p[1] = ed.ground(p[0], p[2]); }
+    // Right after a click the cursor still points at the gate that was just placed
+    if (last && Math.hypot(p[0] - last[0], p[2] - last[2]) < (ed.map.scale === 'whoop' ? 0.25 : 1)) { ed.stage.setGhost(null); this.spot = null; return; }
+    const yaw = towards({ x: p[0], z: p[2] });
+    const snap = !on.object && ed.hasTerrain && pr.ground;
     const def = withXform({ id: '', prefab: this.prefab, pos: [0, 0, 0], ...(snap ? { snap: true } : {}) }, { pos: [p[0], p[1] + this.lift, p[2]], rot: [0, wrapDeg(yaw + this.twist), 0], scale: [1, 1, 1] }, ed.ground);
     const { id: _, ...rest } = def;
     this.spot = rest;
@@ -95,7 +103,7 @@ export class GateTool implements Tool {
     const first = map.courses.find((c) => c.id === course)!.gates.length === 0;
     let gate: GateDef;
     let placed: string | null = null;
-    if (this.use) gate = { object: this.use.id, ...(this.use.opening ? { opening: this.use.opening } : {}) };
+    if (this.use) gate = { object: this.use.id, ...(this.use.opening ? { opening: this.use.opening } : {}), ...(this.fromBehind(this.use) ? { rot: [0, 180, 0] as Vec3 } : {}) };
     else {
       placed = idSource(map)();
       map = addObjects(map, [{ ...this.spot!, id: placed }]);
@@ -109,6 +117,14 @@ export class GateTool implements Tool {
     this.twist = 0;
     this.stale = true;
     ed.refreshHints();
+  }
+  /** Does the course reach this opening from its back? Dive openings keep their direction. */
+  private fromBehind({ id, opening }: { id: string; opening: number }): boolean {
+    const { ed } = this, pts = this.centers(), last = pts[pts.length - 1], o = ed.stage.info(id)?.openings[opening], m = ed.stage.matrix(id);
+    if (!o || !m) return false;
+    const at = composeMatrix(o.pos, o.rot).premultiply(m), way = new THREE.Vector3(0, 0, -1).transformDirection(at);
+    const from = last ? new THREE.Vector3(...last) : ed.cam.pos;
+    return Math.abs(way.y) < 0.6 && way.dot(new THREE.Vector3().setFromMatrixPosition(at).sub(from)) < 0;
   }
   /** Now that the lap is round, the first and the last gate know both their neighbours. */
   private close(): void {
@@ -139,9 +155,13 @@ export class GateTool implements Tool {
     const c = map.courses.find((x) => x.id === course)!;
     const o = map.objects.find((x) => x.id === c.gates[0]?.object);
     if (!o || (!first && c.gates.length > 2)) return map;
-    const x = objectXform(o, this.ed.ground);
-    const s = startBlock({ pos: x.pos, yaw: x.rot[1] }, map.scale === 'whoop' ? 1.6 : 9);
-    const spawn = this.ed.hasTerrain ? s : { pos: [s.pos[0], round(x.pos[1] + (map.scale === 'whoop' ? 0.05 : 0.1)), s.pos[2]] as Vec3, yaw: s.yaw };
+    const { ed } = this, x = objectXform(o, ed.ground), whoop = map.scale === 'whoop', gate = { pos: x.pos, yaw: x.rot[1] };
+    // The start stands in front of the gate, but not inside the sofa or the wall behind it
+    const want = whoop ? 1.6 : 9, keep = whoop ? 0.3 : 1.2, eye = x.pos[1] + (whoop ? 0.35 : 1.1), self = new Set([o.id]);
+    const back = startBlock(gate, 1).pos, free = ed.stage.hit(new THREE.Ray(new THREE.Vector3(x.pos[0], eye, x.pos[2]), new THREE.Vector3(back[0] - x.pos[0], 0, back[2] - x.pos[2]).normalize()), self)?.distance ?? Infinity;
+    const s = startBlock(gate, Math.max(want * 0.3, Math.min(want, free - keep)));
+    const y = ed.stage.floorBelow(s.pos[0], eye, s.pos[2], self) + (whoop ? 0.05 : 0.1);
+    const spawn = ed.hasTerrain ? { ...s, pos: [s.pos[0], round(y - ed.ground(s.pos[0], s.pos[2])), s.pos[2]] as Vec3 } : { pos: [s.pos[0], round(y), s.pos[2]] as Vec3, yaw: s.yaw };
     return { ...map, spawns: [spawn, ...map.spawns.slice(1)] };
   }
 

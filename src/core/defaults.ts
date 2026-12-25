@@ -3,9 +3,9 @@ import { detectLanguage } from './i18n';
 
 export const GRAPHICS_PRESETS: Record<QualityLevel, GraphicsSettings> = {
   low: { quality: 'low', resolution_scale: 0.8, auto_resolution: true, target_fps: 60, shadows: 1, ao: 0, antialias: 'fxaa', foliage: 0.3, view_distance: 0.7, motion_blur: 0, bloom: 0.5, probes: true, fps_limit: 0 },
-  medium: { quality: 'medium', resolution_scale: 1, auto_resolution: true, target_fps: 60, shadows: 2, ao: 1, antialias: 'smaa', foliage: 0.7, view_distance: 1, motion_blur: 0.3, bloom: 0.7, probes: true, fps_limit: 0 },
-  high: { quality: 'high', resolution_scale: 1, auto_resolution: true, target_fps: 90, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1, view_distance: 1.2, motion_blur: 0.4, bloom: 0.8, probes: true, fps_limit: 0 },
-  ultra: { quality: 'ultra', resolution_scale: 1.2, auto_resolution: false, target_fps: 60, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1.5, view_distance: 1.8, motion_blur: 0.5, bloom: 0.8, probes: true, fps_limit: 0 },
+  medium: { quality: 'medium', resolution_scale: 1, auto_resolution: true, target_fps: 60, shadows: 2, ao: 1, antialias: 'smaa', foliage: 0.7, view_distance: 1, motion_blur: 0.2, bloom: 0.7, probes: true, fps_limit: 0 },
+  high: { quality: 'high', resolution_scale: 1, auto_resolution: true, target_fps: 90, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1, view_distance: 1.2, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
+  ultra: { quality: 'ultra', resolution_scale: 1.2, auto_resolution: false, target_fps: 60, shadows: 3, ao: 2, antialias: 'msaa', foliage: 1.5, view_distance: 1.8, motion_blur: 0.2, bloom: 0.8, probes: true, fps_limit: 0 },
 };
 
 /** Positions on a 53 x 20 character grid, the HD grid of digital systems. */

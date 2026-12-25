@@ -1,14 +1,14 @@
 // Blackbox analyser and replay analysis with synthetic flights, without the game.
 //   ?view=traces|step|frequency|tuning|real|replay|laps|empty   &lang=tr   &b=1 second log   &csv=1 the log goes through the CSV import
 //   &zoom=12.1,12.6 window of the traces   &axis=0..2
-// window.__bb holds the state of the analyser for scripted checks.
+// window.__bb holds the state of the analyser for scripted checks, __bb.show(tab) and __bb.mount('replay' | 'laps' | 'blackbox') change the page.
 import { render } from 'preact';
 import { installApp, type AppApi } from '../src/core/app';
 import { toCsv } from '../src/core/analysis/csv';
 import { fromSim } from '../src/core/analysis/log';
 import { lang, L } from '../src/core/i18n';
 import { bus } from '../src/core/events';
-import { booted, loadStore } from '../src/core/store';
+import { booted, loadStore, settings } from '../src/core/store';
 import type { MapDef, Recording, Vec3 } from '../src/core/types';
 import { PRESETS } from '../src/drone/presets';
 import { S } from '../src/sim/gen';
@@ -26,7 +26,8 @@ const q = new URLSearchParams(location.search);
 const view = q.get('view') ?? 'traces';
 await loadStore().catch(() => undefined);
 booted.value = true;
-lang.value = q.get('lang') === 'tr' ? 'tr' : 'en';
+settings.value = { ...settings.value, language: q.get('lang') === 'tr' ? 'tr' : 'en' };
+lang.value = settings.value.language;
 presets.value = PRESETS;
 
 const soft: FlightOptions = { seconds: 40, seed: 7, loop: [[88, 0.44, 0.004], [80, 0.55, 0.004], [60, 0.85, 0.005]], motorNoise: 9, resonance: { hz: 214, amp: 2.2 }, propwash: 16 };
@@ -76,18 +77,23 @@ export function lapRecording(): { rec: Recording; map: MapDef } {
 
 const root = document.getElementById('ui')!;
 const replay = view === 'replay' || view === 'laps' ? lapRecording() : null;
+/** Draws a page of its own: the analyser, or the analysis of a recorded race. */
+const mount = (what: string): void => {
+  const r = what === 'replay' || what === 'laps' ? lapRecording() : null;
+  render(<div class="am" data-nav="pointer">{r ? <Screen section="replays"><ReplayAnalysis key={what} recording={r.rec} map={r.map} others={[]} start={what === 'laps' ? 'laps' : 'flight'} /></Screen> : <Blackbox />}<KitHost /></div>, root);
+};
 if (q.get('b')) {
   const other = fromSim(syntheticFlight({ ...sharp, seed: q.get('b') === 'other' ? 21 : 7 }), lang.value === 'tr' ? 'D yükseltildi' : 'D raised');
   const { job } = await import('../src/ui/blackbox/jobs');
   state.addLog(other, await job('put', { log: other }), PRESETS[0]);
   state.bId.value = other.id;
 }
-render(<div class="am" data-nav="pointer">{replay ? <Screen section="replays"><ReplayAnalysis recording={replay.rec} map={replay.map} others={[]} start={view === 'laps' ? 'laps' : 'flight'} /></Screen> : <Blackbox />}<KitHost /></div>, root);
+mount(view);
 
 const wait = async (ok: () => boolean, what: string): Promise<void> => { const t0 = performance.now(); while (!ok()) { if (performance.now() - t0 > 25000) { console.error(`dev page: timeout, ${what}`); return; } await new Promise((r) => setTimeout(r, 30)); } };
 const idle = (): boolean => !document.querySelector('.stale, .bb-wait') && !!document.querySelector('.bb canvas, .bb-real, .bb-intro');
 const show = async (tab: state.Tab): Promise<string> => { state.tab.value = tab; await new Promise((r) => setTimeout(r, 60)); await wait(idle, tab); await new Promise((r) => setTimeout(r, 120)); return tab; };
-(window as unknown as Record<string, unknown>).__bb = { ...state, applied, lang, presets, show, wait };
+(window as unknown as Record<string, unknown>).__bb = { ...state, applied, lang, presets, show, wait, mount };
 if (!replay && view !== 'empty') {
   await wait(() => state.aId.value !== null, 'no log');
   if (q.has('csv')) {

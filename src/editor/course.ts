@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { CourseDef, GateDef, MapDef, ResolvedGate, Vec3 } from '../core/types';
 import { L } from '../core/i18n';
 import { dirOf, round, yawOf } from './xform';
+import { getPrefab } from '../world/prefabs/registry';
 import { planLine, speedProfile, type CraftLimits } from '../game/line';
 import { isCircuit } from '../game/race';
 import { withGates } from './ops';
@@ -43,16 +44,18 @@ export function reverseCourse(map: MapDef, id: string): MapDef {
   return out;
 }
 const turned = (r: Vec3 | undefined): Vec3 => [r?.[0] ?? 0, round((((r?.[1] ?? 0) + 360) % 360) - 180, 0.01), r?.[2] ?? 0];
+/** Pieces made to be flown through, unlike a container or a house that happens to have an opening. */
+export const isGate = (prefab: string | undefined): boolean => { const d = prefab ? getPrefab(prefab) : undefined; return !!d && (d.category === 'gate' || !!d.tags?.includes('gate')); };
 /**
  * Turns one gate around. The object turns as a whole, so that an arch shows its front to the pilot again. When other gates use the same object
- * (a tower with several openings) only the direction inside this opening changes.
+ * (a tower with several openings), or when it is a building, only the direction inside this opening changes.
  */
 export function flipGate(map: MapDef, id: string, i: number): MapDef {
   const g = map.courses.find((c) => c.id === id)?.gates[i];
   if (!g) return map;
-  const shared = g.object && map.courses.reduce((n, c) => n + c.gates.filter((x) => x.object === g.object).length, 0) > 1;
+  const o = map.objects.find((x) => x.id === g.object), inside = g.object && (!isGate(o?.prefab) || map.courses.reduce((n, c) => n + c.gates.filter((x) => x.object === g.object).length, 0) > 1);
   if (!g.object) return patchCourse(map, id, (c) => patchGate(c, i, { rot: turned(g.rot) }));
-  if (shared) { const rot = turned(g.rot); return patchCourse(map, id, (c) => patchGate(c, i, { rot: rot[0] || rot[1] || rot[2] ? rot : undefined })); }
+  if (inside) { const rot = turned(g.rot); return patchCourse(map, id, (c) => patchGate(c, i, { rot: rot[0] || rot[1] || rot[2] ? rot : undefined })); }
   return patchCourse({ ...map, objects: map.objects.map((o) => (o.id === g.object ? { ...o, rot: turned(o.rot) } : o)) }, id, (c) => withGates(c, c.gates));
 }
 

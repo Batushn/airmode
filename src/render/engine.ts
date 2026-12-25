@@ -162,6 +162,7 @@ export class Engine {
     gradeLut(env.grade, this.lut);
     this.frame.setAt('expo', 2, env.wetness ?? 0);
     this.setWind(env.wind?.x ?? 1.2, env.wind?.z ?? 0.5, env.wind?.turbulence ?? 0.2, env.wind?.gust ?? 0.2);
+    this.materials.ambient(s.hasSun ? 0.5 : 0.9);
     this.adapt = this.adaptTarget = 0;
     this.jump();
   }
@@ -263,6 +264,7 @@ export class Engine {
       this.shared.quality = LEVEL[g.quality];
       this.materials.recompile();
     }
+    this.materials.multisample(g.antialias === 'msaa');
     this.lights.limit = tier.lights;
     const q: PostQuality = {
       ao: g.ao, bloomLevels: g.bloom > 0 ? tier.bloomLevels : 0, bloomDivider: tier.bloomDivider, shafts: tier.shafts && g.bloom > 0,
@@ -359,10 +361,10 @@ export class Engine {
     this.lights.update(eye, dt, this.exposure, s.lampScale);
 
     timer.begin('shadows');
-    this.shadows.update(scene, cam, dt, s.hasSun);
+    const views = this.views, flat = this.lens.flat, first = flat ? cam : this.lens.views[0]!.camera;
+    this.shadows.update(scene, cam, dt, s.hasSun, 1 / (first.projectionMatrix.elements[5]! * views[0]!.height));
 
     timer.begin('scene');
-    const views = this.views, flat = this.lens.flat;
     for (let i = 0; i < views.length; i++) {
       const target = views[i]!;
       r.setRenderTarget(target);

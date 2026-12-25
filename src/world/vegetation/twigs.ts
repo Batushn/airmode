@@ -67,15 +67,29 @@ export class TwigSheet {
   }
 
   /** Round stem or needle along a polyline. */
-  stem(pts: V3[], r0: number, r1: number, color: Rgb, trans = 0): void {
+  stem(pts: V3[], r0: number, r1: number, color: Rgb, trans = 0, root = 1): void {
     const start = this.p.length / 3;
     pts.forEach((p, i) => {
       const d = norm(sub(pts[Math.min(i + 1, pts.length - 1)]!, pts[Math.max(0, i - 1)]!));
       const e = norm([d[1], -d[0], 0]);
-      const r = lerp(r0, r1, i / (pts.length - 1));
-      this.vertex(add(p, e, -r), [-1, 0], [0, 0, 1], e, color, trans);
-      this.vertex(add(p, e, r), [1, 0], [0, 0, 1], e, color, trans);
+      const r = lerp(r0, r1, i / (pts.length - 1)), k = lerp(root, 1, i / (pts.length - 1)), c: Rgb = [color[0] * k, color[1] * k, color[2] * k];
+      this.vertex(add(p, e, -r), [-1, 0], [0, 0, 1], e, c, trans);
+      this.vertex(add(p, e, r), [1, 0], [0, 0, 1], e, c, trans);
       if (i) { const b = start + i * 2; this.index.push(b - 2, b - 1, b, b - 1, b + 1, b); }
+    });
+  }
+
+  /** Painted narrow leaf with a keel, widest before the middle. `r` is half its width. */
+  strip(pts: V3[], r: number, color: Rgb, trans: number, root: number): void {
+    const start = this.p.length / 3, n = pts.length - 1;
+    pts.forEach((p, i) => {
+      const t = i / n, d = norm(sub(pts[Math.min(i + 1, n)]!, pts[Math.max(0, i - 1)]!)), e = norm([d[1], -d[0], 0]);
+      const w = r * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12))) * (t > 0.7 ? Math.max(0.04, (1 - t) / 0.3) : 1), k = lerp(root, 1, Math.min(1, t * 2));
+      const c: Rgb = [color[0] * k, color[1] * k, color[2] * k], dark: Rgb = [c[0] * 0.72, c[1] * 0.74, c[2] * 0.7];
+      this.vertex(add(p, e, -w), [-0.6, 0], [0, 0, 1], e, c, trans);
+      this.vertex(p, [0, 0], [0, 0, 1], e, dark, trans);
+      this.vertex(add(p, e, w), [0.6, 0], [0, 0, 1], e, c, trans);
+      if (i) { const b = start + i * 3; this.index.push(b - 3, b - 2, b, b - 2, b + 1, b, b - 2, b - 1, b + 1, b - 1, b + 2, b + 1); }
     });
   }
 
@@ -277,47 +291,48 @@ export function broadTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, o
   }
 }
 
-/** Long needles in brushes: shoots of a pine, needle by needle, over photographed ones. */
+/** Shoots of a pine: long needles in open brushes, drawn one by one. The gaps between them matter as much as the needles. */
 export function pineTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, tint: Rgb): void {
   sheet.cell(cell, w, 1);
-  const shoot = (from: V3, d: V3, L: number): void => {
+  const shoot = (from: V3, d: V3, L: number, count: number, light: number): void => {
     const pts: V3[] = [from];
     let q = d;
     for (let i = 1; i <= 5; i++) { q = norm([q[0] + rng.spread(0.12), q[1] + 0.09, q[2] + rng.spread(0.1)]); pts.push(add(pts[i - 1]!, q, L / 5)); }
-    sheet.stem(pts, 0.0095, 0.006, [0.17 * rng.range(0.8, 1.1), 0.115, 0.07]);
-    const e = norm([q[1], -q[0], rng.spread(0.4)]);
-    sheet.leaf(rng.chance(0.5) ? 'pine_a' : 'pine_b', add(pts[1]!, [0, 0, -0.03]), q, e, L * 0.98, [tint[0] * 0.72, tint[1] * 0.98, tint[2] * 0.95], { fold: 0.1, curl: 0, trans: 0.4 });
-    const n = Math.round(L * 820);
-    for (let i = 0; i < n; i++) {
-      const t = Math.pow(rng.next(), 0.8), f = t * 5, k = Math.min(4, Math.floor(f));
+    sheet.stem(pts, 0.0085, 0.0055, [0.15 * rng.range(0.8, 1.1), 0.1, 0.06]);
+    const phase = rng.range(0, 6.283);
+    for (let i = 0; i < count; i++) {
+      // needles stand in rings of bundles, the youngest ones close up around the bud
+      const t = Math.pow((Math.floor((i / count) * 15) + rng.next() * 0.35) / 15, 0.72), f = Math.min(t, 0.999) * 5, k = Math.floor(f);
       const p = add(pts[k]!, sub(pts[k + 1]!, pts[k]!), f - k);
       const dd = norm(sub(pts[k + 1]!, pts[k]!));
-      const a = rng.range(0, 6.283), open = lerp(1.0, 0.38, t) * rng.range(0.75, 1.2);
+      const a = phase + Math.floor(i / 2) * 2.4 + rng.spread(0.25), open = lerp(1.25, 0.3, t * t) * rng.range(0.8, 1.15);
       const s: V3 = Math.hypot(dd[0], dd[1]) > 0.2 ? norm([dd[1], -dd[0], 0]) : [1, 0, 0];
       const s2 = cross(dd, s);
       const out: V3 = [s[0] * Math.cos(a) + s2[0] * Math.sin(a), s[1] * Math.cos(a) + s2[1] * Math.sin(a), s[2] * Math.cos(a) + s2[2] * Math.sin(a)];
       const nd = norm(add([dd[0] * Math.cos(open), dd[1] * Math.cos(open), dd[2] * Math.cos(open)], out, Math.sin(open)));
-      const l = rng.range(0.085, 0.13) * (t > 0.92 ? 0.75 : 1);
-      const old = t < 0.22 && rng.chance(0.3);
-      const up = clamp(0.55 + nd[2] * 0.45, 0, 1);
-      const g = lerp(0.42, 1.08, up) * rng.range(0.78, 1.2);
-      const c: Rgb = old ? [0.24 * g, 0.17 * g, 0.06 * g] : [0.052 * g * tint[0], 0.098 * g * tint[1], 0.036 * g * tint[2]];
-      const mid = add(p, nd, l * 0.5);
-      sheet.stem([p, [mid[0], mid[1] + rng.spread(0.004), mid[2]], add(p, nd, l)], 0.0021, 0.0011, c, 0.35);
+      const l = rng.range(0.12, 0.175) * (t > 0.92 ? 0.8 : 1);
+      const old = t < 0.3 && rng.chance(0.1);
+      const up = clamp(0.5 + nd[2] * 0.5, 0, 1);
+      const g = lerp(0.36, 1.1, up) * rng.range(0.75, 1.25) * light;
+      const c: Rgb = old ? [0.2 * g, 0.14 * g, 0.05 * g] : [0.056 * g * tint[0], 0.098 * g * tint[1], 0.04 * g * tint[2]];
+      const mid = add(p, nd, l * 0.5), bow = rng.spread(0.008);
+      sheet.stem([p, [mid[0] + bow, mid[1] + bow, mid[2]], add(p, nd, l)], 0.002, 0.0009, c, 0.35, 0.42);
     }
   };
-  const main: V3[] = [[0, 0, 0], [rng.spread(0.02), 0.2, 0], [rng.spread(0.04), 0.42, 0.01]];
-  sheet.stem(main, 0.012, 0.009, [0.15, 0.1, 0.065]);
-  shoot(main[2]!, [rng.spread(0.2), 1, 0.05], rng.range(0.34, 0.42));
-  // shoots that point at the viewer show as stars of needles and round the outline
-  for (let i = 0; i < 3; i++) { const p = main[1 + (i % 2)]!; shoot([p[0] + rng.spread(0.12), p[1] + rng.range(0, 0.22), 0.08], norm([rng.spread(0.5), rng.range(0.1, 0.5), 0.8]), rng.range(0.16, 0.24)); }
-  const n = 5 + rng.int(2);
-  for (let i = 0; i < n; i++) {
-    const t = lerp(0.18, 1.1, i / n), q = i % 2 ? 1 : -1;
-    const p = add(main[1]!, sub(t < 0.5 ? main[0]! : main[2]!, main[1]!), Math.min(1, Math.abs(t - 0.5) * 2));
-    const a = rng.range(0.6, 1.2) * q;
-    shoot(p, [Math.sin(a), Math.cos(a), rng.spread(0.45)], rng.range(0.22, 0.34));
-  }
+  // four different figures, otherwise the crown shows the same hand again and again
+  const lean = rng.spread(0.12);
+  const main: V3[] = [[0, 0, 0], [lean * 0.4 + rng.spread(0.03), 0.22, 0], [lean + rng.spread(0.05), 0.46, 0.01]];
+  sheet.stem(main, 0.011, 0.0085, [0.13, 0.09, 0.055]);
+  shoot(main[2]!, [lean + rng.spread(0.3), 1, 0.05], rng.range(0.26, 0.36), 140, 1);
+  const sides: [at: number, angle: number, length: number, front: number][] = [
+    [[2, 0.95, 0.3, 0.2], [1, -1.05, 0.2, -0.3], [2, -0.5, 0.2, -0.4], [1, 0.45, 0.24, -0.5]],
+    [[1, 0.8, 0.34, -0.3], [2, -1.15, 0.22, 0.3], [2, 0.42, 0.2, -0.5], [1, -0.6, 0.3, -0.45]],
+    [[2, 0.6, 0.24, -0.4], [2, -0.75, 0.28, 0.3], [1, 1.2, 0.2, 0.3], [1, -1.3, 0.16, -0.4], [1, -0.4, 0.28, -0.5]],
+    [[1, -0.7, 0.36, 0.3], [2, 0.8, 0.18, -0.3], [1, 1.25, 0.24, -0.4], [2, -0.35, 0.18, -0.5]],
+  ][cell % 4]! as [number, number, number, number][];
+  for (const [at, angle, length, front] of sides) { const a = angle + rng.spread(0.15); shoot(main[at]!, [Math.sin(a), Math.cos(a), front], length, Math.round(length * 420), front > 0 ? 1.12 : 0.6); }
+  // shoots that point at the viewer show as stars of needles
+  if (cell % 2 === 0) shoot([main[1]![0] + rng.spread(0.1), 0.34, 0.1], norm([rng.spread(0.6), 0.3, 0.8]), 0.13, 80, 1.2);
 }
 
 /** Flat spray of a spruce or fir, put together from photographed shoots. */
@@ -372,21 +387,21 @@ export function bareTwig(sheet: TwigSheet, cell: number, rng: Rng, w: number, ti
   for (let i = 0; i < 5; i++) { const t = 0.12 + i * 0.13; put([rng.spread(0.01), t, rng.spread(0.06)], (i % 2 ? 1 : -1) * rng.range(0.45, 0.8), rng.range(0.34, 0.5), rng.pick(ids)); }
 }
 
-/** Leaf of a palm: a rib with two rows of narrow leaflets. Needs a sheet of ground sprites. */
+/** Leaf of a palm: a rib with two rows of narrow leaflets. */
 export function palmFrond(sheet: TwigSheet, cell: number, rng: Rng, w: number, dead: boolean): void {
   sheet.cell(cell, w, 1);
   const rib = (t: number): V3 => [Math.sin(t * 2.2 + cell) * 0.012, t, 0];
-  sheet.stem([0, 0.25, 0.5, 0.75, 1].map((t) => rib(t * 0.97)), 0.0085, 0.0016, dead ? [0.3, 0.21, 0.12] : [0.24, 0.23, 0.075]);
-  const n = 62;
+  const n = 82;
   for (let i = 0; i < n; i++) for (const q of [-1, 1]) {
-    const t = 0.1 + (i / (n - 1)) * 0.86;
-    if (dead && rng.chance(0.25)) continue;
-    const p = rib(t), a = lerp(1.15, 0.42, t * t) * rng.range(0.9, 1.1) + (dead ? rng.spread(0.35) : 0);
-    const l = (w * 0.5) * Math.pow(Math.sin(Math.PI * clamp(0.14 + 0.8 * t, 0, 1)), 0.55) / Math.max(0.62, Math.sin(a)) * rng.range(0.86, 1.04);
-    const z = rng.spread(0.12), droop = rng.range(0.05, 0.3);
-    const pts = [0, 1, 2, 3, 4].map((k): V3 => { const u = k / 4, b = a + droop * u * u; return [p[0] + Math.sin(b) * q * l * u, p[1] + Math.cos(b) * l * u, z * u]; });
-    const k = rng.range(0.8, 1.15) * (z > 0 ? 1.06 : 0.86);
-    const c: Rgb = dead ? [1.0 * k, 0.8 * k, 0.55 * k] : [0.6 * k, 0.72 * k, 0.4 * k];
-    sheet.blade(dead ? rng.pick(['dry_a', 'dry_c'] as const) : rng.pick(['blade_a', 'blade_c', 'blade_d'] as const), pts, w * rng.range(0.011, 0.015), c, { trans: dead ? 0.3 : 0.75, dark: 0.7 });
+    const t = 0.09 + ((i + rng.spread(0.3)) / (n - 1)) * 0.86;
+    if (dead && rng.chance(0.28)) continue;
+    const p = rib(t), a = lerp(1.2, 0.42, t * t) * rng.range(0.9, 1.1) + (dead ? rng.spread(0.4) : 0);
+    const l = Math.min((1 - t) * 1.6 + 0.05, ((w * 0.47) / Math.max(0.55, Math.sin(a))) * Math.pow(Math.sin(Math.PI * clamp(0.14 + 0.8 * t, 0, 1)), 0.55)) * rng.range(0.84, 1.04);
+    const z = rng.spread(0.12), droop = rng.range(0.02, 0.34), bend = dead ? rng.spread(0.5) : 0;
+    const pts = [0, 1, 2, 3, 4, 5].map((k): V3 => { const u = k / 5, b = a + (droop + bend) * u * u; return [p[0] + Math.sin(b) * q * l * u, p[1] + Math.cos(b) * l * u, z * u]; });
+    const g = rng.range(0.72, 1.2) * (z > 0 ? 1.1 : 0.72), tip = rng.chance(0.12);
+    const c: Rgb = dead ? [0.27 * g, 0.18 * g, 0.092 * g] : tip ? [0.16 * g, 0.145 * g, 0.045 * g] : [0.072 * g, 0.108 * g, 0.03 * g];
+    sheet.strip(pts, rng.range(0.0052, 0.0072), c, dead ? 0.25 : 0.7, 0.6);
   }
+  sheet.stem([0, 0.25, 0.5, 0.75, 1].map((t): V3 => { const p = rib(t * 0.96); return [p[0], p[1], 0.14]; }), 0.0085, 0.0014, dead ? [0.26, 0.18, 0.1] : [0.2, 0.19, 0.06]);
 }

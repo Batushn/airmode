@@ -186,7 +186,7 @@ export function drawAtlas(): HTMLCanvasElement {
   const r = mulberry(4711);
 
   // ── dirt
-  for (const [c, col, n, len, k] of [['streak0', '26,23,19', 150, 0.98, 1.5], ['streak1', '34,30,24', 80, 0.8, 1.5], ['rust0', '104,48,18', 90, 0.95, 2.1], ['rust1', '122,60,24', 36, 0.9, 2.6], ['leak', '214,208,196', 46, 0.85, 1.5]] as const) {
+  for (const [c, col, n, len, k] of [['streak0', '26,23,19', 150, 0.98, 1.5], ['streak1', '34,30,24', 80, 0.8, 1.5], ['rust0', '74,38,17', 90, 0.95, 2.1], ['rust1', '98,50,21', 36, 0.9, 2.6], ['leak', '214,208,196', 46, 0.85, 1.5]] as const) {
     cell(g, c, (w, h) => streaks(g, w, h, r, col, n, len, k));
     const f = field(n, 30), s = c === 'rust1' ? 0.1 : 0.16;
     shapeAlpha(g, c, (u, v) => Math.min(1, Math.min(u, 1 - u) / s) * (0.62 + 0.6 * f(u, v * 0.25)) * Math.min(1, (1 - v) * 6));
@@ -196,7 +196,7 @@ export function drawAtlas(): HTMLCanvasElement {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const u = i / w, v = j / h, k = (j * w + i) * 4, up = 1 - v;
       const n = a(u, v * 0.25) * 0.45 + b(u, v * 0.25) * 0.25 + e(u, v * 0.2) * 0.3;
-      const al = Math.min(1, Math.max(0, (n * 1.25 - up * 1.05 + 0.12) * 2.6)) * Math.min(1, (1 - up) * 3 + 0.4) * Math.min(1, v * 14);
+      const al = Math.min(1, Math.max(0, (n * 1.25 - up * 1.05 + 0.12) * 2.6)) * Math.min(1, (1 - up) * 3 + 0.4) * Math.min(1, v * 14) * Math.min(1, Math.min(u, 1 - u) * (c === 'moss' ? 6 : 11));
       const s = 0.7 + 0.6 * b(u * 2.3, v);
       d.data[k] = col[0] * s; d.data[k + 1] = col[1] * s; d.data[k + 2] = col[2] * s; d.data[k + 3] = al * 225;
     }

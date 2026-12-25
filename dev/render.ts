@@ -1,6 +1,6 @@
 // Renderer test page.
 //   ?sky=noon_clouds&quality=low|medium|high|ultra&feed=clean|digital|analog&signal=1&fov=120&fisheye=0.5&aspect=1.333&probes=0
-//   &view=wide|balls|room|room2|window|tree|gate|far|close|top&wet=0..1&fog=0.002&rain=1&drops=0..1&hud=0&still=1&spin=60 (deg/s yaw)&props=1
+//   &view=wide|balls|room|room2|window|tree|gate|far|sign|close|top|ground|door&wet=0..1&fog=0.002&rain=1&drops=0..1&hud=0&still=1&spin=60 (deg/s yaw)&props=1&depth=log
 //   window.__app.set({...same keys}) changes the running page, window.__app.bench(seconds) measures it.
 import * as THREE from 'three';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
@@ -15,7 +15,7 @@ const num = (k: string, d: number): number => (opt[k] === undefined ? d : Number
 const VIEWS: Record<string, [pos: [number, number, number], target: [number, number, number]]> = {
   wide: [[3.5, 2.0, 10.5], [-1.2, 1.3, -3]], balls: [[0.2, 1.15, 5.6], [0, 0.55, 2.4]], room: [[-7.2, 1.55, -0.95], [-11, 1.1, -5]], room2: [[-11.4, 1.7, -4.9], [-6.5, 1.0, -1.2]],
   window: [[-10.5, 1.5, -3], [-3, 1.4, -2.6]], tree: [[-0.6, 1.4, -3.2], [-2.6, 4.2, -8.2]], gate: [[1.3, 1.25, 0.4], [2.6, 1.2, -6]], far: [[13, 3.2, 8], [6, 9, -300]],
-  close: [[4.6, 0.55, -5.4], [6.8, 0.35, -7]], top: [[2, 26, 18], [0, 0, -4]], ground: [[4, 0.35, 8], [-2, 0.5, -10]], door: [[-7.9, 1.6, 6.5], [-9.4, 1.3, -3]],
+  close: [[4.6, 0.55, -5.4], [6.8, 0.35, -7]], top: [[2, 26, 18], [0, 0, -4]], ground: [[4, 0.35, 8], [-2, 0.5, -10]], door: [[-7.9, 1.6, 6.5], [-9.4, 1.3, -3]], sign: [[-34, 5, 20], [-30, 5, -300]],
 };
 
 const canvas = document.getElementById('c') as HTMLCanvasElement, hud = document.getElementById('hud')!;
@@ -25,6 +25,11 @@ const preset = (): GraphicsSettings => {
   if (opt.aa) g.antialias = String(opt.aa) as GraphicsSettings['antialias'];
   return g;
 };
+if (opt.depth === 'log') {
+  // Pretends that reversed depth is missing. The attributes have to match those of Engine.create().
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })!, ask = gl.getExtension.bind(gl);
+  gl.getExtension = ((name: string) => (name === 'EXT_clip_control' ? null : ask(name))) as typeof gl.getExtension;
+}
 const engine = await Engine.create(canvas, preset());
 engine.camera.near = 0.03;
 const known = engine.assets.manifest.textures;

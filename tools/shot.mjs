@@ -5,6 +5,7 @@
 //            --eval "js returning something" (repeatable; runs before the picture; result is printed as JSON)
 //            --shots "name=js;;name2=js2" extra pictures after running js, written next to --out as <out>-name.png
 //            --quality 82 (writes jpg when --out ends in .jpg) --mobile --nogpu
+//            --net 1 (bytes loaded until ready, by kind) --offline 1 (built site only: waits for the worker, cuts the connection, loads again)
 //
 // The page must set `window.__ready = true` when it is worth looking at. Console errors and page errors are printed.
 // Only a few browsers may run at the same time on this machine: a slot file lock is taken first (.cache/shot-slots holds the number).
@@ -64,6 +65,25 @@ try {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   try { await page.waitForFunction(() => window.__ready === true, null, { timeout: Number(opt.wait) * 1000, polling: 200 }); }
   catch { console.log(`[shot] window.__ready was not set within ${opt.wait}s, taking the picture anyway`); code = 2; }
+  if (opt.offline) {
+    await page.evaluate(() => navigator.serviceWorker.ready.then((r) => r.active.state === 'activated' || new Promise((d) => r.active.addEventListener('statechange', d))));
+    // The first load ran without the worker, the second fills the cache, the third has no connection.
+    for (const cut of [false, true]) {
+      await ctx.setOffline(cut);
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForFunction(() => window.__ready === true, null, { timeout: Number(opt.wait) * 1000, polling: 200 }).catch(() => { console.log(`[offline] not ready, connection ${cut ? 'cut' : 'on'}`); code = 5; });
+    }
+    console.log('[offline]', await page.evaluate(() => ({ controlled: !!navigator.serviceWorker.controller, online: navigator.onLine })));
+  }
+  if (opt.net) console.log('[net]', JSON.stringify(await page.evaluate(() => {
+    const kinds = {};
+    let total = 0;
+    for (const r of performance.getEntriesByType('resource')) {
+      const kind = /\/assets\/(textures|models|skies|maps)\//.exec(r.name)?.[1] ?? /\.(\w+)(\?|$)/.exec(r.name)?.[1] ?? 'other', b = r.encodedBodySize;
+      total += b; kinds[kind] = (kinds[kind] ?? 0) + b;
+    }
+    return { mb: +(total / 1e6).toFixed(2), ...Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, +(v / 1e6).toFixed(2)])) };
+  })));
   await page.waitForTimeout(Number(opt.settle));
   for (const js of opt.eval) console.log('[eval]', JSON.stringify(await page.evaluate(js)));
   const out = resolve(root, opt.out);

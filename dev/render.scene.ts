@@ -44,8 +44,8 @@ export function buildScene(engine: Engine, pick: (...ids: string[]) => string): 
     return mesh(new THREE.BoxGeometry(sx, sy, sz), mat, x, y, z);
   };
 
-  const grass = pick('leafy_grass', 'sparse_grass'), rock = pick('rock_face_03', 'cliff_side'), wall = pick('brick_wall_001', 'red_brick_03', 'quarry_wall', 'rock_wall_10');
-  const concrete = pick('concrete_floor_worn_001', 'concrete_wall_004', 'concrete_moss', 'gravel_ground_01');
+  const grass = pick('leafy_grass', 'sparse_grass'), rock = pick('rock_face_03', 'cliff_side'), wall = pick('brick_wall_10', 'red_brick', 'quarry_wall');
+  const concrete = pick('concrete_floor_worn_001', 'concrete_moss', 'gravel_ground_01');
 
   const ground = mesh(new THREE.PlaneGeometry(3000, 3000, 1, 1).rotateX(-Math.PI / 2), m.material(grass, { variation: 0.7, overlay: { texture: pick('dry_ground_rocks', 'forrest_ground_01'), amount: 0.45 }, wetness: 1 }), 0, 0, 0);
   ground.castShadow = false;
@@ -62,16 +62,16 @@ export function buildScene(engine: Engine, pick: (...ids: string[]) => string): 
   mesh(ball, m.plain({ color: '#d8ecef', roughness: 0.03, transparent: true, opacity: 0.12 }), 2.4, 0.5, 3.9);
 
   // Room: 6 x 3 x 5 m, door towards +z, window towards +x, white plaster and a red wall that should colour the light.
-  const plaster = m.material(pick('white_plaster_02', 'painted_plaster_wall', 'beige_wall_001', concrete), { variation: 0.5, scale: 2 }), red = m.plain({ color: '#a03024', roughness: 0.85 });
+  const plaster = m.material(pick('white_plaster_02', 'beige_wall_001', concrete), { variation: 0.5, scale: 2 }), red = m.plain({ color: '#a03024', roughness: 0.85 });
   const X = -9, Z = -3, W = 6, H = 3, D = 5, T = 0.22;
-  box(W, 0.1, D, m.material(pick('oak_planks', 'laminate_floor_02', 'wood_floor', concrete), { scale: 1.5 }), X, 0.05, Z, 'wood');
+  box(W, 0.1, D, m.material(pick('weathered_planks', concrete), { scale: 1.5 }), X, 0.05, Z, 'wood');
   box(W + 2 * T, T, D + 2 * T, plaster, X, H + T / 2, Z, 'concrete');
   box(T, H, D, red, X - W / 2 - T / 2, H / 2, Z, 'brick');
   box(W + 2 * T, H, T, plaster, X, H / 2, Z - D / 2 - T / 2, 'concrete');
   box(2.2, H, T, plaster, X - W / 2 + 1.1 - T, H / 2, Z + D / 2 + T / 2, 'concrete'); box(2.6, H, T, plaster, X + W / 2 - 1.3 + T, H / 2, Z + D / 2 + T / 2, 'concrete'); box(W, 0.8, T, plaster, X, H - 0.4, Z + D / 2 + T / 2, 'concrete');
   box(T, 0.9, D, plaster, X + W / 2 + T / 2, 0.45, Z, 'concrete'); box(T, 0.6, D, plaster, X + W / 2 + T / 2, H - 0.3, Z, 'concrete');
   box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z - D / 2 + 0.7, 'concrete'); box(T, H, 1.4, plaster, X + W / 2 + T / 2, H / 2, Z + D / 2 - 0.7, 'concrete');
-  box(1.6, 0.06, 0.8, m.material(pick('oak_veneer_01', 'plywood', concrete), { scale: 1 }), X - 0.6, 0.78, Z - 1.2, 'wood');
+  box(1.6, 0.06, 0.8, m.material(pick('wood_planks_grey', concrete), { scale: 1 }), X - 0.6, 0.78, Z - 1.2, 'wood');
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) box(0.05, 0.75, 0.05, m.plain({ color: '#222', metalness: 1, roughness: 0.4 }), X - 0.6 + a * 0.74, 0.4, Z - 1.2 + b * 0.34);
   mesh(new THREE.SphereGeometry(0.16, 32, 20), looks[4]!, X - 0.9, 0.97, Z - 1.2); mesh(new THREE.SphereGeometry(0.16, 32, 20), looks[1]!, X - 0.45, 0.97, Z - 1.1);
   box(0.6, 0.6, 0.6, m.plain({ color: '#3b6ea8', roughness: 0.6 }), X + 1.8, 0.4, Z - 1.4, 'fabric');
@@ -91,8 +91,8 @@ export function buildScene(engine: Engine, pick: (...ids: string[]) => string): 
   gate(2, -4, led); gate(6, -14, hot);
 
   // Trees: real trunk, crossed leaf cards with wind and translucency.
-  const leaves = m.patch(new THREE.MeshStandardMaterial({ map: leafAtlas(), alphaTest: 0.42, roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: engine.settings.antialias === 'msaa' }), { wind: true, translucency: 0.9 });
-  const bark = m.material(pick('bark_brown_02', 'pine_bark', rock), { scale: 1 });
+  const leaves = m.patch(new THREE.MeshStandardMaterial({ map: leafAtlas(), alphaTest: 0.42, roughness: 0.75, side: THREE.DoubleSide }), { wind: true, translucency: 0.9 });
+  const bark = m.material(pick('bark_brown_02', 'pine_bark', 'weathered_planks', rock), { scale: 1 });
   const tree = (x: number, z: number, s: number, seed: number) => {
     const r = rng(seed), pos: number[] = [], nor: number[] = [], uv: number[] = [], wind: number[] = [], idx: number[] = [];
     const o = new THREE.Object3D(), v = new THREE.Vector3(), c = new THREE.Vector3(0, 3.6, 0);

@@ -212,10 +212,10 @@ const HINTS: Record<HintKey, { key: L10n; pad: string; radio: L10n }> = {
   arm: { key: L('Space', 'Boşluk'), pad: 'A', radio: L('Arm switch', 'Arm anahtarı') },
   camera: { key: L('C', 'C'), pad: 'RB', radio: L('C', 'C') },
 };
-export function KeyHint({ k, keys, children }: { /** Adapts to the active input device. */ k?: HintKey; /** Or literal key names. */ keys?: string[]; children?: ComponentChildren }) {
+export function KeyHint({ k, keys, pad, children }: { /** Adapts to the active input device. */ k?: HintKey; /** Or literal key names. */ keys?: string[]; /** `keys` are buttons of a controller: drawn round, so that B on the pad is not taken for B on the keyboard. */ pad?: boolean; children?: ComponentChildren }) {
   const d = inputDevice.value;
   const names = keys ?? (k ? [d === 'gamepad' ? HINTS[k].pad : d === 'radio' ? t(HINTS[k].radio) : t(HINTS[k].key)] : []);
-  return <span class="k-hintkey">{names.map((n) => <kbd key={n}>{n}</kbd>)}{children !== undefined && <span>{children}</span>}</span>;
+  return <span class={`k-hintkey ${pad ?? (k && (d === 'gamepad' || d === 'radio')) ? 'k-hintpad' : ''}`}>{names.map((n) => <kbd key={n}>{n}</kbd>)}{children !== undefined && <span>{children}</span>}</span>;
 }
 
 export type { ButtonProps };

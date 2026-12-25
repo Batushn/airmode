@@ -184,7 +184,12 @@ do {
     if (aCard.z > 0.4) break;
     az = 1.35 + (r2 - 0.5) * 0.5 + (aCard.z > 0.01 ? 1.5708 : 0.0); tilt = 0.03; off = 0.0;
     W = A.x * size * show;
-    if (aCard.z > 0.01) kindF += 1.0;
+    bool flank = aCard.z > 0.01;
+    if (grRing.w > 0.5 && abs(dot(normalize(cameraPosition.xz - base.xz), vec2(-sin(az), cos(az)))) < 0.6) { az += 1.5708; flank = true; } // a single picture shows the better side
+    if (flank) kindF += 1.0;
+  } else if (B.w > 0.0) {
+    float ci = aCard.z < 0.01 ? 0.0 : aCard.z < 0.3 ? 1.0 : aCard.z < 0.7 ? 2.0 : 3.0;
+    az = (r2 * 1.7 + r1) * 6.2832 + ci * ${((Math.PI * 2) / 3).toFixed(4)}; tilt = B.w * (0.75 + 0.5 * aCard.w); off = 0.03;
   } else if (A.z < 0.01) { tilt *= 0.25; off *= 1.7; }
   vec3 side = vec3(cos(az), 0.0, sin(az)), face = vec3(-side.z, 0.0, side.x);
   // cards never show their edge to the lens in the distance
@@ -198,7 +203,7 @@ do {
   #else
     // seen from above the cards lie down, a crown of blades instead of a row of edges
     float over = smoothstep(0.42, 0.92, toCam.y);
-    tilt = mix(tilt, sun || A.z < 0.01 ? tilt * 2.5 : (aCard.w < 0.35 ? -1.0 : 1.0) * (0.75 + 0.5 * abs(aCard.w - 0.35)), over);
+    tilt = mix(tilt, B.w > 0.0 ? tilt * 1.25 : sun || A.z < 0.01 ? tilt * 2.5 : (aCard.w < 0.35 ? -1.0 : 1.0) * (0.75 + 0.5 * abs(aCard.w - 0.35)), over);
     vec3 p = side * (u * W) + face * (off * W + sin(tilt) * H * v);
     p.y -= H * v * (1.0 - cos(tilt));
     if (lies) {
@@ -238,8 +243,8 @@ do {
   vec2 grid = vec2(${COLS.toFixed(1)}, ${ROWS.toFixed(1)});
   vec2 corner = vec2(mod(kindF, grid.x), floor(kindF / grid.x));
   float mirror = r1 > 0.5 || sun ? u : -u;
-  vMapUv = (corner + vec2(0.5 + mirror * 0.985, 0.004 + v * 0.985)) / grid;
-  if (sun && aCard.z < 0.01) vGrassBack = 2.0 / grid.x;
+  vMapUv = (corner + vec2(0.5 + mirror * 0.985, 0.004 + v * 0.98)) / grid;
+  if (sun && kindF < ${(SUN_BACK - 1.5).toFixed(1)}) vGrassBack = 2.0 / grid.x;
 
   // The mean of the picture is replaced by the colour of the ground below it, large blotches included, so that the meadow continues where the tufts end
   vec3 mean = max(textureLod(map, (corner + 0.5) / grid, log2(float(textureSize(map, 0).x) / grid.x)).rgb, vec3(0.004));
@@ -295,7 +300,7 @@ function patchGeometry(ring: Ring, density: number): THREE.InstancedBufferGeomet
       const start = v;
       for (let s = 0; s <= ring.segments; s++) for (const u of [-0.5, 0.5]) {
         tuft.set([x, z, r1, r2], v * 4);
-        card.set([u, s / ring.segments, c === 0 ? 0 : c === 1 ? 0.25 : angle + 0.4, lean], v * 4);
+        card.set([u, s / ring.segments, c === 0 ? 0 : c === 1 ? 0.25 : angle, lean], v * 4);
         v++;
       }
       for (let s = 0; s < ring.segments; s++) { const b = start + s * 2; index.set([b, b + 1, b + 3, b, b + 3, b + 2], k); k += 6; }
@@ -414,6 +419,7 @@ export class Grass {
   private layers: TerrainLayer[] | null = null;
   private state = '';
   private maxCover = 1;
+  private tall = false;
   private washOwn = false;
   private readonly shared = {
     grLayer: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
@@ -471,6 +477,7 @@ export class Grass {
     if (this.layers !== this.ground.def.layers) {
       this.layers = this.ground.def.layers;
       const list = this.layers.slice(0, 6).map((l) => ({ l, id: guessCover(l) }));
+      this.tall = list.some(({ l, id }) => !!l.grass && (id === 'wheat' || id === 'reeds' || id === 'sunflowers'));
       this.maxCover = Math.max(0.05, ...list.map(({ l, id }) => (l.grass ? COVERS[id].density : 0)));
       for (let i = 0; i < 6; i++) {
         const e = list[i], v = this.shared.grLayer.value[i]!;
@@ -495,7 +502,8 @@ export class Grass {
     const loose = Math.min(1.5, Math.max(1, 1 / Math.sqrt(Math.max(0.3, density))));
     RINGS[g.quality].forEach((ring) => {
       if (ring.blades && def.height > 0.7) return;
-      const r: Ring = { ...ring, from: ring.from * far, to: ring.to * far };
+      // tall plants need more joints to bend in a curve
+      const r: Ring = { ...ring, from: ring.from * far, to: ring.to * far, segments: ring.segments > 1 && !ring.blades && this.tall ? 4 : ring.segments };
       const m = this.makeMaterial(atlas, r, new THREE.Vector4(def.height, def.dry ?? 0, r.wide * loose, r.tall));
       this.material.push(m);
       const cells = new Cells(r, patchGeometry(r, density), m, this.ground);
@@ -509,7 +517,7 @@ export class Grass {
     if (ring.blades) { m.alphaTest = 0; m.defines = { ...m.defines, GRASS_BLADES: 1 }; } else m.alphaToCoverage = true;
     const u = this.ground.uniforms;
     const uniforms: Record<string, THREE.IUniform> = {
-      ...this.shared, grRing: { value: new THREE.Vector4(ring.from, ring.to, ring.cell, 0) }, grLook: { value: look }, grData: { value: atlas.textures[1]! }, grAtlas: { value: new THREE.Vector2(atlas.width, atlas.height) },
+      ...this.shared, grRing: { value: new THREE.Vector4(ring.from, ring.to, ring.cell, ring.cards === 1 ? 1 : 0) }, grLook: { value: look }, grData: { value: atlas.textures[1]! }, grAtlas: { value: new THREE.Vector2(atlas.width, atlas.height) },
       terGeo: u.terGeo, terWide: u.terWide, terLod: u.terLod, terH: u.terH, terHO: u.terHO, terF: u.terF, terS: u.terS, terSO: u.terSO, terTint: u.terTint, terAvg: u.terAvg, terLay: u.terLay,
     };
     extend(m, 'veg-grass', (s) => {

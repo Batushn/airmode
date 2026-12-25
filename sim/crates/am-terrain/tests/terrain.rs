@@ -168,3 +168,21 @@ fn erosion_keeps_deep_basins_open() {
     let plain = (n / 2) * n + n / 2 + 25;
     assert!(h[plain] < 30.0, "the plain was filled to {}", h[plain]);
 }
+
+#[test]
+fn crests_have_no_teeth() {
+    let (n, size) = (129, 128.0);
+    let mut spec = vec![1.0, 1.0, 0.0];
+    spec.extend([3.0, 7.0, 60.0, 0.02, 7.0, 0.5, 1.5, 9.0, 0.3]);
+    let o = generate(&spec, n, size);
+    let mut deep = 0;
+    for z in 0..n - 1 {
+        for x in 0..n - 1 {
+            let i = z * n + x;
+            if 0.5 * (o[i + 1] + o[i + n] - o[i] - o[i + n + 1]) > 0.8 {
+                deep += 1;
+            }
+        }
+    }
+    assert!(deep < n * n / 200, "{deep} teeth");
+}

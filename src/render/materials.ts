@@ -21,7 +21,7 @@ export interface PatchOpts extends MaterialOpts {
 }
 
 /** Surfaces with a visible pattern cannot be shifted against themselves to hide the repeat. */
-const PATTERN = /brick|tile|plank|panel|corrugat|shutter|parquet|laminate|paver|pav(ing|ement)|cobble|container|ceiling|carpet|fabric|cloth|denim|hessian|boucle|wool|marble|wood|veneer|oak|walnut|bark|wallpaper|grid|slab|block|hex|checker|factory|sheet|box_profile|vent|plate|leather|floor|roof|slate|terrazzo|garage|hangar|door|window|circuit|carbon/;
+const PATTERN = /brick|tile|plank|panel|sheet|plate|grat(e|ing)|corrugat|shutter|pave|cobble|container|slab|block|factory|fabric|rock_wall|anti_slip|concrete_wall|bark|wood_(?!chip)|laminate|parquet|veneer|roof|slate|wallpaper|ceiling|door|window/;
 
 const patched = new WeakSet<THREE.Material>();
 const VEC = (x: number, y: number, z: number, w: number) => ({ value: new THREE.Vector4(x, y, z, w) });
@@ -38,6 +38,10 @@ Object.defineProperty(THREE.Mesh.prototype, 'customDepthMaterial', {
 export class Materials {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
   private live = new Set<THREE.Material>();
+  /** Alpha tested materials: with MSAA their edges are smoothed by alpha to coverage. */
+  private cutouts = new Set<THREE.Material>();
+  private msaa = false;
+  private share = 0.5;
   private waiting = new Set<Promise<unknown>>();
   /** Texture sets each cached material is made of. */
   private made = new WeakMap<THREE.Material, TextureId[]>();
@@ -106,6 +110,10 @@ export class Materials {
 
   /** @internal called by the engine when settings change the shaders */
   recompile(): void { for (const m of this.live) { m.needsUpdate = true; const d = m.userData.depthMaterial as THREE.Material | undefined; if (d) d.needsUpdate = true; } }
+  /** @internal */
+  multisample(on: boolean): void { if (on !== this.msaa) { this.msaa = on; this.cutouts.forEach((m) => this.cover(m)); } }
+  /** @internal mean share of ambient light on foliage, see cover() */
+  ambient(share: number): void { this.share = share; this.cutouts.forEach((m) => { m.blendAlpha = share; }); }
   /** @internal binds the maps again after Assets dropped or lost them */
   reload(): void {
     for (const [id, { slots }] of this.bound) {
@@ -158,6 +166,7 @@ export class Materials {
     m.customProgramCacheKey = () => `am|${id}|${shared.shadow}|${shared.quality}|${key ? key.call(m) : inner}`;
     shared.frame.attach(m);
     this.blend(m, flags);
+    if (!m.transparent && !flags.additive && (m.alphaTest > 0 || m.alphaToCoverage) && (m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) { this.cutouts.add(m); this.cover(m); }
     // Thin walls and one-sided planes have to stop the sun from both sides.
     if (m.shadowSide === null) m.shadowSide = THREE.DoubleSide;
     if (!m.userData.depthMaterial && !m.transparent && !custom && (flags.wind || (flags.surface && m.alphaTest > 0))) m.userData.depthMaterial = this.depthMaterial(m, flags, own);
@@ -175,7 +184,7 @@ export class Materials {
     }) as never;
     this.live.add(m);
     patched.add(m);
-    m.addEventListener('dispose', () => { this.live.delete(m); (m.userData.depthMaterial as THREE.Material | undefined)?.dispose(); });
+    m.addEventListener('dispose', () => { this.live.delete(m); this.cutouts.delete(m); (m.userData.depthMaterial as THREE.Material | undefined)?.dispose(); });
     return m;
   }
 
@@ -191,6 +200,17 @@ export class Materials {
     m.blendSrcAlpha = THREE.ZeroFactor;
     m.blendDstAlpha = add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
     if (f.glass) m.premultipliedAlpha = false;
+  }
+
+  /** Coverage needs the alpha that the occlusion pass reads as the share of ambient light. Blending replaces what is stored by a constant. */
+  private cover(m: THREE.Material): void {
+    m.alphaToCoverage = this.msaa;
+    m.blending = this.msaa ? THREE.CustomBlending : THREE.NormalBlending;
+    m.blendEquation = THREE.AddEquation;
+    m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
+    m.blendSrcAlpha = THREE.ConstantAlphaFactor; m.blendDstAlpha = THREE.ZeroFactor;
+    m.blendAlpha = this.share;
+    m.needsUpdate = true;
   }
 
   private depthMaterial(m: THREE.Material, flags: PatchFlags, own: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {

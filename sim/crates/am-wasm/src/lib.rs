@@ -7,7 +7,7 @@ mod link;
 pub use engine::Engine;
 
 use am_core::*;
-use am_world::{bake_probes, BakeLights};
+use am_world::{bake_probes, fix_invalid, BakeLights};
 use core::slice;
 
 static mut ENGINE: Option<Engine> = None;
@@ -180,6 +180,15 @@ pub unsafe extern "C" fn am_performance(params: *const f32) -> *const f32 {
 #[no_mangle]
 pub unsafe extern "C" fn am_terrain(spec: *const f32, len: usize, n: usize, size: f32) -> *const f32 {
     give(am_terrain::generate(view(spec, len), n, size))
+}
+
+/// Second pass of the baker over the complete grid: fills the probes inside geometry, in place. `len` in floats.
+#[no_mangle]
+pub unsafe extern "C" fn am_fix_invalid(nx: u32, ny: u32, nz: u32, data: *mut f32, len: usize) {
+    let need = (nx as usize).saturating_mul(ny as usize).saturating_mul(nz as usize).saturating_mul(12);
+    if !data.is_null() && need > 0 && need == len {
+        fix_invalid([nx, ny, nz], slice::from_raw_parts_mut(data, len));
+    }
 }
 
 /// `lights`: sun_dir 3, sun_color 3, sky_sh 27, then 7 floats per point light. Writes 12 floats per probe to scratch.

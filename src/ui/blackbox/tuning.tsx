@@ -98,7 +98,7 @@ function Numbers({ a, b, ra, rb }: { a: Entry; b: Entry | null; ra: Report; rb: 
       <h2 class="t-head">{t(AXIS_NAME[ax])}</h2>
       {rb && b && <p class="t-small t-muted">{wins === 0 ? t(L('Both logs are equally good here.', 'Burada iki log eşit iyi.')) : t(L('Better in most lines: {name}', 'Çoğu satırda daha iyi: {name}'), { name: wins > 0 ? a.log.name : b.log.name })}</p>}
       <table class="bb-table">{head}
-        <tbody>{rows.map((r) => <tr key={r.id}><th scope="row">{t(r.label)}</th><td class={r.winner === 'a' ? 'win' : ''}>{withUnit(r.a, r.unit, r.digits)}</td>{rb && <td class={r.winner === 'b' ? 'win' : ''}>{withUnit(r.b, r.unit, r.digits)}</td>}</tr>)}</tbody>
+        <tbody>{rows.map((r) => <tr key={r.id}><th scope="row">{t(r.label)}</th><td class={r.winner === 'a' ? 'win' : ''}>{withUnit(r.a, r.unit, r.digits)}</td>{rb && <td class={r.winner === 'b' ? 'win' : ''}>{r.unit === '%' ? withUnit(r.b, r.unit, r.digits) : r.b === null || r.b === undefined || !Number.isFinite(r.b) ? '–' : number(r.b, r.digits)}</td>}</tr>)}</tbody>
       </table>
       <h2 class="t-head">{t(L('Whole quad', 'Tüm drone'))}</h2>
       <table class="bb-table">{head}

@@ -345,7 +345,8 @@ export function Overview({ trace: k, domain, view, markers = [], minSpan, label 
     for (const m of markers) {
       if (m.kind === 'chop' || m.kind === 'arm') continue;
       g.fillStyle = MARK[m.kind];
-      g.fillRect(X(m.x) - 0.75, 0, 1.5, h);
+      // A race has dozens of gates: small ticks, so that crashes and tricks stand out and the throttle stays readable.
+      if (m.kind === 'gate' || m.kind === 'lap') g.fillRect(X(m.x) - 0.5, 0, m.kind === 'lap' ? 1.5 : 1, m.kind === 'lap' ? h : h * 0.28); else g.fillRect(X(m.x) - 0.75, 0, 1.5, h);
     }
     g.fillStyle = 'rgb(17 23 26 / .62)';
     g.fillRect(0, 0, X(a), h);

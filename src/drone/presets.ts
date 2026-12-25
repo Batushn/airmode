@@ -41,7 +41,7 @@ export const PRESETS: DroneConfig[] = [
     blurb: L('The five inch 6S all-rounder. If you fly one drone in AIRMODE, fly this one.', 'Beş inç 6S, her işin drone\'u. AIRMODE\'da tek drone uçuracaksan bu olsun.'),
     parts: { frame: 'vanta-5', motor: 'vanta-2207-1950', prop: 'skarn-5136', battery: 'kor-6s-1300', esc: 'kuvars-4in1-55', fc: 'kuvars-f7-pro', camera: 'telgraf-air', vtx: 'telgraf-air-pro', antenna: 'tepe-stub', receiver: 'elr-nano-250', extras: ['gps-m10', 'tpu-skids'] },
     tune: { ...pids([45, 80, 32, 42, 95], [47, 84, 36, 48, 100], [45, 80, 90]), ...rates(70, 670, 0, [70, 600, 0]), ...filters(250, 500, 500, 75, 150, 150, 3), 'fc.dyn_idle_min_rpm': 35, 'fc.throttle_boost': 5, 'fc.vbat_sag_comp': 0 },
-    look: { frame_color: '#d9542b', prop_color: '#cfe3ea', tpu_color: '#d9542b', strap_color: '#d9542b', led_color: '#ff6a2a' },
+    look: { frame_color: '#d9542b', prop_color: '#8cc3da', tpu_color: '#d9542b', strap_color: '#d9542b', led_color: '#ff6a2a' },
   }),
   preset({
     id: 'bando-4s', name: 'Bando 4S', tilt: 28, fov: 150,
@@ -104,7 +104,7 @@ export const PRESETS: DroneConfig[] = [
     blurb: L('Six inch floater: big loops, long glides, soft hands.', 'Altı inç süzülücü: büyük looplar, uzun planörler, yumuşak eller.'),
     parts: { frame: 'poyraz-6', motor: 'borea-2507-1800', prop: 'cutlas-6042', battery: 'kor-6s-1800', esc: 'kuvars-4in1-65', fc: 'kuvars-f7-pro', camera: 'telgraf-air', vtx: 'telgraf-air-pro', antenna: 'tepe-stub', receiver: 'elr-nano-250', extras: ['gps-m10', 'cam-actio-naked'] },
     tune: { ...pids([48, 78, 40, 51, 85], [52, 84, 45, 58, 90], [48, 78, 80]), ...rates(65, 620, 0, [65, 520, 0]), ...filters(200, 400, 400, 65, 130, 130, 3, 80, 500), 'fc.dyn_idle_min_rpm': 28, 'fc.tpa_rate': 65 },
-    look: { frame_color: '#2f7f93', prop_color: '#5cc7d8', tpu_color: '#2f7f93', strap_color: '#2f7f93', motor_color: '#2b3d33', led_color: '#4fe0ff' },
+    look: { frame_color: '#2f7f93', prop_color: '#5cc7d8', tpu_color: '#2f7f93', strap_color: '#2f7f93', motor_color: '#3d4249', led_color: '#4fe0ff' },
   }),
   preset({
     id: 'longrange-7', name: 'Poyraz 7 LR', tilt: 20, fov: 155,

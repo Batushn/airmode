@@ -90,6 +90,7 @@ export class Designer {
   /** Opens a map that came from a file, a link or the clipboard, as a new map of the user. */
   async receive(map: MapDef): Promise<void> {
     const own = userMaps.peek().some((m) => m.id === map.id) || !map.id.startsWith('user-') ? { ...map, id: newMapId() } : map;
+    if (this.view.peek() === 'edit') await this.takePicture();
     await this.load(own, true);
   }
 
@@ -134,7 +135,6 @@ export class Designer {
       document.addEventListener('visibilitychange', leaving);
       window.addEventListener('pagehide', leaving);
       this.offs.push(() => { document.removeEventListener('visibilitychange', leaving); window.removeEventListener('pagehide', leaving); });
-      void loadVersions(map.id).then((v) => { this.versions.value = v; });
       this.editor.value = ed;
       this.view.value = 'edit';
       if (!prefs.seenGuide) ed.dialog.value = 'guide';
@@ -190,9 +190,13 @@ export class Designer {
     const ed = this.editor.peek();
     if (!ed) return;
     await this.autosave!.flush('save', ed.map);
-    this.versions.value = await loadVersions(ed.map.id);
+    await this.refreshVersions();
     await this.takePicture();
     notify({ text: L('Version saved.', 'Sürüm kaydedildi.'), kind: 'ok' });
+  }
+  async refreshVersions(): Promise<void> {
+    const id = this.editor.peek()?.map.id;
+    if (id) this.versions.value = await loadVersions(id);
   }
   async restore(v: MapVersion): Promise<void> {
     const ed = this.editor.peek();
@@ -200,7 +204,7 @@ export class Designer {
     await pushVersion(ed.map, 'restore');
     const map = openVersion(v);
     ed.edit(L('Restore version', 'Sürüme dön'), () => ({ ...map, id: ed.map.id }), { sel: [] });
-    this.versions.value = await loadVersions(ed.map.id);
+    await this.refreshVersions();
   }
   /** Picture for the map lists, from the camera of the map or from where the user is. */
   async takePicture(force = false): Promise<void> {
@@ -230,7 +234,7 @@ export class Designer {
     const map = ed.map, drone = this.droneFor(map, course);
     if (!drone) { notify({ text: L('Choose a drone in the garage first.', 'Önce garajdan bir drone seç.'), kind: 'warn' }); return; }
     const spawn = from === 'camera' ? ed.cameraSpawn() : undefined;
-    void this.autosave!.flush('test', map).then(async () => { this.versions.value = await loadVersions(map.id); });
+    void this.autosave!.flush('test', map);
     ed.suspend();
     this.view.value = 'flying';
     this.port.hidden = this.panels.hidden = true;

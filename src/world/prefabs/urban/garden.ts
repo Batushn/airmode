@@ -33,18 +33,21 @@ function fence(b: Build, p: PrefabParams): void {
 /** Dense leaves as small quads on a rounded box; no alpha textures, so it stays crisp and cheap at any distance. */
 function hedge(b: Build, p: PrefabParams): void {
   const L = num(p, 'length', 4), H = num(p, 'height', 1.4), T = num(p, 'depth', 0.8), rise = num(p, 'rise', 0), r = b.rng, wild = num(p, 'wild', 0.35), k = num(p, 'seed', 1), y = (x: number): number => rise * (x / L + 0.5);
-  const greens = str(p, 'kind', 'box') === 'beech' ? ['#5d3f22', '#6e4a26', '#4c5a24', '#7a5a2c'] : ['#26401a', '#31501f', '#3d5c25', '#4a6b2c', '#1f3516'], G = greens.map((c) => b.pal(c, 0.55)), core = b.pal('#141d0d', 0.95);
+  const greens = str(p, 'kind', 'box') === 'beech' ? ['#5d3f22', '#6e4a26', '#4c5a24', '#7a5a2c'] : ['#2f4d1f', '#3b5c25', '#48692c', '#587a35', '#27401a'], G = greens.map((c) => b.pal(c, 0.55)), core = b.pal('#1b2811', 0.95);
   // superelliptic section; f(u, v): u along, v around from ground to ground
   const at = (u: number, v: number, o: number): { p: P3; n: P3 } => {
     const x = (u - 0.5) * L, a = v * Math.PI, c = Math.cos(a), s = Math.sin(a), e = 0.42, lump = 1 + wild * 0.13 * (wave(x * 1.3 + v * 4, k) + 0.5 * wave(x * 4 - v * 9, k + 3)), z = Math.sign(c) * Math.abs(c) ** e * (T / 2 + o) * lump, h = s ** e * (H + o) * (1 + wild * 0.06 * wave(x * 2.2, k + 7));
     const nz = Math.sign(c) * Math.abs(c) ** (2 - e), ny = s ** (2 - e), l = Math.hypot(nz, ny) || 1; return { p: [x, y(x) + h, z], n: [0, ny / l, nz / l] };
   };
+  // the superellipse crowds its parameter at the top; a table by arc length spreads the leaves evenly down to the ground
+  const arc: number[] = [0]; for (let i = 1; i <= 64; i++) { const a = at(0.5, (i - 1) / 64, 0).p, c = at(0.5, i / 64, 0).p; arc.push(arc[i - 1] + Math.hypot(c[1] - a[1], c[2] - a[2])); }
+  const even = (t: number): number => { const g = t * arc[64]; let i = 1; while (i < 64 && arc[i] < g) i++; return (i - 1 + (g - arc[i - 1]) / Math.max(1e-6, arc[i] - arc[i - 1])) / 64; };
   const shell = (s: Surf, o: number, nu: number, nv: number): void => { b.grid(s, nu, nv, (u, v) => at(u, v, o).p, { tone: (u, v) => 0.75 + 0.25 * Math.sin(v * Math.PI) + 0.1 * wave(u * L * 3, k) }); for (const g of [0, 1]) { const poly: P2[] = Array.from({ length: nv + 1 }, (_, i): P2 => { const q = at(g, i / nv, o).p; return [-q[2], q[1]]; }); b.at([(g - 0.5) * L, 0, 0], () => b.extrude(s, poly, 0.01), [0, 90, 0]); } };
   const leaves = (n: number, size: number): void => {
     const area = L * (2 * H + T), all = Math.round(n * (area + 2 * H * T)), P: number[][] = G.map(() => []), N: number[][] = G.map(() => []), I: number[][] = G.map(() => []);
     for (let i = 0; i < all; i++) {
       const end = r() < (2 * H * T) / (area + 2 * H * T); let q: { p: P3; n: P3 };
-      if (end) { const g = r() < 0.5 ? 0 : 1, e = at(g, 0.5, 0), z = (r() - 0.5) * T * 0.96, h = r() ** 0.8 * H * 0.97; q = { p: [e.p[0] + (g ? 0.02 : -0.02), y((g - 0.5) * L) + h, z], n: [g ? 1 : -1, 0, 0] }; } else q = at(r(), Math.min(0.995, Math.max(0.005, r())), 0.01 + r() * 0.035);
+      if (end) { const g = r() < 0.5 ? 0 : 1, e = at(g, 0.5, 0), z = (r() - 0.5) * T * 0.96, h = r() ** 0.8 * H * 0.97; q = { p: [e.p[0] + (g ? 0.02 : -0.02), y((g - 0.5) * L) + h, z], n: [g ? 1 : -1, 0, 0] }; } else q = at(r(), Math.min(0.997, Math.max(0.003, even(r()))), 0.01 + r() * 0.035);
       const c = Math.floor(r() * G.length), j = P[c].length / 3, s = size * (0.7 + r() * 0.6), a = r() * 6.283, tilt = 0.35 + r() * 0.9, [nx, ny, nz] = q.n;
       const t: P3 = Math.abs(ny) > 0.9 ? [1, 0, 0] : [nz, 0, -nx], tl = Math.hypot(...t) || 1, T1: P3 = [t[0] / tl, 0, t[2] / tl], T2: P3 = [ny * T1[2] - nz * T1[1], nz * T1[0] - nx * T1[2], nx * T1[1] - ny * T1[0]], d: P3 = [0, 1, 2].map((m) => (T1[m] * Math.cos(a) + T2[m] * Math.sin(a)) * Math.cos(tilt) + q.n[m] * Math.sin(tilt)) as P3, w: P3 = [d[1] * nz - d[2] * ny, d[2] * nx - d[0] * nz, d[0] * ny - d[1] * nx], wl = Math.hypot(...w) || 1;
       const base = q.p, W = s * 0.34; for (const [l, m] of [[0, 0], [0.55, -1], [1, 0], [0.55, 1]]) { P[c].push(base[0] + d[0] * s * l + (w[0] / wl) * W * m, base[1] + d[1] * s * l + (w[1] / wl) * W * m, base[2] + d[2] * s * l + (w[2] / wl) * W * m); N[c].push(nx + d[0] * 0.35, ny + 0.25 + d[1] * 0.35, nz + d[2] * 0.35); }
@@ -52,8 +55,8 @@ function hedge(b: Build, p: PrefabParams): void {
     }
     G.forEach((g, c) => b.mesh(g, P[c], N[c], I[c], undefined, 0.8 + 0.2 * (c / G.length)));
   };
-  b.lod(0, 14, () => { shell(core, -0.02, Math.round(L * 3), 10); b.shadow(false, () => leaves(420, 0.055)); });
-  b.lod(14, 45, () => { shell(core, -0.02, Math.round(L * 2), 8); b.shadow(false, () => leaves(90, 0.12)); });
+  b.lod(0, 14, () => { shell(core, -0.02, Math.round(L * 3), 10); b.shadow(false, () => leaves(300, 0.066)); });
+  b.lod(14, 45, () => { shell(core, -0.02, Math.round(L * 2), 8); b.shadow(false, () => leaves(80, 0.13)); });
   b.lod(45, 1e9, () => shell(G[1], 0.02, Math.round(L * 1.5), 8));
   b.cbox('foliage', [Math.hypot(L, rise), H, T], [0, rise / 2 + H / 2, 0], [0, 0, (Math.atan2(rise, L) * 180) / Math.PI]);
 }
@@ -66,7 +69,7 @@ function gazebo(b: Build, p: PrefabParams): void {
     b.lathe(s, [[0.075, 0.4], [0.075, 0.95], [0.05, 0.99], [0.07, 1.05], [0.055, 1.4], [0.05, h - 0.1], [0.075, h], [0.075, h + 0.4]], [c[0], 0, c[1]], { seg: 12 }); b.ccyl('wood', 0.075, h, [c[0], h / 2 + 0.4, c[1]]);
     b.at(mid, () => {
       b.box(s, [w, 0.16, 0.1], [0, h + 0.05, 0], { bevel: 0.01 }); b.extrude(s, [[-w / 2, h - 0.03], ...arcPts(0, h - 0.62, w / 2 - 0.06, 162, 18, 8).map(([x, y]): P2 => [x, y]), [w / 2, h - 0.03]], 0.03, [0, 0, 0]); // frieze
-      if (i === 0) { for (let k = 0; k < 2; k++) b.box(s, [w, 0.04, 0.3], [0, -0.17 - k * 0.15, 0.32 + k * 0.28], { bevel: 0.01, c: 'wood' }); b.opening([0, 1.15, 0], [w - 0.2, 2.1]); return; }
+      if (i === 0) { for (let k = 0; k < 2; k++) { const y = -0.15 - k * 0.15; b.box(s, [w, 0.04, 0.3], [0, y, 0.3 + k * 0.28], { bevel: 0.01, c: 'wood' }); b.box(s, [w - 0.04, 0.45 + y, 0.26], [0, (y - 0.45) / 2, 0.29 + k * 0.28], { tone: 0.7 }); } b.opening([0, 1.15, 0], [w - 0.2, 2.1]); return; }
       b.box(s, [w - 0.1, 0.06, 0.09], [0, 0.88, 0], { bevel: 0.015 }); b.box(s, [w - 0.1, 0.05, 0.06], [0, 0.12, 0], { bevel: 0.01 }); const q = Math.round((w - 0.2) / 0.13); for (let k = 0; k < q; k++) b.box(s, [0.03, 0.72, 0.03], [-w / 2 + 0.1 + ((k + 0.5) * (w - 0.2)) / q, 0.5, 0], { skip: 'yY' }); b.cbox('wood', [w, 0.9, 0.08], [0, 0.45, 0]);
       b.box(deck, [w - 0.35, 0.04, 0.38], [0, 0.42, -0.24], { bevel: 0.01 }); b.opening([0, 1.6, 0], [w - 0.2, 1.3]);
     }, [0, yaw, 0]);
@@ -78,6 +81,7 @@ function gazebo(b: Build, p: PrefabParams): void {
 }
 
 function picnic(b: Build, p: PrefabParams): void {
+  if (str(p, 'kind', 'new') === 'old' && b.prop('wooden_picnic_table', [0, 0, 0], { rot: [0, 90, 0], c: 'wood', cullAt: 160 })) return;
   const L = num(p, 'length', 1.8), s = b.tuv('weathered_planks', { tint: '#e8d9bf' }), bolt = b.pal('#6d7072', 0.5, 0.8), r = b.rng;
   for (let i = 0; i < 5; i++) b.box(s, [L, 0.04, 0.14], [0, 0.74, (i - 2) * 0.148], { bevel: 0.007, tone: 0.85 + r() * 0.15 }); for (const z of [-0.72, 0.72]) for (const q of [-0.075, 0.075]) b.box(s, [L, 0.04, 0.14], [0, 0.45, z + q], { bevel: 0.007, tone: 0.85 + r() * 0.15 });
   for (const x of [-L / 2 + 0.28, L / 2 - 0.28]) { for (const g of [-1, 1]) { b.box(s, [0.045, 0.98, 0.1], [x + 0.035, 0.36, g * 0.43], { rot: [-g * 34, 0, 0], bevel: 0.006 }); b.cyl(bolt, 0.012, 0.13, [x, 0.41, g * 0.47], { rot: [0, 0, 90], seg: 6 }); } b.box(s, [0.045, 0.1, 1.74], [x - 0.012, 0.38, 0], { bevel: 0.006 }); b.box(s, [0.045, 0.1, 0.72], [x - 0.012, 0.67, 0], { bevel: 0.006 }); }
@@ -94,10 +98,11 @@ function statue(b: Build, p: PrefabParams): void {
   b.shadow(false, () => b.plane(b.art('plaque', 300, 170, (g, W, H) => { g.fillStyle = '#4a3b22'; g.fillRect(0, 0, W, H); g.strokeStyle = '#b99b5c'; g.lineWidth = 5; g.strokeRect(10, 10, W - 20, H - 20); g.fillStyle = '#d9bd7c'; g.font = '600 26px Georgia, serif'; g.fillText('TO THE FIRST', W / 2, 55); g.fillText('WHO LOOKED UP', W / 2, 88); g.font = 'italic 20px Georgia, serif'; g.fillText('1911', W / 2, 128); }), 0.52, 0.3, [0, h * 0.62, w / 2 + 0.004]));
   if (k === 'obelisk') { b.at([0, h, 0], () => { b.extrude(st, [[-0.32, 0], [0.32, 0], [0.2, 3.6], [0, 3.95], [-0.2, 3.6]], 0.4, [0, 0, 0], { bevel: 0.1 }); b.cbox('concrete', [0.55, 3.8, 0.4], [0, 1.9, 0]); }); }
   else if (k === 'orb') { b.at([0, h + 0.95, 0], () => { for (let i = 0; i < 4; i++) b.at([0, 0, 0], () => b.tube(i % 2 ? dark : br, arcPts(0, 0, 0.78 - i * 0.05, 0, 360, 40).slice(0, 40).map(([x, y]): P3 => [x, y, 0]), 0.035 - i * 0.004, { seg: 8, closed: true, c: 'metal' }), [i * 38, i * 47, 0]); b.sphere(dark, 0.26, [0, 0, 0], { seg: 24 }); b.ccyl('metal', 0.26, 0.4, [0, 0, 0]); b.tube(br, [[0, 0.26, 0], [0, 0.95, 0]], 0.02, { seg: 6 }); b.cyl(br, [0.2, 0.07], 0.22, [0, -0.86, 0], { seg: 16 }); }); }
-  else if (k === 'wings') b.at([0, h, 0], () => { // two folded wings around a slim body
-    b.lathe(br, [[0.3, 0], [0.26, 0.1], [0.12, 0.3], [0.13, 0.9], [0.17, 1.35], [0.1, 1.7], [0.085, 1.78], [0.115, 1.88], [0.1, 2.02], [0, 2.09]], [0, 0, 0], { seg: 20, sharp: 70 });
-    for (const g of [-1, 1]) for (let q = 0; q < 7; q++) { const t = q / 6; b.grid(q % 2 ? br : dark, 5, 10, (u, v) => { const len = 1.5 - t * 0.55, a = (68 - t * 62) * (Math.PI / 180), s = v * len, cu = (u - 0.5) * 0.2 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.86 + 0.25); return [g * (0.1 + Math.cos(a) * s * 0.9 - Math.sin(a) * cu), 1.28 - t * 0.35 + Math.sin(a) * s + Math.cos(a) * cu + 0.12 * Math.sin(v * 3), -0.1 - 0.16 * v * v - q * 0.022]; }, { double: true }); }
-    b.ccyl('metal', 0.18, 2, [0, 1, 0]); for (const g of [-1, 1]) b.cbox('metal', [1, 1.4, 0.08], [g * 0.6, 1.7, -0.2], [0, 0, -g * 30]);
+  else if (k === 'wings') b.at([0, h, 0], () => { // two swept blades that nearly touch at the foot
+    b.cyl(br, [0.42, 0.36], 0.1, [0, 0.05, 0], { seg: 32, bevel: 0.02 });
+    for (const g of [-1, 1]) for (let q = 0; q < 3; q++) { const L = 3.3 - q * 0.75, lean = 0.3 + q * 0.34, blade = (v: number): { c: P3; w: number; a: number } => { const t = v ** 0.9; return { c: [g * (0.1 + q * 0.03 + lean * t ** 1.7 * 1.25), 0.08 + L * t * (1 - 0.08 * t), -0.16 * q - 0.3 * t * t], w: (0.36 - q * 0.05) * (0.55 + 0.75 * Math.sin(Math.min(1, t * 1.05) * Math.PI * 0.62)) * (1 - t ** 5), a: 0.5 + 0.5 * t }; }; const ring: P2[] = arcPts(0, 0, 1, 0, 360, 14).slice(0, 14).map(([x, y]) => [x, y * 0.16 * (1 - 0.3 * x)]);
+      b.grid(q === 1 ? dark : br, 14, 26, (u, v) => { const { c, w, a } = blade(v), [x, y] = ring[Math.round(u * 14) % 14], X = x * w * 0.5, Y = y * w; return [c[0] + g * (X * Math.sin(a) + Y * Math.cos(a)), c[1], c[2] + X * Math.cos(a) - Y * Math.sin(a)]; }, { closedU: true, double: true }); }
+    for (const g of [-1, 1]) { b.cbox('metal', [0.35, 1.7, 0.4], [g * 0.2, 0.9, -0.1], [0, 0, -g * 8]); b.cbox('metal', [0.35, 1.7, 0.4], [g * 0.75, 2.35, -0.35], [0, 0, -g * 28]); }
   });
 }
 
@@ -121,7 +126,7 @@ export const garden: PrefabDef[] = [
   def('wooden_fence', ['Wooden fence', 'Ahşap çit'], 'structure', [pSel('kind', ['Kind', 'Tür'], 'rail', { rail: ['Post and rail', 'Kirişli'], picket: ['Picket', 'Sivri tahtalı'], panel: ['Boards', 'Kapalı tahta'] }), pNum('length', ['Length', 'Uzunluk'], 6, 1, 20, 0.5), pNum('height', ['Height', 'Yükseklik'], 1.15, 0.6, 2.4, 0.05), rise(), pSel('color', ['Colour', 'Renk'], 'natural', { natural: ['Weathered', 'Eskimiş'], white: ['White', 'Beyaz'], brown: ['Brown', 'Kahverengi'], dark: ['Dark', 'Koyu'] }), pSeed()], fence, G),
   def('hedge', ['Hedge', 'Çalı çit'], 'nature', [pSel('kind', ['Kind', 'Tür'], 'box', { box: ['Boxwood', 'Şimşir'], beech: ['Beech', 'Kayın'] }), pNum('length', ['Length', 'Uzunluk'], 4, 1, 10, 0.5), pNum('height', ['Height', 'Yükseklik'], 1.4, 0.4, 3, 0.1), pNum('depth', ['Depth', 'Kalınlık'], 0.8, 0.4, 2, 0.1), rise(), pNum('wild', ['Overgrown', 'Bakımsızlık'], 0.35, 0, 1, 0.05), pSeed()], hedge, G),
   def('gazebo', ['Gazebo', 'Kameriye'], 'structure', [pNum('radius', ['Radius', 'Yarıçap'], 2.4, 1.8, 4, 0.1), pSel('color', ['Colour', 'Renk'], 'white', { white: ['White', 'Beyaz'], wood: ['Wood', 'Ahşap'] }), pLit()], gazebo, G),
-  def('picnic_table', ['Picnic table', 'Piknik masası'], 'prop', [pNum('length', ['Length', 'Uzunluk'], 1.8, 1.4, 3, 0.1), pBool('set', ['Things on it', 'Üzerinde eşya'], true), pSeed()], picnic, G),
+  def('picnic_table', ['Picnic table', 'Piknik masası'], 'prop', [pSel('kind', ['Kind', 'Tür'], 'new', { new: ['New', 'Yeni'], old: ['Weathered', 'Yıpranmış'] }), pNum('length', ['Length', 'Uzunluk'], 1.8, 1.4, 3, 0.1), pBool('set', ['Things on it', 'Üzerinde eşya'], true), pSeed()], picnic, G),
   def('statue', ['Statue', 'Heykel'], 'prop', [pSel('figure', ['Figure', 'Figür'], 'wings', { wings: ['Wings', 'Kanatlar'], orb: ['Armillary sphere', 'Halkalı küre'], obelisk: ['Obelisk', 'Dikilitaş'], none: ['Plinth only', 'Yalnızca kaide'] }), pNum('height', ['Plinth height', 'Kaide yüksekliği'], 1.5, 0.8, 3, 0.1)], statue, G),
   def('stone_bridge', ['Stone bridge', 'Taş köprü'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 16, 8, 60, 0.5), pNum('width', ['Width', 'Genişlik'], 4, 2.5, 9, 0.5), pNum('arches', ['Arches', 'Kemer'], 1, 1, 5), pNum('clearance', ['Arch height', 'Kemer yüksekliği'], 3, 1.5, 10, 0.1), pNum('hump', ['Hump', 'Kambur'], 0.9, 0, 3, 0.1), pSeed()], stoneBridge, ['landmark', ...G]),
 ];

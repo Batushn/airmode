@@ -55,7 +55,7 @@ const INFO = new Map(OSD_ELEMENTS.map((e) => [e.id, e]));
 const WARN = {
   rxLoss: L('RX LOSS', 'KUMANDA SİNYALİ YOK'), noVideo: L('NO VIDEO', 'GÖRÜNTÜ YOK'), turtle: L('CRASH FLIP', 'TURTLE MODU'), land: L('LAND NOW', 'HEMEN İN'), low: L('LOW BATTERY', 'PİL ZAYIF'),
   armed: L('ARMED', 'ARM EDİLDİ'), disarmed: L('DISARMED', 'DISARM'), launch: L('LAUNCH', 'LAUNCH'), over: L('OVERHEATED MOTOR', 'MOTOR AŞIRI ISINDI'), prop: L('PROP DAMAGE', 'PERVANE HASARLI'),
-  block: [null, L('THROTTLE NOT LOW', 'GAZI KAPAT'), L('TOO TILTED TO ARM', 'ARM İÇİN ÇOK EĞİK'), L('TURTLE SWITCH ON', 'TURTLE ANAHTARI AÇIK'), L('BATTERY EMPTY', 'PİL BOŞ')] as (L10n | null)[],
+  block: [null, L('THROTTLE NOT LOW', 'GAZI KAPAT'), L('TOO TILTED TO ARM', 'ARM İÇİN ÇOK EĞİK'), L('TURTLE SWITCH ON', 'TURTLE ANAHTARI AÇIK'), L('BATTERY EMPTY', 'PİL BOŞ'), L('SWITCH ARM OFF FIRST', 'ÖNCE ARM KAPAT'), L('NO RADIO LINK', 'KUMANDA BAĞLANTISI YOK')] as (L10n | null)[],
 };
 const MODES = ['ACRO', 'ANGL', 'HOR', 'ALTH', 'POSH', 'TRNR', '3D'];
 const FPS = 30;

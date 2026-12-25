@@ -603,6 +603,8 @@ export interface GameEvents {
   'drone:crash': { pos: Vec3; impulse: number };
   'drone:arm': void;
   'drone:disarm': void;
+  /** Right before a respawn sets the simulator back: the flight, its clock and its blackbox are still there. */
+  'drone:before_reset': void;
   'drone:reset': void;
   'race:gate': { index: number; time: number; delta?: number };
   'race:lap': { lap: number; time: number; best: boolean };

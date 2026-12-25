@@ -1,6 +1,6 @@
 // Star criteria in words, generated from the numbers so that text and check can never disagree.
 import type { L10n } from '../../core/types';
-import { L } from '../../core/i18n';
+import { L, lang, type Lang } from '../../core/i18n';
 import type { Criterion, LessonDef, MetricId } from './types';
 
 interface MetricInfo { name: L10n; unit: string; digits: number }
@@ -28,13 +28,13 @@ export const METRICS: Record<MetricId, MetricInfo> = {
   accuracy: { name: L('Time inside the limits', 'Sınırlar içinde geçen süre'), unit: ' %', digits: 0 },
   best_split: { name: L('Best lap', 'En iyi tur'), unit: ' s', digits: 1 },
 };
-export const formatMetric = (m: MetricId, v: number): string => v.toFixed(METRICS[m].digits) + METRICS[m].unit;
+export const formatMetric = (m: MetricId, v: number, l: Lang = lang.peek()): string => { const s = v.toFixed(METRICS[m].digits); return (l === 'tr' ? s.replace('.', ',') : s) + METRICS[m].unit; };
 
 export function criterionText(c: Criterion): L10n {
   const i = METRICS[c.m];
-  if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : L(`At most ${c.max} restarts`, `En fazla ${c.max} yeniden başlama`);
+  if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : L(`At most ${c.max} restart${c.max === 1 ? '' : 's'}`, `En fazla ${c.max} yeniden başlama`);
   if (c.m === 'assist') return L('Without the assist', 'Yardım açılmadan');
-  const v = formatMetric(c.m, c.max ?? c.min ?? 0);
-  return c.max !== undefined ? L(`${i.name.en} ${v} or less`, `${i.name.tr} en fazla ${v}`) : L(`${i.name.en} ${v} or more`, `${i.name.tr} en az ${v}`);
+  const x = c.max ?? c.min ?? 0, v = formatMetric(c.m, x, 'en'), w = formatMetric(c.m, x, 'tr');
+  return c.max !== undefined ? L(`${i.name.en} ${v} or less`, `${i.name.tr} en fazla ${w}`) : L(`${i.name.en} ${v} or more`, `${i.name.tr} en az ${w}`);
 }
 export const starTexts = (d: Pick<LessonDef, 'two' | 'three'>): [L10n[], L10n[], L10n[]] => [[L('Finish all steps', 'Bütün adımları tamamla')], d.two.map(criterionText), d.three.map(criterionText)];

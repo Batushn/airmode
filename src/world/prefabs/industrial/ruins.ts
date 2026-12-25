@@ -1,12 +1,12 @@
 // Abandoned concrete buildings: frame building ("bando"), parking garage, bunker.
 import { DEG, lerp, rect, type Kit, type P2, type P3 } from './kit';
 import { bool, broken, num, prefab, seed, select } from './define';
-import { batten, block, brick, brokenEdge, conc, concFloor, concSlab, concStair, COOL, footing, glazing, graffiti, jagged, ladder, osb, plan, puddle, railing, rebar, redBrick, rubble, sides, sign, slab, streaks, TEX } from './parts';
+import { batten, block, brick, brokenEdge, conc, concFloor, concSlab, concStair, COOL, footing, glazing, graffiti, jagged, ladder, osb, plan, puddle, railing, rebar, redBrick, render, rubble, sides, sign, slab, streaks, TEX } from './parts';
 
 const bando = prefab({
   id: 'concrete_frame', en: 'Abandoned concrete building', tr: 'Terk edilmiş beton bina', cat: 'structure', tags: ['bando', 'building', 'ruin'],
   params: [
-    num('bays_x', 'Bays along X', 'X yönünde aks', 5, 2, 10), num('bays_z', 'Bays along Z', 'Z yönünde aks', 3, 1, 6), num('floors', 'Floors', 'Kat sayısı', 4, 1, 8),
+    num('bays_x', 'Bays along X', 'X yönünde aks', 5, 2, 10), num('bays_z', 'Bays along Z', 'Z yönünde aks', 3, 1, 6), num('floors', 'Floors', 'Kat sayısı', 4, 1, 16),
     num('bay', 'Bay width (m)', 'Aks aralığı (m)', 6, 4.5, 8, 0.5), num('floor_h', 'Floor height (m)', 'Kat yüksekliği (m)', 3.7, 3, 5, 0.1),
     broken(0.5), num('walls', 'Infill walls', 'Dolgu duvar oranı', 0.55, 0, 1, 0.05),
     select('infill', 'Wall type', 'Duvar tipi', 'red', [['red', 'Red brick', 'Kırmızı tuğla'], ['brick', 'Old brick', 'Eski tuğla'], ['block', 'Concrete block', 'Briket']]),
@@ -138,7 +138,7 @@ const bando = prefab({
         if (kind === 'full') { streaks(k, -hw, hw, wh, 1.1, { z: out, density: 0.5, alpha: 0.6 }); if (f === 0) footing(k, -hw, door ? -0.95 : hw, 0, 0.7, { z: out }); }
         // Remains of render: thin jagged patches, brick shows between them
         if (kind === 'full' && k.chance(0.45)) k.hit(null, () => {
-          k.tex('worn_cracked_plaster', { variation: 0.5 }, k.r(0.8, 0.95));
+          render(k, k.r(0.78, 1));
           const lo = keep.length ? Math.min(...keep.map((q) => q[1])) : wh, hi = keep.length ? Math.max(...keep.map((q) => q[3])) + 0.25 : 0;
           const patch = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.5 && y1 - y0 > 0.25) k.poly([[x0, y0], ...brokenEdge(k, [x0, y0], [x1, y0], (y1 - y0) * 0.2, 0.3), [x1, y0], ...brokenEdge(k, [x1, y0], [x1, y1], 0.25, 0.3), [x1, y1], ...brokenEdge(k, [x1, y1], [x0, y1], (y1 - y0) * 0.45, 0.22), [x0, y1], ...brokenEdge(k, [x0, y1], [x0, y0], 0.25, 0.3)], [], 0.022, { z: out + 0.006, back: false }); };
           if (!door && lo > 0.6) patch(-hw + 0.02, k.r(0, hw), 0.05, lo - 0.1);
@@ -267,7 +267,7 @@ const garage = prefab({
   id: 'parking_garage', en: 'Parking garage', tr: 'Katlı otopark', cat: 'structure', tags: ['building', 'concrete'],
   params: [
     num('bays', 'Length in bays', 'Uzunluk (aks)', 5, 2, 10), num('modules', 'Aisles', 'Koridor sayısı', 1, 1, 3), num('levels', 'Levels', 'Kat sayısı', 3, 1, 7),
-    num('floor_h', 'Floor height (m)', 'Kat yüksekliği (m)', 3.4, 3, 4.5, 0.1), bool('ramp', 'Ramps', 'Rampa', true), bool('lights', 'Lights', 'Işıklar', true), num('graffiti', 'Graffiti', 'Grafiti', 0.3, 0, 1, 0.1), seed(1),
+    num('floor_h', 'Floor height (m)', 'Kat yüksekliği (m)', 3.4, 3, 4.5, 0.1), bool('ramp', 'Ramps', 'Rampa', true), num('wells', 'Light wells', 'Işıklık sayısı', 1, 0, 4), bool('lights', 'Lights', 'Işıklar', true), num('graffiti', 'Graffiti', 'Grafiti', 0.3, 0, 1, 0.1), seed(1),
   ],
   tex: [...TEX.conc, ...TEX.floor, ...TEX.asphalt], models: ['covered_car'],
   build(k, p) {
@@ -278,8 +278,24 @@ const garage = prefab({
     const Y = (f: number) => G + f * fh;
     const x1 = L / 2, z1 = D / 2;
     const grey = (q: Kit) => concFloor(q, 0.82), pale = (q: Kit) => conc(q, 0.96);
+    // Light wells take the place of three parking bays, from the roof down to the ground
+    const nw = Math.min(p.n('wells'), nb), HX = B / 2 - 0.75;
+    const wells = Array.from({ length: nw }, (_, q) => { const m = q % nm, sd = q % 2 ? 1 : -1; return { x: -x1 + (Math.floor((q + 0.5) * nb / nw) + 0.5) * B, z: -z1 + (m + 0.5) * M + sd * 4.95 }; });
+    const inWell = (x: number, z: number, e: number) => wells.some((w) => Math.abs(x - w.x) < HX + e && Math.abs(z - w.z) < 2.25 + e);
     slab(k, plan(-x1 - 0.4, -z1 - 0.4, x1 + (ramp ? RW : 0) + 0.4, z1 + 0.4), [], G, 0.4, grey, pale);
-    for (let f = 1; f <= nl; f++) slab(k, plan(-x1 - 0.35, -z1 - 0.35, x1 + 0.35, z1 + 0.35), [], Y(f), T, grey, pale);
+    for (let f = 1; f <= nl; f++) {
+      slab(k, plan(-x1 - 0.35, -z1 - 0.35, x1 + 0.35, z1 + 0.35), wells.map((w) => plan(w.x - HX, w.z - 2.25, w.x + HX, w.z + 2.25)), Y(f), T, grey, pale);
+      for (const w of wells) {
+        k.at(w.x, 0, w.z, () => {
+          for (const [yaw, l, d] of [[0, HX, 2.25], [180, HX, 2.25], [90, 2.25, HX], [-90, 2.25, HX]] as const) k.at(0, Y(f), 0, () => {
+            conc(k, 0.95).box(0, 0.4, d + 0.08, l * 2 + 0.32, 0.8, 0.16, { bevel: 0.02, skip: '-y' });
+            railing(k, [[-l, 0.55, d + 0.08], [l, 0.55, d + 0.08]], { h: 0.5, every: 2, toe: false, css: '#9aa3a6', wear: 0.2 });
+            k.at(0, 0, d, () => k.at(0, 0, 0, () => streaks(k, -l, l, 0.78, 1, { density: 0.9, alpha: 0.9 }), 180));
+          }, yaw);
+        });
+        k.opening(w.x, Y(f), w.z, HX * 2, 4.5, 0, -90);
+      }
+    }
     for (let f = 0; f <= nl; f++) {
       const y = Y(f), top = Y(f + 1) - T, roof = f === nl;
       for (let i = 0; i <= nb; i++) {
@@ -311,15 +327,15 @@ const garage = prefab({
       k.detail(130, () => {
         for (let m = 0; m < nm; m++) {
           const cz = -z1 + (m + 0.5) * M, n = Math.floor((L - 0.6) / 2.55);
-          for (const s of [-1, 1]) for (let i = 0; i <= n; i++) k.floor('line', -x1 + 0.4 + i * 2.55, y, cz + s * (M / 2 - 0.4 - 2.45), 4.9, 0.11, 90, 0.85);
+          for (const s of [-1, 1]) for (let i = 0; i <= n; i++) if (f === 0 || !inWell(-x1 + 0.4 + i * 2.55, cz + s * 4.95, 0.3)) k.floor('line', -x1 + 0.4 + i * 2.55, y, cz + s * (M / 2 - 0.4 - 2.45), 4.9, 0.11, 90, 0.85);
           for (let i = 0; i < nb; i += 2) k.floor('arrow', -x1 + (i + 0.7) * B, y, cz + (i % 4 ? 1.4 : -1.4), 1.3, 2.6, i % 4 ? 90 : -90, 0.8);
-          for (let i = 0; i < nb * 3; i++) k.floor(k.chance(0.5) ? 'stain0' : 'tyre', -x1 + k.r(2, L - 2), y, cz + k.r(-6, 6), k.r(0.8, 2.6), k.r(0.6, 1.4), k.r(-20, 20), 0.55);
+          for (let i = 0; i < nb * 3; i++) { const px = -x1 + k.r(2, L - 2), pz = cz + k.r(-6, 6); if (f && inWell(px, pz, 1.4)) continue; k.floor(k.chance(0.5) ? 'stain0' : 'tyre', px, y, pz, k.r(0.8, 2.6), k.r(0.6, 1.4), k.r(-20, 20), 0.55); }
         }
       });
       if (!roof) for (let m = 0; m < nm; m++) for (let i = 0; i < nb; i++) batten(k, -x1 + (i + 0.5) * B, top - 0.02, -z1 + (m + 0.5) * M, on && !k.chance(0.12), 1.5, COOL, 1.2, 0);
       if (roof) for (let i = 0; i <= nb; i += 2) { k.steel('#8d9698', 0.25); k.cyl([-x1 + i * B, y, 0], [-x1 + i * B, y + 5, 0], 0.07, 0.05, 8); k.box(-x1 + i * B, y + 5, 0, 0.5, 0.09, 0.24, { bevel: 0.02 }); }
-      if (!roof) k.detail(90, () => { k.metal('#a7acae', 0.12); for (let m = 0; m < nm; m++) { const z = -z1 + (m + 0.5) * M + 3.4; k.tube([[-x1, top - 0.75, z], [x1, top - 0.75, z]], 0.06, 8); k.steel('#a33a2e', 0.2).tube([[-x1, top - 0.72, z + 0.3], [x1, top - 0.72, z + 0.3]], 0.045, 8); k.metal('#a7acae', 0.12); } });
-      if (k.chance(0.8)) for (let i = 0; i < nb * nm * 0.4; i++) k.model('covered_car', -x1 + 1.7 + k.i(0, Math.floor((L - 3) / 2.55)) * 2.55, y, -z1 + k.i(0, nm - 1) * M + (k.chance(0.5) ? 2.9 : M - 2.9), k.chance(0.5) ? 0 : 180, 1, { far: 120 });
+      if (!roof) k.detail(90, () => { k.metal('#a7acae', 0.12); for (let m = 0; m < nm; m++) { const z = -z1 + (m + 0.5) * M + 2; k.tube([[-x1, top - 0.75, z], [x1, top - 0.75, z]], 0.06, 8); k.steel('#a33a2e', 0.2).tube([[-x1, top - 0.72, z + 0.3], [x1, top - 0.72, z + 0.3]], 0.045, 8); k.metal('#a7acae', 0.12); } });
+      if (k.chance(0.8)) for (let i = 0; i < nb * nm * 0.4; i++) { const px = -x1 + 1.7 + k.i(0, Math.floor((L - 3) / 2.55)) * 2.55, pz = -z1 + k.i(0, nm - 1) * M + (k.chance(0.5) ? 2.9 : M - 2.9); if (!f || !inWell(px, pz, 1.2)) k.model('covered_car', px, y, pz, k.chance(0.5) ? 0 : 180, 1, { far: 120 }); }
       if (!roof && k.chance(gr)) k.at(-x1 + B / 2, y, z1 + 0.33, () => graffiti(k, 0, 0.45, 1.4));
       if (!roof) for (let i = 0; i < nb; i++) k.opening(-x1 + (i + 0.5) * B, y + (f ? 0.9 : 0) + (fh - T - (f ? 0.9 : 0) - 0.28) / 2, z1, B - 0.6, fh - T - 0.28 - (f ? 0.9 : 0));
     }
@@ -356,10 +372,11 @@ const bunker = prefab({
       const u = len / 2 + t / 2;
       const hs: P2[][] = [];
       if (s === 0) { const n = Math.max(1, Math.floor(W / 6)); for (let i = 0; i < n; i++) { const c = (i + 0.5 - n / 2) * (len / n); hs.push(rect(c - 1.35, 0.85, c + 1.35, 2.4)); } }
-      if (s === 2) hs.push(rect(-W * 0.28 - 0.75, 0, -W * 0.28 + 0.75, 2.2), rect(W * 0.28 - 0.75, 0, W * 0.28 + 0.75, 2.2));
+      if (s === 2) hs.push(rect(-W * 0.28 - 0.75, 0.05, -W * 0.28 + 0.75, 2.2), rect(W * 0.28 - 0.75, 0.05, W * 0.28 + 0.75, 2.2));
       const inner = s === 1 || s === 3 ? u - t : u;
       face(k);
-      k.poly(rect(-inner, 0, inner, H), hs, t);
+      // Into the slab and into the roof, otherwise light creeps through the joint
+      k.poly(rect(-inner, -0.2, inner, H + 0.25), hs, t);
       for (const h of hs) {
         const c = (h[0][0] + h[1][0]) / 2, w = h[1][0] - h[0][0], y0 = h[0][1], y1 = h[2][1];
         if (s === 0) { conc(k, 0.8); for (let q = 0; q < 3; q++) { const o = 0.18 * q; k.poly(rect(c - w / 2 - 0.02, y0 - 0.02, c + w / 2 + 0.02, y1 + 0.02), [rect(c - w / 2 + 0.02 + o, y0 + 0.02 + o * 0.35, c + w / 2 - 0.02 - o, y1 - 0.02 - o * 0.35)], 0.2, { z: t / 2 - 0.12 - q * 0.22 }); } }
@@ -378,7 +395,7 @@ const bunker = prefab({
     // Thick roof with chamfered rim and an observation shaft to dive through
     const r = 1.05, hx = W * 0.27, hz = -D * 0.12;
     const ring: P2[] = Array.from({ length: 16 }, (_, i): P2 => [hx + Math.cos(i / 16 * 6.2832) * r, hz + Math.sin(i / 16 * 6.2832) * r]);
-    k.at(0, H + R / 2, 0, () => { concFloor(k, 0.72); k.poly(plan(-W / 2 - 0.25, -D / 2 - 0.25, W / 2 + 0.25, D / 2 + 0.25).map((q): P2 => [q[0], -q[1]]), [ring.map((q): P2 => [q[0], -q[1]])], R, { bevel: 0.35 }); }, 0, -90);
+    k.at(0, H + R / 2, 0, () => { conc(k, 0.66); k.poly(plan(-W / 2 - 0.25, -D / 2 - 0.25, W / 2 + 0.25, D / 2 + 0.25).map((q): P2 => [q[0], -q[1]]), [ring.map((q): P2 => [q[0], -q[1]])], R, { bevel: 0.16 }); }, 0, -90);
     k.at(hx, H + R, hz, () => { conc(k, 0.8).lathe([[r + 0.45, -0.02], [r + 0.4, 0.3], [r, 0.3], [r, -0.1]], 16); });
     k.opening(hx, H + R + 0.3, hz, r * 2, r * 2, 0, -90);
     k.detail(60, () => { k.rust(0.95); for (let i = 0; i < 7; i++) k.tube([[hx - r + 0.02, 0.6 + i * 0.5, hz - 0.2], [hx - r + 0.16, 0.6 + i * 0.5, hz - 0.2], [hx - r + 0.16, 0.6 + i * 0.5, hz + 0.2], [hx - r + 0.02, 0.6 + i * 0.5, hz + 0.2]], 0.012, 4); });

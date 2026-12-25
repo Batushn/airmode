@@ -218,6 +218,10 @@ pub struct Notch {
     ic2: f32,
 }
 impl Notch {
+    /// A notch that has seen `x` for a long time: one that is switched on in flight must not answer with a step.
+    pub fn settled(x: f32) -> Self {
+        Notch { ic2: x, ..Default::default() }
+    }
     pub fn set(&mut self, hz: f32, dt: f32, q: f32) {
         let f = prewarp(hz, dt);
         let inv_q = 1.0 / q;
@@ -241,6 +245,8 @@ impl Notch {
 pub struct Notch3 {
     on: bool,
     n: [Notch; 3],
+    /// Last sample while it is off.
+    passed: [f32; 3],
 }
 impl Notch3 {
     /// `hz` or `cutoff` 0 turns it off. Frequencies above `nyquist` are pulled down like Betaflight does.
@@ -256,10 +262,10 @@ impl Notch3 {
         let on = cutoff >= 1.0 && cutoff < hz;
         if on {
             let q = notch_q(hz, cutoff);
+            if !self.on {
+                self.n = self.passed.map(Notch::settled);
+            }
             for n in &mut self.n {
-                if !self.on {
-                    *n = Notch::default();
-                }
                 n.set(hz, dt, q);
             }
         }
@@ -268,6 +274,7 @@ impl Notch3 {
     #[inline]
     pub fn apply(&mut self, x: [f32; 3]) -> [f32; 3] {
         if !self.on {
+            self.passed = x;
             return x;
         }
         [self.n[0].apply(x[0]), self.n[1].apply(x[1]), self.n[2].apply(x[2])]
@@ -285,6 +292,10 @@ pub struct RpmNotch {
     ic2: [f32; 4],
 }
 impl RpmNotch {
+    /// See [`Notch::settled`].
+    pub fn settled(x: [f32; 3]) -> Self {
+        RpmNotch { ic2: [x[0], x[1], x[2], 0.0], ..Default::default() }
+    }
     pub fn set(&mut self, hz: f32, dt: f32, q: f32, weight: f32) {
         let f = prewarp(hz, dt);
         let inv_q = 1.0 / q;

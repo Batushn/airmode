@@ -36,7 +36,7 @@ export function EnvironmentPanel() {
   const setGrade = (k: keyof typeof grade, v: number, n: number): void => set({ grade: put<NonNullable<EnvDef['grade']>, keyof typeof grade>(env.grade, k, v, n) });
   return (
     <div class="ed-scroll">
-      <Section title={t(L('Mood', 'Hava'))}><div class="ed-chips">{MOODS.filter((m) => ed.host.engine.assets.has('sky', m.env.sky)).map((m) => <button key={m.id} type="button" class="ed-chip" onClick={() => { clickSound(); ed.edit(L('Mood', 'Hava'), (map) => ({ ...map, env: structuredClone(m.env) })); }}>{t(m.name)}</button>)}</div></Section>
+      <Section title={t(L('Mood', 'Hava'))}><div class="ed-chips">{MOODS.filter((m) => !!m.room === !ed.map.terrain && ed.host.engine.assets.has('sky', m.env.sky)).map((m) => <button key={m.id} type="button" class="ed-chip" onClick={() => { clickSound(); ed.edit(L('Mood', 'Hava'), (map) => ({ ...map, env: structuredClone(m.env) })); }}>{t(m.name)}</button>)}</div></Section>
       <Section title={t(L('Sky', 'Gökyüzü'))}>
         <div class="ed-skies">{skies.map(([id, s]) => <button key={id} type="button" aria-pressed={env.sky === id} onClick={() => { clickSound(); set({ sky: id }, L('Sky', 'Gökyüzü')); }}><SkyPicture sky={s} /><span>{t(skyName(id))}</span></button>)}</div>
         <Slider compact label={t(L('Turn the sun', 'Güneşi çevir'))} unit="°" min={0} max={360} step={1} default={0} value={env.sky_rotation ?? 0} onChange={(v) => set({ sky_rotation: v || undefined })} />

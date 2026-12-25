@@ -226,25 +226,46 @@ const hall = prefab({
   },
 });
 
+/** Fire escape on a wall that faces +z: landings at the given heights, flights in the outer lane, drop ladder to the ground. */
+function fireEscape(k: Kit, x: number, z0: number, ys: number[]): void {
+  const X = 2.9, w = 0.9, zi = z0 + w / 2, zo = z0 + w * 1.5 + 0.04, z1 = z0 + w * 2 + 0.06, e = 1.05, css = '#4a4f4d', wr = 0.55, rail = { css, wear: wr, toe: false, r: 0.016, every: 1 };
+  k.hit('metal', () => {
+    ys.forEach((y, f) => {
+      const up = f < ys.length - 1, dir = f % 2 ? -1 : 1;
+      catwalk(k, [x - X, y, zi], [x + X, y, zi], w, { rails: 'none', css, wear: wr });
+      // Outer lane: a platform at both ends, open where a flight passes
+      for (const s of [-1, 1]) catwalk(k, [x + s * X, y, zo], [x + s * (X - e), y, zo], w, { rails: 'none', css, wear: wr });
+      railing(k, [[x - X + e, y, z0 + w], [x + X - e, y, z0 + w]], rail);
+      for (const s of [-1, 1]) railing(k, [[x + s * X, y, z0], [x + s * X, y, z1], [x + s * (X - e), y, z1]], rail);
+      if (up) steelStair(k, [x - dir * (X - e), y, zo], [x + dir * (X - e), ys[f + 1], zo], w - 0.12, { css, wear: wr, railCss: css });
+      k.steel(css, wr); for (const q of [-X + 0.1, -X * 0.35, X * 0.35, X - 0.1]) { k.beam([x + q, y - 0.14, z0 - 0.2], [x + q, y - 0.14, z1], 0.06, 0.1); k.beam([x + q, y - 1.15, z0 - 0.18], [x + q, y - 0.2, z1 - 0.25], 0.05, 0.05, { caps: false }); }
+      k.detail(160, () => k.at(0, 0, z0 - 0.2, () => streaks(k, x - X, x + X, y - 0.2, 1.5, { rust: true, density: 0.5 })));
+    });
+    k.at(x + X - 0.35, 0, z1 + 0.06, () => ladder(k, 0, 1.9, ys[0], 0, { css, wear: wr }));
+  });
+}
+
 const warehouse = prefab({
   id: 'brick_warehouse', en: 'Brick warehouse', tr: 'Tuğla depo', cat: 'structure', tags: ['bando', 'building', 'indoor'],
-  params: [num('bays', 'Bays (4.6 m)', 'Aks sayısı (4,6 m)', 7, 3, 16), num('floors', 'Floors', 'Kat sayısı', 3, 1, 6), num('width', 'Width (m)', 'Genişlik (m)', 15, 9, 26), broken(0.45), num('graffiti', 'Graffiti', 'Grafiti', 0.5, 0, 1, 0.1), bool('lights', 'Lights', 'Işıklar', false), seed(1)],
-  tex: [...TEX.brick, ...TEX.conc, ...TEX.floor, ...TEX.plank, 'roof_slates_02', ...TEX.gravel, ...TEX.red],
-  models: ['modular_fire_escape', 'wooden_crate_01', 'Barrel_01'],
+  params: [num('bays', 'Bays (4.6 m)', 'Aks sayısı (4,6 m)', 7, 3, 16), num('floors', 'Floors', 'Kat sayısı', 3, 1, 6), num('width', 'Width (m)', 'Genişlik (m)', 15, 9, 26), select('brick', 'Brick', 'Tuğla', 'red', [['red', 'Red', 'Kırmızı'], ['dark', 'Dark engineering brick', 'Koyu klinker'], ['pale', 'Pale, whitewashed', 'Açık, badanalı']]), broken(0.45), num('graffiti', 'Graffiti', 'Grafiti', 0.5, 0, 1, 0.1), bool('escape', 'Fire escape', 'Yangın merdiveni', true), bool('lights', 'Lights', 'Işıklar', false), seed(1)],
+  tex: (p) => [...(p.s('brick') === 'pale' ? TEX.brick : p.s('brick') === 'dark' ? ['brick_wall_10' as const] : []), ...TEX.conc, ...TEX.floor, ...TEX.plank, 'roof_slates_02', ...TEX.gravel, ...TEX.red],
+  models: ['wooden_crate_01', 'Barrel_01'],
   build(k, p) {
     const n = p.n('bays'), nf = p.n('floors'), W = p.n('width'), dmg = p.n('broken'), gr = p.n('graffiti'), on = p.b('lights');
     const B = 4.6, L = n * B, F = 4.3, H = nf * F + 0.6, G = 0.12, t = 0.55, x1 = W / 2, ridge = W * 0.34;
     k.solid = 'concrete';
     slab(k, plan(-x1 - 0.4, -L / 2 - 0.4, x1 + 0.4, L / 2 + 0.4), [], G, 0.4, (q) => concFloor(q, 0.7), (q) => conc(q, 0.8));
-    const br = (s = 1) => brick(k, s);
+    const kind = p.s('brick'), br = (s = 1) => (kind === 'pale' ? brick(k, s) : kind === 'dark' ? k.tex('brick_wall_10', { variation: 0.5 }, s) : redBrick(k, s * 0.78));
     const win = (c: number, y: number, w = 1.7, h = 2.1) => archRect(c - w / 2, y, c + w / 2, y + h, 0.32);
     const trim = (c: number, y: number, w: number, h: number) => {
       k.hit('concrete', () => conc(k, 0.88).box(c, y - 0.07, t / 2 + 0.03, w + 0.3, 0.15, 0.22, { bevel: 0.015 }));
       // Soldier course: rubbed bricks around the arch
       k.hit(null, () => {
-        redBrick(k, 0.72);
+        redBrick(k, 0.6);
         const R = (w * w / 4 + 0.32 * 0.32) / 0.64, a = Math.asin(w / 2 / R), m = 9;
-        for (let i = 0; i < m; i++) { const g = lerp(a, -a, (i + 0.5) / m); k.at(c + Math.sin(g) * (R + 0.13), y + h + 0.32 - R + Math.cos(g) * (R + 0.13), t / 2 + 0.012, () => k.box(0, 0, 0, w / m * 0.98, 0.25, 0.05, { bevel: 0.006 }), 0, 0, -g / DEG); }
+        const yc = y + h + 0.32 - R;
+        k.detail(60, () => { for (let i = 0; i < m; i++) { const g = lerp(a, -a, (i + 0.5) / m); k.at(c + Math.sin(g) * (R + 0.13), yc + Math.cos(g) * (R + 0.13), t / 2 + 0.012, () => k.box(0, 0, 0, w / m * 0.98, 0.25, 0.05, { bevel: 0.006, skip: '-z' }), 0, 0, -g / DEG); } });
+        k.far(60).grid(6, 1, (u, v) => { const g = lerp(-a, a, u), r = R + 0.005 + v * 0.25; return [c + Math.sin(g) * r, yc + Math.cos(g) * r, t / 2 + 0.03]; }).all();
       });
     };
     for (const s of [1, -1] as const) k.at(s * (x1 - t / 2), 0, 0, () => {
@@ -268,6 +289,7 @@ const warehouse = prefab({
       k.hit('brick', () => { redBrick(k, 0.75); for (let q = 0; q < 3; q++) k.box(0, H - 0.42 + q * 0.15, t / 2 + 0.05 + q * 0.05, L + 0.2 + q * 0.1, 0.15, 0.12 + q * 0.1, { align: true }); });
       footing(k, -L / 2, L / 2, 0, 0.9, { z: t / 2 + 0.13, moss: 0.6 });
       k.hit(null, () => { k.steel('#4c5557', 0.55); for (let i = 1; i < n; i += 3) k.cyl([-L / 2 + i * B + 0.55, 0.1, t / 2 + 0.12], [-L / 2 + i * B + 0.55, H, t / 2 + 0.12], 0.06, 0.06, 8); k.box(0, H + 0.08, t / 2 + 0.3, L + 0.5, 0.16, 0.18); });
+      if (s > 0 && nf > 1 && p.b('escape')) { let i = Math.floor(n / 2); if (i % 3 === 1) i--; fireEscape(k, -L / 2 + (i + 0.5) * B, t / 2 + 0.2, Array.from({ length: nf - 1 }, (_, f) => (f + 1) * F + 0.9)); }
     }, s > 0 ? 90 : -90);
     for (const s of [1, -1] as const) k.at(0, 0, s * (L / 2 - t / 2), () => {
       const hs: P2[][] = [archRect(-1.9, G, 1.9, 3.3, 0.7)];
@@ -364,7 +386,7 @@ const hangar = prefab({
       k.at(q[0], q[1], z, () => {
         if (light) k.hit('glass', () => k.use(k.s.glass, [0.95, 1, 0.92]).quad([-sl / 2, -seg / 2, 0], [sl / 2, -seg / 2, 0], [sl / 2, seg / 2, 0], [-sl / 2, seg / 2, 0], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }));
         else k.hit('metal', () => corr(k, k.r(0.86, 1)).poly(rect(-sl / 2 - 0.03, -seg / 2 - 0.05, sl / 2 + 0.03, seg / 2 + 0.05), [], 0.03, { z: (i % 2) * 0.006 + (j % 2) * 0.004 }));
-      }, 90, 0);
+      }, 90, a / DEG - 90);
     }
     for (const q of hs) { const c = pt(q[0], R); k.at(c[0], c[1], q[1], () => k.opening(0, 0, 0, 2.6, 2.6), 90, lerp(-a1, a1, q[0]) / DEG - 90); }
     // Ends: gable cladding above tall sliding doors
@@ -398,7 +420,7 @@ const hangar = prefab({
 
 const cabin = prefab({
   id: 'site_cabin', en: 'Site cabin', tr: 'Şantiye konteyneri', cat: 'industrial', tags: ['construction'],
-  params: [num('levels', 'Levels', 'Kat', 2, 1, 3), num('count', 'Side by side', 'Yan yana', 2, 1, 5), color('color', 'Colour', 'Renk', '#d8dad4'), wear(0.2), bool('lights', 'Lights', 'Işıklar', true), seed(1)],
+  params: [num('levels', 'Levels', 'Kat', 2, 1, 3), num('count', 'Side by side', 'Yan yana', 2, 1, 5), color('color', 'Colour', 'Renk', '#d8dad4'), wear(0.1), bool('lights', 'Lights', 'Işıklar', true), seed(1)],
   build(k, p) {
     const nl = p.n('levels'), nc = p.n('count'), css = p.s('color'), w = p.n('wear'), Lx = 6.05, D = 2.44, H = 2.6;
     k.solid = 'metal';
@@ -410,16 +432,16 @@ const cabin = prefab({
       k.steel(css, w).box(0, H - 0.02, 0, Lx - 0.1, 0.05, D - 0.1); k.steel('#6a6560', 0.3).box(0, 0.2, 0, Lx - 0.2, 0.05, D - 0.2);
       // Profiled wall panels
       const wall = (len: number, holes: P2[][]) => { k.steel(css, w).poly(rect(-len / 2, 0.17, len / 2, H - 0.17), holes, 0.05); k.detail(60, () => { k.steel(css, w); for (let x = -len / 2 + 0.2; x < len / 2; x += 0.24) { if (holes.some((q) => x > q[0][0] - 0.05 && x < q[1][0] + 0.05)) continue; k.box(x, H / 2, 0.03, 0.05, H - 0.4, 0.018, { skip: '-z-y+y' }); } }); };
-      const end = (window: boolean) => { const q = window ? rect(-0.6, 1.0, 0.6, 2.1) : null; wall(D - 0.3, q ? [q] : []); if (q) glazing(k, -0.6, 1.0, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05 }); footing(k, -1.1, 1.1, 0.17, 0.4, { z: 0.03, moss: 0.3 }); };
+      const end = (window: boolean) => { const q = window ? rect(-0.6, 1.0, 0.6, 2.1) : null; wall(D - 0.3, q ? [q] : []); if (q) glazing(k, -0.6, 1.0, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05, glass: [0.2, 0.24, 0.25] }); footing(k, -1.1, 1.1, 0.17, 0.3, { z: 0.03, moss: 0.2, alpha: 0.6 }); };
       k.at(Lx / 2 - 0.06, 0, 0, () => end(true), 90); k.at(-Lx / 2 + 0.06, 0, 0, () => end(false), -90);
       if (c === nc - 1) k.at(0, 0, D / 2 - 0.05, () => {
         wall(Lx - 0.3, [rect(0.1, 1.0, 1.3, 2.1), rect(1.6, 1.0, 2.7, 2.1), rect(door - 0.45, 0.2, door + 0.45, 2.2)]);
-        glazing(k, 0.1, 1, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05 }); glazing(k, 1.6, 1, 1.1, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05 });
+        glazing(k, 0.1, 1, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05, glass: [0.2, 0.24, 0.25] }); glazing(k, 1.6, 1, 1.1, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05, glass: [0.2, 0.24, 0.25] });
         k.steel('#e6e6e0', w).box(door, 1.2, 0, 0.9, 2, 0.05, { bevel: 0.01 }); k.steel('#33373a', 0.1).box(door + 0.36, 1.15, 0.05, 0.12, 0.03, 0.05);
-        sign(k, 'helmet', door, 1.75, 0.3, 0.03); streaks(k, -Lx / 2 + 0.2, Lx / 2 - 0.2, H - 0.18, 1.2, { z: 0.045, density: 0.4, alpha: 0.6 }); footing(k, -Lx / 2 + 0.2, Lx / 2 - 0.2, 0.17, 0.4, { z: 0.045, moss: 0.2 });
+        sign(k, 'helmet', door, 1.75, 0.3, 0.03); streaks(k, -Lx / 2 + 0.2, Lx / 2 - 0.2, H - 0.18, 1.2, { z: 0.045, density: 0.4, alpha: 0.6 }); footing(k, -Lx / 2 + 0.2, Lx / 2 - 0.2, 0.17, 0.3, { z: 0.045, moss: 0.15, alpha: 0.6 });
         if (p.b('lights')) { k.use(k.s.lamp(WARM, 8)).hit(null, () => k.box(door, 2.36, 0.09, 0.3, 0.12, 0.1, { bevel: 0.02 })); k.light({ type: 'point', pos: [door, 2.25, 0.4], color: WARM, intensity: 0.7, range: 8 }); }
       });
-      if (c === 0) k.at(0, 0, -D / 2 + 0.05, () => { wall(Lx - 0.3, [rect(-0.6, 1.0, 0.6, 2.1)]); glazing(k, -0.6, 1.0, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05 }); }, 180);
+      if (c === 0) k.at(0, 0, -D / 2 + 0.05, () => { wall(Lx - 0.3, [rect(-0.6, 1.0, 0.6, 2.1)]); glazing(k, -0.6, 1.0, 1.2, 1.1, 2, 1, { broken: 0, css: '#e8e8e4', wear: 0.1, bar: 0.05, glass: [0.2, 0.24, 0.25] }); }, 180);
     });
     k.hit('concrete', () => { conc(k, 0.85); for (let c = 0; c < nc; c++) for (const x of [-2.6, 0, 2.6]) k.box(x, 0.125, (c - (nc - 1) / 2) * (D + 0.05), 0.4, 0.25, 2.2, { bevel: 0.01 }); });
     const front = nc * (D + 0.05) / 2;
@@ -429,7 +451,8 @@ const cabin = prefab({
       catwalk(k, [-Lx / 2, y, front + 0.55], [Lx / 2, y, front + 0.55], 1, { rails: 'none', css: '#7d8587', wear: w });
       railing(k, [[-Lx / 2 + 1, y, front + 1.05], [Lx / 2, y, front + 1.05], [Lx / 2, y, front + 0.05]], { css: '#c9ccc8', wear: w });
       steelStair(k, [Lx / 2 + (l % 2 ? 0 : -6) + (l === 1 ? 0.2 : 0), y - H - 0.06 - (l === 1 ? 0.35 : 0), front + 1.55], [-Lx / 2 + (l % 2 ? 1.1 : 5), y, front + 1.55], 0.85, { css: '#7d8587', wear: w });
-      k.box(-Lx / 2 + 0.5, y - 0.03, front + 1.5, 1, 0.05, 0.95);
+      k.steel('#7d8587', w).box(-Lx / 2 + 0.5, y - 0.03, front + 1.5, 1, 0.05, 0.95); railing(k, [[-Lx / 2, y, front + 0.05], [-Lx / 2, y, front + 1.98], [-Lx / 2 + 1, y, front + 1.98]], { css: '#c9ccc8', wear: w });
+      k.steel('#7d8587', w);
       for (const x of [-Lx / 2 + 0.05, Lx / 2 - 0.05]) k.post(x, 0, front + 1.02, 0.08, y, 0.08);
     }
   },

@@ -4,7 +4,7 @@ use crate::filter::{pt1_gain, pt2_gain, pt3_gain, Lowpass3, Notch3, Pt1, Pt2, Pt
 use crate::gyro::{configure_dynamic_lowpass, configure_lowpass, configure_notch, DynLpf, Gyro};
 use crate::maths::{apply_deadband, cos_approx, scale_range, sin_approx, DEG_TO_RAD};
 use crate::rc::{Rc, YAW};
-use am_core::{clampf, p, Params};
+use am_core::{clampf, p, Params, PARAM_DEFAULTS};
 
 const PTERM_SCALE: f32 = 0.032029;
 const ITERM_SCALE: f32 = 0.244381;
@@ -179,8 +179,10 @@ impl Pid {
             ..Default::default()
         };
         g.ki[YAW] *= 2.5;
-        // Betaflight only knows the windup percentage. The absolute limit of older versions still applies on top.
+        // The firmware only knows the windup percentage. The absolute limit of older versions still works for those who lower it,
+        // its default stands for none.
         let absolute = q[p::FC_ITERM_LIMIT].max(0.0);
+        let absolute = if absolute < PARAM_DEFAULTS[p::FC_ITERM_LIMIT] { absolute } else { f32::MAX };
         let windup = 0.01 * clampf(q[p::FC_ITERM_WINDUP], 0.0, 100.0);
         let limit = (windup * q[p::FC_PIDSUM_LIMIT].max(0.0)).min(absolute);
         g.iterm_limit = [limit, limit, (windup * q[p::FC_PIDSUM_LIMIT_YAW].max(0.0)).min(absolute)];

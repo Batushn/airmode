@@ -26,12 +26,15 @@ export function Library() {
 
 function Shelf() {
   const ed = useEditor(), pr = ed.prefs.value, all = allPrefabs(), f = filter.value, q = query.value;
+  const small = ed.map.scale === 'whoop';
   const cats = useMemo(() => (Object.keys(CATEGORY_NAME) as PrefabCategory[]).filter((c) => all.some((d) => d.category === c)), [all.length]);
   const list = useMemo(() => {
     const from = f === 'fav' ? pr.favourites.map(getPrefab).filter((d) => d !== undefined) : f === 'recent' ? pr.recent.map(getPrefab).filter((d) => d !== undefined) : f === 'all' ? all : all.filter((d) => d.category === f);
+    // In a room for tiny drones, furniture and small gates come before the big ones
+    const rank = (d: PrefabDef): number => cats.indexOf(d.category) + (small && !d.tags?.some((x) => x === 'whoop' || x === 'indoor') ? 100 : 0);
     // A search looks everywhere, whatever kind is open
-    return q.trim() ? searchPrefabs(q, all) : f === 'all' ? [...from].sort((a, b) => cats.indexOf(a.category) - cats.indexOf(b.category)) : from;
-  }, [f, q, pr.favourites, pr.recent, all.length, lang.value]);
+    return q.trim() ? searchPrefabs(q, all) : f === 'all' ? [...from].sort((a, b) => rank(a) - rank(b)) : from;
+  }, [f, q, pr.favourites, pr.recent, all.length, small, lang.value]);
   const chip = (id: Filter, label: string, icon?: 'star' | 'timer') => (
     <button key={id} type="button" class="ed-chip" aria-pressed={!q && f === id} onClick={() => { clickSound(); filter.value = id; query.value = ''; }}>{icon && <Icon name={icon} size={0.9} />}{label}</button>
   );

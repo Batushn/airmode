@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { PartKind } from '../../core/types';
 import type { Layout } from '../layout';
 import type { Atlas } from './atlas';
-import { Geo, PAT, surf, type PlateShape, type Surf, type V3 } from './geo';
-import { trace, type Sdf } from './sdf';
+import { Geo, PAT, surf, type PlateShape, type Surf, type V2, type V3 } from './geo';
+import { fill, outline, type Sdf } from './sdf';
 
 /** Triangle budget class: 0 garage, 1 chase view, 2 far away and shadows. */
 export type Detail = 0 | 1 | 2;
@@ -19,7 +19,8 @@ export class Build {
   readonly lens: Geo = new Geo();
   readonly pal: Palette;
   private shapes = new Map<string, PlateShape>();
-  constructor(readonly l: Layout, readonly q: Detail, readonly atlas: Atlas) { this.pal = palette(l); }
+  /** `outlines` is shared by the levels of one model: the close-up and the chase view cut their plates from the same trace. */
+  constructor(readonly l: Layout, readonly q: Detail, readonly atlas: Atlas, private readonly outlines = new Map<string, V2[][]>()) { this.pal = palette(l); }
 
   group(name: string, kind: PartKind, explode: V3): Geo {
     let g = this.groups.get(name);
@@ -31,8 +32,10 @@ export class Build {
   shape(key: string, f: Sdf, b: [number, number, number, number]): PlateShape {
     let s = this.shapes.get(key);
     if (!s) {
-      const span = Math.max(b[2] - b[0], b[3] - b[1]);
-      s = trace(f, b, Math.max(span / 320, this.q === 0 ? 0.34 : 0.6), this.q === 0 ? 0.02 : this.q === 1 ? 0.12 : 0.45);
+      const span = Math.max(b[2] - b[0], b[3] - b[1]), id = this.q === 2 ? `${key}#` : key;
+      let o = this.outlines.get(id);
+      if (!o) { o = outline(f, b, Math.max(span / 320, this.q === 2 ? 0.8 : 0.34)); this.outlines.set(id, o); }
+      s = fill(f, o, this.q === 0 ? 0.02 : this.q === 1 ? 0.2 : 0.45);
       this.shapes.set(key, s);
     }
     return s;

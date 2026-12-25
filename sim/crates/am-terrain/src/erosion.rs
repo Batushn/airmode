@@ -330,13 +330,14 @@ fn incise(l: &mut Level, iterations: u32, kt: f32, uplift: f32, sinks: &mut Vec<
                 l.sed[i] += mud;
             }
         }
-        if it % 2 == 1 || it + 1 == iterations {
-            slump(l, 1.35, it % 4 == 1);
+        if it % 3 == 2 || it + 1 == iterations {
+            slump(l, 1.35, it % 2 == 1);
         }
         if it % 4 == 3 {
             creep(l, &mut delta, 0.03);
         }
     }
+    blunt(l);
     *sinks = flow.sinks;
 }
 
@@ -463,8 +464,8 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
     let levels = sizes.len();
     let share: &[(f32, f32)] = match levels {
         1 => &[(1.0, 1.0)],
-        2 => &[(0.3, 0.22), (0.7, 1.0)],
-        _ => &[(0.08, 0.04), (0.25, 0.2), (0.67, 1.0)],
+        2 => &[(0.3, 0.16), (0.7, 0.7)],
+        _ => &[(0.08, 0.04), (0.25, 0.15), (0.67, 0.7)],
     };
     let mut carry: Option<(Vec<f32>, Vec<f32>, usize)> = None;
     let mut done = None;
@@ -481,7 +482,7 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
             }
         }
         let (k, its) = share[i.min(share.len() - 1)];
-        incise(&mut l, ((iterations as f32 * its) as u32).max(4), kt * k, if i + 1 == levels { 0.09 } else { 0.0 }, &mut sinks, seed.wrapping_add(i as u32 * 7919));
+        incise(&mut l, ((iterations as f32 * its) as u32).max(2), kt * k, if i + 1 == levels { 0.09 } else { 0.0 }, &mut sinks, seed.wrapping_add(i as u32 * 7919));
         if i > 0 {
             for s in sinks.iter_mut() {
                 let (x, z) = (*s as usize % n, *s as usize / n);
@@ -496,7 +497,6 @@ pub fn erode(g: &mut Grid, iterations: u32, strength: f32, seed: u32) {
         }
     }
     let mut l = done.unwrap();
-    blunt(&mut l);
     let count = ((l.n * l.n) as f32 * 0.075 * (iterations as f32 / 60.0).min(1.6)) as u32;
     droplets(&mut l, count, strength.min(1.5), seed);
     settle(&mut l);
@@ -594,8 +594,14 @@ fn droplets(l: &mut Level, count: u32, strength: f32, seed: u32) {
     let erode_k = 0.34 * strength.min(1.0);
     // brush of nine cells: single-cell cuts would look like scratches
     const W: [(isize, isize, f32); 9] = [(0, 0, 0.28), (1, 0, 0.12), (-1, 0, 0.12), (0, 1, 0.12), (0, -1, 0.12), (1, 1, 0.06), (-1, 1, 0.06), (1, -1, 0.06), (-1, -1, 0.06)];
-    for _ in 0..count {
-        let (mut x, mut z) = (1.0 + rng.f64() as f32 * (max - 1.0), 1.0 + rng.f64() as f32 * (max - 1.0));
+    // tile after tile keeps the ground of consecutive drops in the cache, three rounds let gullies of one tile reach the next
+    const ROUNDS: usize = 3;
+    let tiles = (n / 40).max(1);
+    let side = (max - 1.0) / tiles as f32;
+    for drop in 0..count as usize {
+        let t = (drop as u64 * (ROUNDS * tiles * tiles) as u64 / count as u64) as usize % (tiles * tiles);
+        let (tx, tz) = ((t % tiles) as f32, (t / tiles) as f32);
+        let (mut x, mut z) = (1.0 + (tx + rng.f64() as f32) * side, 1.0 + (tz + rng.f64() as f32) * side);
         let (mut dx, mut dz) = (0.0f32, 0.0f32);
         let (mut speed, mut water, mut load) = (0.8f32, 1.0f32, 0.0f32);
         for _ in 0..36 {

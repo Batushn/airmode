@@ -1,17 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { FFT, plan } from '../src/core/analysis/fft';
-import { bandRms, correlationLag, peaks, phaseDelay, throttleMap, welch, orders } from '../src/core/analysis/spectrum';
+import { bandRms, correlationLag, peaks, phaseDelay, throttleMap, welch, orders, drivenPeaks } from '../src/core/analysis/spectrum';
 import { FLICK_MS, flickShape, measure, stepResponse } from '../src/core/analysis/step';
 import { flyingMask, fromSim, slice, snapRate, type FlightLog } from '../src/core/analysis/log';
 import { MinMax } from '../src/core/analysis/minmax';
 import { analyse, detectCrashes, packResistance, throttleChops, washScore, type Report } from '../src/core/analysis/report';
-import { advise, applyChanges, mergeChanges, tuneReader } from '../src/core/analysis/advice';
+import { advise, applyChanges, cliLines, mergeChanges, tuneReader } from '../src/core/analysis/advice';
 import { CsvError, parseCsv, parseHeaders, toCsv } from '../src/core/analysis/csv';
-import { fingerprint, suggestPhysics, tuneFromHeaders } from '../src/core/analysis/fit';
+import { fingerprint, fitPhysics, suggestPhysics, tuneFromHeaders } from '../src/core/analysis/fit';
 import { align, compareReports } from '../src/core/analysis/compare';
 import { crossings, findLaps, indexAt, lapDelta, lapsByGate, lapsByTimes, lossZones, stats, track } from '../src/core/analysis/flight';
+import { flightBefore, flownSeconds, markersBetween } from '../src/core/analysis/markers';
+import { refly } from '../src/core/analysis/refly';
+import { installApp, type AppApi } from '../src/core/app';
+import { bus } from '../src/core/events';
 import type { DroneConfig, Recording } from '../src/core/types';
-import { PARAM_DEFS, type ParamKey } from '../src/sim/gen';
+import { PRESETS } from '../src/drone/presets';
+import { toSimParams } from '../src/drone/physics';
+import type { ISim } from '../src/sim/api';
+import { LOG_STRIDE, P, PARAM_DEFS, S, type ParamKey } from '../src/sim/gen';
+import { instantiate } from '../src/sim/wasm';
 import { gaussian, pilotSetpoint, rateLoop, rng, secondOrder, syntheticFlight } from '../dev/blackbox-fixture';
 
 const HZ = 2000;
@@ -78,9 +87,15 @@ describe('spectrum', () => {
     const mask = flyingMask(log);
     const o = orders(log, log.ch.gyro_raw_roll!, mask)!;
     const p = peaks(o.residual, 100, 600);
-    expect(Math.abs(p[0].hz - 214)).toBeLessThan(6);
+    expect(Math.abs(p[0].hz - 214)).toBeLessThan(3);
+    // motors without a frame that answers to them have no such peak
+    expect(drivenPeaks([o], 100, 600)).toEqual([]);
     expect(o.motorShare).toBeGreaterThan(0.3);
     expect(o.harmonicRms[0]).toBeGreaterThan(o.harmonicRms[1]);
+    // 0.12 deg/s of white noise go into the sensor of the synthetic flight, spread over 1000 Hz
+    const plain = fromSim(syntheticFlight({ seconds: 30, motorNoise: 0, resonance: { hz: 214, amp: 0 } }), 'y');
+    const floor = Math.sqrt(orders(plain, plain.ch.gyro_raw_roll!, flyingMask(plain))!.floor * 1000);
+    expect(Math.abs(floor / 0.12 - 1)).toBeLessThan(0.15);
     const m = throttleMap(log, log.ch.gyro_raw_roll!, mask);
     const used = [...m.count.keys()].filter((b) => m.count[b] > 3);
     expect(used.length).toBeGreaterThan(5);
@@ -188,6 +203,33 @@ describe('log', () => {
 
 const defaults = (k: ParamKey): number => PARAM_DEFS.find((d) => d.key === k)!.def;
 
+describe('flight memory', () => {
+  it('keeps the flight before a respawn with its markers, and no short hops', () => {
+    const state = new Float32Array(400);
+    let records = syntheticFlight({ seconds: 12 });
+    let copies = 0;
+    installApp({ sim: { state, blackbox: () => { copies++; return records; } } } as unknown as AppApi);
+    const at = (t: number, f: () => void): void => { state[S.time] = t; f(); };
+    const respawn = (t: number): void => { at(t, () => bus.emit('drone:before_reset')); at(0, () => bus.emit('drone:reset')); };
+    respawn(0);
+    at(5, () => bus.emit('race:gate', { index: 2, time: 5 }));
+    at(11, () => bus.emit('drone:crash', { pos: [0, 0, 0], impulse: 2 }));
+    expect(markersBetween(0, 12).map((m) => m.kind)).toEqual(['gate', 'crash']);
+    respawn(12);
+    const kept = flightBefore()!;
+    expect(kept.records).toBe(records);
+    expect(kept.markers).toMatchObject([{ t: 5, kind: 'gate', label: { en: 'Gate 3' } }, { t: 11, kind: 'crash' }]);
+    expect(markersBetween(0, 100)).toEqual([]);
+    // two seconds are not worth a copy, and standing on the pad for a minute is not a flight
+    respawn(2);
+    expect(copies).toBe(1);
+    records = new Float32Array(60 * HZ * LOG_STRIDE);
+    respawn(60);
+    expect(flightBefore()).toBe(kept);
+    expect(flownSeconds(kept.records)).toBeGreaterThan(11);
+  });
+});
+
 describe('report', () => {
   const log = fromSim(syntheticFlight({ seconds: 40, propwash: 18 }), 'x');
   const r = analyse(log);
@@ -245,6 +287,19 @@ describe('report', () => {
   });
 });
 
+describe('drift', () => {
+  it('is the turning that is left while the stick rests, without shaking', () => {
+    const log = fromSim(syntheticFlight({ seconds: 16 }), 'x');
+    const base = analyse(log).axes[0].drift;
+    const gyro = log.ch.gyro_roll!;
+    const shaken = gyro.map((v, i) => v + 20 * Math.sin((2 * Math.PI * 6 * i) / HZ));
+    const turning = gyro.map((v) => v - 9);
+    expect(base).toBeLessThan(1.5);
+    expect(analyse({ ...log, ch: { ...log.ch, gyro_roll: shaken } }).axes[0].drift).toBeLessThan(3);
+    expect(Math.abs(analyse({ ...log, ch: { ...log.ch, gyro_roll: turning } }).axes[0].drift - 9)).toBeLessThan(1.5);
+  }, 30000);
+});
+
 describe('advice', () => {
   const numbers = { curve: new Float32Array(1), sigma: new Float32Array(1), peak: 1, peakMs: 40, steady: 1, overshoot: 4, riseMs: 18, latencyMs: 16, settleMs: 40, undershoot: 0 };
   const stepOf = (o: Partial<typeof numbers> = {}) => ({ ...numbers, dt: 0.5, segments: 40, confidence: 0.97, flick: { ...numbers, ...o } });
@@ -273,6 +328,22 @@ describe('advice', () => {
     expect(of({ axes: [{ ...axis, step: stepOf({ overshoot: 16, peakMs: 190 }) }, axis, good.axes[2]] })[0].changes).toEqual([{ key: 'fc.i_roll', from: 80, to: 68 }]);
     expect(of({ axes: [axis, { ...axis, step: stepOf({ overshoot: 1, latencyMs: 34 }) }, good.axes[2]] })[0].changes.map((c) => c.key)).toEqual(['fc.p_pitch', 'fc.d_pitch', 'fc.d_max_pitch']);
     expect(of({ axes: [axis, axis, { ...good.axes[2], drift: 11 }] })[0].changes).toEqual([{ key: 'fc.i_yaw', from: 80, to: 92 }]);
+  });
+  it('knows feedforward from a springy loop by its speed', () => {
+    const roll = (o: Partial<typeof numbers>, ff: number) => of({ axes: [{ ...axis, step: stepOf(o) }, axis, good.axes[2]] }, (k) => (k === 'fc.f_roll' ? ff : defaults(k)));
+    // Behind the motors by less than they need themselves: only a push ahead of the error can do that.
+    const a = roll({ overshoot: 30, latencyMs: 4 }, 150);
+    expect(a[0].id).toBe('ahead-roll');
+    expect(a[0].changes).toEqual([{ key: 'fc.f_roll', from: 150, to: 120 }]);
+    expect(roll({ overshoot: 30, latencyMs: 4 }, 0)[0].id).toBe('overshoot-roll');
+    expect(roll({ overshoot: 30, latencyMs: 16 }, 150)[0].id).toBe('overshoot-roll');
+  });
+  it('writes lines for the Betaflight CLI', () => {
+    const c = [{ key: 'fc.d_roll' as const, from: 30, to: 33 }, { key: 'fc.d_max_roll' as const, from: 40, to: 44 }, { key: 'motor.kv' as const, from: 1, to: 2 }];
+    expect(cliLines(c)).toBe('set d_roll = 33\nset d_max_roll = 44\nsave');
+    // up to 4.5 the higher D was called d_ and the lower d_min_
+    expect(cliLines(c, true)).toBe('set d_min_roll = 33\nset d_roll = 44\nsave');
+    expect(cliLines([c[2]])).toBe('');
   });
   it('switches dynamic idle on against propwash, matched to the prop size', () => {
     const a = of({ propwash: 20 });
@@ -404,6 +475,38 @@ describe('physical fit', () => {
     expect(to('veh.i_roll') / 0.0031).toBeGreaterThan(1.15);
     expect(suggestPhysics(sim, sim, defaults)).toEqual([]);
   });
+});
+
+const WASM = new URL('../public/airmode_sim.wasm', import.meta.url);
+describe.skipIf(!existsSync(WASM))('with the simulator', () => {
+  let sim: ISim;
+  beforeAll(async () => { sim = await instantiate(new WebAssembly.Module(readFileSync(WASM))); });
+  const sticks = fromSim(syntheticFlight({ seconds: 24, seed: 7 }), 'sticks');
+  const vanta = PRESETS[0];
+
+  it('flies the sticks of a log again, in time with it', () => {
+    const log = refly(sim, sticks, toSimParams(vanta), 'again');
+    const m = align(sticks, log);
+    expect(m.r).toBeGreaterThan(0.999);
+    expect(Math.abs(m.offset)).toBeLessThan(0.001);
+    expect(log.n / log.hz).toBeGreaterThan(23.9);
+    // setpoint for setpoint the same, even where the original is steep
+    let worst = 0;
+    for (let i = 200; i < Math.min(log.n, sticks.n) - 200; i++) worst = Math.max(worst, Math.abs(log.ch.sp_roll![i] - sticks.ch.sp_roll![i]));
+    expect(worst).toBeLessThan(25);
+    const frame = analyse(log).axes[0].resonances[0];
+    expect(Math.abs(frame.hz / toSimParams(vanta)[P['imu.frame_res_hz']] - 1)).toBeLessThan(0.06);
+  }, 60000);
+  it('finds the physical numbers of another quad from its log', () => {
+    const start = toSimParams(vanta);
+    const other = start.slice();
+    const truth: Partial<Record<ParamKey, number>> = { 'motor.kv': 1.1, 'veh.i_roll': 1.2, 'veh.i_pitch': 1.15, 'veh.i_yaw': 1.1, 'batt.r_cell': 1.5, 'motor.j': 1.3, 'prop.j': 1.3, 'prop.ct_scale': 0.9, 'imu.noise_dps': 2 };
+    for (const [k, f] of Object.entries(truth)) other[P[k as ParamKey]] *= f;
+    const fit = fitPhysics(fingerprint(refly(sim, sticks, other, 'real')), (p) => fingerprint(refly(sim, sticks, p, 'sim')), start);
+    expect(fit.before).toBeGreaterThan(15);
+    expect(fit.after).toBeLessThan(5);
+    for (const [k, f] of Object.entries(truth)) expect(Math.abs(fit.list.find((s) => s.key === k)!.ratio / f - 1), k).toBeLessThan(k === 'imu.noise_dps' ? 0.15 : 0.07);
+  }, 90000);
 });
 
 describe('flight', () => {

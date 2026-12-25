@@ -42,9 +42,9 @@ const NOISE: f64 = 0.015;
 
 /// Light arriving at a probe: mean radiance and mean of radiance * direction (per axis).
 #[derive(Default)]
-struct Gathered {
-    l0: Rgb,
-    l1: [Rgb; 3],
+pub struct Gathered {
+    pub l0: Rgb,
+    pub l1: [Rgb; 3],
 }
 impl Gathered {
     fn add(&mut self, l: Rgb, d: Vec3, weight: f64) {
@@ -74,17 +74,17 @@ struct Around {
 }
 
 /// One ray of a probe: direction, share of the result, first hit.
-type Seen = (Vec3, f64, Option<Surface>);
+pub type Seen = (Vec3, f64, Option<Surface>);
 
 /// Everything that stays the same from probe to probe.
-struct Baker<'a> {
-    tracer: Tracer<'a>,
+pub struct Baker<'a> {
+    pub tracer: Tracer<'a>,
     /// Directions of a batch without and with guiding.
     full: Vec<Vec3>,
     half: Vec<Vec3>,
-    cell: Vec3,
+    pub cell: Vec3,
     /// Shortest cell edge.
-    small: f64,
+    pub small: f64,
     /// Order of magnitude of the light outdoors.
     scale: f64,
 }
@@ -162,8 +162,8 @@ impl Baker<'_> {
         g
     }
 
-    #[allow(clippy::too_many_arguments)]
     /// Averages batches until they agree, and adds the lamps. `first` is a batch that has already been done.
+    #[allow(clippy::too_many_arguments)]
     fn refine(&self, p: Vec3, targets: &Targets, first: Option<Gathered>, lamps: Gathered, closed: f64, rng: &mut Rng, seen: &mut Vec<Seen>) -> Gathered {
         let base = lum(lamps.l0);
         let (mut n, mut mean, mut dev) = (0.0, 0.0, 0.0);
@@ -224,8 +224,26 @@ impl Baker<'_> {
         seen
     }
 
-    /// One probe, or None if it sits inside something. `targets` is asked for once the position is settled.
-    fn probe(&self, mut p: Vec3, targets: impl FnOnce(Vec3) -> Targets, rng: &mut Rng, seen: &mut Vec<Seen>) -> Option<Gathered> {
+    /// Light of the probe at `at`, or None if nothing will ever read it. `targets` is asked for once a position is settled.
+    fn probe(&self, at: Vec3, targets: &mut dyn FnMut(Vec3) -> Targets, rng: &mut Rng, seen: &mut Vec<Seen>) -> Option<Gathered> {
+        if let Some((p, first, lamps, closed)) = self.settle(at, rng, seen) {
+            let mut g = self.light(p, first, lamps, closed, &targets(p), rng, seen);
+            self.shield(at, Some(p), &mut g, targets, rng, seen);
+            return Some(g);
+        }
+        let mut g = Gathered::default();
+        self.shield(at, None, &mut g, targets, rng, seen).then_some(g)
+    }
+
+    /// Everything that arrives at a place found by `settle`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn light(&self, p: Vec3, first: Gathered, lamps: Gathered, closed: f64, targets: &Targets, rng: &mut Rng, seen: &mut Vec<Seen>) -> Gathered {
+        // without guidance the first batch may have missed the best part and would only add noise
+        self.refine(p, targets, targets.is_empty().then_some(first), lamps, closed, rng, seen)
+    }
+
+    /// Finds the free place a probe at `p` can look from: position, first batch of light, lamps and `Around::closed`. None inside solids.
+    pub fn settle(&self, mut p: Vec3, rng: &mut Rng, seen: &mut Vec<Seen>) -> Option<(Vec3, Gathered, Gathered, f64)> {
         let none = Targets::default();
         for retry in [true, false] {
             let around = self.look(p, &none, rng, seen);
@@ -237,13 +255,7 @@ impl Baker<'_> {
                 let first = self.gather(&none, seen, around.closed, rng);
                 if lit || around.back <= 0.15 || lum(first.l0) >= 1e-3 * self.scale {
                     // almost touching geometry on every side: a gap between panels, not a place light should be sampled at
-                    if around.short >= 0.8 {
-                        return None;
-                    }
-                    let targets = targets(p);
-                    // without guidance the first batch may have missed the best part and would only add noise
-                    let first = targets.is_empty().then_some(first);
-                    return Some(self.refine(p, &targets, first, lamps, around.closed, rng, seen));
+                    return (around.short < 0.8).then_some((p, first, lamps, around.closed));
                 }
             }
             // Just under a surface: step out and look from there, that is more accurate than borrowing from the neighbours.
@@ -261,7 +273,9 @@ impl Baker<'_> {
 /// 12 floats per probe: R(L0, L1x, L1y, L1z), G(...), B(...), already convolved so that irradiance/pi = L0 + dot(L1, n).
 ///
 /// Contains sky, bounces and the direct light of baked lamps, but not the direct sun, which the renderer adds itself. Moving objects are
-/// ignored. Probes inside solid geometry are marked with L0 = -1 in all channels: run `fix_invalid` over the complete grid afterwards.
+/// ignored. A probe next to a wall is not the light at its own position: it holds what the surfaces that read it need, so that a thin wall
+/// does not glow with the light of its other side. Probes inside solid geometry are made from the surfaces around them. Those without any
+/// surface in reach are marked with L0 = -1 in all channels: run `fix_invalid` over the complete grid afterwards.
 /// The result of a probe depends only on its index, so any split into chunks gives the same volume.
 /// `rays` is the number for an evenly lit probe, difficult ones get up to four times as many.
 #[allow(clippy::too_many_arguments)]
@@ -292,7 +306,7 @@ pub fn bake_probes(world: &World, lights: &BakeLights, min: [f32; 3], cell: [f32
             continue;
         }
         let mut rng = Rng::new(index as u64, 0x5052_4f42);
-        let g = baker.probe(p, |p| scouts.targets(&baker.tracer, at, p), &mut rng, &mut seen);
+        let g = baker.probe(p, &mut |p| scouts.targets(&baker.tracer, at, p), &mut rng, &mut seen);
         for (c, o) in o.chunks_exact_mut(4).enumerate() {
             let v = match &g {
                 Some(g) => [g.l0[c], 2.0 * g.l1[0][c], 2.0 * g.l1[1][c], 2.0 * g.l1[2][c]],

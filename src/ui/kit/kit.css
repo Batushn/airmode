@@ -164,7 +164,7 @@
   .am .k-row:focus-visible, .am[data-nav='pad'] .k-row:focus { outline-offset: -3px; box-shadow: none; }
 
   /* ── overlays ── */
-  .k-scrim { position: absolute; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: var(--s4); background: var(--scrim); pointer-events: auto; animation: k-fade var(--t) var(--ease); }
+  .k-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: var(--s4); background: var(--scrim); pointer-events: auto; animation: k-fade var(--t) var(--ease); }
   .k-dialog { width: min(100%, 30rem); max-height: 100%; display: flex; flex-direction: column; background: var(--panel-solid); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); animation: k-in var(--t) var(--ease); }
   .k-dialog-m { width: min(100%, 44rem); } .k-dialog-l { width: min(100%, 64rem); }
   .k-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1rem 0 1.5rem; min-height: 3.25rem; }
@@ -192,6 +192,7 @@
 
   .k-hintkey { display: inline-flex; align-items: center; gap: .375rem; font-size: var(--fs-s); white-space: nowrap; }
   .k-hintkey kbd { display: inline-grid; place-items: center; min-width: 1.625rem; height: 1.5rem; padding: 0 .4375rem; border-radius: 3px; background: var(--plate); color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: 700; line-height: 1; box-shadow: inset 0 -2px 0 var(--plate-edge); }
+  .k-hintpad kbd { min-width: 1.5rem; padding: 0 .375rem; border-radius: 1rem; background: var(--g0); color: #fff; box-shadow: inset 0 0 0 1.5px var(--g6); }
 
   /* ── graph ── */
   .k-graph { display: flex; flex-direction: column; gap: .375rem; min-width: 0; min-height: 0; height: 100%; }

@@ -401,6 +401,55 @@ fn sliding_is_smooth_on_irregular_triangles() {
     }
 }
 
+/// A craft at rest trembles by some hundredths of a millimetre. Its contacts must not come and go while it does.
+#[test]
+fn contacts_at_rest_do_not_flicker() {
+    let mut rng = Rng::new(23, 1);
+    // floor and a wall, both cut into 25 mm squares, so that vertices, edges and diagonals are under the spheres
+    let mut s = Soup::new();
+    let q = 0.025;
+    for i in 0..60 {
+        for k in 0..60 {
+            let (a, b) = (i as f64 * q, k as f64 * q);
+            s.quad(vec3(a, 0.0, b), vec3(a, 0.0, b + q), vec3(a + q, 0.0, b + q), vec3(a + q, 0.0, b));
+            s.quad(vec3(0.0, a, b), vec3(0.0, a + q, b), vec3(0.0, a + q, b + q), vec3(0.0, a, b + q));
+        }
+    }
+    let r = 0.02;
+    let mut out = Vec::with_capacity(8);
+    let w = world(&s);
+    for (name, base, want) in [
+        ("over a vertex", vec3(0.5, r, 0.5), 1),
+        ("over an edge", vec3(0.51, r, 0.5), 1),
+        ("over a diagonal", vec3(0.5125, r, 0.5125), 1),
+        ("against the wall", vec3(r, r, 0.7), 2),
+    ] {
+        let (mut wrong, mut tilt, mut jump) = (0, 0.0f64, 0.0f64);
+        let mut last = 0.0;
+        for i in 0..20_000 {
+            // always 0.05 to 0.15 mm deep, moving by about a micrometre per step
+            let t = i as f64 * 0.01;
+            let shake = vec3(-1e-4 + 5e-5 * (t * 1.3).sin(), -1e-4 + 5e-5 * t.cos(), 2e-3 * (t * 0.11).sin()) + vec3(rng.normal(), rng.normal(), rng.normal()) * 1e-7;
+            let p = base + if want == 1 { vec3(shake.z, shake.y, shake.x) } else { shake };
+            w.near_anything(p, 0.2);
+            out.clear();
+            w.sphere_contacts(p, r, &mut out);
+            wrong += (out.len() != want) as usize;
+            let deepest = out.iter().map(|c| c.depth).fold(0.0, f64::max);
+            for c in &out {
+                tilt = tilt.max(c.normal.y.max(c.normal.x).min(1.0).acos());
+            }
+            if i > 0 {
+                jump = jump.max((deepest - last).abs());
+            }
+            last = deepest;
+        }
+        println!("{name}: {wrong} of 20000 steps without {want} contacts, normals off by {:.2e} rad, depth jumps by {:.1e} m", tilt, jump);
+        assert_eq!(wrong, 0, "{name}");
+        assert!(tilt < 1e-3 && jump < 2e-6, "{name}: {tilt} {jump}");
+    }
+}
+
 #[test]
 fn heightfield_has_no_cracks() {
     let mut rng = Rng::new(17, 1);

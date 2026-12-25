@@ -240,6 +240,8 @@ export interface WorldProbe {
   groundHeight(x: number, z: number): number;
   objectBounds?(id: string): THREE.Box3 | null;
   gates?: ResolvedGate[][];
+  /** How many openings a built object has. */
+  openings?(id: string): number;
   /** Free distance around a point, e.g. from the simulator. */
   clear?(p: THREE.Vector3, radius: number): boolean;
 }
@@ -291,7 +293,7 @@ export function validateMap(def: MapDef, world?: WorldProbe): MapProblem[] {
         if (!o) { add('error', `“${name}”, gate ${n} points to the missing object “${g.object}”.`, `“${isim}”, ${n}. kapı olmayan bir nesneye bağlı: “${g.object}”.`, at); return; }
         const p = getPrefab(o.prefab);
         const hint = p && (p.tags?.includes('gate') || p.category === 'gate' || p.category === 'race' || p.category === 'training');
-        if (p && !hint && !g.size) add('warning', `“${name}”, gate ${n}: “${o.id}” has no opening, its bounds are used.`, `“${isim}”, ${n}. kapı: “${o.id}” nesnesinin açıklığı yok, dış sınırları kullanılıyor.`, at);
+        if (p && !hint && !g.size && !world?.openings?.(o.id)) add('warning', `“${name}”, gate ${n}: “${o.id}” has no opening, its bounds are used.`, `“${isim}”, ${n}. kapı: “${o.id}” nesnesinin açıklığı yok, dış sınırları kullanılıyor.`, at);
       } else if (!g.pos) add('error', `“${name}”, gate ${n} has neither an object nor a position.`, `“${isim}”, ${n}. kapının nesnesi de konumu da yok.`, at);
       const same = c.gates.findIndex((x, j) => j < i && !!g.object && x.object === g.object && (x.opening ?? 0) === (g.opening ?? 0));
       if (same === i - 1 && same >= 0) add('error', `“${name}”: gates ${same + 1} and ${n} are the same opening.`, `“${isim}”: ${same + 1}. ve ${n}. kapı aynı açıklık.`, at);

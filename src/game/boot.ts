@@ -11,6 +11,7 @@ import { GRAPHICS_PRESETS } from '../core/defaults';
 import { L } from '../core/i18n';
 import { go, loadStore, route, settings, userMaps, saveMap, type Screen } from '../core/store';
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
+import '../core/analysis/markers';
 import { GameAudio } from '../audio/index';
 import { droneStats, PRESETS, toSimParams } from '../drone/index';
 import { Input } from '../input/index';
@@ -22,6 +23,7 @@ import { hud } from '../ui/hud-state';
 import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
 import { toast } from '../ui/kit';
 import { App } from './app-impl';
+import { Attract } from './attract';
 import type { CameraMode } from './cameras';
 import type { ExtensionFactory } from './session';
 
@@ -69,6 +71,8 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     audio.applySettings(settings.value.audio);
     osd.applySettings(settings.value.osd);
     await follow(app, query);
+    const attract = new Attract(app);
+    app.watcher = (dt, input) => attract.update(dt, input);
     expose.__ready = true;
     return app;
   } catch (e) {

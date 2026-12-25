@@ -142,6 +142,7 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
     this.matrixAutoUpdate = false;
     this.castShadow = shadowOnly || castsSelf;
     this.frustumCulled = true;
+    this.visible = false; // until the first flush
     const depth = shadowOnly ? system.depthMaterial : material.userData.depthMaterial as THREE.Material | undefined;
     if (depth) this.customDepthMaterial = depth;
     this.onBeforeRender = (renderer, _scene, camera) => system.begin(this, renderer as THREE.WebGLRenderer, camera, camera.userData.shadow === true, null);
@@ -172,7 +173,7 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
   flush(): void {
     if (!this.dirty) return;
     this.dirty = false;
-    this.sealed = true;
+    this.sealed = this.visible = true;
     this.waste = 0;
     let vertices = 0, indices = 0;
     for (const g of this.geos) { vertices += g.vertices; indices += g.indices; }
@@ -689,7 +690,7 @@ export class InstanceSystem {
     for (let i = 0; i < geos.length; i++) {
       const g = geos[i]!;
       const c = view.counts[g.id]!;
-      if (!c) continue;
+      if (!c || !g.count) continue;
       batch._multiDrawStarts[n] = g.start * size;
       batch._multiDrawCounts[n] = g.count;
       batch.instances[n] = c;

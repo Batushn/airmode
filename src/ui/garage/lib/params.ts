@@ -132,7 +132,7 @@ add('notch', L('Dynamic notch', 'Dinamik notch'), [
   ['fc.dyn_notch_max', L('Search to', 'Arama üst sınırı'), L('Highest frequency to look at.', 'Bakılacak en yüksek frekans.')],
 ]);
 add('idle', L('Dynamic idle', 'Dinamik rölanti'), [
-  ['fc.dyn_idle_min_rpm', L('Lowest motor speed', 'En düşük motor devri'), L('Holds every motor above this speed, in hundreds of rpm. Good against propwash and stalls: about 35 for five inch, 45 for three inch.', 'Her motoru bu devrin üstünde tutar, birimi yüz rpm. Propwash ve motor durmasına iyi gelir: beş inçte yaklaşık 35, üç inçte 45.'), { off: OFF }],
+  ['fc.dyn_idle_min_rpm', L('Lowest motor speed', 'En düşük motor devri'), L('Holds every motor above this speed. Good against propwash and stalls: about 3500 for five inch, 4500 for three inch.', 'Her motoru bu devrin üstünde tutar. Propwash ve motor durmasına iyi gelir: beş inçte yaklaşık 3500, üç inçte 4500.'), { off: OFF }],
   ['fc.dyn_idle_p', L('P', 'P'), L('How hard it fights a slowing motor.', 'Yavaşlayan motora ne kadar sert karşı koyar.')],
   ['fc.dyn_idle_i', L('I', 'I'), L('How fast it learns the throttle the idle needs.', 'Rölantinin ihtiyacı olan gazı ne kadar hızlı öğrenir.')],
   ['fc.dyn_idle_d', L('D', 'D'), L('Catches a sudden drop of the motor speed early.', 'Motor devrindeki ani düşüşü erken yakalar.')],

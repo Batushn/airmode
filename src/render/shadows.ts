@@ -172,8 +172,8 @@ export class SunShadows {
     this.renderer.clear(false, true, false);
   }
 
-  /** Draws the tiles that are due and writes the lookup constants. */
-  update(scene: THREE.Scene, camera: THREE.Camera, dt: number, enabled: boolean): void {
+  /** Draws the tiles that are due and writes the lookup constants. `pixel` is half the angle of a pixel. */
+  update(scene: THREE.Scene, camera: THREE.Camera, dt: number, enabled: boolean, pixel: number): void {
     this.debug.drawn = 0;
     const f = this.frame, n = this.cascades.length;
     if (!enabled || !n || !this.target) { f.set('shMisc', 0, 0, 0, 0); return; }
@@ -203,7 +203,7 @@ export class SunShadows {
       due.push(best);
     }
     this.draw(scene);
-    f.set('shMisc', n, this.softness, 1 / (this.tile * this.grid.x), this.filter === 3 ? 1 : 0);
+    f.set('shMisc', n, this.softness, 1 / (this.tile * this.grid.x), pixel);
     const t = this.tile;
     for (let i = 0; i < n; i++) {
       const c = this.cascades[i]!;

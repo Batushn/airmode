@@ -41,7 +41,7 @@ interface Bucket { surf: Surf; wear: number[] | null; pos: number[]; nor: number
 
 const D = Math.PI / 180;
 const _c = new THREE.Color();
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3();
 export function xform(pos: P3 = [0, 0, 0], rot: P3 = [0, 0, 0], scale: number | P3 = 1): THREE.Matrix4 {
   const s = typeof scale === 'number' ? [scale, scale, scale] : scale;
   return new THREE.Matrix4().compose(_p.set(...pos), _q.setFromEuler(_e.set(rot[0] * D, rot[1] * D, rot[2] * D, 'YXZ')), new THREE.Vector3(s[0], s[1], s[2]));
@@ -413,40 +413,39 @@ export class Build {
     if (o.double) this.mesh(s, P, N.map((x) => -x), flip(I), U, 1, C);
   }
   /** Upholstery: a box that is puffed up between the seams. */
-  cushion(s: Surf, size: P3, pos: P3, o: { rot?: P3; puff?: number; round?: number; n?: number; c?: SurfaceMaterial; sag?: number } = {}): void {
+  cushion(s: Surf, size: P3, pos: P3, o: { rot?: P3; puff?: number; round?: number; n?: number; c?: SurfaceMaterial; sag?: number; seam?: Surf } = {}): void {
     if (this.dry) return;
-    const n = o.n ?? 8, [w, h, d] = size, puff = o.puff ?? 0.25, r = Math.min(o.round ?? 0.45, 0.5), P: number[] = [], I: number[] = [], U: number[] = [], M = new Map<string, number>();
-    const rnd = this.rng() * 10;
-    const vert = (x: number, y: number, z: number, u: number, v: number, f: number): number => { // -1..1 cube
-      const key = `${f}|${x.toFixed(4)}|${y.toFixed(4)}|${z.toFixed(4)}`, hit = M.get(key); if (hit !== undefined) return hit;
-      // cube to superellipsoid blend
-      const e = 1 / (1 - r * 0.72), k = (Math.abs(x) ** (2 * e) + Math.abs(y) ** (2 * e) + Math.abs(z) ** (2 * e)) ** (1 / (2 * e));
-      const m = 1 / Math.max(1e-6, k) * Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
-      const ex = 1 - x * x, ez = 1 - z * z, bulge = puff * Math.min(1, ex * 1.6) * Math.min(1, ez * 1.6) * y;
-      const wob = 0.012 * Math.sin(x * 5.1 + rnd) * Math.cos(z * 4.3 + rnd * 1.7);
-      const X = x * m, Y = y * m * (1 - puff) + bulge + wob - (o.sag ?? 0) * ex * ez, Z = z * m, id = P.length / 3;
-      P.push(X * w / 2, Y * h / 2, Z * d / 2); U.push(u, v); M.set(key, id); return id;
+    const puff = o.puff ?? 0.25, thin = size.indexOf(Math.min(...size)), H = size.map((v) => v / 2) as P3, R = Math.min(o.round ?? 0.45, 0.499) * size[thin], A = (thin + 1) % 3, B = (thin + 2) % 3;
+    const step = (Math.max(...size) - 2 * R) / Math.max(1, (o.n ?? 8) - 3), P: number[] = [], I: number[] = [], U: number[] = [], M = new Map<string, number>(), k0 = this.rng() * 10;
+    // Two cells for the edge rounding of each face (the split at tan 22.5 deg makes the arc even), the rest evenly.
+    const cuts = H.map((h) => { const i = h - R, m = Math.max(1, Math.round((2 * i) / step)), t = [0.414 * R, R]; return [...t.map((v) => -i - v).reverse(), ...Array.from({ length: m + 1 }, (_, k) => -i + (2 * i * k) / m), ...t.map((v) => i + v)]; });
+    const vert = (p: P3, u: number, v: number, face: number): number => {
+      const key = `${face}|${u.toFixed(5)}|${v.toFixed(5)}`, hit = M.get(key); if (hit !== undefined) return hit;
+      const q = p.map((x, i) => Math.max(R - H[i], Math.min(H[i] - R, x))) as P3, l = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) || 1, r = q.map((x, i) => x + ((p[i] - x) / l) * R) as P3;
+      const a = r[A] / H[A], c = r[B] / H[B], crown = (1 - a * a) * (1 - c * c), wob = 0.0022 * Math.sin(r[0] * 13 + k0) * Math.cos(r[2] * 11 + r[1] * 9 + k0 * 1.7);
+      r[thin] = r[thin] * (1 - puff * (1 - (1 - a ** 4) * (1 - c ** 4))) * (1 + 0.35 * puff * crown) + wob;
+      if (o.sag && r[1] > 0) r[1] -= o.sag * crown;
+      const id = P.length / 3; P.push(...r); U.push(u, v); M.set(key, id); return id;
     };
-    const lin = (i: number): number => Math.sin(((i / n) * 2 - 1) * Math.PI * 0.42) / Math.sin(Math.PI * 0.42);
-    for (let f = 0; f < 6; f++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const c = (ii: number, jj: number): number => {
-        const a = lin(ii), b = lin(jj), sg = f % 2 ? 1 : -1, ax = f >> 1, q = [0, 0, 0]; q[ax] = sg; q[(ax + 1) % 3] = a; q[(ax + 2) % 3] = b;
-        const dim = [w, h, d]; return vert(q[0], q[1], q[2], a * dim[(ax + 1) % 3] / 2, b * dim[(ax + 2) % 3] / 2, f);
-      };
-      const A = c(i, j), B = c(i + 1, j), C = c(i + 1, j + 1), E = c(i, j + 1);
-      if (f % 2) I.push(A, B, C, A, C, E); else I.push(A, C, B, A, E, C);
+    for (let f = 0; f < 6; f++) {
+      const ax = f >> 1, i1 = (ax + 1) % 3, i2 = (ax + 2) % 3, C1 = cuts[i1], C2 = cuts[i2];
+      const c = (i: number, j: number): number => { const p: P3 = [0, 0, 0]; p[ax] = f % 2 ? H[ax] : -H[ax]; p[i1] = C1[i]; p[i2] = C2[j]; return vert(p, C1[i], C2[j], f); };
+      for (let j = 0; j + 1 < C2.length; j++) for (let i = 0; i + 1 < C1.length; i++) { const p = c(i, j), q = c(i + 1, j), r = c(i + 1, j + 1), t = c(i, j + 1); if (f % 2) I.push(p, q, r, p, r, t); else I.push(p, r, q, p, t, r); }
     }
-    this.at(pos, () => this.mesh(s, P, weldNormals(P, I), I, U), o.rot);
+    this.at(pos, () => {
+      this.mesh(s, P, weldNormals(P, I), I, U);
+      if (o.seam) { const loop: P3[] = []; for (const [sa, sb, from] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) for (const d of [0, 30, 60, 90]) { const w = ((from + d) * Math.PI) / 180, p: P3 = [0, 0, 0]; p[A] = sa * (H[A] - R) + Math.cos(w) * (R + 0.001); p[B] = sb * (H[B] - R) + Math.sin(w) * (R + 0.001); loop.push(p); } this.tube(o.seam, loop, 0.0032, { seg: 5, closed: true }); }
+    }, o.rot);
     if (o.c) this.cbox(o.c, size, pos, o.rot);
   }
 
   // ── models
   /** Places a manifest model with its LODs. The model is scaled uniformly; `fit` scales it to a size along one axis. */
-  model(id: string, pos: P3, o: { rot?: P3; scale?: number; fit?: { axis: 0 | 1 | 2; size: number }; c?: SurfaceMaterial | 'hull'; cut?: number; cullAt?: number; cast?: boolean; center?: boolean } = {}): THREE.Box3 {
+  model(id: string, pos: P3, o: { rot?: P3; scale?: number; fit?: { axis: 0 | 1 | 2; size: number }; c?: SurfaceMaterial | 'hull'; cut?: number; cullAt?: number; cast?: boolean; center?: boolean; /** Back plane of the model at pos.z instead of its middle. */ back?: boolean } = {}): THREE.Box3 {
     const m = this.ctx.model(id), size = m.bounds.getSize(new THREE.Vector3());
     const k = o.fit ? o.fit.size / Math.max(1e-3, size.getComponent(o.fit.axis)) : o.scale ?? 1;
     const c = m.bounds.getCenter(new THREE.Vector3());
-    const base = new THREE.Matrix4().makeTranslation(o.center === false ? 0 : -c.x, -m.bounds.min.y, o.center === false ? 0 : -c.z);
+    const base = new THREE.Matrix4().makeTranslation(o.center === false ? 0 : -c.x, -m.bounds.min.y, o.back ? -m.bounds.min.z : o.center === false ? 0 : -c.z);
     const mat = this.M.clone().multiply(xform(pos, o.rot, k)).multiply(base), first = Math.min(o.cut ?? 0, m.lods.length - 1);
     for (let i = first; i < m.lods.length; i++) {
       const near = i === first ? 0 : m.lods[i].distance * k, far = i + 1 < m.lods.length ? m.lods[i + 1].distance * k : o.cullAt ?? 1e9;
@@ -457,9 +456,20 @@ export class Build {
     const box = m.bounds.clone().applyMatrix4(xform(pos, o.rot, k).multiply(base));
     if (o.c && !this.noCollide) {
       if (m.collider && o.c !== 'hull') this.colliders.push({ shape: 'mesh', geometry: m.collider, matrix: mat, material: o.c, ...(this.N !== undefined ? { node: this.N } : {}) });
-      else this.cboxM(o.c === 'hull' ? 'default' : o.c, [size.x * k, size.y * k, size.z * k], this.M.clone().multiply(xform([pos[0], pos[1], pos[2]], o.rot)).multiply(new THREE.Matrix4().makeTranslation(0, (size.y * k) / 2, 0)));
+      else this.cboxM(o.c === 'hull' ? 'default' : o.c, [size.x * k, size.y * k, size.z * k], this.M.clone().multiply(xform([pos[0], pos[1], pos[2]], o.rot)).multiply(new THREE.Matrix4().makeTranslation(0, (size.y * k) / 2, o.back ? (size.z * k) / 2 : 0)));
     }
     return box;
+  }
+
+  /**
+   * A scanned model, or the procedural piece while the asset is not there. The context answers a missing model with a one metre box, which
+   * must never stand in a room.
+   */
+  prop(id: string, pos: P3, o: Parameters<Build['model']>[2] = {}, fallback?: () => void): boolean {
+    const m = this.ctx.model(id);
+    if (this.dry || m.lods.length === 0 || (m.lods.length === 1 && m.lods[0].parts[0]?.geometry instanceof THREE.BoxGeometry)) { fallback?.(); return false; }
+    this.model(id, pos, { cullAt: 45, ...o });
+    return true;
   }
 
   // ── colliders
@@ -545,7 +555,7 @@ export class Build {
  * Vertex colours cannot brighten, so these sets get a copy of the world material with a factor. One factor per set: no extra draw calls.
  */
 const GAIN: Record<string, number> = {
-  white_plaster_02: 2.4, beige_wall_001: 1.7, worn_cracked_plaster: 1.9, concrete_wall_001: 1.45, concrete_wall_008: 1.5, concrete_slab_wall: 1.2, concrete_pavers: 2, brick_pavement_02: 2.1, concrete_floor_worn_001: 1.7, red_brick: 1.15, worn_asphalt: 1.3,
+  white_plaster_02: 2.4, beige_wall_001: 1.7, worn_cracked_plaster: 1.9, concrete_wall_001: 1.45, concrete_wall_008: 1.5, concrete_slab_wall: 1.2, concrete_pavers: 2, brick_pavement_02: 2.1, concrete_floor_worn_001: 1.7, red_brick: 1.15, painted_worn_brick: 1.7, dirty_carpet: 2.4, worn_asphalt: 1.3,
 };
 const brighter = new WeakMap<PrefabContext, Map<string, THREE.MeshStandardMaterial>>();
 function exposed(ctx: PrefabContext, id: string, opts: MaterialOpts): THREE.Material {

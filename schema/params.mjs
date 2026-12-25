@@ -27,7 +27,7 @@ export const PARAMS = [
   ['fc.pidsum_limit', 500, 100, 1000, 1, '', 'PID sum limit roll/pitch'],
   ['fc.pidsum_limit_yaw', 400, 100, 1000, 1, '', 'PID sum limit yaw'],
   ['fc.iterm_limit', 400, 0, 500, 1, '', 'I term limit'],
-  ['fc.iterm_windup', 80, 30, 100, 1, '%', 'Motor saturation level where I stops growing'],
+  ['fc.iterm_windup', 80, 30, 100, 1, '%', 'I term limit as a share of the PID sum limit'],
   ['fc.iterm_relax', 1, 0, 4, 1, 'enum', '0 off, 1 RP, 2 RPY, 3 RP inc, 4 RPY inc'],
   ['fc.iterm_relax_type', 1, 0, 1, 1, 'enum', '0 gyro, 1 setpoint'],
   ['fc.iterm_relax_cutoff', 15, 1, 50, 1, 'Hz', 'I term relax cutoff'],
@@ -251,7 +251,7 @@ export const STATE = [
   'phealth0', 'phealth1', 'phealth2', 'phealth3', // prop health 1 perfect .. 0 gone
   'prop_angle0', 'prop_angle1', 'prop_angle2', 'prop_angle3', // rad
   'vbat', 'ibat', 'mah', 'soc',
-  'armed', 'mode', 'arm_block', // arm_block: 0 ok, 1 throttle high, 2 tilted, 3 turtle, 4 battery
+  'armed', 'mode', 'arm_block', // arm_block: 0 ok, 1 throttle high, 2 tilted, 3 turtle, 4 battery, 5 switch must go off first, 6 no radio link
   'turtle', 'crashed', 'in_contact', 'in_water', 'landed',
   'sp_roll', 'sp_pitch', 'sp_yaw', // setpoint deg/s
   'gyro_roll', 'gyro_pitch', 'gyro_yaw', // filtered gyro deg/s

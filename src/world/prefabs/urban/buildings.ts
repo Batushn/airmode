@@ -1,6 +1,6 @@
 // Blocks of flats, offices, glass towers and an unfinished high-rise.
 import type { PrefabDef, PrefabParams } from '../../../core/types';
-import { brand, fascia, poster } from './lib/art';
+import { brand, fascia } from './lib/art';
 import { flag, num, pick, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pColor, pLit, pNum, pSeed, pSel } from './lib/def';
 import { acUnit, railing, roofClutter, wall, windowUnit, type Hole, type WinStyle } from './lib/facade';
@@ -176,9 +176,9 @@ function office(b: Build, p: PrefabParams): void {
 // ───────────────────────────── Glass tower
 
 function tower(b: Build, p: PrefabParams): void {
-  const n = num(p, 'floors', 32), W0 = num(p, 'width', 27), D0 = num(p, 'depth', 24), lit = num(p, 'lit', 0), shape = str(p, 'shape', 'stepped'), tone = str(p, 'glass', 'blue'), r = b.rng, seed = num(p, 'seed', 1);
+  const n = num(p, 'floors', 32), W0 = num(p, 'width', 27), D0 = num(p, 'depth', 24), lit = num(p, 'lit', 0), shape = str(p, 'shape', 'stepped'), tone = str(p, 'glass', 'blue'), r = b.rng;
   const fh = 3.9, mod = 1.5, G: Record<string, [string, number, string]> = { blue: ['#9fb8c8', 0.26, '#3c4a54'], green: ['#a9c4b4', 0.22, '#3f4c47'], bronze: ['#c4ad8c', 0.24, '#4a3f34'], clear: ['#d5dfe0', 0.12, '#9aa0a3'] }, [gt, f0, mc] = G[tone] ?? G.blue;
-  const mull = b.pal(mc, 0.35, 0.7), span = b.pal(mc, 0.16, 0.35), stone = b.tex('concrete_wall_001', { tint: '#cfccc6' }), H = n * fh + 2.4;
+  const mull = b.pal(mc, 0.35, 0.7), span = b.pal(mc, 0.16, 0.35), stone = b.tex('concrete_wall_001', { tint: '#cfccc6' });
   const tiers = shape === 'stepped' ? [[0, 0.55, 1], [0.55, 0.82, 0.8], [0.82, 1, 0.58]] : [[0, 1, 1]];
   const on = Array.from({ length: n * 64 }, () => r() < lit), blinds = Array.from({ length: n * 64 }, () => (r() < 0.25 ? r() : 0)), ids = Array.from({ length: n * 64 }, () => r());
   const build = (lod: 0 | 1 | 2): void => {
@@ -206,14 +206,14 @@ function tower(b: Build, p: PrefabParams): void {
   b.lod(0, 130, () => build(0)); b.ghost(() => { b.lod(130, 420, () => build(1)); b.lod(420, 1e9, () => build(2)); });
   const top = n * fh + 1.2, k = tiers[tiers.length - 1][2], tw = W0 * k * 0.5; b.box(span, [tw, 3.6, D0 * k * 0.45], [0, top + 1.8, 0], { c: 'metal' }); b.box(mull, [tw + 0.3, 0.15, D0 * k * 0.45 + 0.3], [0, top + 3.65, 0]);
   if (flag(p, 'mast', true)) { b.cyl(mull, [0.3, 0.06], 14, [0, top + 10.6, 0], { seg: 10 }); b.ccyl('metal', 0.25, 14, [0, top + 10.6, 0]); for (const y of [4, 8, 13.9]) b.sphere(b.pal('#5a0305', 0.2, 0, { color: '#ff2010', k: 5 }), 0.14, [0, top + 3.6 + y, 0.2], { seg: 8 }); }
-  b.at([0, 0, D0 / 2], () => { b.box(mull, [9, 0.3, 4.4], [0, 4.0, 2.1], { bevel: 0.05, c: 'metal' }); for (const s of [-1, 1]) { b.cyl(stone, 0.28, 3.85, [s * 3.8, 1.92, 3.7], { seg: 18, c: 'concrete' }); } b.box(stone, [11, 0.16, 5.6], [0, 0.08, 2.6], { bevel: 0.02, c: 'concrete' }); }); void H; void seed;
+  b.at([0, 0, D0 / 2], () => { b.box(mull, [9, 0.3, 4.4], [0, 4.0, 2.1], { bevel: 0.05, c: 'metal' }); for (const s of [-1, 1]) { b.cyl(stone, 0.28, 3.85, [s * 3.8, 1.92, 3.7], { seg: 18, c: 'concrete' }); } b.box(stone, [11, 0.16, 5.6], [0, 0.08, 2.6], { bevel: 0.02, c: 'concrete' }); });
 }
 
 // ───────────────────────────── High-rise under construction
 
 function site(b: Build, p: PrefabParams): void {
   const n = num(p, 'floors', 12), nx = num(p, 'bays', 4), nz = num(p, 'side_bays', 3), g = 5.6, fh = 3.5, W = nx * g + 1.6, D = nz * g + 1.6, r = b.rng, H = n * fh;
-  const con = b.tex('concrete_wall_008'), slab = b.tex('concrete_wall_001'), rough = b.tex('damaged_concrete_floor'), block = b.tex('concrete_block_wall'), ply = b.tuv('plywood'), steel = b.pal('#8c9093', 0.45, 0.8), red = b.pal('#b2321f', 0.6, 0.2), yellow = b.pal('#d49a14', 0.55, 0.1), rebar = b.pal('#6a4030', 0.85, 0.4), orange = b.pal('#d2601a', 0.8), blue = b.pal('#24588f', 0.6);
+  const con = b.tex('concrete_wall_008'), slab = b.tex('concrete_wall_001'), rough = b.tex('damaged_concrete_floor'), block = b.tex('concrete_block_wall'), ply = b.tuv('plywood'), steel = b.pal('#8c9093', 0.45, 0.8), red = b.pal('#b2321f', 0.6, 0.2), yellow = b.pal('#d49a14', 0.55, 0.1), rebar = b.pal('#6a4030', 0.85, 0.4), blue = b.pal('#24588f', 0.6);
   // the core fills one bay: lift shaft (open, can be flown) and stairs
   const cx = -W / 2 + 0.8 + g * Math.floor(nx / 2) + g / 2, cz = -D / 2 + 0.8 + g * Math.floor((nz - 1) / 2) + g / 2, sh = 2.6, hole = { x: cx - 1.3, z: cz };
   b.wear = (x, y, z, _a, ny) => [0.12 + 0.2 * (0.5 + 0.5 * Math.sin(x * 2.1 + y + z * 1.7)) + (ny < -0.5 ? 0.15 : 0), 0];
@@ -237,7 +237,7 @@ function site(b: Build, p: PrefabParams): void {
     b.box(rough, [2.4, 0.2, 1.0], [sx + 0.6, y + fh / 2 - 0.1, cz + 1.75], { c: 'concrete' }); b.cbox('concrete', [1.1, 0.2, 2.9], [sx, y + fh / 4, cz + 0.05], [-34, 0, 0]); b.cbox('concrete', [1.1, 0.2, 2.9], [sx + 1.2, y + fh * 0.75, cz + 0.05], [34, 0, 0]);
     // edge protection, infill walls, props and clutter by the state of progress
     const prog = 1 - f / n, y0 = y;
-    for (const [side, len] of [[0, W], [1, D], [2, W], [3, D]] as [number, number][]) b.at([0, y0, 0], () => {
+    for (let side = 0; side < 4; side++) b.at([0, y0, 0], () => {
       const off = (side % 2 ? W : D) / 2 - 0.1;
       const nb = side % 2 ? nz : nx;
       for (let i = 0; i < nb; i++) {
@@ -246,7 +246,6 @@ function site(b: Build, p: PrefabParams): void {
         else if (q < 0.72) b.lod(0, 90, () => { for (const h of [0.5, 1.05]) b.box(yellow, [g, 0.045, 0.03], [x, h, off]); for (let k = 0; k < 3; k++) b.box(steel, [0.045, 1.15, 0.045], [x - g / 2 + (k * g) / 2.02, 0.57, off + 0.02]); b.box(ply, [g, 0.16, 0.025], [x, 0.09, off]); b.cbox('metal', [g, 1.1, 0.04], [x, 0.55, off]); });
         else if (q < 0.86) { const net = b.plain({ color: '#c65a1c', roughness: 0.9, transparent: true, opacity: 0.62, doubleSide: true }); b.shadow(false, () => b.grid(net, 6, 4, (u, v) => [x + (u - 0.5) * (g - 0.3), v * 1.9, off + 0.05 * Math.sin(u * 9 + f) * Math.sin(v * 3)], {})); b.cbox('fabric', [g - 0.3, 1.9, 0.04], [x, 0.95, off]); }
       }
-      void len;
     }, [0, side * 90, 0]);
     b.lod(0, 80, () => {
       if (f >= n - 3) for (let i = 0; i < nx * nz * 5; i++) { const x = (r() - 0.5) * (W - 1.4), z = (r() - 0.5) * (D - 1.4); if (Math.abs(x - hole.x) < 2.2 && Math.abs(z - hole.z) < 2.2) continue; b.cyl(red, 0.032, 2.0, [x, y + 1.0, z], { seg: 6, caps: 0 }); b.cyl(steel, 0.024, fh - 2.24, [x, y + 2 + (fh - 2.24) / 2, z], { seg: 6, caps: 0 }); b.box(steel, [0.14, 0.01, 0.14], [x, y + 0.006, z]); if (r() < 0.4) b.box(yellow, [0.08, 0.2, 1.6], [x, y + fh - 0.35, z]); b.ccyl('metal', 0.035, fh - 0.24, [x, y + (fh - 0.24) / 2, z]); }
@@ -265,7 +264,6 @@ function site(b: Build, p: PrefabParams): void {
     for (let l = 1; l <= lv; l++) { b.box(ply, [0.62, 0.05, L], [0.38, l * sh2, 0], { grain: 2, c: 'wood' }); b.box(steel, [0.035, 0.035, L], [0.78, l * sh2 + 1.0, 0]); b.box(steel, [0.035, 0.035, L], [0.78, l * sh2 + 0.5, 0]); for (let i = 0; i <= bays; i++) b.box(steel, [0.78, 0.035, 0.035], [0.38, l * sh2 - 0.05, -L / 2 + i * 2.5]); if (l % 2) for (let i = 0; i < bays; i += 2) b.tube(steel, [[0.79, (l - 1) * sh2, -L / 2 + i * 2.5], [0.79, l * sh2, -L / 2 + (i + 1) * 2.5]], 0.02, { seg: 5 }); }
   });
   for (let f = 1; f <= n; f += 2) b.opening([hole.x, f * fh - 0.12, hole.z], [sh, sh], [-90, 0, 0]);
-  void orange;
   if (num(p, 'lit', 0) > 0) for (let f = 0; f < n; f += 2) b.light({ type: 'point', pos: [g, f * fh + 2.8, 0], color: '#ffe3b0', intensity: 0.9, range: 14, bake: true });
 }
 
@@ -275,4 +273,3 @@ export const buildings: PrefabDef[] = [
   def('glass_tower', ['Glass tower', 'Cam kule'], 'urban', [pNum('floors', ['Floors', 'Kat'], 32, 8, 70), pNum('width', ['Width', 'Genişlik'], 27, 12, 60, 1.5), pNum('depth', ['Depth', 'Derinlik'], 24, 12, 60, 1.5), pSel('shape', ['Shape', 'Biçim'], 'stepped', { stepped: ['Stepped', 'Kademeli'], box: ['Box', 'Düz'] }), pSel('glass', ['Glass', 'Cam'], 'blue', { blue: ['Blue', 'Mavi'], green: ['Green', 'Yeşil'], bronze: ['Bronze', 'Bronz'], clear: ['Clear', 'Saydam'] }), pBool('mast', ['Mast', 'Anten'], true), pLit(), pSeed()], tower, ['city']),
   def('highrise_site', ['High-rise under construction', 'İnşaat halinde gökdelen'], 'urban', [pNum('floors', ['Floors', 'Kat'], 12, 2, 30), pNum('bays', ['Bays', 'Açıklık'], 4, 2, 8), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pBool('scaffold', ['Scaffolding', 'İskele'], true), pLit(), pSeed()], site, ['city', 'bando', 'freestyle']),
 ];
-void poster;

@@ -34,7 +34,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'stop', title: L('Brake', 'Frenle'), text: L('Stop inside the box and stay there for three seconds. Do not climb while you brake.', 'Kutunun içinde dur ve üç saniye kal. Frenlerken tırmanma.'), sticks: ANIM.brake, time_limit: 22, ceiling: 12, goal: { type: 'hold', seconds: 3, zone: { shape: 'box', at: [0, 3, -42], half: [4, 2, 4] }, speed: [0, 2.2] }, markers: [{ kind: 'box', at: [0, 3, -42], size: [8, 4, 8] }] },
       { id: 'short', title: L('Shorter', 'Daha kısa'), text: L('Same start, but the box is closer and smaller.', 'Aynı başlangıç, ama kutu daha yakın ve daha küçük.'), start: { at: [0, 3, 38], heading: 0, air: true }, sticks: ANIM.brake, time_limit: 14, ceiling: 10, demo: [{ do: 'fly', path: { kind: 'points', points: [[0, 3, 38], [0, 3, 10], [0, 3, -13], [0, 3, -15]] }, speed: 13, accel: 6, stop: true }, { do: 'hover', at: [0, 3, -15], heading: 0, s: 3 }], goal: { type: 'hold', seconds: 2, zone: { shape: 'box', at: [0, 3, -15], half: [3, 1.8, 3] }, speed: [0, 2] }, markers: [{ kind: 'box', at: [0, 3, -15], size: [6, 3.6, 6] }] },
     ],
-    two: [{ m: 'time', max: 26 }, { m: 'box_error', max: 2 }], three: [{ m: 'time', max: 18 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 26 }, { m: 'box_error', max: 2 }], three: [{ m: 'time', max: 20 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'coordinated-turn', category: 'forward', minutes: 5, level: 2, gameplay: calm, after: ['cruise', 'slow-circle'],

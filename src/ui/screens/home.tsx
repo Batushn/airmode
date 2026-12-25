@@ -4,8 +4,11 @@ import { app } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { bestTimes, go, progress, setSetting, settings } from '../../core/store';
 import type { L10n } from '../../core/types';
-import { allDrones, allMaps, currentDrone, droneStats, lastSession, launch, lessons, mapInfo } from '../content';
-import { Button, clickSound, Icon, IconButton, inputDevice, Specs } from '../kit';
+import { dailyFor, dailyStreak } from '../../game/daily';
+import { nextOf } from '../../game/lessons/order';
+import { allDrones, allMaps, builtinMaps, currentDrone, droneStats, lastSession, launch, lessons, mapInfo } from '../content';
+import { touchScreen } from '../hud-state';
+import { Button, clickSound, Icon, IconButton, Specs } from '../kit';
 import { int, speed, weight } from '../lib/format';
 import { StickView } from '../lib/sticks';
 import { Wordmark } from '../logo';
@@ -17,12 +20,17 @@ interface Item { id: string; label: L10n; note: () => string; run: () => void }
 function useItems(): Item[] {
   const last = lastSession.value, map = mapInfo(last?.map) ?? allMaps.value[0], drone = currentDrone.value;
   const course = map?.courses.find((c) => c.id === last?.course);
-  const nextLesson = lessons.value.find((l) => !progress.value[l.id]?.stars);
+  const nextLesson = nextOf(lessons.value, progress.value);
   const stars = lessons.value.reduce((n, l) => n + (progress.value[l.id]?.stars ?? 0), 0);
   const courses = allMaps.value.reduce((n, m) => n + m.courses.length, 0);
+  const daily = dailyFor(builtinMaps.value), today = mapInfo(daily?.map), done = (day: string) => progress.value[`daily/${day}`]?.stars ?? 0;
   return [
     { id: 'fly', label: L('Fly', 'Uç'), note: () => (map ? `${t(map.name)}${course ? `, ${t(course.name)}` : ''}${drone ? t(L(' with {d}', ', {d} ile'), { d: drone.name }) : ''}` : ''), run: () => { if (last && last.mode !== 'training' && map && drone) void launch({ map, drone, mode: course ? 'race' : 'free', course: course?.id }); else go('maps', map?.id); } },
     { id: 'train', label: L('Training', 'Eğitim'), note: () => (lessons.value.length ? (nextLesson ? t(L('Next: {l}. {s} of {m} stars', 'Sırada: {l}. {m} yıldızdan {s}'), { l: t(nextLesson.title), s: stars, m: lessons.value.length * 3 }) : t(L('All lessons done, {s} of {m} stars', 'Bütün dersler bitti, {m} yıldızdan {s}'), { s: stars, m: lessons.value.length * 3 })) : t(L('From first hover to freestyle', 'İlk hover’dan freestyle’a'))), run: () => go('train') },
+    ...(daily && today && drone ? [{ id: 'daily', label: L('Daily challenge', 'Günün görevi'), note: () => {
+      const n = done(daily.day), row = dailyStreak((x) => done(x) > 0);
+      return `${t(today.name)}, ${n ? t(L('{n} of 3 tasks done', '3 görevden {n} tamam'), { n }) : t(L('three tasks, the same for everybody', 'üç görev, herkes için aynı'))}${row > 1 ? t(L('. {n} days in a row', '. {n} gündür üst üste'), { n: row }) : ''}`;
+    }, run: () => { void launch({ map: today, drone, mode: 'freestyle' }); } }] : []),
     { id: 'race', label: L('Races', 'Yarışlar'), note: () => (bestTimes.value.length ? t(L('{n} of {m} courses have your time', '{m} parkurun {n} tanesinde süren var'), { n: new Set(bestTimes.value.map((b) => `${b.map}/${b.course}`)).size, m: courses }) : t(L('{m} courses, no times yet', '{m} parkur, henüz süren yok'), { m: courses })), run: () => go('race') },
     { id: 'maps', label: L('Maps', 'Haritalar'), note: () => t(L('{n} places, from a living room to a mountain', 'Oturma odasından dağa {n} yer'), { n: allMaps.value.length }), run: () => go('maps') },
     { id: 'garage', label: L('Garage', 'Garaj'), note: () => t(L('Build, tune and paint your drones', 'Drone’larını topla, ayarla, boya')), run: () => go('garage') },
@@ -40,7 +48,7 @@ export function Home() {
       <h1 class="home-logo"><Wordmark /></h1>
       <nav class="home-menu" aria-label={t(L('Main menu', 'Ana menü'))}>
         {items.map((it, i) => (
-          <button key={it.id} type="button" class={i === sel ? 'on' : ''} data-autofocus={i === sel || undefined} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => { clickSound(it.id === 'fly' ? 'confirm' : 'click'); it.run(); }}>
+          <button key={it.id} type="button" class={`${i === sel ? 'on' : ''} home-${it.id}`} data-autofocus={i === sel || undefined} onPointerEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => { clickSound(it.id === 'fly' || it.id === 'daily' ? 'confirm' : 'click'); it.run(); }}>
             <span class="home-label">{t(it.label)}</span>
             {i === sel && <span class="home-note">{it.note()}</span>}
           </button>
@@ -62,11 +70,11 @@ export function Home() {
 function DeviceStatus() {
   const a = app.input.activeDevice.value, pads = app.input.connected.value;
   const pad = a.device ?? pads[0];
-  const name = pad ? pad.name : a.source === 'touch' || inputDevice.value === 'touch' ? t(L('Touch sticks', 'Dokunmatik stickler')) : t(L('Keyboard', 'Klavye'));
+  const name = pad ? pad.name : a.source === 'touch' || touchScreen.value ? t(L('Touch sticks', 'Dokunmatik stickler')) : t(L('Keyboard', 'Klavye'));
   const note = pad ? (pad.calibrated || pad.type === 'gamepad' ? t(L('Ready', 'Hazır')) : t(L('Not calibrated yet', 'Henüz kalibre edilmedi'))) : t(L('Plug in a radio or gamepad', 'Kumanda ya da gamepad bağla'));
   return (
     <button type="button" class="device" onClick={() => { clickSound(); go('settings', 'controls'); }}>
-      {pad ? <StickView read={() => app.input.preview(pad.key)} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} /> : <Icon name={deviceIcon(a.source)} size={1.6} />}
+      {pad ? <StickView read={() => app.input.preview(pad.key)} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} /> : <Icon name={touchScreen.value ? 'touch' : deviceIcon(a.source)} size={1.6} />}
       <span><b>{name}</b><small>{note}</small></span>
     </button>
   );

@@ -3,16 +3,18 @@ import * as THREE from 'three';
 import type { WaterDef } from '../../core/types';
 import type { Engine } from '../../render/engine';
 import type { Terrain } from '../terrain/terrain';
-import { FRAGMENT, VERTEX } from './shader';
+import { lateFunctions } from '../terrain/shader';
+import { FRAGMENT, FUNCTIONS, VERTEX } from './shader';
 import { Mirror } from './mirror';
 import { foamTexture, rippleTexture } from './waves';
 
 type Kind = NonNullable<WaterDef['kind']>;
-const KIND: Record<Kind, { color: string; clarity: number; swell: number; foam: number }> = {
-  lake: { color: '#12383a', clarity: 3.5, swell: 0.02, foam: 0.15 },
-  sea: { color: '#0a4250', clarity: 7, swell: 1, foam: 1 },
-  river: { color: '#2a3f33', clarity: 2, swell: 0, foam: 0.5 },
-  pool: { color: '#2a9fb8', clarity: 18, swell: 0, foam: 0 },
+/** murk: share of the light that dies in every colour alike. Rivers carry silt, so they turn dark and brown rather than emerald. */
+const KIND: Record<Kind, { color: string; clarity: number; swell: number; foam: number; murk: number }> = {
+  lake: { color: '#12383a', clarity: 3.5, swell: 0.02, foam: 0.15, murk: 0.25 },
+  sea: { color: '#0a4250', clarity: 7, swell: 1, foam: 1, murk: 0.25 },
+  river: { color: '#33402c', clarity: 2, swell: 0, foam: 0.5, murk: 0.7 },
+  pool: { color: '#2a9fb8', clarity: 18, swell: 0, foam: 0, murk: 0.25 },
 };
 const RINGS = 104, SEGMENTS = 160, REACH = 40000;
 
@@ -71,7 +73,7 @@ export class Water {
     const c = new THREE.Color(def.color ?? look.color);
     const clear = Math.max(0.2, def.clarity ?? look.clarity);
     // The colour of deep water is what its absorption leaves over: the weakest channel of the colour dies first.
-    const top = Math.max(c.r, c.g, c.b, 1e-3), absorb = (v: number) => (0.25 + 1.6 * (1 - Math.sqrt(v / top))) * (1.5 / clear);
+    const top = Math.max(c.r, c.g, c.b, 1e-3), absorb = (v: number) => (look.murk + 1.6 * (1 - Math.sqrt(v / top))) * (1.5 / clear);
     const sigma = new THREE.Vector3(absorb(c.r), absorb(c.g), absorb(c.b));
     const b = def.bounds, tier = engine.settings.quality;
     this.u = {
@@ -89,6 +91,7 @@ export class Water {
     m.defines = { ...(terrain ? { WAT_GROUND: 1 } : {}), ...(kind === 'sea' && !ice ? { WAT_SEA: 1 } : {}), ...(ice ? { WAT_ICE: 1 } : {}), ...(b && kind === 'pool' ? { WAT_PLATE: 1 } : {}) };
     this.mesh = new THREE.Mesh(b && kind === 'pool' ? plate(b) : disc(), m);
     engine.materials.patch(m, { glass: true });
+    lateFunctions(m, FUNCTIONS);
     this.mesh.name = 'water surface';
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1;

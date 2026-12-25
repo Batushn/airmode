@@ -6,6 +6,8 @@ const AAF_HZ: f64 = 258.0;
 const ACC_HZ: f64 = 120.0;
 /// Gyro amplitude of the once per rev line of a healthy propeller at 170 m/s tip speed, deg/s before the resonance.
 const IMBALANCE_DPS: f64 = 1.6;
+/// Excitation that reaches the gyro without the help of the arm resonance.
+const DIRECT: f64 = 8.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ImuSpec {
@@ -127,7 +129,7 @@ impl Imu {
             }
             self.res[a] = (x, v);
             // the way around the resonance, a quarter turn out of phase so that the two never cancel
-            let vib = 0.3 * k * u[[1, 2, 1][a]] + x;
+            let vib = DIRECT * k * u[[1, 2, 1][a]] + x;
             e2 += vib * vib;
             // the sensor clips at 2000 deg/s
             let raw = clamp(rate[a] + vib + self.bias[a] + white * self.rng.normal(), -2000.0, 2000.0);

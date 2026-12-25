@@ -4,7 +4,9 @@
 //! * [`World`] holds the terrain heightfield ([`height`], solid from above), one BVH for all static triangles ([`bvh`], two-sided)
 //!   and a small BVH per moving object in its local frame.
 //! * Sphere queries return at most [`MAX_CONTACTS`] contacts without the ghost bumps of internal edges ([`contacts`]).
-//! * [`bake_probes`] and [`fix_invalid`] produce the bounce light volume ([`bake`], [`trace`], [`guide`], [`fix`]).
+//! * [`bake_probes`] and [`fix_invalid`] produce the bounce light volume ([`bake`], [`trace`], [`guide`], [`shield`], [`fix`]).
+// `!(x > 0.0)` is on purpose: it is also true for NaN
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 use am_core::*;
 use core::cell::{Cell, RefCell};
 
@@ -14,6 +16,7 @@ mod contacts;
 mod fix;
 mod guide;
 mod height;
+mod shield;
 mod simd;
 mod trace;
 
@@ -323,6 +326,10 @@ impl World {
             }
         }
         near
+    }
+    /// Is anything that does not move within `r` of `c`? Always measured, without the memory of `near_anything`.
+    fn near_static(&self, c: Vec3, r: f64) -> bool {
+        self.fixed.bvh.distance(c, r) < r || self.ground.as_ref().is_some_and(|h| h.distance(c, r).0 < r)
     }
     fn moving_distance(&self, c: Vec3, cap: f64) -> f64 {
         let mut best = cap;

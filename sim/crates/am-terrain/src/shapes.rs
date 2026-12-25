@@ -70,7 +70,7 @@ impl Strata {
     }
     #[inline]
     fn cumulative(&self, y: f32) -> f32 {
-        let f = ((y - self.y0) / self.dy).clamp(0.0, (self.cum.len() - 1) as f32 - 0.001);
+        let f = ((y - self.y0) / self.dy).max(0.0).min((self.cum.len() - 1) as f32 - 0.001);
         let i = f as usize;
         lerp(self.cum[i], self.cum[i + 1], f - i as f32)
     }
@@ -83,7 +83,7 @@ impl Strata {
         let i = self.cum.partition_point(|c| *c < target).clamp(1, self.cum.len() - 1);
         let (a, b) = (self.cum[i - 1], self.cum[i]);
         let f = if b > a { (target - a) / (b - a) } else { 0.0 };
-        (self.y0 + (i as f32 - 1.0 + f) * self.dy).clamp(lo, hi)
+        (self.y0 + (i as f32 - 1.0 + f) * self.dy).max(lo).min(hi)
     }
 }
 

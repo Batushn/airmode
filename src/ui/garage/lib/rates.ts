@@ -44,18 +44,21 @@ export const RATE_NOTE: L10n[] = [
 ];
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** deg/s for a stick position of -1..1, before the rate limit. */
-export function rateAt(type: number, r: RawRate, stick: number): number {
+/** Nothing turns faster than this, whatever the numbers say. */
+const TOP = 1998;
+/** deg/s for a stick position of -1..1. */
+export const rateAt = (type: number, r: RawRate, stick: number): number => clamp(curve(type, r, stick), -TOP, TOP);
+function curve(type: number, r: RawRate, stick: number): number {
   const c = clamp(stick, -1, 1), a = Math.abs(c), e = r.expo / 100, s = r.super / 100;
   if (type === 0) {
     const x = c * a ** 3 * e + c * (1 - e); let rc = r.rc / 100; if (rc > 2) rc += 14.54 * (rc - 2);
     return 200 * rc * x / clamp(1 - a * s, 0.01, 1);
   }
   if (type === 1) { const x = (1 + 0.01 * r.expo * (c * c - 1)) * c; return 10 * r.rc * x * (1 + a * r.super * 0.01); }
-  if (type === 2) return clamp((c ** 3 * e + c * (1 - e)) * (r.rc / 1000) * 2000 / clamp(1 - a * s, 0.01, 1), -1998, 1998);
+  if (type === 2) return (c ** 3 * e + c * (1 - e)) * (r.rc / 1000) * 2000 / clamp(1 - a * s, 0.01, 1);
   if (type === 3) { const f = a * (c ** 5 * e + c * (1 - e)); return c * r.rc * 10 + Math.max(0, r.super * 10 - r.rc * 10) * f; }
-  const base = r.rc * 2, ratio = Math.max(r.super * 10, base) / base, sf = (ratio - 1) / ratio, curve = a ** 3 * e + a * (1 - e);
-  return clamp(c * base / clamp(1 - curve * sf, 0.01, 1), -1998, 1998);
+  const base = r.rc * 2, ratio = Math.max(r.super * 10, base) / base, sf = (ratio - 1) / ratio, x = a ** 3 * e + a * (1 - e);
+  return c * base / clamp(1 - x * sf, 0.01, 1);
 }
 /** Slope at the centre: deg/s per full stick. */
 export const centreOf = (type: number, r: RawRate): number => rateAt(type, r, 0.01) * 100;
@@ -66,7 +69,7 @@ function misfit(type: number, r: RawRate, want: number[], top: number): number {
   let e = 0;
   for (let i = 0; i < GRID.length; i++) e += ((rateAt(type, r, GRID[i]) - want[i]) / (top * 0.12 + want[i])) ** 2;
   // The end of the stick is what a pilot notices first in a flip.
-  return e / GRID.length + 0.6 * ((maxOf(type, r) - want[want.length - 1]) / top) ** 2;
+  return e / GRID.length + 4 * ((maxOf(type, r) - want[want.length - 1]) / top) ** 2;
 }
 /** The same curve in another system, as close as whole numbers allow. */
 export function convertRate(from: number, r: RawRate, to: number): RawRate {

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import type { PrefabContext, PrefabDef, Vec3 } from '../../../core/types';
 import { rng } from '../context';
 import { bool, color, N, num, panel, S, B, sandbag, select, sponsor } from './gates';
-import { Kit, lerp, smooth, type Mat, type P2 } from './kit';
+import { curve, Kit, lerp, smooth, type Mat, type P2 } from './kit';
 import { alu, canvasCloth, coat, foam, rubber, steel } from './mats';
-import { brand, BRANDS, canvasTexture, checker, clothMaterial, custom, glyph, hazard, hem, inkOn, logo, normalTexture, reliefTexture, shade, text, textWidth, tileNoise, weather } from './print';
+import { advance, brand, BRANDS, canvasTexture, checker, clothMaterial, custom, glyph, hazard, hem, inkOn, logo, normalTexture, reliefTexture, shade, text, textWidth, tileNoise, weather } from './print';
 
 type Ctx = CanvasRenderingContext2D;
 /** Printed hard surface (signs, mats). */
@@ -131,12 +131,12 @@ export function solidText(k: Kit, m: Mat, s: string, h: number, depth: number, w
   const u = h / (6 + weight);
   const W = textWidth(s, weight) * h;
   let x = -W / 2 + (weight / 2) * u;
-  for (const ch of s.toUpperCase()) {
-    if (ch === ' ') { x += 2.6 * u; continue; }
+  const letters = s.toUpperCase();
+  for (let n = 0; n < letters.length; n++) {
+    const ch = letters[n]!;
     const g = glyph(ch);
-    if (!g) continue;
-    for (const st of g.s) k.extrude(m, strokeOutline(st, weight).map((p): P2 => [x + p[0] * u, h - (p[1] + weight / 2) * u]), depth, Math.min(depth * 0.12, u * 0.22));
-    x += (g.w + 1.75) * u;
+    if (g) for (const st of g.s) k.extrude(m, strokeOutline(st, weight).map((p): P2 => [x + p[0] * u, h - (p[1] + weight / 2) * u]), depth, Math.min(depth * 0.12, u * 0.22));
+    x += advance(ch, letters[n + 1]) * u;
   }
   return W;
 }
@@ -168,6 +168,8 @@ function strokeOutline(st: readonly (readonly [number, number])[], w: number): P
 
 // ───────────────────────────── Table top gear
 
+/** Tri-blade seen from above, root at the hub, tip along +X. */
+const PROP_BLADE: P2[] = [[0.003, -0.003], [0.014, -0.0062], [0.032, -0.0078], [0.05, -0.0062], [0.061, -0.0022], [0.0635, 0.0008], [0.06, 0.0034], [0.045, 0.0058], [0.025, 0.0064], [0.01, 0.0046], [0.003, 0.003]];
 function gear(k: Kit, w: number, seed: number): void {
   const r = rng(seed);
   const dark = coat(k.ctx, '#1d1f22', { rough: 0.5 });
@@ -186,7 +188,7 @@ function gear(k: Kit, w: number, seed: number): void {
     (x, z) => k.at([x, 0, z], (r() - 0.5) * 60, () => {
       const g = coat(k.ctx, '#e7e6e1', { rough: 0.4 });
       k.box(g, [0.17, 0.085, 0.075], [0, 0.045, 0], 0.024); k.box(dark, [0.15, 0.065, 0.03], [0, 0.045, 0.045], 0.012);
-      if (k.detail < 2) { for (const s of [-1, 1]) k.rod(dark, [s * 0.07, 0.08, -0.02], [s * 0.1, 0.15, -0.03], 0.006, 8); k.tube(canvasCloth(k.ctx, '#c8202f'), [[-0.085, 0.045, 0.02], [-0.11, 0.03, 0.12], [0, 0.025, 0.18], [0.11, 0.03, 0.12], [0.085, 0.045, 0.02]], 0.012, { radial: 6 }); }
+      if (k.detail < 2) { for (const s of [-1, 1]) k.rod(dark, [s * 0.07, 0.08, -0.02], [s * 0.1, 0.15, -0.03], 0.006, 8); k.tube(canvasCloth(k.ctx, '#c8202f'), curve([[-0.085, 0.045, 0.02], [-0.115, 0.032, 0.09], [-0.05, 0.022, 0.165], [0.05, 0.022, 0.17], [0.115, 0.032, 0.1], [0.085, 0.045, 0.02]], k.detail ? 10 : 26), 0.011, { radial: 8 }); }
     }),
     // battery packs
     (x, z) => { for (let i = 0; i < 4; i++) k.at([x + (i % 2) * 0.045, Math.floor(i / 2) * 0.036, z + r() * 0.01], (r() - 0.5) * 16, () => { k.box(coat(k.ctx, ['#1e5fb4', '#2b2d31', '#c8431f', '#2b2d31'][i]!, { rough: 0.45 }), [0.038, 0.034, 0.078], [0, 0.018, 0], 0.004); if (k.detail === 0) k.box(coat(k.ctx, '#e9b41d', { rough: 0.5 }), [0.016, 0.008, 0.018], [0.004, 0.024, -0.052], 0.002); }); },
@@ -199,7 +201,7 @@ function gear(k: Kit, w: number, seed: number): void {
     // tool box
     (x, z) => k.at([x, 0, z], (r() - 0.5) * 20, () => { const b = coat(k.ctx, '#c2471d', { rough: 0.48 }); k.box(b, [0.3, 0.12, 0.17], [0, 0.062, 0], 0.012); k.box(dark, [0.3, 0.035, 0.17], [0, 0.142, 0], 0.012); if (k.detail < 2) { k.tube(dark, [[-0.07, 0.155, 0], [-0.07, 0.185, 0], [0.07, 0.185, 0], [0.07, 0.155, 0]], 0.007, { radial: 8 }); for (const s of [-1, 1]) k.box(steel(k.ctx), [0.022, 0.04, 0.008], [s * 0.09, 0.115, 0.087], 0.002); } }),
     // spare propellers and a bottle
-    (x, z) => { for (let i = 0; i < 3; i++) k.at([x, 0.002 + i * 0.006, z], i * 47, () => { for (let b = 0; b < 3; b++) k.at([0, 0, 0], b * 120, () => k.box(coat(k.ctx, '#19b6d8', { rough: 0.25 }), [0.06, 0.0016, 0.014], [0.034, 0.003, 0], 0.0005, [12, 0, 0])); }); k.at([x + 0.12, 0, z - 0.06], null, () => { k.lathe(coat(k.ctx, '#5fa6c9', { rough: 0.15 }), [[0, 0], [0.032, 0], [0.034, 0.01], [0.034, 0.15], [0.026, 0.185], [0.013, 0.2], [0.013, 0.215]], 16); k.lathe(coat(k.ctx, '#f0efe9', { rough: 0.4 }), [[0.015, 0.21], [0.015, 0.228], [0, 0.229]], 12); }); },
+    (x, z) => { for (let i = 0; i < 3; i++) k.at([x, 0.002 + i * 0.006, z], i * 47, () => { for (let b = 0; b < 3; b++) k.at([0, 0.003, 0], [-90 + 9, b * 120, 0], () => k.extrude(coat(k.ctx, '#19b6d8', { rough: 0.25 }), PROP_BLADE, 0.0014, 0.0003)); k.lathe(coat(k.ctx, '#19b6d8', { rough: 0.25 }), [[0.0026, 0], [0.0065, 0], [0.0065, 0.0058], [0.0026, 0.0058]], 12); }); k.at([x + 0.12, 0, z - 0.06], null, () => { k.lathe(coat(k.ctx, '#5fa6c9', { rough: 0.15 }), [[0, 0], [0.032, 0], [0.034, 0.01], [0.034, 0.15], [0.026, 0.185], [0.013, 0.2], [0.013, 0.215]], 16); k.lathe(coat(k.ctx, '#f0efe9', { rough: 0.4 }), [[0.015, 0.21], [0.015, 0.228], [0, 0.229]], 12); }); },
   ];
   const n = Math.min(items.length, Math.max(3, Math.floor(w / 0.3)));
   const start = Math.floor(r() * items.length);
@@ -212,7 +214,7 @@ function foldingTable(k: Kit, w: number, d: number, h: number): void {
     const x = s * (w / 2 - 0.24);
     k.tube(m, [[x, h - 0.04, -d / 2 + 0.08], [x, 0.02, -d / 2 + 0.05], [x, 0.02, d / 2 - 0.05], [x, h - 0.04, d / 2 - 0.08]], 0.0125, { radial: 10 });
     k.rod(m, [x, h * 0.55, -d / 2 + 0.07], [x, h * 0.55, d / 2 - 0.07], 0.01, 8);
-    k.rod(m, [x, h * 0.45, 0], [x - s * 0.34, h - 0.05, 0], 0.008, 8);
+    k.rod(m, [x, h * 0.55, 0], [x - s * 0.34, h - 0.045, 0], 0.008, 8);
     if (k.detail === 0) for (const z of [-1, 1]) k.solidRod('metal', [x, 0, z * (d / 2 - 0.05)], [x, h, z * (d / 2 - 0.05)], 0.0125);
   }
   if (k.detail === 0) k.solidBox('plastic', [w, 0.042, d], [0, h - 0.021, 0]);
@@ -272,11 +274,11 @@ export const FIELD: PrefabDef[] = [
         for (const q of [-1, 1]) {
           truss(k, [q * X, 0.012, 0], [0, 0, 90], top + 0.15, s);
           plate(k, [q * X, 0, 0], 0.8);
-          for (const z of [-1, 1]) { k.rod(alu(ctx), [q * X, 1.5, z * 0.13], [q * X, 0.03, z * 0.95], 0.024, 10); if (k.detail === 0) k.solidRod('metal', [q * X, 1.5, z * 0.13], [q * X, 0.03, z * 0.95], 0.024); k.box(coat(ctx, '#8f908c', { rough: 0.95 }), [0.5, 0.22, 0.34], [q * X, 0.11, z * 0.82], 0.02); }
-          for (const z of [1, -1]) k.at([q * X, 0, z * (s / 2 + 0.024)], z > 0 ? 0 : 180, () => panel(k, legMat(q > 0 ? 1 : 0), leg, leg, { tube: 0.012, folds: 0.5, solid: false }));
+          for (const z of [-1, 1]) { k.rod(alu(ctx), [q * X, 1.5, z * 0.13], [q * X, 0.03, z * 0.95], 0.024, 10); if (k.detail === 0) k.solidRod('metal', [q * X, 1.5, z * 0.13], [q * X, 0.03, z * 0.95], 0.024); k.box(coat(ctx, '#8f908c', { rough: 0.95 }), [0.5, 0.22, 0.34], [q * X, 0.11, z * 0.82], 0.02); if (k.detail === 0) k.solidBox('concrete', [0.5, 0.22, 0.34], [q * X, 0.11, z * 0.82]); }
+          for (const z of [1, -1]) k.at([q * X, 0, z * (s / 2 + 0.024)], z > 0 ? 0 : 180, () => panel(k, legMat(q > 0 ? 1 : 0), leg, leg, { tube: 0.012, folds: 0.5 }));
         }
         truss(k, [-X + s / 2, top, 0], null, 2 * X - s, s);
-        for (const z of [1, -1]) k.at([0, 0, z * (s / 2 + 0.03)], z > 0 ? 0 : 180, () => panel(k, mat, outer, outer, { tube: 0.014, folds: 0.8, solid: z > 0 }));
+        for (const z of [1, -1]) k.at([0, 0, z * (s / 2 + 0.03)], z > 0 ? 0 : 180, () => panel(k, mat, outer, outer, { tube: 0.014, folds: 0.8 }));
         const heads = Math.max(2, Math.round(w / 2.5));
         for (let i = 0; i < heads; i++) { const x = -w / 2 + (w * (i + 0.5)) / heads; for (const z of [1, -1]) flood(k, [x, h + bh + 0.24, z * 0.2], [-48, z > 0 ? 180 : 0, 0], 0.26, on); k.rod(steel(ctx), [x, top + s / 2 - 0.02, 0], [x, h + bh + 0.14, 0], 0.017, 8); k.rod(steel(ctx), [x, h + bh + 0.14, -0.27], [x, h + bh + 0.14, 0.27], 0.014, 8); }
         // timing receiver under the beam
@@ -470,6 +472,10 @@ export const FIELD: PrefabDef[] = [
         }
       }, 16, 55);
       for (let i = 0; i <= n; i++) k.solidRod('plastic', [-L / 2 + i * d, 0, 0], [-L / 2 + i * d, H, 0], 0.011);
+      for (let i = 0; i < n; i++) for (let q = 0; q < N(p, 'lines'); q++) {
+        const y = H - 0.09 - q * 0.36, sag = 0.05 * (1 + 0.4 * Math.sin(i * 3.7 + q * 1.9)), x = -L / 2 + i * d;
+        k.solidBar('fabric', [[x, y, 0.012], [x + d * 0.25, y - sag * 0.75, 0.012], [x + d * 0.75, y - sag * 0.75, 0.012], [x + d, y, 0.012]], 0.075, 0.03);
+      }
       return k.finish();
     },
   },
@@ -661,9 +667,9 @@ export const FIELD: PrefabDef[] = [
           for (let i = 0; i < 3; i++) { k.at([0.0 + i * 0.09, 0.25, 0.246], [90, 0, 0], () => k.lathe(coat(ctx, i === 2 ? '#1f5fae' : '#d8d6ce', { rough: 0.4 }), [[0, 0], [0.028, 0], [0.028, 0.012], [0.02, 0.012], [0.02, 0.003], [0, 0.003]], 18)); }
           k.box(coat(ctx, '#d22b22', { rough: 0.4 }), [0.03, 0.02, 0.01], [0.22, 0.31, 0.25], 0.003);
           k.at([-0.3, 0.3, -0.12], [0, 0, 90], () => k.lathe(steel(ctx), [[0, 0], [0.055, 0], [0.06, 0.01], [0.06, 0.13], [0.05, 0.14], [0.018, 0.14], [0.018, 0.17]], 18));
-          k.tube(r, [[0.0, 0.25, 0.262], [0.0, 0.14, 0.31], [0.1, 0.02, 0.42], [0.45, 0.012, 0.55], [0.9, 0.012, 0.48]], 0.007, { radial: 7 });
+          k.tube(r, curve([[0.0, 0.25, 0.25], [0.0, 0.235, 0.3], [0.02, 0.09, 0.34], [0.09, 0.008, 0.42], [0.28, 0.007, 0.56], [0.55, 0.007, 0.5], [0.8, 0.007, 0.36], [1.05, 0.007, 0.42]], k.detail ? 14 : 40), 0.007, { radial: 7 });
         }
-        for (const s of [-1, 1]) k.at([0.3, 0.09, s * 0.27], [90, 0, 0], () => k.lathe(r, [[0.03, -0.025], [0.08, -0.025], [0.09, -0.014], [0.09, 0.014], [0.08, 0.025], [0.03, 0.025]], 22));
+        for (const s of [-1, 1]) k.at([0.3, 0.09, s * 0.27], [90, 0, 0], () => { k.lathe(r, [[0.052, -0.02], [0.056, -0.025], [0.08, -0.025], [0.09, -0.014], [0.09, 0.014], [0.08, 0.025], [0.056, 0.025], [0.052, 0.02]], 26); k.lathe(coat(ctx, '#c9c6bd', { rough: 0.45 }), [[0, -0.016], [0.018, -0.016], [0.02, -0.008], [0.054, -0.012], [0.054, 0.012], [0.02, 0.008], [0.018, 0.016], [0, 0.016]], 22); });
         for (const s of [-1, 1]) k.box(r, [0.03, 0.05, 0.05], [-0.3, 0.025, s * 0.2], 0.008);
       }, 10, 35);
       k.solidBox('metal', [0.75, 0.55, 0.52], [0, 0.29, 0]);
@@ -701,8 +707,14 @@ export const FIELD: PrefabDef[] = [
         }
       }, 24, 80);
       for (let i = 0; i < n; i++) { const y = 0.18 + i * rise, z = D / 2 - i * run; k.solidBox('metal', [L, 0.035, 0.25], [0, y, z - 0.12]); k.solidBox('metal', [L, 0.04, 0.25], [0, y + 0.42, z - 0.47]); }
+      for (let i = 0; i < n; i++) k.solidBox('metal', [L, 0.14, 0.012], [0, 0.28 + i * rise, D / 2 - i * run - 0.25]);
+      for (const s of [-1, 1]) {
+        const z0 = D / 2 - 0.1, z1 = -D / 2 - 0.2;
+        for (const y of [0.55, 1.02]) k.solidRod('metal', [(s * L) / 2, 0.18 + y, z0], [(s * L) / 2, 0.18 + y + n * rise, z1], 0.02);
+        for (let i = 0; i < n; i += 2) { const z = z0 - i * run; k.solidRod('metal', [(s * L) / 2, 0.03 + i * rise * 0.2, z], [(s * L) / 2, 1.2 + ((z0 - z) / (z0 - z1)) * n * rise, z], 0.018); }
+      }
       for (const y of [0.45, 0.8, 1.15]) k.solidRod('metal', [-L / 2, n * rise + y, -D / 2 - 0.2], [L / 2, n * rise + y, -D / 2 - 0.2], 0.018);
-      for (let f = 0; f < frames; f++) { const x = -L / 2 + 0.08 + ((L - 0.16) * f) / (frames - 1); k.solidRod('metal', [x, 0.12, D / 2], [x, 0.12 + n * rise, -D / 2], 0.024); k.solidRod('metal', [x, 0, -D / 2 - 0.2], [x, n * rise + 1.2, -D / 2 - 0.2], 0.022); }
+      for (let f = 0; f < frames; f++) { const x = -L / 2 + 0.08 + ((L - 0.16) * f) / (frames - 1); k.solidRod('metal', [x, 0.12, D / 2], [x, 0.12 + n * rise, -D / 2], 0.024); k.solidRod('metal', [x, 0, -D / 2 - 0.2], [x, n * rise + 1.2, -D / 2 - 0.2], 0.022); for (let i = 0; i < n; i++) { const z = D / 2 - i * run - 0.47; k.solidRod('metal', [x, 0.03, z], [x, 0.58 + i * rise, z], 0.02); } }
       return k.finish();
     },
   },
@@ -735,7 +747,7 @@ export const FIELD: PrefabDef[] = [
       });
       k.lods(() => {
         const cab = coat(ctx, '#15171a', { rough: 0.55 });
-        for (const s of [-1, 1]) { truss(k, [s * (W / 2 + 0.22), 0.012, -0.1], [0, 0, 90], y0 + H + 0.25); plate(k, [s * (W / 2 + 0.22), 0, -0.1], 0.7); k.rod(alu(ctx), [s * (W / 2 + 0.22), y0 + H * 0.6, -0.24], [s * (W / 2 + 0.22), 0.03, -1.5], 0.024, 8); k.box(coat(ctx, '#8f908c', { rough: 0.95 }), [0.6, 0.35, 0.4], [s * (W / 2 + 0.22), 0.175, -1.5], 0.02); if (k.detail === 0) k.solidRod('metal', [s * (W / 2 + 0.22), y0 + H * 0.6, -0.24], [s * (W / 2 + 0.22), 0.03, -1.5], 0.024); }
+        for (const s of [-1, 1]) { truss(k, [s * (W / 2 + 0.22), 0.012, -0.1], [0, 0, 90], y0 + H + 0.25); plate(k, [s * (W / 2 + 0.22), 0, -0.1], 0.7); k.rod(alu(ctx), [s * (W / 2 + 0.22), y0 + H * 0.6, -0.24], [s * (W / 2 + 0.22), 0.03, -1.5], 0.024, 8); k.box(coat(ctx, '#8f908c', { rough: 0.95 }), [0.6, 0.35, 0.4], [s * (W / 2 + 0.22), 0.175, -1.5], 0.02); if (k.detail === 0) { k.solidRod('metal', [s * (W / 2 + 0.22), y0 + H * 0.6, -0.24], [s * (W / 2 + 0.22), 0.03, -1.5], 0.024); k.solidBox('concrete', [0.6, 0.35, 0.4], [s * (W / 2 + 0.22), 0.175, -1.5]); } }
         truss(k, [-W / 2 - 0.08, y0 + H + 0.25, -0.1], null, W + 0.16);
         k.box(cab, [W + 0.06, H + 0.06, 0.12], [0, y0 + H / 2, 0], 0.01);
         k.noShadow(() => k.quad(screen, W, H, [0, y0 + H / 2, 0.0615]));

@@ -19,6 +19,8 @@ export interface CraftLimits {
   brake?: number;
   /** Fastest turn of the thrust vector, rad/s */
   turn: number;
+  /** Sideways acceleration allowed in a gate per metre of free room around the craft, 1/s2. Hard cornering is where a craft leaves its line. */
+  gateCare?: number;
   g?: number;
 }
 
@@ -51,6 +53,8 @@ export interface LinePath {
   curv: Float32Array;
   /** Distance along the line of every gate pass. */
   gateS: number[];
+  /** Free room between the craft and the frame at every gate pass, metres. */
+  gateRoom: number[];
   /** True when the check with `clear` still finds something in the way. */
   blocked: boolean;
 }
@@ -360,9 +364,15 @@ export function planLine(spec: LineSpec): LinePath {
     }
   }
   const n = raw.length / 3;
-  const out: LinePath = { n, ds, length: (n - 1) * ds, pos: new Float32Array(raw), tan: new Float32Array(n * 3), curv: new Float32Array(n * 3), gateS: markS, blocked };
+  const out: LinePath = { n, ds, length: (n - 1) * ds, pos: new Float32Array(raw), tan: new Float32Array(n * 3), curv: new Float32Array(n * 3), gateS: markS, gateRoom: [], blocked };
   smooth(out.pos, n, Math.max(1, Math.round(clamp(shortest * 0.05, ds, 1.2) / ds)));
   derive(out);
+  for (let g = 0; g < markS.length; g++) {
+    const gate = gates[g % gates.length];
+    lineAt(out.pos, out, markS[g], tmp).applyMatrix4(gate.inverse);
+    // Leaning on an edge is planned, so it counts only half against the room.
+    out.gateRoom.push(Math.min(gate.size[0] / 2 - Math.abs(tmp.x) / 2, gate.size[1] / 2 - Math.abs(tmp.y) / 2) - radius);
+  }
   return out;
 }
 
@@ -417,6 +427,15 @@ export function speedProfile(l: LinePath, lim: CraftLimits, startSpeed = 0, endS
   const accel = new Float32Array(n);
   const thrust = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) cap[i] = cornerSpeed2(curv[i * 3], curv[i * 3 + 1], curv[i * 3 + 2], tan[i * 3 + 1], lim);
+  if (lim.gateCare) for (let g = 0; g < l.gateRoom.length; g++) {
+    const at = l.gateS[g] / ds;
+    const reach = 3.5 / ds;
+    const most = lim.gateCare * Math.max(0.12, l.gateRoom[g]);
+    for (let i = Math.max(0, Math.floor(at - reach)); i <= Math.min(n - 1, at + 0.4 * reach); i++) {
+      const bent = Math.hypot(curv[i * 3], curv[i * 3 + 1], curv[i * 3 + 2]);
+      if (bent > 1e-4) cap[i] = Math.min(cap[i], most / bent);
+    }
+  }
   const floor = Math.min(1, (0.06 * lim.vmax) ** 2);
   /** Strongest acceleration (sign 1) or braking (-1) along the line at speed^2 = v2. */
   const push = (i: number, v2: number, sign: 1 | -1): number => {

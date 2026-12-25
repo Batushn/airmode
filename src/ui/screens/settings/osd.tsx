@@ -5,9 +5,8 @@ import { L, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { OsdElement, OsdSettings } from '../../../core/types';
 import { drawPreview, elementRect, OSD_COLS, OSD_ELEMENTS, OSD_ROWS, sampleExtra, type OsdPreview } from '../../../osd/index';
-import { allMaps, lastSession } from '../../content';
 import { Button, Icon, IconButton, SegmentedControl, Slider, Toggle } from '../../kit';
-import { MapPicture } from '../../lib/course';
+import { useSamplePicture } from '../../lib/sample';
 import { parsePct, pct } from '../../lib/format';
 import { Group } from './index';
 
@@ -28,14 +27,14 @@ export function OsdEditor() {
   };
   useEffect(() => { const w = new ResizeObserver(([e]) => setSize(`${e!.contentRect.width}`)); w.observe(frame.current!); return () => w.disconnect(); }, []);
   useLayoutEffect(() => { setPreview(drawPreview(canvas.current!, o, { grid: true, extra: sampleExtra(settings.value.pilot_name) })); }, [o, size, settings.value.language, settings.value.pilot_name]);
-  const chosen = known.find((e) => e.id === sel), picture = lastSession.value?.map ?? allMaps.value[0]?.id;
+  const chosen = known.find((e) => e.id === sel), picture = useSamplePicture();
   return (
     <div class="osd-page" data-hit>
       <div class="osd-stage">
         <div ref={frame} class="osd-frame" role="group" aria-label={t(L('OSD layout', 'OSD düzeni'))}
           onPointerMove={(ev) => { const d = drag.current, e = d && known.find((x) => x.id === d.id); if (d && e && preview) place(e, d.x + (ev.clientX - d.px) / preview.cell.w, d.y + (ev.clientY - d.py) / preview.cell.h); }}
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-          {picture && <MapPicture id={picture} />}
+          {picture && <img class="pic" src={picture} alt="" draggable={false} />}
           <canvas ref={canvas} aria-hidden="true" />
           {preview?.boxes.filter((b) => b.on).map((b) => {
             const e = known.find((x) => x.id === b.id);

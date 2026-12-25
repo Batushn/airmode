@@ -86,10 +86,18 @@ impl Imu {
         [-west * G, north * G, (up - 1.0) * G]
     }
 
-    /// On every gyro loop. `gyro` in deg/s and `acc` in g in body axes, `heading` is what a compass would show.
-    pub fn update(&mut self, dt: f32, gyro: [f32; 3], acc: [f32; 3], heading: f32, armed: bool, level: bool) {
+    /// Takes over a known attitude, w x y z in Betaflight's frames. For a craft that was moved by hand of the game.
+    pub fn set(&mut self, q: [f32; 4]) {
+        self.q = q;
+        self.seeded = true;
+        self.normalize();
+        self.update_euler();
+    }
+
+    /// On every gyro loop. `gyro` in deg/s and `acc` in g in body axes, `heading` is what the compass shows if there is one.
+    pub fn update(&mut self, dt: f32, gyro: [f32; 3], acc: [f32; 3], heading: Option<f32>, armed: bool, level: bool) {
         if !self.seeded {
-            self.seed(acc, heading);
+            self.seed(acc, heading.unwrap_or(0.0));
         }
         self.acc_wait += dt;
         if self.acc_wait >= ACC_PERIOD_S * 0.999 {
@@ -178,18 +186,21 @@ impl Imu {
     }
 
     /// `imuMahonyAHRSupdate()`
-    fn mahony(&mut self, dt: f32, gyro: [f32; 3], heading: f32, armed: bool) {
+    fn mahony(&mut self, dt: f32, gyro: [f32; 3], heading: Option<f32>, armed: bool) {
         let u = self.up();
         let [ax, ay, az] = self.acc_mean;
         let norm = (ax * ax + ay * ay + az * az).sqrt();
         let use_acc = 0.9 < norm && norm < 1.1;
         let kp = self.gain(dt, use_acc, gyro, armed);
 
-        // Sine of the angle between the estimated and the measured north, a full step when they point apart. The heading of the
-        // nose loses its meaning when it points straight up or down, a magnetometer vector would not: fade out there.
-        let (s, c) = sin_cos_approx((self.heading() - heading) * DEG_TO_RAD);
-        let error = if c > 0.0 { s } else { s.signum() } * (1.0 - u[0] * u[0]).max(0.0).sqrt();
-        let mut e = u.map(|v| v * error);
+        let mut e = [0.0; 3];
+        if let Some(heading) = heading {
+            // Sine of the angle between the estimated and the measured north, a full step when they point apart. The heading of the
+            // nose loses its meaning when it points straight up or down, a magnetometer vector would not: fade out there.
+            let (s, c) = sin_cos_approx((self.heading() - heading) * DEG_TO_RAD);
+            let error = if c > 0.0 { s } else { s.signum() } * (1.0 - u[0] * u[0]).max(0.0).sqrt();
+            e = u.map(|v| v * error);
+        }
         if use_acc {
             let (ax, ay, az) = (ax / norm, ay / norm, az / norm);
             e[0] += ay * u[2] - az * u[1];
@@ -239,23 +250,23 @@ mod tests {
 
     fn run(imu: &mut Imu, seconds: f32, gyro: [f32; 3], acc: [f32; 3], heading: f32, armed: bool, level: bool) {
         for _ in 0..(seconds / DT) as usize {
-            imu.update(DT, gyro, acc, heading, armed, level);
+            imu.update(DT, gyro, acc, Some(heading), armed, level);
         }
     }
 
     #[test]
     fn starts_with_the_attitude_it_lies_in() {
         let mut imu = Imu::new();
-        imu.update(DT, [0.0; 3], STILL, 90.0, false, false);
+        imu.update(DT, [0.0; 3], STILL, Some(90.0), false, false);
         assert_eq!(imu.attitude, [0.0, 0.0, 90.0]);
         // 30 degrees nose down: the nose sees gravity as acceleration to the back; 20 degrees rolled right: up is on the left
         let mut imu = Imu::new();
         let (s, c) = 30f32.to_radians().sin_cos();
-        imu.update(DT, [0.0; 3], [-s, 0.0, c], -45.0, false, false);
+        imu.update(DT, [0.0; 3], [-s, 0.0, c], Some(-45.0), false, false);
         assert!((imu.attitude[1] - 30.0).abs() < 0.11 && (imu.attitude[2] - 315.0).abs() < 0.11, "{:?}", imu.attitude);
         let mut imu = Imu::new();
         let (s, c) = 20f32.to_radians().sin_cos();
-        imu.update(DT, [0.0; 3], [0.0, s, c], 0.0, false, false);
+        imu.update(DT, [0.0; 3], [0.0, s, c], Some(0.0), false, false);
         assert!((imu.attitude[0] - 20.0).abs() < 0.11, "{:?}", imu.attitude);
     }
 
@@ -301,7 +312,7 @@ mod tests {
         // heading east, leaning 45 degrees forward with 1.414 g along the thrust axis: 1 g to the east, no climb
         let mut imu = Imu::new();
         let s = core::f32::consts::FRAC_1_SQRT_2;
-        imu.update(DT, [0.0; 3], [-s, 0.0, s], 90.0, true, true);
+        imu.update(DT, [0.0; 3], [-s, 0.0, s], Some(90.0), true, true);
         for f in &mut imu.acc_lpf {
             f.seed(0.0);
         }

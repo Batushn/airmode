@@ -44,7 +44,7 @@ pub type TriRef = u32;
 #[derive(Default)]
 pub struct Bvh {
     nodes: Vec<Node>,
-    packets: Vec<Tri4>,
+    packets: Pieces<Tri4>,
     mats: Vec<[u8; 4]>,
     count: usize,
 }
@@ -740,27 +740,50 @@ fn split(prims: &mut [Prim], r: &Range, sah: bool) -> (Range, Range) {
     (measure(a, r.first), measure(b, r.first + mid))
 }
 
-/// `push` that grows by an eighth instead of doubling: these lists are most of what a big map weighs, and wasm never gives memory back.
-fn push<T>(v: &mut Vec<T>, x: T) {
-    if v.len() == v.capacity() {
-        v.reserve_exact(v.len() / 8 + 16);
+/// List that grows, and stays, in pieces of a few hundred kilobytes. Wasm never gives memory back, so what counts is the highest address
+/// ever used: pieces fit into the holes that earlier steps left, one block for all the packets of a big map would not.
+struct Pieces<T> {
+    list: Vec<Vec<T>>,
+    len: usize,
+}
+const PIECE: usize = 4096;
+
+impl<T> Default for Pieces<T> {
+    fn default() -> Self {
+        Pieces { list: Vec::new(), len: 0 }
     }
-    v.push(x);
+}
+impl<T> Pieces<T> {
+    fn push(&mut self, x: T) {
+        if self.len % PIECE == 0 {
+            self.list.push(Vec::with_capacity(PIECE));
+        }
+        if let Some(last) = self.list.last_mut() {
+            last.push(x);
+            self.len += 1;
+        }
+    }
+    #[inline(always)]
+    fn get(&self, i: usize) -> Option<&T> {
+        self.list.get(i / PIECE)?.get(i % PIECE)
+    }
+    fn get_mut(&mut self, i: usize) -> Option<&mut T> {
+        self.list.get_mut(i / PIECE)?.get_mut(i % PIECE)
+    }
+    fn iter(&self) -> impl Iterator<Item = &T> {
+        self.list.iter().flatten()
+    }
 }
 
 pub fn build(mut prims: Vec<Prim>) -> Bvh {
-    let mut out = Bvh::default();
     if prims.is_empty() {
-        return out;
+        return Bvh::default();
     }
-    // usual sizes with some room: more than three triangles per packet, three children per node
-    out.packets.reserve_exact(prims.len() * 5 / 16 + 1);
-    out.mats.reserve_exact(prims.len() * 5 / 16 + 1);
-    out.nodes.reserve_exact(prims.len() / 6 + 1);
-    out.count = prims.len();
+    let count = prims.len();
+    let (mut nodes, mut packets, mut mats) = (Pieces::default(), Pieces::default(), Vec::with_capacity(count / 3));
 
     let mut todo = vec![(0usize, 0u32, measure(&prims, 0))];
-    out.nodes.push(Node::EMPTY);
+    nodes.push(Node::EMPTY);
     while let Some((at, depth, range)) = todo.pop() {
         let mut kids = [range; 4];
         let mut n = 1;
@@ -775,7 +798,7 @@ pub fn build(mut prims: Vec<Prim>) -> Bvh {
         }
         for (lane, k) in kids[..n].iter().enumerate() {
             let child = if k.len <= 4 {
-                let id = out.packets.len() as u32;
+                let id = packets.len as u32;
                 let mut p = Tri4::EMPTY;
                 let mut m = [0u8; 4];
                 for (l, prim) in prims[k.first..k.first + k.len].iter().enumerate() {
@@ -786,21 +809,26 @@ pub fn build(mut prims: Vec<Prim>) -> Bvh {
                     }
                     m[l] = prim.material();
                 }
-                push(&mut out.packets, p);
-                push(&mut out.mats, m);
+                packets.push(p);
+                mats.push(m);
                 id | LEAF
             } else {
-                let id = out.nodes.len();
-                push(&mut out.nodes, Node::EMPTY);
+                let id = nodes.len;
+                nodes.push(Node::EMPTY);
                 todo.push((id, depth + 1, *k));
                 id as u32
             };
-            out.nodes[at].set(lane, &k.bounds, child);
+            if let Some(node) = nodes.get_mut(at) {
+                node.set(lane, &k.bounds, child);
+            }
         }
     }
     drop(prims);
-    out.packets.shrink_to_fit();
-    out.mats.shrink_to_fit();
-    out.nodes.shrink_to_fit();
-    out
+    mats.shrink_to_fit();
+    // the nodes fit into the space that `prims` has just left
+    let mut flat = Vec::with_capacity(nodes.len);
+    for piece in nodes.list {
+        flat.extend(piece);
+    }
+    Bvh { nodes: flat, packets, mats, count }
 }

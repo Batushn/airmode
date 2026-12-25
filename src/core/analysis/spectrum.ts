@@ -103,8 +103,10 @@ export function throttleMap(log: FlightLog, x: Float32Array, mask: Uint8Array | 
 export interface OrderAnalysis {
   /** Average spectrum of the bins that were not near a motor harmonic: frame resonances and sensor noise stay visible here. */
   residual: Spectrum;
-  /** Average power in the bins the first motor harmonic was in: what the frame makes of the shaking of the motors. NaN where they never turned at that speed. */
+  /** Mean square of the shaking one motor causes, by its frequency: what the frame makes of the motors. NaN where they hardly ever turned at that speed. */
   driven: Float64Array;
+  /** Density of the sensor noise alone, (deg/s)^2/Hz: what is left between 300 and 600 Hz in the quietest moments of the flight. */
+  floor: number;
   /** Noise power above `from` Hz near motor harmonics as a share of all noise power there, 0..1. */
   motorShare: number;
   /** RMS near harmonic 1, 2 and 3. */
@@ -132,28 +134,47 @@ export function orders(log: FlightLog, x: Float32Array, mask: Uint8Array | null,
   let near = 0;
   let segments = 0;
   const hit = new Uint8Array(half + 1);
+  const from1 = [0, 0, 0, 0];
+  const to1 = [0, 0, 0, 0];
+  const f0 = Math.floor(Math.min(300, log.hz * 0.2) / df);
+  const f1 = Math.floor(Math.min(600, log.hz * 0.45) / df);
+  const cells: number[][] = Array.from({ length: Math.max(1, f1 - f0) }, () => []);
   eachSegment(x, log.hz, size, half, mask, (p, start) => {
     hit.fill(0);
     let mean = 0;
-    for (const r of rpm as Float32Array[]) {
+    for (let m = 0; m < 4; m++) {
+      const r = rpm[m] as Float32Array;
       let lo = Infinity;
       let hi = 0;
       for (let i = start; i < start + size; i += 8) { const f = r[i] / 60; if (f < lo) lo = f; if (f > hi) hi = f; mean += f; }
       // The line smears over the range the motor went through while the window was open.
       for (let o = 1; o <= 3; o++) for (let k = Math.max(0, Math.floor((lo * o) / df) - 2), e = Math.min(half, Math.ceil((hi * o) / df) + 2); k <= e; k++) if (!hit[k]) hit[k] = o;
+      from1[m] = Math.max(0, Math.floor(lo / df) - 2);
+      to1[m] = Math.min(half, Math.ceil(hi / df) + 2);
+    }
+    // The power of the whole line, however far it smears, shared by the motors that turn at the same speed: neither a throttle held for
+    // long nor four motors in step look like a resonance then. A motor that swept far says little about each single frequency.
+    for (let m = 0; m < 4; m++) {
+      let power = 0;
+      for (let k = from1[m]; k <= to1[m]; k++) power += p[k] * df;
+      let share = 0;
+      for (let o = 0; o < 4; o++) if (from1[o] <= to1[m] && to1[o] >= from1[m]) share++;
+      const width = to1[m] - from1[m] - 3;
+      for (let k = from1[m] + 2; k <= to1[m] - 2; k++) { driven[k] += power / share / width ** 2; passes[k] += 1 / width ** 2; }
     }
     seen.push(mean / (Math.ceil(size / 8) * 4));
     for (let k = Math.ceil(from / df); k <= half; k++) {
       all += p[k];
       if (hit[k]) { near += p[k]; h[hit[k] - 1] += p[k]; }
     }
-    for (let k = 0; k <= half; k++) { if (!hit[k]) { sum[k] += p[k]; cnt[k]++; } else if (hit[k] === 1) { driven[k] += p[k]; passes[k]++; } }
+    for (let k = 0; k <= half; k++) { if (!hit[k]) { sum[k] += p[k]; cnt[k]++; } }
+    for (let k = f0; k < f1; k++) cells[k - f0].push(p[k]);
     segments++;
   });
   if (!segments) return null;
-  for (let k = 0; k <= half; k++) driven[k] = passes[k] >= 3 ? driven[k] / passes[k] : NaN;
+  for (let k = 0; k <= half; k++) driven[k] = passes[k] >= 0.1 ? driven[k] / passes[k] : NaN;
   // Bins that are nearly always covered by a harmonic have no honest residual value: interpolate from the neighbours.
-  const need = Math.max(1, segments * 0.12);
+  const need = Math.max(Math.min(8, segments * 0.12), segments * 0.04);
   let last = 0;
   for (let k = 0; k <= half; k++) {
     if (cnt[k] >= need) {
@@ -163,26 +184,33 @@ export function orders(log: FlightLog, x: Float32Array, mask: Uint8Array | null,
     }
   }
   for (let j = last + 1; j <= half; j++) sum[j] = sum[last];
+  // The power of pure noise in one bin is spread exponentially, so its lowest tenth ends at 0.105 of the mean. Whatever the motors add when
+  // they sweep past stays above that.
+  const low = cells.map((c) => c.sort((a, b) => a - b)[Math.floor(c.length * 0.1)] / 0.10536).sort((a, b) => a - b);
+  const floor = low[Math.floor(low.length * 0.3)] ?? 0;
   seen.sort((a, b) => a - b);
   const q = (f: number): number => seen[Math.min(seen.length - 1, Math.floor(f * seen.length))];
   const rms = (v: number): number => Math.sqrt((v / segments) * df);
-  return { residual: { df, psd: sum, segments }, driven, motorShare: all > 0 ? near / all : 0, harmonicRms: [rms(h[0]), rms(h[1]), rms(h[2])], range: [q(0.1), q(0.9)] };
+  return { residual: { df, psd: sum, segments }, driven, floor, motorShare: all > 0 ? near / all : 0, harmonicRms: [rms(h[0]), rms(h[1]), rms(h[2])], range: [q(0.1), q(0.9)] };
 }
 
 /**
  * Frequencies the frame answers to. The motors sweep through them with every throttle move: where the line of the motors swells and fades
- * again there is a resonance, no matter how long the pilot stayed at that throttle.
+ * again there is a resonance, no matter how long the pilot stayed at that throttle. The force of an unbalanced rotor grows with the square
+ * of its speed, that is taken out first, or every peak would be read too high.
  */
-export function drivenPeaks(o: OrderAnalysis, f0: number, f1: number, prominence = 5): { hz: number; prominence: number }[] {
-  const { df } = o.residual;
-  const n = o.driven.length;
+export function drivenPeaks(axes: OrderAnalysis[], f0: number, f1: number, prominence = 3): { hz: number; prominence: number }[] {
+  if (!axes.length) return [];
+  const { df } = axes[0].residual;
+  const n = axes[0].driven.length;
   const y = new Float64Array(n).fill(NaN);
   const wide = Math.max(1, Math.round(8 / df));
+  // One frame carries all axes: the mean of their logarithms steadies the curve.
   for (let k = Math.ceil(f0 / df); k < n && k * df <= f1; k++) {
     let s = 0;
     let c = 0;
-    for (let j = k - wide; j <= k + wide; j++) if (o.driven[j] > 0) { s += db(o.driven[j]); c++; }
-    if (c > wide) y[k] = s / c;
+    for (let j = k - wide; j <= k + wide; j++) for (const o of axes) if (o.driven[j] > 0) { s += db(o.driven[j]) - 40 * Math.log10(j * df); c++; }
+    if (c > wide * axes.length) y[k] = s / c;
   }
   const out: { hz: number; prominence: number }[] = [];
   const reach = Math.round(70 / df);

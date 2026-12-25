@@ -26,6 +26,8 @@ export class Workshop {
   /** Shade of everything that lies on the bench for good, drawn once. */
   private readonly still: ContactShadow;
   private readonly spares: THREE.Mesh;
+  /** Printed brand field of the cutting mat: picture and place in it. */
+  private readonly brand = { tBrand: { value: null as THREE.Texture | null }, uBrand: { value: new THREE.Vector4() } };
 
   constructor(private readonly engine: Engine, shadow: ContactShadow) {
     this.still = this.own(new ContactShadow(engine.renderer, 1024));
@@ -40,21 +42,27 @@ export class Workshop {
   /** Adds the shadow of the drone and the pool of light around it to a lit material. */
   private lit<T extends THREE.MeshStandardMaterial>(m: T, shadow: ContactShadow, print: boolean): T {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { tShade: { value: shadow.texture }, uShade: shadow.extent, uGain: shadow.gain, tStill: { value: this.still.texture }, uStill: this.still.extent, uStillGain: this.still.gain });
+      Object.assign(s.uniforms, this.brand, { tShade: { value: shadow.texture }, uShade: shadow.extent, uGain: shadow.gain, uSoft: { value: 1.15 / shadow.size }, tStill: { value: this.still.texture }, uStill: this.still.extent, uStillGain: this.still.gain });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz; vWn = normal;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', () => `#include <common>\nvarying vec3 vW; varying vec3 vWn; uniform sampler2D tShade; uniform float uShade; uniform float uGain; uniform sampler2D tStill; uniform float uStill; uniform float uStillGain;\n${NOISE}${print ? MAT_PRINT : WOOD_PRINT}`)
+        .replace('#include <common>', () => `#include <common>\nvarying vec3 vW; varying vec3 vWn; uniform sampler2D tShade; uniform float uShade; uniform float uGain; uniform float uSoft; uniform sampler2D tStill; uniform float uStill; uniform float uStillGain;\n${NOISE}${print ? MAT_PRINT : WOOD_PRINT}`)
         .replace('#include <color_fragment>', () => `#include <color_fragment>\nsurfacePrint(diffuseColor.rgb);`)
         .replace('#include <roughnessmap_fragment>', () => `#include <roughnessmap_fragment>\nroughnessFactor = matRough;`)
         .replace('#include <aomap_fragment>', () => /* glsl */ `#include <aomap_fragment>
           {
             vec2 q = vW.xz / uShade * 0.5 + 0.5; vec2 e = abs(q - 0.5) * 2.0;
             vec3 open = vec3(1.0);
-            if (vWn.y > 0.5) open = 1.0 - clamp(texture2D(tShade, q).rgb * uGain, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, max(e.x, e.y)));
+            if (vWn.y > 0.5) {
+              // A small disc of taps melts the outlines of the single light samples into one another.
+              vec3 sh = texture2D(tShade, q).rgb * 0.2; for (int i = 0; i < 8; i++) { float a = float(i) * 2.39996; sh += texture2D(tShade, q + vec2(cos(a), sin(a)) * sqrt(float(i) + 0.8) * uSoft).rgb * 0.1; }
+              open = 1.0 - clamp(sh * uGain, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, max(e.x, e.y)));
+            }
             if (vWn.y > 0.5) open *= 1.0 - clamp(texture2D(tStill, vW.xz / uStill * 0.5 + 0.5).rgb * uStillGain, 0.0, 1.0);
             // The soft boxes hang over the middle of the bench.
             float pool = 1.0 / pow(1.0 + dot(vW.xz, vW.xz) * ${POOL}, 1.6);
-            reflectedLight.indirectDiffuse *= open * pool; reflectedLight.indirectSpecular *= open * mix(pool, 1.0, 0.3);
+            reflectedLight.indirectDiffuse *= open * pool;
+            // A polariser in front of the lens takes most of the haze off the vinyl and the oil.
+            reflectedLight.indirectSpecular *= open * mix(pool, 1.0, 0.3) * ${print ? '0.42' : '0.6'};
           }`);
     };
     m.customProgramCacheKey = () => `showroom-bench-${print ? 1 : 0}`;
@@ -104,7 +112,7 @@ export class Workshop {
       st.s = surf('#1a1b1e', 0.5); for (let k = 0; k < 6; k++) st.lathe([[5.4, 68 + k * 6], [5.75, 69.5 + k * 6], [5.75, 71 + k * 6], [5.4, 72.5 + k * 6]], 18);
       st.s = surf('#d8dade', 0.3, 1); st.lathe([[3.2, 121], [3.2, 124], [0, 124]], 14);
     }));
-    place(st, [330, by, 385], 0.25);
+    place(st, [655, by, 395], 0.55);
 
     // Side cutters
     const cu = new Geo();
@@ -132,13 +140,14 @@ export class Workshop {
 
     // Tray with screws
     const tr = new Geo(), r = rng(12);
-    tr.s = surf('#a9adb3', 0.26, 1, PAT.brushed); tr.lathe([[0, 0], [44, 0], [52, 12], [53.5, 12], [45, -1.4], [0, -1.4]].map(([x, y]) => [x!, y! + 2]), 48);
+    tr.s = surf('#4c5056', 0.42, 1, PAT.brushed); tr.lathe([[0, 0], [44, 0], [52, 12], [53.5, 12], [45, -1.4], [0, -1.4]].map(([x, y]) => [x!, y! + 2]), 48);
     for (let i = 0; i < 46; i++) { const an = r() * 6.28, q = Math.sqrt(r()) * 36; tr.s = r() > 0.4 ? surf('#1b1c1f', 0.32, 1) : surf('#c2a254', 0.3, 1); tr.put([Math.cos(an) * q, 3.4 + r() * 3, Math.sin(an) * q], [80 + r() * 20, r() * 360, 0], () => { tr.cyl(1.4, 7 + r() * 5, 7); tr.cyl(2.8, 1.7, 9); }); }
     place(tr, [-250, by, -400], 0);
 
     this.radio(out, by);
     this.mug(out, by);
-    this.pliersMatLabel(out, atlas);
+    const uv = plaque(atlas, 'mat', 150, 26, { base: '#000000', ink: '#ffffff', big: 'AIRMODE', small: 'BUILD MAT  92 x 62' });
+    this.brand.tBrand.value = atlas.texture; this.brand.uBrand.value.set(...uv);
 
     atlas.texture.needsUpdate = true;
     const material = airframeMaterial(u, false);
@@ -174,12 +183,6 @@ export class Workshop {
     g.s = surf('#1d0f08', 0.08); g.at([0, 74, 0], () => g.lathe([[38, 0], [0, 0.01]], 40));
     out.append(g, new THREE.Matrix4().makeTranslation(-800, by, -260).multiply(new THREE.Matrix4().makeRotationY(2.3)));
   }
-  /** Printed brand field of the cutting mat. */
-  private pliersMatLabel(out: Geo, atlas: Atlas): void {
-    const g = new Geo(), uv = plaque(atlas, 'mat', 120, 21, { base: 'rgba(23,27,29,1)', ink: '#8e979c', big: 'AIRMODE', small: 'BUILD MAT  92 x 62' });
-    g.s = surf('#ffffff', 0.6, 0, PAT.atlas); g.label(120, 21, 0.05, uv);
-    out.append(g, new THREE.Matrix4().makeTranslation(-370, 0, 278));
-  }
 
   // ── The room: flat colours and lamps, seen as a blur
   private room(): void {
@@ -201,17 +204,25 @@ export class Workshop {
     // Shell: painted walls, dark concrete floor
     box(0, F - 0.05, 0, 2 * X, 0.1, 2 * Z, '#3a3835'); box(0, T + 0.05, 0, 2 * X, 0.1, 2 * Z, '#4a4844');
     box(X + 0.05, 0.5, 0, 0.1, 3, 2 * Z, '#4d4a45'); box(-X - 0.05, 0.5, 0, 0.1, 3, 2 * Z, '#3e4a50'); box(0, 0.5, Z + 0.05, 2 * X, 3, 0.1, '#4c4a48'); box(0, 0.5, -Z - 0.05, 2 * X, 3, 0.1, '#46423e');
-    const bins = ['#a98d64', '#8b7350', '#30343a', '#22262b', '#c4582c', '#2f6f7d', '#b9b4a8', '#58606a', '#d0a53a', '#6b2f2b'];
+    // Mostly dark plastic and cardboard, colour stays the exception.
+    const bins = ['#2a2d32', '#1d2024', '#34383e', '#8f7754', '#a48c67', '#6f5d44', '#24272c', '#9c978c', '#4b5159', '#7a6548', '#8e4a2c', '#2c5560', '#1a1d20', '#a08443'];
     const shelf = (x: number, z: number, w: number, yaw: number, levels: number, y0: number, warm: boolean) => {
       const cy = Math.cos(yaw), sy = Math.sin(yaw), at = (u: number, d: number): [number, number] => [x + u * cy + d * sy, z - u * sy + d * cy];
       for (let k = 0; k <= levels; k++) {
         const y = y0 + k * 0.44, [sx, sz] = at(0, 0);
         box(sx, y, sz, w, 0.03, 0.38, '#6d5338', 0, yaw);
         if (k === levels) break;
-        if (warm) { const [lx, lz] = at(0, 0.18); box(lx, y + 0.405, lz, w * 0.96, 0.012, 0.014, '#ffb066', 5.5, yaw); }
+        if (warm) { const [lx, lz] = at(0, 0.18); box(lx, y + 0.41, lz, w * 0.96, 0.011, 0.014, '#ffa95c', 2.6, yaw); }
         for (let u = -w / 2 + 0.05; u < w / 2 - 0.12;) {
-          const bw = 0.09 + r() * 0.22, bh = 0.10 + r() * 0.24, [px, pz] = at(u + bw / 2, (r() - 0.5) * 0.1);
-          if (r() > 0.14) box(px, y + 0.015 + bh / 2, pz, bw * 0.93, bh, 0.16 + r() * 0.14, bins[Math.floor(r() * bins.length)]!, 0, yaw + (r() - 0.5) * 0.12);
+          const bw = 0.045 + r() * r() * 0.24, [px, pz] = at(u + bw / 2, (r() - 0.5) * 0.1);
+          // Stacks of small boxes, each with a paper label
+          for (let top = y + 0.015, n = 1 + Math.floor(r() * 3); n > 0 && r() > 0.1; n--) {
+            const bh = 0.05 + r() * 0.13; if (top + bh > y + 0.37) break;
+            const lean = yaw + (r() - 0.5) * 0.12, deep = 0.16 + r() * 0.12;
+            box(px, top + bh / 2, pz, bw * 0.93, bh, deep, bins[Math.floor(r() * bins.length)]!, 0, lean);
+            if (r() > 0.45) { const [fx, fz] = at(u + bw / 2, deep / 2 + 0.055); box(fx, top + bh * 0.5, fz, bw * 0.4, bh * 0.28, 0.004, '#cfccc2', 0, yaw); }
+            top += bh;
+          }
           if (r() > 0.9) { const [qx, qz] = at(u + bw / 2, 0.18); box(qx, y + 0.05, qz, 0.008, 0.008, 0.008, r() > 0.5 ? '#40ff9a' : '#ff5030', 7, yaw); }
           u += bw + 0.01;
         }
@@ -269,7 +280,7 @@ export class Workshop {
 
 /** Cutting mat: vinyl with a printed grid in millimetres. Lines are filtered analytically, so they stay crisp from a hand's width and calm from far. */
 const MAT_PRINT = /* glsl */ `
-float matRough = 0.6;
+float matRough = 0.6; uniform sampler2D tBrand; uniform vec4 uBrand;
 float mLine(float x, float period, float half_, float fw) { float d = abs(fract(x / period + 0.5) - 0.5) * period; return clamp((half_ - d) / max(fw, 0.02) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * half_ / max(fw, 2.0 * half_)); }
 void surfacePrint(inout vec3 c) {
   vec2 p = vW.xz * 1000.0; vec2 fw = fwidth(p); float f = max(fw.x, fw.y);
@@ -281,6 +292,10 @@ void surfacePrint(inout vec3 c) {
   float r = length(p), fr = f * 1.1; float ring = clamp((0.2 - abs(r - 150.0)) / fr + 0.5, 0.0, 1.0) + clamp((0.2 - abs(r - 250.0)) / fr + 0.5, 0.0, 1.0);
   float a = atan(p.y, p.x) * 57.29578; float tick = step(abs(r - 256.0), mod(a + 0.25, 45.0) < 0.5 ? 9.0 : 4.0) * mLine(a, 5.0, 0.055 * 57.3 / 14.0, f / max(r, 1.0) * 57.3) * step(250.0, r);
   float ink = max(max(fine * 0.34, bold * 0.62), max(edge, max(ring, tick) * 0.9)) * inside;
+  // Brand field in the corner next to the nose, readable from there
+  vec2 bq = (vec2(-250.0, -262.0) - p) / vec2(150.0, 26.0) + 0.5; vec2 bc = clamp(bq, 0.0, 1.0);
+  float bin = step(abs(bq.x - 0.5), 0.52) * step(abs(bq.y - 0.5), 0.62);
+  ink = mix(ink, texture2D(tBrand, mix(uBrand.xy, uBrand.zw, bc)).r * 0.8, bin);
   float n = mNoise(p * 0.045) * 0.6 + mNoise(p * 0.21) * 0.4, grain = mNoise(p * 2.6);
   // Old cuts healed into thin pale lines
   float cutv = 0.0;
@@ -311,7 +326,7 @@ void surfacePrint(inout vec3 c) {
   c = mix(vec3(0.050, 0.026, 0.0145), vec3(0.150, 0.082, 0.045), ring * 0.55 + fibre * 0.45) * (0.72 + 0.5 * tone);
   c *= (1.0 - 0.55 * pore) * (1.0 - 0.7 * clamp((0.35 - seam) / max(f, 0.05) + 0.5, 0.0, 1.0));
   float stain = mNoise(p * 0.012) * 0.6 + mNoise(p * 0.05) * 0.4;
-  c *= 0.88 + 0.24 * stain;
+  c *= 0.74 + 0.22 * stain;
   matRough = clamp(0.40 + 0.22 * fibre + 0.16 * stain + 0.2 * pore, 0.2, 1.0);
 }
 `;

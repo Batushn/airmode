@@ -75,8 +75,10 @@ struct RpmFilter {
 }
 
 impl RpmFilter {
-    fn configure(&mut self, q: &Params, dt: f32) {
+    /// `rate` is what the gyro shows at the moment, new notches start with it.
+    fn configure(&mut self, q: &Params, dt: f32, rate: [f32; 3]) {
         let old = self.harmonics;
+        let old_weights = self.weights;
         self.harmonics = clampf(q[p::FC_RPM_HARMONICS], 0.0, HARMONICS_MAX as f32) as usize;
         self.max_hz = 0.48 / dt;
         self.min_hz = clampf(q[p::FC_RPM_MIN_HZ], 1.0, self.max_hz);
@@ -85,10 +87,13 @@ impl RpmFilter {
         self.dt = dt;
         self.weights = [p::FC_RPM_WEIGHT1, p::FC_RPM_WEIGHT2, p::FC_RPM_WEIGHT3].map(|i| clampf(q[i] / 100.0, 0.0, 1.0));
         self.updates_per_loop = ((MOTORS * self.harmonics) as f32 / (RPM_UPDATE_TIME_S / dt)).ceil() as usize;
-        for h in old..self.harmonics {
+        for h in 0..self.harmonics {
+            if h < old && old_weights[h] > 0.0 {
+                continue;
+            }
             for n in &mut self.notch[h] {
                 // weight 0 until the first telemetry value arrives
-                *n = RpmNotch::default();
+                *n = RpmNotch::settled(rate);
                 n.set(clampf(self.min_hz * (h + 1) as f32, self.min_hz, self.max_hz), dt, self.q, 0.0);
             }
         }
@@ -205,7 +210,7 @@ impl Gyro {
             self.sample = [0.0; 3];
             self.sample_count = 0;
         }
-        self.rpm.configure(q, dt);
+        self.rpm.configure(q, dt, self.filtered);
         self.motor_k = pt1_gain(q[p::FC_RPM_LPF_HZ].max(1.0), dt);
         configure_notch(&mut self.notch1, q[p::FC_GYRO_NOTCH1_HZ], q[p::FC_GYRO_NOTCH1_CUTOFF], dt);
         configure_notch(&mut self.notch2, q[p::FC_GYRO_NOTCH2_HZ], q[p::FC_GYRO_NOTCH2_CUTOFF], dt);
@@ -218,6 +223,7 @@ impl Gyro {
             q[p::FC_DYN_NOTCH_MIN],
             q[p::FC_DYN_NOTCH_MAX],
             (1.0 / dt).round(),
+            self.filtered,
         );
         self.imu_lpf.configure(LpfKind::Pt1, IMU_LOWPASS_HZ, dt);
         // automatic yaw spin recovery: 25 % or at least 200 deg/s above what the rates allow

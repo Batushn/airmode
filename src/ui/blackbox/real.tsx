@@ -109,6 +109,7 @@ function RealLog({ a }: { a: Entry }) {
         <header class="bb-tools"><h2 class="t-head">{t(L('3. Make the simulated quad match', '3. Simülatördeki drone’u eşle'))}</h2><span class="bb-grow" />
           {rest.length > 1 && <Button size="s" variant="primary" icon="check" onClick={() => void use(rest, t(L('Physical numbers', 'Fiziksel değerler')))}>{t(L('Apply all', 'Hepsini uygula'))}</Button>}</header>
         {!result ? <p class="t-muted">{t(L('After the flight the measured differences stand here: motor speed per volt, thrust, inertia, battery sag, noise.', 'Uçuştan sonra ölçülen farklar burada durur: volt başına devir, itki, atalet, pil çökmesi, gürültü.'))}</p>
+          : !result.measured ? <p class="t-muted">{t(L('This log has neither motor nor battery values, so nothing physical can be measured. Switch them on in the Blackbox tab of Betaflight.', 'Bu logda motor ve pil verisi yok, fiziksel bir şey ölçülemiyor. Betaflight’ın Blackbox sekmesinde bunları aç.'))}</p>
           : !result.list.length ? <p><span class="bb-done"><Icon name="check" size={1} />{t(L('Nothing differs by more than 5 percent.', 'Yüzde 5’ten fazla fark yok.'))}</span></p>
             : <><p class="t-muted">{t(L('The measured numbers differ by {a} on average. With all of these changes {b} would be left.', 'Ölçülen değerler ortalama {a} farklı. Bütün bu değişikliklerle {b} kalır.'), { a: percent(result.before), b: percent(result.after, 1) })}</p><ul>{result.list.map((c) => (
               <li key={c.key}>

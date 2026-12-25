@@ -20,6 +20,7 @@ export interface Surfaces {
 const N = 512;
 const WEAR_M = 2.4;
 
+const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 /** Tileable value noise, bilinear with smoothstep, added to `out`. */
 function octave(out: Float32Array, fx: number, fy: number, amp: number, r: () => number): void {
   const g = Float32Array.from({ length: fx * fy }, () => r());
@@ -39,8 +40,10 @@ function equalize(a: Float32Array): Uint8Array {
   const bins = 4096, h = new Uint32Array(bins), k = (bins - 1) / (hi - lo || 1);
   for (const v of a) h[Math.floor((v - lo) * k)]++;
   let sum = 0;
-  const cdf = Float32Array.from(h, (c) => (sum += c) / a.length);
-  return Uint8Array.from(a, (v) => cdf[Math.floor((v - lo) * k)] * 255);
+  const rank = new Uint8Array(bins), out = new Uint8Array(a.length);
+  for (let i = 0; i < bins; i++) { sum += h[i]; rank[i] = (sum / a.length) * 255; }
+  for (let i = 0; i < a.length; i++) out[i] = rank[Math.floor((a[i] - lo) * k)];
+  return out;
 }
 
 function wearTextures(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
@@ -55,10 +58,15 @@ function wearTextures(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
   const c = [chip, fine, run, cloud].map(equalize);
   const px = new Uint8Array(N * N * 4), nm = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) for (let k = 0; k < 4; k++) px[i * 4 + k] = c[k][i];
-  const H = (x: number, y: number) => { const i = ((y + N) % N) * N + ((x + N) % N); return c[3][i] * 0.012 + c[1][i] * 0.0042 + Math.max(0, 70 - c[0][i]) * 0.012; };
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = H(x - 1, y) - H(x + 1, y), dy = H(x, y - 1) - H(x, y + 1), l = 1 / Math.hypot(dx, dy, 1), o = (y * N + x) * 4;
-    nm[o] = (dx * l * 0.5 + 0.5) * 255; nm[o + 1] = (dy * l * 0.5 + 0.5) * 255; nm[o + 2] = (l * 0.5 + 0.5) * 255; nm[o + 3] = 255;
+  // The shader uses these pits where there is rust; paint is smooth sheet metal
+  const hgt = new Float32Array(N * N);
+  for (let i = 0; i < hgt.length; i++) hgt[i] = clamp01((200 - c[0][i]) / 90) * (c[1][i] / 255 - 0.4) * 2.24 + c[3][i] * 0.0011;
+  for (let y = 0; y < N; y++) {
+    const up = ((y + N - 1) % N) * N, dn = ((y + 1) % N) * N, at = y * N;
+    for (let x = 0; x < N; x++) {
+      const dx = hgt[at + ((x + N - 1) % N)] - hgt[at + ((x + 1) % N)], dy = hgt[up + x] - hgt[dn + x], l = 0.5 / Math.sqrt(dx * dx + dy * dy + 1), o = (at + x) * 4;
+      nm[o] = (dx * l + 0.5) * 255; nm[o + 1] = (dy * l + 0.5) * 255; nm[o + 2] = (l + 0.5) * 255; nm[o + 3] = 255;
+    }
   }
   const make = (d: Uint8Array) => {
     const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -89,17 +97,17 @@ const WEAR_GLSL = /* glsl */ `
 	float iWear = vColor.a;
 	vec3 iUp = transformNormalByInverseViewMatrix( normalize( vNormal ), viewMatrix );
 	// Flakes: small pattern inside large patches. Runs of rust go down from every flake on upright faces.
-	float iChip = iw1.r * 0.62 + iw2.r * 0.38;
-	float iEdge = iWear * 1.08 - iChip;
+	float iChip = iw1.r * 0.7 + iw2.r * 0.3;
+	float iEdge = 1.06 * pow( iWear, 1.9 ) * mix( 0.25 + 1.5 * iw2.a, 1.0, iWear * iWear ) - iChip;
 	float iRust = smoothstep( -0.025, 0.05, iEdge );
-	float iHalo = smoothstep( -0.22, 0.0, iEdge ) * ( 1.0 - iRust );
-	vec3 iPaint = pow( vColor.rgb, vec3( 2.2 ) );
+	float iHalo = smoothstep( -0.16, 0.0, iEdge ) * ( 1.0 - iRust );
+	vec3 iPaint = pow( vColor.rgb, vec3( 2.2 ) ) * 0.88;
 	float iPl = dot( iPaint, vec3( 0.3, 0.6, 0.1 ) );
-	iPaint = mix( iPaint, vec3( iPl ), 0.12 + 0.16 * iWear ) * ( 0.80 + 0.34 * iw2.a );
-	iPaint = mix( iPaint, iPaint * vec3( 0.52, 0.44, 0.38 ) + vec3( 0.010, 0.005, 0.002 ), clamp( iHalo * 0.85 + iw1.b * iw2.b * iWear * 1.5 * ( 1.0 - abs( iUp.y ) ), 0.0, 0.85 ) );
+	iPaint = mix( iPaint, vec3( iPl ), 0.06 + 0.24 * iWear ) * ( 0.80 + 0.34 * iw2.a );
+	iPaint = mix( iPaint, iPaint * vec3( 0.52, 0.44, 0.38 ) + vec3( 0.010, 0.005, 0.002 ), clamp( iHalo * WEAR_HALO + iw1.b * iw2.b * iWear * 1.5 * ( 1.0 - abs( iUp.y ) ), 0.0, 0.85 ) );
 	iPaint *= 1.0 - 0.22 * iw1.g * iw2.g;
-	vec3 iOxide = mix( vec3( 0.058, 0.026, 0.015 ), vec3( 0.215, 0.092, 0.036 ), iw1.g * 0.65 + iw2.a * 0.35 );
-	iOxide = mix( iOxide, vec3( 0.30, 0.15, 0.07 ), smoothstep( 0.72, 1.0, iw1.b ) * 0.45 );
+	vec3 iOxide = mix( vec3( 0.050, 0.021, 0.012 ), vec3( 0.165, 0.066, 0.026 ), iw1.g * 0.65 + iw2.a * 0.35 );
+	iOxide = mix( iOxide, vec3( 0.21, 0.098, 0.045 ), smoothstep( 0.72, 1.0, iw1.b ) * 0.4 );
 	vec3 iCol = mix( iPaint, iOxide, iRust * WEAR_RUST );
 	// Dust settles on whatever faces the sky
 	float iDust = smoothstep( 0.55, 0.95, iUp.y ) * ( 0.12 + 0.34 * iw2.g ) * ( 0.35 + iWear );
@@ -125,7 +133,8 @@ function wearMaterial(patch: Patch, t: ReturnType<typeof wearTextures>, o: { rou
   m.normalScale.setScalar(o.normal);
   extend(m, `wear${o.rust}|${o.rustRough}|${o.rib ? 1 : 0}`, (s) => (o.rib ? rib(s) : s)
     .replace('#include <map_fragment>', '')
-    .replace('#include <color_fragment>', WEAR_GLSL.replace('WEAR_RUST', o.rust.toFixed(2)))
+    .replace('#include <color_fragment>', WEAR_GLSL.replace('WEAR_RUST', o.rust.toFixed(2)).replace('WEAR_HALO', (0.2 + 0.65 * o.rust).toFixed(2)))
+    .replace('#include <normal_fragment_maps>', `vec2 iNs = normalScale * iRust;\n#define normalScale iNs\n#include <normal_fragment_maps>\n#undef normalScale`)
     .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp( mix( roughness * ( 0.78 + 0.5 * iw1.g * iw2.a ) + iHalo * 0.15, ${o.rustRough.toFixed(2)}, iRust ) + iDust * 0.3, 0.05, 1.0 );`)
     .replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * ( 1.0 - iRust * ${o.rust.toFixed(2)} ) * ( 1.0 - iDust );`));
   return patch(m, { triplanar: false, vertexColors: true });
@@ -156,8 +165,8 @@ export function surfaces(ctx: PrefabContext): Surfaces {
   const overlay = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const;
   const netTex = () => {
     const n = 128, cv = document.createElement('canvas'), g = (cv.width = cv.height = n, cv.getContext('2d')!), f = field(7, 16);
-    g.fillStyle = 'rgba(120,160,110,0.62)'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < n; i += 4) { g.fillStyle = `rgba(150,190,138,${0.4 + 0.4 * f(i / n, 0.3)})`; g.fillRect(i, 0, 2, n); g.fillRect(0, i, n, 2); }
+    g.fillStyle = 'rgba(66,92,66,0.55)'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < n; i += 4) { g.fillStyle = `rgba(92,122,88,${0.45 + 0.4 * f(i / n, 0.3)})`; g.fillRect(i, 0, 2, n); g.fillRect(0, i, n, 2); }
     return cv;
   };
   const lamps = new Map<string, THREE.Material>();

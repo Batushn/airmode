@@ -75,8 +75,10 @@ export function BlackboxView() {
     let alive = true;
     void (async () => {
       await loadIndex();
+      const known = new Set(entries.peek().map((x) => x.log.id));
       const e = await capture(60).catch((x) => { console.error('blackbox: no log from the simulator', x); return null; });
-      if (alive && e && (aId.peek() === null || e.log.id === entries.peek().at(-1)?.log.id && !entries.peek().some((x) => x.log.id === aId.peek() && x.log.source === 'csv'))) select(e.log.id);
+      // A new flight comes up by itself, unless a log of a real quad is being worked on.
+      if (alive && e && (aId.peek() === null || (!known.has(e.log.id) && entry(aId.peek())?.log.source !== 'csv'))) select(e.log.id);
       if (alive) setReady(true);
     })();
     return () => { alive = false; };

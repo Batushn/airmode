@@ -138,29 +138,44 @@ export function pathPoints(p: PathSpec, ground: GroundFn = flat): { points: Vec3
 }
 export function makeTrack(p: PathSpec, ground?: GroundFn): Track { const r = pathPoints(p, ground); return new Track(r.points, r.closed); }
 
-/** Control points through openings: straight before and after each one. */
+/** One steady bend from a point and a direction to another one: like an arc when an arc fits, without the two kinks of a spline through helper points. */
+function bend(a: Vec3, u: Vec3, b: Vec3, w: Vec3, out: Vec3[]): void {
+  const c: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...c) || 1e-3, n = Math.round(l / 2.2);
+  const reach = (d: Vec3): number => { const k = clamp((d[0] * c[0] + d[1] * c[1] + d[2] * c[2]) / l, -1, 1); return l * Math.min(2, 2 / (1 + k)); }, m0 = reach(u), m1 = reach(w);
+  for (let i = 1; i < n; i++) {
+    const t = i / n, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = 1 - h0, g0 = t3 - 2 * t2 + t, g1 = t3 - t2;
+    const q: Vec3 = [0, 0, 0];
+    for (let k = 0; k < 3; k++) q[k] = h0 * a[k] + h1 * b[k] + g0 * m0 * u[k] + g1 * m1 * w[k];
+    q[1] = Math.max(0.5, q[1]);
+    out.push(q);
+  }
+}
+
+/** Points of a line through openings: straight through each one, one steady bend between them. */
 export function gateLine(gates: GateSpec[], laps: number, from?: Vec3): Vec3[] {
-  const pts: Vec3[] = [];
-  if (from) pts.push(from);
-  const all: GateSpec[] = [];
+  const pts: Vec3[] = [], all: GateSpec[] = [];
   for (let l = 0; l < laps; l++) all.push(...gates);
   if (laps > 1) all.push(gates[0]);
+  const dir = (g: GateSpec): Vec3 => { const [hx, hz] = headingDir(g.heading), p = ((g.pitch ?? 0) * Math.PI) / 180; return [hx * Math.cos(p), Math.sin(p), hz * Math.cos(p)]; };
+  /** Straight way before and after an opening, m. */
+  const run = 0.9, along = (g: GateSpec, d: Vec3, m: number): Vec3 => [g.at[0] + d[0] * m, Math.max(0.5, g.at[1] + d[1] * m), g.at[2] + d[2] * m];
+  let at: Vec3 | undefined, heading: Vec3 | undefined;
+  if (from && all.length) { at = from; const b = along(all[0], dir(all[0]), -run), l = Math.hypot(b[0] - from[0], b[1] - from[1], b[2] - from[2]) || 1; heading = [(b[0] - from[0]) / l, (b[1] - from[1]) / l, (b[2] - from[2]) / l]; pts.push(from); }
   all.forEach((g, i) => {
-    const [hx, hz] = headingDir(g.heading), p = ((g.pitch ?? 0) * Math.PI) / 180, c = Math.cos(p), s = Math.sin(p);
-    const prev = pts[pts.length - 1], d = prev ? Math.hypot(prev[0] - g.at[0], prev[1] - g.at[1], prev[2] - g.at[2]) : 9;
-    const next = all[i + 1], e = next ? Math.hypot(next.at[0] - g.at[0], next.at[1] - g.at[1], next.at[2] - g.at[2]) : 9;
-    const a = Math.min(5, d * 0.3), b = Math.min(5, e * 0.3);
-    const turned = i > 0 && c > 0.5 && d < 12 && Math.abs(wrap180(all[i - 1].heading - g.heading)) > 120;
-    if (a > 0.9 && !turned) pts.push([g.at[0] - hx * c * a, Math.max(0.5, g.at[1] - s * a), g.at[2] - hz * c * a]);
+    const d = dir(g), next = all[i + 1], e = next ? Math.hypot(next.at[0] - g.at[0], next.at[1] - g.at[1], next.at[2] - g.at[2]) : Infinity;
+    if (at && heading) { const b = along(g, d, -run); bend(at, heading, b, d, pts); pts.push(b); }
     pts.push(g.at);
     // Back through the same plane: a teardrop behind the opening
-    if (next && c > 0.5 && e < 12 && Math.abs(wrap180(next.heading - g.heading)) > 120) {
-      const k = Math.max(0.35, Math.min(1, g.size[0] / 2)), side = i % 2 ? -1 : 1, rx = -hz * side, rz = hx * side, y = (u: number): number => Math.max(0.6, g.at[1] + (next.at[1] - g.at[1]) * u);
+    if (next && Math.abs(d[1]) < 0.86 && e < 12 && Math.abs(wrap180(next.heading - g.heading)) > 120) {
+      const [hx, hz] = headingDir(g.heading), k = Math.max(0.35, Math.min(1, g.size[0] / 2)), side = i % 2 ? -1 : 1, rx = -hz * side, rz = hx * side, y = (u: number): number => Math.max(0.6, g.at[1] + (next.at[1] - g.at[1]) * u);
       const put = (f: number, r: number, u: number): void => { pts.push([g.at[0] + hx * f * k + rx * r * k, y(u), g.at[2] + hz * f * k + rz * r * k]); };
       put(3, -0.1, 0.02); put(6.5, -2, 0.25); put(9.6, 0, 0.5); put(6.5, 2, 0.8); put(3, 0.1, 1);
+      at = heading = undefined;
       return;
     }
-    if (b > 0.9) pts.push([g.at[0] + hx * c * b, Math.max(0.5, g.at[1] + s * b), g.at[2] + hz * c * b]);
+    at = along(g, d, run); heading = d;
+    pts.push(at);
   });
+  if (at && heading) pts.push(along(all[all.length - 1], heading, 5));
   return pts;
 }

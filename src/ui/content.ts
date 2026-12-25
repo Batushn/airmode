@@ -51,6 +51,7 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     const full: SessionRequest = { ...req, map };
     hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };
     await app.start(full);
+    if (req.autopilot) return; // a demonstration is nothing to continue
     lastSession.value = { map: map.id, course: req.course, mode: req.mode };
     try { localStorage.setItem(LAST, JSON.stringify(lastSession.value)); } catch { /* private window: forgotten after this visit */ }
   } catch (e) {

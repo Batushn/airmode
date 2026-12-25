@@ -102,9 +102,38 @@ export function palmBark(): Promise<SpriteSource> {
 // ───────────────────────────── Targets
 
 /** Colour (sRGB, alpha) and data (normal and one free channel) with mipmaps. The textures exist at once and are filled by the bake. */
+const covers = new WeakMap<THREE.WebGLRenderTarget, THREE.IUniform<Float32Array>>();
+/** Per mip level the factor that brings alpha back to the threshold of the cut-out. Filled in after the bake. */
+export const coverage = (t: THREE.WebGLRenderTarget): THREE.IUniform<Float32Array> => covers.get(t)!;
+export const CUT = 0.42;
+/** Needles melt into a closed plate in small mipmaps. Reads the levels back and finds the threshold that lets as many texels through as the plant really covers. */
+function measure(r: THREE.WebGLRenderer, t: THREE.WebGLRenderTarget, area: [number, number, number, number], from: number): void {
+  const gl = r.getContext() as WebGL2RenderingContext;
+  const texture = (r.properties.get(t.textures[0]!) as { __webglTexture?: WebGLTexture }).__webglTexture, cover = coverage(t).value;
+  if (!texture) return;
+  const fb = gl.createFramebuffer();
+  r.state.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  let share = 0;
+  for (let l = from; l < cover.length; l++) {
+    const w = area[2] >> l, h = area[3] >> l;
+    if (Math.min(w, h) < 8) { cover[l] = l ? cover[l - 1]! : 1; continue; }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, l);
+    const px = new Uint8Array(w * h * 4), bins = new Uint32Array(256);
+    gl.readPixels(area[0] >> l, area[1] >> l, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    for (let i = 3; i < px.length; i += 4) bins[px[i]!]!++;
+    if (l === from) { for (let i = 0; i < 256; i++) share += (bins[i]! * i) / 255; share /= w * h; }
+    let left = share * w * h, i = 255;
+    for (; i > 25 && left > 0; i--) left -= bins[i]!;
+    cover[l] = Math.min(2.2, Math.max(0.55, (CUT * 255) / i));
+  }
+  r.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fb);
+}
+
 export function atlasTarget(w: number, h: number, wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping): THREE.WebGLRenderTarget {
   const t = new THREE.WebGLRenderTarget(w, h, { count: 2, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy, wrapS: wrap, wrapT: wrap });
   t.textures[0]!.colorSpace = THREE.SRGBColorSpace;
+  covers.set(t, { value: new Float32Array(8).fill(1) });
   return t;
 }
 function rawTarget(w: number, h: number): THREE.WebGLRenderTarget {
@@ -122,7 +151,9 @@ let resolveMaterial: THREE.ShaderMaterial | null = null;
  * Draws at `over` times the resolution, then shrinks into `out`. Colours of covered texels are spread into the empty ones, so that neither
  * filtering nor mipmaps ever show the background around a leaf. `area` limits the result to a part of `out`.
  */
-export function drawAtlas(r: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, over: number, draw: (raw: THREE.WebGLRenderTarget) => void, area: [x: number, y: number, w: number, h: number] = [0, 0, out.width, out.height]): void {
+export function drawAtlas(r: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, over: number, draw: (raw: THREE.WebGLRenderTarget) => void, area?: [x: number, y: number, w: number, h: number]): void {
+  const whole = !area;
+  area ??= [0, 0, out.width, out.height];
   const raw = rawTarget(area[2] * over, area[3] * over);
   r.setRenderTarget(raw);
   r.setClearColor(0x000000, 0);
@@ -155,5 +186,6 @@ export function drawAtlas(r: THREE.WebGLRenderer, out: THREE.WebGLRenderTarget, 
   r.render(quad, flatCamera);
   // mipmaps are made when three.js leaves the target
   r.setRenderTarget(null);
+  measure(r, out, area, whole ? 1 : 0);
   raw.dispose();
 }

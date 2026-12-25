@@ -10,6 +10,9 @@ export interface WorldPrefabContext extends PrefabContext {
   preload(items: { def: PrefabDef; params: PrefabParams }[], onProgress?: (done: number, total: number) => void): Promise<void>;
   /** For modules that keep materials or textures of their own: called when the world of this context is disposed. */
   onDispose(free: () => void): void;
+  /** Called while a map is edited, with every material that is still in use: colour pickers leave hundreds of unused ones behind. */
+  onTrim(trim: (used: ReadonlySet<THREE.Material>) => void): void;
+  trim(used: ReadonlySet<THREE.Material>): void;
   dispose(): void;
 }
 
@@ -34,6 +37,7 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
   const models = new Map<ModelId, ContextModel>();
   const { materials, assets } = engine;
   const free: (() => void)[] = [];
+  const trims: ((used: ReadonlySet<THREE.Material>) => void)[] = [];
 
   const standIn = (id: ModelId): ContextModel => {
     const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -64,7 +68,9 @@ export function createPrefabContext(engine: Engine): WorldPrefabContext {
     },
     rng,
     onDispose: (f) => { free.push(f); },
-    dispose() { for (const f of free.splice(0)) f(); models.clear(); },
+    onTrim: (f) => { trims.push(f); },
+    trim(used) { for (const f of trims) f(used); },
+    dispose() { trims.length = 0; for (const f of free.splice(0)) f(); models.clear(); },
     async preload(items, onProgress) {
       const wantedModels = new Set<ModelId>();
       const wantedTextures = new Set<TextureId>();

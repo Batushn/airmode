@@ -162,8 +162,9 @@ impl<'a> Tracer<'a> {
         c.map(|v| v.max(0.0))
     }
 
-    fn trace(&self, o: Vec3, d: Vec3) -> Option<Surface> {
-        let mut t = FAR;
+    /// First surface within `max`.
+    pub fn trace(&self, o: Vec3, d: Vec3, max: f64) -> Option<Surface> {
+        let mut t = max;
         let mut hit = None;
         if let Some(h) = self.world.ground.as_ref().and_then(|g| g.raycast(o, d, t)) {
             t = h.t;
@@ -183,7 +184,7 @@ impl<'a> Tracer<'a> {
     pub fn walk(&self, mut o: Vec3, d: Vec3, rng: &mut Rng) -> Option<Surface> {
         let mut done = 0.0;
         for _ in 0..16 {
-            let mut s = self.trace(o, d)?;
+            let mut s = self.trace(o, d, FAR)?;
             s.t += done;
             let k = transmission(s.material);
             if k == 0.0 || rng.f64() >= k {

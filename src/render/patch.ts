@@ -256,7 +256,12 @@ ${FOG_GLSL}
     #endif
     // Large scale unevenness: no real wall or meadow has the same value everywhere.
     vec2 nq = vp.xz + vp.y * vec2(0.37, 0.81);
-    vec4 n1 = texture(amNoise, nq / 27.0), n2 = texture(amNoise, nq / 5.3);
+    vec2 nr = mat2(0.79864, 0.60182, -0.60182, 0.79864) * nq;
+    vec4 n1 = texture(amNoise, nq / 27.0), n2 = texture(amNoise, nr / 5.3);
+    #if AM_QUALITY > 0
+      // A second, turned layer of another size: seen from above, one layer alone shows its grid.
+      n1 = clamp((n1 + texture(amNoise, nr / 71.0) - 1.0) * 0.75 + 0.5, 0.0, 1.0);
+    #endif
     float blot = n1.r * 0.6 + n2.g * 0.4;
     #ifdef AM_OVERLAY
       float m = clamp((n1.g * 0.7 + n2.r * 0.5 - 1.0 + amMatB.y * 1.15) * 3.0 + (0.5 - a.a) * 0.9 + (0.75 - amArmV.r) * 0.8 + vAmWear.x, 0.0, 1.0) * step(0.001, amMatB.y);
@@ -456,6 +461,13 @@ export function patchShader(shader: { vertexShader: string; fragmentShader: stri
     p = replace(p, '#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * amArmV.g;');
     p = replace(p, '#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * amArmV.b;');
   }
+  // The edge lies in the middle of the ramp: leaves keep their size, and a multisampled picture gets it in steps of coverage.
+  p = replace(p, '#include <alphatest_fragment>', `#if defined(USE_ALPHATEST) && defined(ALPHA_TO_COVERAGE)
+    diffuseColor.a = clamp((diffuseColor.a - alphaTest) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
+    if (diffuseColor.a <= 0.0) discard;
+    #else
+    #include <alphatest_fragment>
+    #endif`);
   if (lit) {
     p = replace(p, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${NORMAL_STAGE}`);
     p = replace(p, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= amExpo.y;');

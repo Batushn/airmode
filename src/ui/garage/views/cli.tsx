@@ -1,0 +1,82 @@
+// The Betaflight CLI in both directions, and the three tuning profiles of a drone.
+import type { ComponentChildren } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import { L, t } from '../../../core/i18n';
+import type { DroneConfig, TuneParams } from '../../../core/types';
+import type { ParamKey } from '../../../sim/gen';
+import { Button, Dialog, Icon, IconButton, SegmentedControl, TextField, toast, Toggle } from '../../kit';
+import { download } from '../../lib/backup';
+import { parseCli, printCli } from '../lib/cli';
+import { isTuneKey } from '../lib/params';
+import { pidsOf, slidersFor } from '../lib/sliders';
+import { edit, hardwareDefault, undo, valueIn } from '../state';
+import { pinned } from './evidence';
+import { copyText } from './share';
+
+export const sameTune = (d: DroneConfig, a: TuneParams, b: TuneParams): boolean => ([...new Set([...Object.keys(a), ...Object.keys(b)])] as ParamKey[]).every((k) => Math.abs((a[k] ?? hardwareDefault(d, k)) - (b[k] ?? hardwareDefault(d, k))) < 1e-6);
+const GAIN = /^fc\.(p|i|d|f|d_max)_(roll|pitch|yaw)$/;
+
+function usePaste(drone: DroneConfig, onDone: () => void): { body: ComponentChildren; run: (() => void) | null } {
+  const [text, setText] = useState(''), [rest, setRest] = useState<boolean | null>(null), r = useMemo(() => (text.trim() ? parseCli(text) : null), [text]), wipe = rest ?? r?.complete ?? false;
+  const next = useMemo(() => {
+    if (!r?.used) return null;
+    // Only slider lines: their gains follow from them.
+    const tune: TuneParams = { ...(wipe ? Object.fromEntries(Object.entries(drone.tune).filter(([k]) => !isTuneKey(k) || k === 'rx.rate_hz' || k === 'rx.latency_ms' || k === 'rx.jitter_ms')) as TuneParams : drone.tune), ...(r.sliders && !Object.keys(r.tune).some((k) => GAIN.test(k)) ? pidsOf(r.sliders) : {}), ...r.tune };
+    for (const k of Object.keys(tune) as ParamKey[]) if (Math.abs(tune[k]! - hardwareDefault(drone, k)) < 1e-9) delete tune[k];
+    const changes = new Set([...Object.keys(tune), ...Object.keys(drone.tune)] as ParamKey[]); let n = 0;
+    for (const k of changes) if (Math.abs((tune[k] ?? hardwareDefault(drone, k)) - valueIn(drone, k)) > 1e-6) n++;
+    return { tune, n };
+  }, [r, wipe, drone]);
+  const run = next && (() => { edit((d) => ({ ...d, tune: next.tune, sliders: r!.sliders })); toast(L(`${next.n} values changed`, `${next.n} değer değişti`), { kind: 'ok', action: { label: L('Undo', 'Geri al'), run: undo } }); onDone(); });
+  return { run, body: (
+    <>
+      <p>{t(L('Copy what your flight controller prints for "diff all" or "dump", and paste it here. Single lines like set p_roll = 45 work too.', 'Uçuş kontrolcünün "diff all" veya "dump" çıktısını kopyalayıp buraya yapıştır. set p_roll = 45 gibi tek satırlar da olur.'))}</p>
+      <textarea class="g-code" rows={8} value={text} onInput={(e) => setText(e.currentTarget.value)} spellcheck={false} placeholder="set p_roll = 45" aria-label={t(L('CLI text', 'CLI metni'))} data-autofocus />
+      {r && (next ? <>
+        <p class="g-read"><b>{t(r.used === 1 ? L('1 setting understood', '1 ayar anlaşıldı') : L('{n} settings understood', '{n} ayar anlaşıldı'), { n: r.used })}</b> {next.n ? t(next.n === 1 ? L('One of your values changes.', 'Bir değerin değişecek.') : L('{n} of your values change.', '{n} değerin değişecek.'), { n: next.n }) : t(L('Your tune already looks like this.', 'Tune\'un zaten böyle.'))}{r.profile ? ` ${t(L('Read from PID profile {a}.', '{a}. PID profilinden okundu.'), { a: r.profile })}` : ''}{r.rateprofile ? ` ${t(L('Read from rate profile {a}.', '{a}. rate profilinden okundu.'), { a: r.rateprofile })}` : ''}</p>
+        <Toggle label={t(L('Set everything it does not mention to the Betaflight default', 'Metinde geçmeyen her şeyi Betaflight varsayılanına döndür'))} hint={t(L('Right for a whole diff or dump, wrong for a few lines.', 'Tam bir diff veya dump için doğru, birkaç satır için yanlış.'))} value={wipe} onChange={setRest} />
+      </> : <p class="g-why"><Icon name="warning" size={0.95} />{t(L('The simulator knows none of these settings.', 'Simülatör bu ayarların hiçbirini tanımıyor.'))}</p>)}
+      {r && r.clamped.length > 0 && <div class="g-lines"><b>{t(L('Moved into the allowed range', 'İzin verilen aralığa çekilen'))}</b><pre>{r.clamped.join('\n')}</pre></div>}
+      {r && r.ignored.length > 0 && <details class="g-lines"><summary>{t(r.ignored.length === 1 ? L('1 line left out', '1 satır atlandı') : L('{n} lines left out', '{n} satır atlandı'), { n: r.ignored.length })}</summary><p class="t-small t-muted">{t(L('Ports, OSD, LEDs and the like have no meaning in the simulator.', 'Portlar, OSD, LED ve benzerlerinin simülatörde karşılığı yok.'))}</p><pre>{r.ignored.join('\n')}</pre></details>}
+    </>
+  ) };
+}
+
+export function CliDialog({ drone, onClose, start = 'paste' }: { drone: DroneConfig; onClose: () => void; start?: 'paste' | 'copy' }) {
+  const [way, setWay] = useState(start), [all, setAll] = useState(false), paste = usePaste(drone, onClose);
+  const text = useMemo(() => printCli((k) => valueIn(drone, k), drone.name, slidersFor((k) => valueIn(drone, k), drone.sliders), all), [drone, all]);
+  return (
+    <Dialog open onClose={onClose} size="m" title={t(L('Betaflight CLI', 'Betaflight CLI'))} actions={way === 'paste'
+      ? <Button variant="primary" disabled={!paste.run} onClick={() => paste.run?.()}>{t(L('Use this tune', 'Bu tune\'u kullan'))}</Button>
+      : <><Button variant="primary" icon="copy" onClick={() => void copyText(text, L('CLI text copied', 'CLI metni kopyalandı'))}>{t(L('Copy text', 'Metni kopyala'))}</Button><Button icon="data" onClick={() => { download(`${drone.name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-tune.txt`, text); toast(L('File saved', 'Dosya kaydedildi'), { kind: 'ok' }); }}>{t(L('Save as file', 'Dosya olarak kaydet'))}</Button></>}>
+      <SegmentedControl hideLabel label={t(L('Direction', 'Yön'))} value={way} onChange={setWay} options={[{ value: 'paste', label: t(L('From your drone', 'Drone\'undan al')) }, { value: 'copy', label: t(L('To your drone', 'Drone\'una ver')) }]} />
+      {way === 'paste' ? paste.body : <>
+        <p>{t(L('Paste this into the CLI of Betaflight, then type save. A real drone needs a careful first hover: the simulator does not know your loose screw.', 'Bunu Betaflight CLI\'ına yapıştır, sonra save yaz. Gerçek drone\'da ilk hover\'ı dikkatli yap: simülatör gevşek vidanı bilmez.'))}</p>
+        <SegmentedControl hideLabel size="s" label={t(L('Content', 'İçerik'))} value={all ? 1 : 0} onChange={(v) => setAll(v === 1)} options={[{ value: 0, label: t(L('Only what differs from the defaults', 'Sadece varsayılandan farklı olanlar')) }, { value: 1, label: t(L('Everything', 'Hepsi')) }]} />
+        <textarea class="g-code" rows={11} readOnly value={text} aria-label={t(L('CLI text', 'CLI metni'))} onFocus={(e) => e.currentTarget.select()} />
+      </>}
+    </Dialog>
+  );
+}
+
+export function ProfilesDialog({ drone, onClose }: { drone: DroneConfig; onClose: () => void }) {
+  const list = drone.profiles ?? [], put = (i: number, p: NonNullable<DroneConfig['profiles']>[number] | null) => edit((d) => { const l = [...(d.profiles ?? [])]; if (p) l[i] = p; else l.splice(i, 1); return { ...d, profiles: l }; }, p ? `profile-${i}` : undefined);
+  const here = () => ({ tune: { ...drone.tune }, ...(drone.sliders ? { sliders: drone.sliders } : {}) });
+  return (
+    <Dialog open onClose={onClose} size="m" title={t(L('Tuning profiles', 'Tune profilleri'))}>
+      <p>{t(L('Up to three tunes travel with this drone, like the profiles of a flight controller. Save one before you experiment.', 'Bu drone üç tune taşıyabilir, uçuş kontrolcüsündeki profiller gibi. Denemeye başlamadan önce birini kaydet.'))}</p>
+      <ul class="g-profiles">
+        {list.map((p, i) => { const on = sameTune(drone, p.tune, drone.tune); return (
+          <li key={i} class={on ? 'on' : ''}>
+            <TextField hideLabel label={t(L('Name of profile {n}', '{n}. profilin adı'), { n: i + 1 })} value={p.name} maxLength={24} onChange={(name) => put(i, { ...p, name })} />
+            {on ? <span class="g-profile-on"><Icon name="check" size={1.05} />{t(L('In use', 'Kullanımda'))}</span> : <>
+              <Button size="s" variant="plate" onClick={() => { edit((d) => ({ ...d, tune: { ...p.tune }, sliders: p.sliders })); toast(L(`${p.name} is loaded`, `${p.name} yüklendi`), { action: { label: L('Undo', 'Geri al'), run: undo } }); }}>{t(L('Load', 'Yükle'))}</Button>
+              <Button size="s" onClick={() => { put(i, { name: p.name, ...here() }); toast(L(`Saved in ${p.name}`, `${p.name} içine kaydedildi`), { action: { label: L('Undo', 'Geri al'), run: undo } }); }}>{t(L('Overwrite', 'Üzerine yaz'))}</Button>
+              <Button size="s" onClick={() => { pinned.value = { ...drone, tune: p.tune }; onClose(); }}>{t(L('Compare', 'Karşılaştır'))}</Button></>}
+            <IconButton icon="trash" size="s" label={t(L('Delete {n}', '{n} profilini sil'), { n: p.name })} onClick={() => put(i, null)} />
+          </li>); })}
+        {list.length < 3 && <li class="new"><Button icon="plus" block onClick={() => put(list.length, { name: t(L('Tune {n}', 'Tune {n}'), { n: list.length + 1 }), ...here() })}>{t(L('Save the current tune as a profile', 'Şu anki tune\'u profil olarak kaydet'))}</Button></li>}
+      </ul>
+    </Dialog>
+  );
+}

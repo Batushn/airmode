@@ -51,7 +51,7 @@ export interface LessonView {
   next?: () => void; skip?: () => void; demo?: () => void;
 }
 
-export interface FreestyleView { score: number; /** Points of the running combo, not banked yet */ combo: number; multiplier: number; /** 0..1 time left to continue the combo */ hold: number; /** Seconds left in a timed run */ timeLeft?: number }
+export interface FreestyleView { score: number; /** Points of the running combo, not banked yet */ combo: number; multiplier: number; /** 0..1 time left to continue the combo */ hold: number; /** Seconds left in a timed run */ timeLeft?: number; /** Challenges of this run, at most three. */ tasks?: { label: L10n; done: boolean; /** e.g. "2 / 4" */ value?: string }[]; /** The tasks are the challenge of the day. */ daily?: boolean }
 export interface TrickView { id: number; name: L10n; points: number; combo: number }
 
 export interface CrashView {
@@ -86,6 +86,8 @@ export interface ResultView {
   tricks?: { name: L10n; count: number; points: number }[];
   /** Main button "next": following lesson or course. */
   next?: { label: L10n; run: () => void };
+  /** What the coach saw: one to three pieces of advice, most useful first, some with the lesson that trains it. May arrive a moment after the result. */
+  advice?: { text: L10n; lesson?: string }[];
   /** Offers "Save replay". Resolves when it is stored. */
   save?: () => Promise<void>;
   /** Watch what was just flown. */
@@ -133,10 +135,11 @@ export const hud = {
 /** True while the sticks belong to the drone: menus over the game take the navigation back. */
 export const flying = computed(() => !hud.loading.value && !hud.result.value && !hud.photo.value && !hud.lostController.value);
 
-const coarse = signal(false);
-if (typeof matchMedia === 'function') { const m = matchMedia('(pointer: coarse)'); coarse.value = m.matches; m.addEventListener('change', () => { coarse.value = m.matches; }); }
+/** The main pointer of this device is a finger. */
+export const touchScreen = signal(false);
+if (typeof matchMedia === 'function') { const m = matchMedia('(pointer: coarse)'); touchScreen.value = m.matches; m.addEventListener('change', () => { touchScreen.value = m.matches; }); }
 /** Thumbs fly, or will fly: a touch screen on which no other device has been used. */
-export const touching = computed(() => hud.source.value === 'touch' || (hud.source.value === 'none' && coarse.value));
+export const touching = computed(() => hud.source.value === 'touch' || (hud.source.value === 'none' && touchScreen.value));
 
 let serial = 0;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

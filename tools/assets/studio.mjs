@@ -34,7 +34,8 @@ export function renderStudio(w, h) {
       const z = dot(d, b.f);
       if (z <= 0.05) continue;
       const u = dot(d, b.u) / z / b.size[0], v = dot(d, b.v) / z / b.size[1];
-      const edge = smooth(1.04, 0.97, Math.abs(u)) * smooth(1.04, 0.97, Math.abs(v));
+      // Wide enough for the gain map of the background to follow.
+      const edge = smooth(1 + 0.05 / b.size[0], 1 - 0.05 / b.size[0], Math.abs(u)) * smooth(1 + 0.05 / b.size[1], 1 - 0.05 / b.size[1], Math.abs(v));
       // Spill of the diffuser on the wall around the box.
       const spill = 0.02 * Math.exp(-3 * Math.max(0, Math.hypot(Math.max(0, Math.abs(u) - 1) * b.size[0], Math.max(0, Math.abs(v) - 1) * b.size[1])) ) * b.power * 0.4;
       const inside = edge * b.power * (b.falloff + (1 - b.falloff) * Math.exp(-1.4 * (u * u + v * v)));

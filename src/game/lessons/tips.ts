@@ -2,7 +2,7 @@
 import type { L10n } from '../../core/types';
 import { L } from '../../core/i18n';
 import type { NearMiss } from '../tricks';
-import { clamp, StickMeter, wrap180, type Flight } from './flight';
+import { StickMeter, type Flight } from './flight';
 import type { FailId, GoalState, ViolationId } from './goals';
 import type { GoalType, TipId } from './types';
 
@@ -130,4 +130,3 @@ export class Tipster {
   }
 }
 export const tipText = (id: TipId): L10n | undefined => TIPS.find((x) => x.id === id)?.text;
-export { clamp, wrap180 };

@@ -24,6 +24,8 @@ interface Shot {
   /** Slow drift around the subject, degrees to each side. */
   sway: number;
   part?: PartKind;
+  /** The drone opens at least this far, for what hides inside. */
+  open?: number;
 }
 const motor = (l: Layout): [number, number, number] => [l.motors[1]![0], l.motorDim.height * 0.55, l.motors[1]![1]];
 const SHOTS: Record<Exclude<ShowroomView, 'hidden'>, Shot> = {
@@ -35,8 +37,12 @@ const SHOTS: Record<Exclude<ShowroomView, 'hidden'>, Shot> = {
   prop: { yaw: 46, pitch: 38, dist: 4.6, at: (l) => [l.motors[1]![0], l.propY, l.motors[1]![1]], size: (l) => l.propRadius, x: 0, y: 0, sway: 8, part: 'prop' },
   battery: { yaw: 122, pitch: 24, dist: 6.4, at: (l) => l.battery_.pos, size: (l) => Math.hypot(...l.battery_.size) / 2, x: 0, y: 0, sway: 9, part: 'battery' },
   camera: { yaw: 24, pitch: 10, dist: 11, at: (l) => l.camera_.pos, size: (l) => l.camera_.size * 0.75, x: 0, y: 0, sway: 9, part: 'camera' },
-  electronics: { yaw: 66, pitch: 17, dist: 6.6, at: (l) => [0, l.board.fcY, 2], size: (l) => l.board.half * 1.25, x: 0, y: 0, sway: 8, part: 'fc' },
+  electronics: { yaw: 58, pitch: 24, dist: 7.6, at: (l) => [0, (l.board.fcY + l.board.escY) / 2, 2], size: (l) => l.board.half * 1.25, x: 0, y: 0, sway: 8, part: 'fc', open: 0.55 },
   top: { yaw: 0, pitch: 84, dist: 4.6, x: 0, y: 0, sway: 0 },
+};
+/** Ducts stand in front of their motors: look over the rim, and at the camera from between the front ducts. */
+const DUCTED: Partial<Record<ShowroomView, Shot>> = {
+  motor: { ...SHOTS.motor, pitch: 50, dist: 12 }, prop: { ...SHOTS.prop, pitch: 50 }, camera: { ...SHOTS.camera, yaw: 5, pitch: 13, dist: 12, sway: 5 },
 };
 const DEG = Math.PI / 180, FOV = 28;
 /** A little brighter than the engine would meter: the bench is the subject, the dark room is not. */
@@ -65,6 +71,8 @@ export class Showroom {
   private readonly cur = { yaw: 34 * DEG, pitch: 13 * DEG, dist: 1, x: 0.3, y: 0, at: new THREE.Vector3() };
   private snap = true;
   private time = 0;
+  /** Seconds since a part was pointed out: it flashes up and then settles, so that the picture stays true to the material. */
+  private lit = 0;
   private readonly stop = new Float32Array(4);
   private readonly whole = new Float32Array([1, 1, 1, 1]);
   private readonly off: (() => void)[] = [];
@@ -144,7 +152,7 @@ export class Showroom {
     const h = this.hand; h.yaw = h.pitch = h.vYaw = h.vPitch = 0; h.zoom = 1; h.idle = 99;
     this.mark();
   }
-  private mark(): void { this.model?.highlight(this.shot.part ?? null); }
+  private mark(): void { this.model?.highlight(this.shot.part ?? null); this.lit = 0; }
 
   /** True while there is something to draw. Behind an opaque menu (`hidden`) the last picture can stay. */
   get active(): boolean { return this.ready && this.view !== 'hidden'; }
@@ -157,19 +165,22 @@ export class Showroom {
     if (!this.active || !s) return;
     this.time += dt;
     this.useLight();
-    const { engine, cur, hand, shot } = this, cam = engine.camera;
+    const { engine, cur, hand } = this, cam = engine.camera, shot = (m?.layout.duct && DUCTED[this.view]) || this.shot;
 
     // Parts
     if (m) {
       const was = this.explode, fell = this.drop;
-      this.explode += (this.explodeTo - this.explode) * mix(dt, 0.14);
-      if (Math.abs(this.explodeTo - this.explode) < 1e-3) this.explode = this.explodeTo;
+      const to = Math.max(this.explodeTo, shot.open ?? 0);
+      this.explode += (to - this.explode) * mix(dt, 0.14);
+      if (Math.abs(to - this.explode) < 1e-3) this.explode = to;
       if (this.explode !== was) m.setExplode(this.explode);
       this.drop = this.drop < 2e-3 ? 0 : this.drop * 2 ** (-dt / 0.055);
       const y = this.foot + m.radius * (0.16 * this.drop + 0.62 * this.explode);
       m.root.position.set(0, y, 0);
       m.setRotors(this.stop, this.whole, dt);
       m.setLeds(this.time, 0, false);
+      this.lit += dt;
+      m.setGlow(0.1 + 0.9 * THREE.MathUtils.smoothstep(this.lit, 0, 0.18) * (1 - THREE.MathUtils.smoothstep(this.lit, 0.45, 1.5)));
       m.root.updateMatrixWorld(true);
       const moving = this.explode !== was || this.drop !== fell;
       if (moving) s.shadow.restart(true); else if (!s.shadow.settled) s.shadow.restart();

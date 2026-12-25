@@ -96,7 +96,7 @@ fn solve(x: f64, m: f64) -> f64 {
 
 /// How deep a rotor is in vortex ring state, 0..1.
 pub fn vrs_intensity(x: f64, m: f64) -> f64 {
-    let d = smoothstep(-0.35, -1.15, x) * (1.0 - smoothstep(-1.55, -2.3, x));
+    let d = smoothstep(-0.35, -1.15, x) * (1.0 - smoothstep(-1.45, -2.1, x));
     d / (1.0 + (m / 0.75).powi(4))
 }
 

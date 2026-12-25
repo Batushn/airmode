@@ -6,6 +6,7 @@ import { FREESTYLE } from './catalog/freestyle';
 import { PRECISION } from './catalog/precision';
 import { CINEMATIC, RACING } from './catalog/racing';
 import { TUNING } from './catalog/tuning';
+import { knownOf, nextOf, statesOf, type LessonState, type Progress } from './order';
 import { starTexts } from './stars';
 import type { Chapter, ChapterId, LessonDef, LessonMeta } from './types';
 
@@ -36,29 +37,9 @@ const byId = new Map(LESSON_DEFS.map((d) => [d.id, d]));
 export const lessonById = (id: string): LessonDef | undefined => byId.get(id);
 export const lessonMeta = (id: string): LessonMeta | undefined => LESSONS.find((l) => l.id === id);
 
-type Progress = Record<string, { stars: number } | undefined>;
-/** done, next (the suggestion), open, or early: possible at any time, but other lessons make it easier. Nothing is ever locked. */
-export type LessonState = 'done' | 'next' | 'open' | 'early';
-/** Flying a later lesson with two stars counts as proof for everything it builds on. */
-export function knownLessons(p: Progress): Set<string> {
-  const known = new Set<string>();
-  const add = (id: string): void => { if (known.has(id)) return; known.add(id); for (const a of byId.get(id)?.after ?? []) add(a); };
-  for (const l of LESSONS) { const s = p[l.id]?.stars ?? 0; if (s >= 2) add(l.id); else if (s >= 1) known.add(l.id); }
-  return known;
-}
-export function lessonStates(p: Progress): Record<string, LessonState> {
-  const known = knownLessons(p), next = nextLesson(p)?.id, out: Record<string, LessonState> = {};
-  for (const l of LESSONS) out[l.id] = (p[l.id]?.stars ?? 0) > 0 ? 'done' : l.id === next ? 'next' : l.after.every((a) => known.has(a)) ? 'open' : 'early';
-  return out;
-}
-/** The next lesson worth flying: first one that is neither flown nor proven, whose requirements are met. After that, the ones with missing stars. */
-export function nextLesson(p: Progress, after?: string): LessonMeta | undefined {
-  const known = knownLessons(p), from = after ? LESSONS.findIndex((l) => l.id === after) + 1 : 0, order = [...LESSONS.slice(from), ...LESSONS.slice(0, from)];
-  return order.find((l) => !known.has(l.id) && l.after.every((a) => known.has(a))) ?? order.find((l) => !known.has(l.id)) ?? order.filter((l) => (p[l.id]?.stars ?? 0) < 3).sort((a, b) => (p[a.id]?.stars ?? 0) - (p[b.id]?.stars ?? 0))[0];
-}
-export type Experience = 'new' | 'angle' | 'acro' | 'expert';
-/** Where to start for a pilot who already flies: asked once, blocks nothing. */
-export const startingPoint = (e: Experience): string => ({ new: 'first-arm', angle: 'hover-acro', acro: 'coordinated-turn', expert: 'power-loop' })[e];
-
+export const knownLessons = (p: Progress): Set<string> => knownOf(LESSONS, p);
+export const lessonStates = (p: Progress): Record<string, LessonState> => statesOf(LESSONS, p);
+export const nextLesson = (p: Progress, after?: string): LessonMeta | undefined => nextOf(LESSONS, p, after);
 export type { Chapter, ChapterId, LessonDef, LessonMeta } from './types';
+export { startingPoint, type Experience, type LessonState } from './order';
 export { lessonHud, LessonRunner, type LessonHost, type LessonHud, type LessonPhase, type LessonResult } from './engine';

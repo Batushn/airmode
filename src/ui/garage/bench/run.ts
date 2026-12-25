@@ -14,12 +14,14 @@ export interface StepResult {
   target: number;
   /** Percent above the target after the stick went in, and behind zero after it was let go. */
   overshoot: number; bounce: number;
-  /** ms from the stick to half of the target, and from 10 % to 90 % of it. */
+  /** ms the drone is behind the stick at half of the way, and from 10 % to 90 % of the target. */
   delay: number; rise: number;
   /** ms until the gyro stays within 7 % of the target. NaN when it never does. */
   settle: number;
   /** Slow oscillation while the rate is held, percent of the target, RMS. */
   wobble: number;
+  /** Swings back and forth after the stop that are larger than 3 % of the target. One is a bounce, more is ringing. */
+  swings: number;
   /** Motors at their limit during the move, 0..1. */
   saturation: number;
 }
@@ -40,7 +42,8 @@ export interface BenchResult { steps: Record<Axis, StepResult>; punch: PunchResu
 export interface Programme { target: Record<Axis, number>; noiseThrottle: number }
 
 const DT = 0.004;
-const HOLD = 0.26, REST = 0.3;
+/** The stick goes in, stays and comes back. A quick thumb needs about 60 ms for the way: an instant jump would only test how the motors saturate. */
+const HOLD = 0.28, REST = 0.28, FLICK = 0.06;
 /** Rotation in the pictures of punch and drop, ms. */
 export const PUNCH_MS = 700, WASH_MS = 800;
 
@@ -118,9 +121,10 @@ export function runBench(sim: ISim, params: Float32Array, prog: Programme): Benc
   for (const a of AXES) {
     const x = prog.target[a] / RATE;
     begin[a] = now();
-    stick(a, x); go(HOLD); stick(a, 0); go(REST);
+    const move = (from: number, to: number, s: number) => { for (let t = DT; t <= FLICK + 1e-6; t += DT) { const u = Math.min(1, t / FLICK); stick(a, from + (to - from) * u * u * (3 - 2 * u)); go(DT); } go(s - FLICK); };
+    move(0, x, HOLD); move(x, 0, REST);
     // back to level for the next axis
-    stick(a, -x); go(HOLD); stick(a, 0); go(0.2);
+    move(0, -x, HOLD); move(-x, 0, 0.2);
   }
   const tPunch = now();
   stick('throttle', 1); go(0.45); stick('throttle', 0); go(0.27);
@@ -138,6 +142,17 @@ const MOTORS = [LOG.m0, LOG.m1, LOG.m2, LOG.m3];
 /** Mean over the last `n` samples: takes motor noise off the picture without moving edges by more than a millisecond. */
 function smooth(x: Float32Array, n: number): Float32Array { const out = new Float32Array(x.length), h = n >> 1; for (let i = 0; i < x.length; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - h); j <= Math.min(x.length - 1, i + h); j++) { s += x[j]; c++; } out[i] = s / c; } return out; }
 
+/** Turning points that are at least `th` apart, from `from` to the end. */
+function turns(x: Float32Array, from: number, th: number): number {
+  let n = 0, dir = 0, lo = x[from], hi = lo;
+  for (let i = from; i < x.length; i++) {
+    lo = Math.min(lo, x[i]); hi = Math.max(hi, x[i]);
+    const down = dir >= 0 && x[i] < hi - th, up = dir <= 0 && x[i] > lo + th;
+    if (down || up) { if (dir) n++; dir = up ? 1 : -1; lo = hi = x[i]; }
+  }
+  return n;
+}
+
 function step(tape: Tape, t: number, axis: number, target: number): StepResult {
   const ms = Math.round((HOLD + REST) * 1000), sp = tape.cut(SP[axis], t, ms), raw = tape.cut(GYRO[axis], t, ms), g = smooth(raw, 5);
   const off = Math.round(HOLD * 1000);
@@ -147,7 +162,7 @@ function step(tape: Tape, t: number, axis: number, target: number): StepResult {
   let settle = NaN; for (let i = off - 1; i >= 0; i--) if (Math.abs(g[i] / target - 1) > 0.07) { settle = i + 1 < off - 10 ? i + 1 : NaN; break; }
   let w = 0, m = 0; const a = off - 120; for (let i = a; i < off; i++) m += g[i] / 120; for (let i = a; i < off; i++) w += (g[i] - m) ** 2 / 120;
   let sat = 0; const cmd = MOTORS.map((c) => tape.cut(c, t, 80)); for (let i = 0; i < 80; i++) if (cmd.some((c) => c[i] > 0.985)) sat++;
-  return { sp, gyro: raw, target, overshoot: Math.max(0, (top / target - 1) * 100), bounce: Math.max(0, -low / target * 100), delay: cross(0.5), rise: cross(0.9) - cross(0.1), settle, wobble: Math.sqrt(w) / target * 100, saturation: sat / 80 };
+  return { sp, gyro: raw, target, overshoot: Math.max(0, (top / target - 1) * 100), bounce: Math.max(0, -low / target * 100), delay: cross(0.5) - FLICK * 500, rise: cross(0.9) - cross(0.1), settle, wobble: Math.sqrt(w) / target * 100, swings: turns(g, off, target * 0.03), saturation: sat / 80 };
 }
 
 const bias = (x: Float32Array, n: number) => { let s = 0; for (let i = 0; i < n; i++) s += x[i]; return s / n; };
@@ -165,7 +180,7 @@ function wash(tape: Tape, times: number[]): WashResult {
     for (const x of g) { const f = smooth(x, 7); for (let i = 30; i < WASH_MS; i++) { s += f[i] ** 2; n++; } }
   }
   const rms = Math.sqrt(s / Math.max(1, n));
-  return { gyro: first!, throttle: tape.cut(LOG.throttle, times[0], WASH_MS), rms, score: Math.round(100 / (1 + (rms / 16) ** 1.4)) };
+  return { gyro: first!, throttle: tape.cut(LOG.throttle, times[0], WASH_MS), rms, score: Math.round(100 / (1 + (rms / 34) ** 1.4)) };
 }
 
 const N = 1024;

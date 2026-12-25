@@ -6,7 +6,7 @@ import type { ObjectDef, PrefabParams, Vec3 } from '../../core/types';
 import { ACCENT, getPrefab, type Editor } from '../editor';
 import * as ops from '../ops';
 import type { Overlay } from '../overlay';
-import { GHOST } from '../stage';
+import { GHOST, type Hit } from '../stage';
 import * as X from '../xform';
 import type { Hint, Pointer, Tool } from './tool';
 
@@ -48,7 +48,9 @@ export class PlaceTool implements Tool {
     if (!hit) { ed.stage.setGhost(null); this.spot = null; this.center = null; return; }
     this.center = hit.point; this.normal = hit.normal;
     if (this.brush.peek().on) { ed.stage.setGhost(null); return; }
-    this.spot = this.resolve(hit.point, hit.normal, hit.object === null, ed.pointer);
+    // Alt or "lean along the surface" hang a piece on the wall
+    const on = ed.pointer.alt || ed.prefs.peek().normal ? hit : standBeside(ed, hit, this.yaw, this.scale);
+    this.spot = this.resolve(on.point, on.normal, on.object === null, ed.pointer);
     ed.stage.setGhost(this.spot);
   }
   /** Grid, ground, surface direction and neighbours turn a point into a placement. */
@@ -160,11 +162,25 @@ export class PlaceTool implements Tool {
     if (this.brush.peek().on) return [{ keys: ['Drag'], text: L('paint pieces', 'parçaları boya') }, { keys: ['Wheel'], text: L('brush size', 'fırça boyu') }, { keys: ['Esc'], text: L('done', 'bitir') }];
     return [
       { keys: ['Click'], text: L('place', 'yerleştir') }, { keys: ['Wheel', 'R'], text: L('turn', 'döndür') }, { keys: ['Shift Wheel'], text: L('height', 'yükseklik') },
-      { keys: ['Alt Wheel'], text: L('size', 'boyut') }, { keys: ['Alt'], text: L('no snapping to pieces', 'parçalara yapışma') }, { keys: ['Esc'], text: L('done', 'bitir') },
+      { keys: ['Alt Wheel'], text: L('size', 'boyut') }, { keys: ['Alt'], text: L('place freely', 'serbest yerleştir') }, { keys: ['Esc'], text: L('done', 'bitir') },
     ];
   }
   cursor(): string { return 'crosshair'; }
   get name(): string { const d = getPrefab(this.prefab); return d ? this.ed.text(d.name) : this.prefab; }
+}
+
+/** The ghost was aimed at a wall: it stands beside it on whatever is below, instead of sticking out of the wall. */
+export function standBeside(ed: Editor, hit: Hit, yaw: number, s = 1): Hit {
+  const own = ed.stage.info(GHOST);
+  if (!own || !hit.object || Math.abs(hit.normal.y) > 0.5) return hit;
+  const n = new THREE.Vector3(hit.normal.x, 0, hit.normal.z).normalize();
+  const m = X.obbOf({ pos: [hit.point.x, 0, hit.point.z], rot: [0, yaw, 0], scale: [s, s, s] }, own.bounds);
+  const c = Math.cos((yaw * Math.PI) / 180), k = Math.sin((yaw * Math.PI) / 180);
+  const reach = Math.abs(c * n.x - k * n.z) * m.half[0] + Math.abs(k * n.x + c * n.z) * m.half[2];
+  const out = reach - (m.center[0] - hit.point.x) * n.x - (m.center[2] - hit.point.z) * n.z;
+  const from = hit.point.clone().addScaledVector(n, Math.max(0.02, out));
+  const below = ed.stage.hit(new THREE.Ray(from, new THREE.Vector3(0, -1, 0)));
+  return below ? { ...below, normal: new THREE.Vector3(0, 1, 0) } : hit;
 }
 
 /** Circle that follows the terrain. */

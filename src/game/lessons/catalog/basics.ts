@@ -71,7 +71,7 @@ export const BASICS: LessonDef[] = [
       { id: 'round', title: L('Once around', 'Bir tur'), text: L('West, north, east, south. The same height all the way.', 'Batı, kuzey, doğu, güney. İrtifa hep aynı kalsın.'), sticks: ANIM.strafe,
         goal: { type: 'visit', dwell: 0.8, alt: [1, 3.6], zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.2, h: [0.7, 4.2] })) } },
     ],
-    two: [{ m: 'time', max: 90 }, { m: 'box_error', max: 1.7 }], three: [{ m: 'time', max: 58 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 140 }, { m: 'box_error', max: 1.7 }], three: [{ m: 'time', max: 100 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'landing', category: 'basics', minutes: 3, level: 1, mode: 1, gameplay: easy, after: ['first-moves'],

@@ -33,8 +33,8 @@ const ground: TerrainDef = {
   size: 512, resolution: 513, horizon: cover === 'snow' ? 'mountains' : 'plains',
   ops: [{ op: 'fbm', amp: num('amp', 3), freq: 0.006, octaves: 4, seed: 4, warp: 0.2, gain: 0.4 }, { op: 'flat', height: 0 }].slice(0, q.has('flat') ? 2 : 1) as TerrainDef['ops'],
   layers: [
-    { texture: base[cover] ?? 'leafy_grass', grass: 1, cover },
-    { texture: cover === 'forest' ? 'forest_leaves_02' : cover === 'snow' ? 'snow_02' : cover === 'dune' ? 'sand_01' : cover === 'dry' ? 'withered_grass' : 'sparse_grass', mask: 'noise', noise: 0.5, grass: cover === 'forest' ? 0.45 : 0.7, cover },
+    { texture: base[cover] ?? 'leafy_grass', grass: 1, cover, ...(cover === 'forest' ? { tint: '#8d8271' } : {}) },
+    { texture: cover === 'forest' ? 'forest_leaves_02' : cover === 'snow' ? 'snow_02' : cover === 'dune' ? 'sand_01' : cover === 'dry' ? 'withered_grass' : 'sparse_grass', mask: 'noise', noise: 0.5, grass: cover === 'forest' ? 0.45 : 0.7, cover, ...(cover === 'forest' ? { tint: '#a89a86' } : {}) },
   ],
   grass: { density: num('grass', 1), height: num('h', 0.27), dry: num('dry', 0) },
 };
@@ -91,6 +91,20 @@ async function scatter(ids: string[], n: number, half: number, gap: number, o: {
   }
 }
 
+/** Hangs a baked picture in the sky and looks at it. */
+async function showAtlas(id: string, data = q.has('data')): Promise<void> {
+  const target = id === 'cover' ? coverAtlas(256) : SPECIES[id]!.twig((q.get('season') ?? 'summer') as 'summer')().target;
+  await vegetationReady();
+  extras.clear();
+  const m = new THREE.MeshBasicMaterial({ map: target.textures[data ? 1 : 0]!, alphaTest: data ? 0 : 0.4, side: THREE.DoubleSide });
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry((10 * target.width) / target.height, 10), m), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#59636f' }));
+  sheet.position.set(0, 200, 0); back.position.set(0, 200, -0.5);
+  extras.add(sheet, back);
+  extras.updateMatrixWorld(true);
+  camera.position.set(0, 200, 11); look.set(0, 0, 0); camera.fov = 50;
+  engine.cut();
+}
+
 const extra: PrefabParams = {};
 for (const k of ['season', 'snow', 'height', 'variant', 'length', 'width']) { const v = q.get(k); if (v !== null) extra[k] = k === 'snow' ? v === '1' : k === 'season' ? v : Number(v); }
 const ids = (q.get('ids') ?? (view === 'forest' ? 'tree_pine,tree_spruce,tree_birch' : 'tree_pine,tree_spruce,tree_birch')).split(',');
@@ -99,13 +113,7 @@ if (view === 'trees') {
   for (const [i, id] of ids.entries()) await put(id, (i - (ids.length - 1) / 2) * gap, 0, extra);
   cam([0, 1.7, num('dist', 26)], [0, num('look', 7), 0], 50);
 } else if (view === 'atlas') {
-  const target = ids[0] === 'cover' ? coverAtlas(256) : SPECIES[ids[0]!]!.twig((q.get('season') ?? 'summer') as 'summer')().target;
-  await vegetationReady();
-  const m = new THREE.MeshBasicMaterial({ map: target.textures[q.has('data') ? 1 : 0]!, alphaTest: q.has('data') ? 0 : 0.4, side: THREE.DoubleSide });
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry((10 * target.width) / target.height, 10), m), back = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#59636f' }));
-  sheet.position.set(0, 200, 0); back.position.set(0, 200, -0.5);
-  extras.add(sheet, back);
-  camera.position.set(0, 200, 11); look.set(0, 0, 0); camera.fov = 50;
+  await showAtlas(ids[0]!);
 } else if (view === 'forest') {
   const n = num('n', 3000);
   await scatter(ids, n, num('half', 200), 2.6, { extra, lane: 3 });
@@ -167,7 +175,7 @@ function loop(now: number): void {
 }
 Object.assign(window, {
   __app: {
-    cam, put, world, terrain, grass, engine, THREE, stats, bench, built, ids: () => allPrefabs().map((p) => p.id),
+    cam, put, showAtlas, world, terrain, grass, engine, THREE, stats, bench, built, ids: () => allPrefabs().map((p) => p.id),
     parts: (id: string) => { for (const [k, p] of protos) if (k.startsWith(id)) return p.result.parts.map((x) => [x.range?.join('-'), (x.geometry.index?.count ?? 0) / 3, x.geometry.getAttribute('position').count]); return null; },
   },
 });

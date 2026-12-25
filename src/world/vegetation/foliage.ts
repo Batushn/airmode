@@ -1,7 +1,7 @@
 // Leaf, needle and impostor materials: volume lighting, light that shines through leaves, stable cut-out at every distance.
 import * as THREE from 'three';
 import type { MaterialOpts, PrefabContext } from '../../core/types';
-import { useRenderer } from './bake';
+import { coverage, useRenderer } from './bake';
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 type Hooked = THREE.Material & { onBeforeRender(r: THREE.WebGLRenderer, ...rest: unknown[]): void };
@@ -13,9 +13,11 @@ export function extend<T extends THREE.Material>(m: T, key: string, edit: (s: Sh
   m.customProgramCacheKey = function (this: THREE.Material) { return `${key}|${cacheKey.call(this)}`; };
   // The first draw tells the bakers which renderer the map uses
   const draw = (m as Hooked).onBeforeRender;
-  (m as Hooked).onBeforeRender = function (this: THREE.Material, r: THREE.WebGLRenderer, ...rest: unknown[]) { useRenderer(r); draw?.call(this, r, ...rest); };
+  (m as Hooked).onBeforeRender = function (this: THREE.Material, r: THREE.WebGLRenderer, ...rest: unknown[]) { useRenderer(r); SOFT.value = (r.getRenderTarget()?.samples ?? 0) > 1 ? 1 : 0; draw?.call(this, r, ...rest); };
   return m;
 }
+/** 1 while a multisampled target is drawn: only then a pixel can be covered in part. */
+const SOFT = { value: 0 };
 export function swap(src: string, find: string, by: string): string {
   if (!src.includes(find)) throw new Error(`shader chunk not found: ${find}`);
   return src.replace(find, () => by);
@@ -32,7 +34,7 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
   // Leaves point everywhere: a crown never ends in a sharp terminator
   float front = saturate((nl + 0.28) / 1.28);
   reflectedLight.directDiffuse += front * light * BRDF_Lambert(material.diffuseContribution);
-  reflectedLight.directSpecular += saturate(nl) * light * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
+  reflectedLight.directSpecular += 0.5 * saturate(nl) * light * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
   float back = saturate((0.45 - nl) / 1.45);
   float toward = saturate(dot(-geometryViewDir, directLight.direction));
   reflectedLight.directDiffuse += light * RECIPROCAL_PI * leafThrough * (back * 0.75 + 0.9 * toward * toward * toward * toward);
@@ -86,13 +88,32 @@ vec4 smoothTap(sampler2D t, vec2 uv, vec2 size, float bias) {
 }
 `;
 /** Alpha that keeps its coverage when the texture gets small, and cards that dissolve before they turn into a line. */
-const CUTOUT = /* glsl */ `
-float leafAlpha(float a, vec2 uv, vec2 size) {
+export const CUTOUT = /* glsl */ `
+uniform float leafCover[8];
+float leafLod(vec2 uv, vec2 size) {
   vec2 x = dFdx(uv) * size, y = dFdy(uv) * size;
-  float lod = clamp(0.5 * log2(max(dot(x, x), dot(y, y))), 0.0, 5.0);
-  return a * (1.0 + lod * 0.3);
+  return clamp(0.5 * log2(max(abs(x.x * y.y - x.y * y.x), 1e-6)), 0.0, 6.99);
+}
+float leafAlpha(float a, vec2 uv, vec2 size) {
+  float lod = leafLod(uv, size);
+  int i = int(lod);
+  return a * mix(leafCover[i], leafCover[i + 1], fract(lod));
 }
 `;
+
+/** Needles and far leaves are thinner than a pixel: with multisampling they cover it in part instead of melting into plates. Needs `leafRaw` (unscaled alpha) and `leafFine` (0 big .. 1 thinner than a pixel). */
+export const SOFT_EDGE = /* glsl */ `
+#ifdef ALPHA_TO_COVERAGE
+  {
+    float hard = smoothstep(alphaTest, alphaTest + fwidth(diffuseColor.a), diffuseColor.a);
+    diffuseColor.a = mix(hard, min(leafRaw * 1.3, 1.0), leafFine * leafSoft);
+    if (diffuseColor.a < 0.1) discard;
+  }
+#else
+  if (diffuseColor.a < alphaTest) discard;
+#endif
+`;
+export const softUniform = (): THREE.IUniform<number> => SOFT;
 
 export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget, o: LeafLookup): THREE.MeshStandardMaterial {
   const map = atlas.textures[0]!, data = atlas.textures[1]!;
@@ -101,10 +122,10 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
   m.shadowSide = THREE.DoubleSide;
   if (o.tint) m.color.copy(o.tint);
   const uniforms = {
-    leafData: { value: data }, leafSize: { value: new THREE.Vector2(atlas.width, atlas.height) },
+    leafData: { value: data }, leafCover: coverage(atlas), leafSoft: SOFT, leafSize: { value: new THREE.Vector2(atlas.width, atlas.height) },
     leafThroughK: { value: o.through }, leafK: { value: new THREE.Vector4(o.round, o.self, o.snow ?? 0, 0) },
   };
-  extend(m, 'veg-leaf', (s) => {
+  extend(m, `veg-leaf${o.snow ? '-snow' : ''}`, (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = swap(s.vertexShader, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
     s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX}`);
@@ -112,18 +133,20 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
     f = swap(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LEAF_LIGHT}`);
     f = swap(f, '#include <common>', `#include <common>
       varying vec4 vLeaf; varying float vTree;
-      uniform sampler2D leafData; uniform vec2 leafSize; uniform vec3 leafThroughK; uniform vec4 leafK;
+      uniform sampler2D leafData; uniform vec2 leafSize; uniform float leafSoft; uniform vec3 leafThroughK; uniform vec4 leafK;
       ${CUTOUT}${SMOOTH_TAP}`);
     f = swap(f, '#include <map_fragment>', /* glsl */ `
-      vec4 leafTex = smoothTap(map, vMapUv, leafSize, 0.0);
+      vec4 leafTex = smoothTap(map, vMapUv, leafSize, -0.5);
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       vec3 cardV = normalize(vViewPosition);
       if (dot(cardN, cardV) < 0.0) cardN = -cardN;
-      leafTex.a = leafAlpha(leafTex.a, vMapUv, leafSize) * smoothstep(0.03, 0.26, dot(cardN, cardV));
+      float leafEdge = smoothstep(0.03, 0.26, dot(cardN, cardV)), leafRaw = leafTex.a * leafEdge, leafFine = smoothstep(0.0, 1.2, leafLod(vMapUv, leafSize));
+      leafTex.a = leafAlpha(leafTex.a, vMapUv, leafSize) * leafEdge;
       // every twig and every tree has its own green
       float hue = vLeaf.y - 0.5, tree = vTree - 0.5;
       leafTex.rgb *= vec3(1.0 + hue * 0.22 + tree * 0.24, 1.0 + hue * 0.08 + tree * 0.14, 1.0 - hue * 0.1) * (1.0 + (fract(vLeaf.y * 7.7) - 0.5) * 0.3);
       diffuseColor *= leafTex;`);
+    f = swap(f, '#include <alphatest_fragment>', SOFT_EDGE);
     f = swap(f, '#include <normal_fragment_begin>', /* glsl */ `
       float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
       vec4 leafD = texture2D(leafData, vMapUv);
@@ -138,14 +161,17 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
       vec3 normal = normalize(mix(leafN, volumeN, leafK.x));
       vec3 nonPerturbedNormal = volumeN;
       float leafSky = vLeaf.x;
-      leafSun = mix(1.0, smoothstep(0.02, 0.62, leafSky), leafK.y);
+      // far levels do not throw the shadow of every leaf: the sky they see stands in for it
+      leafSun = mix(1.0, smoothstep(0.02, mix(0.62, 0.85, vLeaf.w), leafSky), leafK.y) * (1.0 - 0.27 * vLeaf.w);
       vec3 leafC = diffuseColor.rgb;
       #ifdef LEAF_SNOW
       {
-        // snow lies on what faces up, thinner towards the shaded inside
-        float up = dot(cardN, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) * 0.6 + leafM.z * 0.1;
-        float snow = smoothstep(0.62, 0.8, leafK.z * smoothstep(0.05, 0.5, up) * (0.75 + 0.5 * leafSky) + (fract(vLeaf.y * 3.3) - 0.5) * 0.25 + dot(leafC, vec3(0.8)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.82, 0.88), snow);
+        // clumps lie on what faces up, from below only the laden rims show, and needles stick out everywhere
+        float up = dot(cardN, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        vec4 grain = texture2D(amNoise, vMapUv * 0.55 + vec2(vLeaf.y * 7.3, vTree * 3.1)), fine = texture2D(amNoise, vMapUv * 2.7 + vLeaf.y);
+        float snow = smoothstep(0.4, 0.62, leafK.z * smoothstep(-0.5, 0.6, up) * (0.42 + 0.42 * leafSky) + (grain.r - 0.5) * 1.1 + (fine.g - 0.5) * 0.7);
+        snow *= 0.93 - 0.4 * smoothstep(0.55, 0.75, fine.r);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.8, 0.86) * (0.86 + 0.2 * fine.b), snow);
         leafC *= 1.0 - snow;
       }
       #endif
@@ -169,6 +195,7 @@ function leafDepth(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget): THREE.Ma
   const size = new THREE.Vector2(atlas.width, atlas.height);
   extend(d, 'veg-leaf-depth', (s) => {
     s.uniforms.leafSize = { value: size };
+    s.uniforms.leafCover = coverage(atlas);
     s.fragmentShader = swap(s.fragmentShader, '#include <common>', `#include <common>\nuniform vec2 leafSize;\n${CUTOUT}`);
     s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', 'diffuseColor.a = leafAlpha(texture2D(map, vMapUv).a, vMapUv, leafSize);');
   });

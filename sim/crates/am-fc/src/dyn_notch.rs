@@ -93,7 +93,8 @@ impl DynNotch {
         }
     }
 
-    pub fn configure(&mut self, count: f32, q: f32, min_hz: f32, max_hz: f32, rate_hz: f32) {
+    /// `rate` is what the gyro shows at the moment, new notches start with it.
+    pub fn configure(&mut self, count: f32, q: f32, min_hz: f32, max_hz: f32, rate_hz: f32, rate: [f32; 3]) {
         let old = self.cfg;
         let min_hz = clampf(min_hz, 1.0, rate_hz * 0.5);
         let max_cfg = max_hz.max(min_hz);
@@ -146,7 +147,7 @@ impl DynNotch {
                     // evenly spread notches find the peaks sooner
                     self.center[axis][p] = (p as f32 + 0.5) * (c.max_hz - c.min_hz) / c.count as f32 + c.min_hz;
                     if p >= old.count {
-                        self.notch[axis][p] = Notch::default();
+                        self.notch[axis][p] = Notch::settled(rate[axis]);
                     }
                 }
             }
@@ -357,7 +358,7 @@ mod tests {
     #[test]
     fn tracks_two_peaks_and_follows_them() {
         let mut n = DynNotch::new();
-        n.configure(3.0, 300.0, 100.0, 600.0, 8000.0);
+        n.configure(3.0, 300.0, 100.0, 600.0, 8000.0, [0.0; 3]);
         assert_eq!((n.cfg.sample_count, n.cfg.start, n.cfg.end), (6, 5, 32));
         let rms = run(&mut n, [223.0, 447.0], 1.0);
         let near = |n: &DynNotch, hz: f32| n.centers(0).iter().any(|c| (c - hz).abs() < 6.0);
@@ -371,13 +372,13 @@ mod tests {
     #[test]
     fn is_off_below_2_khz_and_with_no_notches() {
         let mut n = DynNotch::new();
-        n.configure(3.0, 300.0, 100.0, 600.0, 1000.0);
+        n.configure(3.0, 300.0, 100.0, 600.0, 1000.0, [0.0; 3]);
         assert!(!n.is_on());
-        n.configure(0.0, 300.0, 100.0, 600.0, 8000.0);
+        n.configure(0.0, 300.0, 100.0, 600.0, 8000.0, [0.0; 3]);
         assert!(!n.is_on());
         // odd ranges must not index out of the table
         for (lo, hi, rate) in [(250.0, 200.0, 2000.0), (20.0, 1000.0, 8000.0), (20.0, 1000.0, 2000.0), (240.0, 260.0, 4000.0)] {
-            n.configure(5.0, 1.0, lo, hi, rate);
+            n.configure(5.0, 1.0, lo, hi, rate, [0.0; 3]);
             run(&mut n, [150.0, 333.0], 0.1);
             assert!(n.centers(0).iter().all(|c| c.is_finite()));
         }

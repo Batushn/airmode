@@ -19,7 +19,7 @@ export function facets(p: V3, seed: number, out: { v: number; edge: number }): v
     const dx = p[0] - x - hash(x, y, z, seed), dy = p[1] - y - hash(x, y, z, seed + 1), dz = p[2] - z - hash(x, y, z, seed + 2);
     const d = dx * dx + dy * dy + dz * dz;
     if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-    const w = Math.exp(-14 * d);
+    const w = Math.exp(-22 * d);
     sum += w * ((hash(x, y, z, seed + 3) - 0.5) * 0.9 + (hash(x, y, z, seed + 4) - 0.5) * 1.6 * dx + (hash(x, y, z, seed + 5) - 0.5) * 1.6 * dy + (hash(x, y, z, seed + 6) - 0.5) * 1.6 * dz);
     all += w;
   }
@@ -101,15 +101,15 @@ export function addBoulder(m: StoneMesh, s: BoulderShape, n: number, buried = 0.
   for (const d of dirs) {
     // soft minimum over the planes: a chamfered polyhedron
     let sum = 0;
-    for (const p of s.planes) { const k = d[0] * p.n[0] + d[1] * p.n[1] + d[2] * p.n[2]; if (k > 0.02) sum += Math.exp(-14 * (p.h / k - 0.6)); }
-    const r = Math.min(1.35, 0.6 - Math.log(sum + 1e-9) / 14);
+    for (const p of s.planes) { const k = d[0] * p.n[0] + d[1] * p.n[1] + d[2] * p.n[2]; if (k > 0.02) sum += Math.exp(-22 * (p.h / k - 0.6)); }
+    const r = Math.min(1.35, 0.6 - Math.log(sum + 1e-9) / 22);
     const u: V3 = [d[0] * r, d[1] * r, d[2] * r];
     facets([u[0] * 2.3 + 7, u[1] * 2.3 + 7, u[2] * 2.3 + 7], s.seed, probe);
-    let v = probe.v * 0.13, crack = 1 - probe.edge;
+    let v = probe.v * 0.2, crack = 1 - probe.edge;
     facets([u[0] * 5.6 + 19, u[1] * 5.6 + 19, u[2] * 5.6 + 19], s.seed + 40, probe);
-    v += probe.v * 0.045;
+    v += probe.v * 0.075;
     crack = Math.max(crack * 0.9, (1 - probe.edge) * 0.45);
-    v += (noise3(u[0] * 1.7 + 3, u[1] * 1.7, u[2] * 1.7, s.seed) - 0.5) * 0.22 - crack * 0.014;
+    v += (noise3(u[0] * 1.7 + 3, u[1] * 1.7, u[2] * 1.7, s.seed) - 0.5) * 0.12 - crack * 0.02;
     const k = (r + v * s.rough);
     const x = d[0] * k * s.size[0], y = d[1] * k * s.size[1], z = d[2] * k * s.size[2];
     const w: V3 = [s.at[0] + x * c - z * q, s.at[1] + y, s.at[2] + x * q + z * c];

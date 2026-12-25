@@ -77,7 +77,8 @@ export function checkCompatibility(c: DroneConfig): DroneStats['issues'] {
   else if (t.current_a > esc.i_max_a * 1.08) warn(L(`Full throttle bursts of ${Math.round(t.current_a)} A are over the ESC rating of ${esc.i_max_a} A.`, `Tam gazda ${Math.round(t.current_a)} A, ESC'nin ${esc.i_max_a} A sınırının üstünde.`));
   if (t.current_a > motor.i_max_a * 1.3) warn(L(`The prop asks for ${Math.round(t.current_a)} A, the motor is good for ${motor.i_max_a} A. Expect heat.`, `Pervane ${Math.round(t.current_a)} A istiyor, motorun sınırı ${motor.i_max_a} A. Isınır.`));
   const packA = 4 * t.current_a, c_ = packA / (battery.capacity_mah * 1e-3);
-  if (c_ > battery.c_rating * 1.25) warn(L(`The pack would have to deliver ${Math.round(c_)}C, expect heavy voltage sag.`, `Bataryanın ${Math.round(c_)}C vermesi gerekir, voltaj ciddi çöker.`));
+  // Full throttle lasts seconds: a pack may give half as much again as its rating, Li-ion cells more than twice.
+  if (c_ > battery.c_rating * (battery.chem === 'liion' ? 2.3 : 1.5)) warn(L(`The pack would have to deliver ${Math.round(c_)}C, expect heavy voltage sag.`, `Bataryanın ${Math.round(c_)}C vermesi gerekir, voltaj ciddi çöker.`));
   if (twr < 1.4) err(L(`Thrust to weight is only ${twr.toFixed(1)}:1, it barely leaves the ground.`, `İtki/ağırlık oranı sadece ${twr.toFixed(1)}:1, yerden zor kalkar.`));
   else if (twr < 2.4) warn(L(`Thrust to weight is ${twr.toFixed(1)}:1, fine for cruising, not for acro.`, `İtki/ağırlık oranı ${twr.toFixed(1)}:1, gezinti için olur, akro için az.`));
 

@@ -320,7 +320,9 @@ class PathGoal extends Base {
     if (!this.on) {
       const d = t.distance(f.x, f.y, f.z, 0);
       d0.value = d; d0.max = R; d0.ok = d < R;
-      if (d < Math.max(2.5, R)) this.on = true;
+      // Whoever rushes past the start in the wrong direction has not begun yet
+      t.tangent(0, this.q);
+      if (d < Math.max(2.5, R) && (f.speed < 2.5 || f.vx * this.q[0] + f.vy * this.q[1] + f.vz * this.q[2] > 0)) this.on = true;
       return;
     }
     this.s = Math.max(this.s, t.closest(f.x, f.y, f.z, this.s, 2, 6));
@@ -332,7 +334,7 @@ class PathGoal extends Base {
     e.metrics.mean('path_error', d, dt);
     e.metrics.mean('accuracy', this.violation ? 0 : 100, dt);
     this.out = this.violation ? this.out + dt : Math.max(0, this.out - dt * 2);
-    if (d > R * 2.6 + 3) this.fail = 'lost_path';
+    if (d > R * 2.6 + 3) { if (this.s < 8) { this.on = false; this.s = 0; this.out = 0; this.violation = null; this.target = t.at(0, this.q); return; } this.fail = 'lost_path'; }
     this.target = t.at(this.s + clamp(f.speed * 0.6, 3, 14), this.q);
     this.progress = clamp(this.s / t.length, 0, 1);
     if (this.s >= t.length - 1.2) this.done = true;

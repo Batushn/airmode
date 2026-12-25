@@ -1,7 +1,8 @@
 // Drone test page.
 //   ?id=vanta-5-freestyle&view=iso|front|side|rear|top|below|motor|cam|stack|tail|batt|prop|fpv&yaw=&pitch=&dist=(radii)&fov=&at=x,y,z (mm from the arm plane)
-//   &explode=0..1&mark=motor&rpm=0&health=1&level=0|1|2&led=rainbow&onboard=1&quality=high&hud=0
+//   &explode=0..1&mark=motor&rpm=0&health=1&level=0|1|2&led=rainbow&bells=%23b02a30&onboard=1&quality=high&hud=0
 //   &room=home|garage|tune|motor|frame|prop|battery|camera|electronics|top shows the workshop instead of the plain grey stage
+//   &sky=noon_clouds puts it in the open, 1.5 m above a plain concrete floor, with sun and shadows; &tilt=30 pitches it forward
 //   window.__app.set({...same keys}) changes the running page.
 import * as THREE from 'three';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
@@ -16,10 +17,14 @@ const opt: Opt = Object.fromEntries(new URLSearchParams(location.search));
 const num = (k: string, d: number): number => (opt[k] === undefined ? d : Number(opt[k]));
 const canvas = document.getElementById('c') as HTMLCanvasElement, hud = document.getElementById('hud')!;
 
-const engine = await Engine.create(canvas, { ...GRAPHICS_PRESETS[String(opt.quality ?? 'high') as QualityLevel], auto_resolution: false, shadows: 0 });
+const engine = await Engine.create(canvas, { ...GRAPHICS_PRESETS[String(opt.quality ?? 'high') as QualityLevel], auto_resolution: false, ...(opt.sky ? {} : { shadows: 0 }) });
 const room = opt.room ? new Showroom(engine) : null;
 if (room) await room.enter();
-else {
+else if (opt.sky) {
+  await engine.setEnvironment({ sky: String(opt.sky) });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), engine.materials.patch(new THREE.MeshStandardMaterial({ color: '#8b8881', roughness: 0.9 })));
+  floor.position.y = -1.5; floor.receiveShadow = true; engine.scene.add(floor);
+} else {
   await engine.setEnvironment({ sky: '', sun_intensity: 0, fog: { density: 0 } });
   engine.scene.environment = new THREE.PMREMGenerator(engine.renderer).fromEquirectangular(studioLight(1 / 0.6)).texture;
   engine.scene.add(new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.20, 0.205, 0.21), side: THREE.BackSide })));
@@ -35,6 +40,7 @@ async function load(): Promise<void> {
   const base = PRESETS.find((p) => p.id === String(opt.id ?? 'vanta-5-freestyle')) ?? PRESETS[0]!;
   const c: DroneConfig = structuredClone(base);
   if (opt.led) c.appearance.led_mode = String(opt.led) as never;
+  if (opt.bells) c.appearance.motor_color = String(opt.bells);
   if (opt.canopy) c.appearance.canopy = String(opt.canopy) as never;
   if (opt.finish) c.appearance.carbon_finish = String(opt.finish) as never;
   if (opt.extras) c.parts.extras = String(opt.extras).split(',');
@@ -74,6 +80,7 @@ function apply(): void {
   model.setExplode(num('explode', 0));
   model.highlight((opt.mark as PartKind) ?? null);
   model.setOnboard(num('onboard', 0) > 0);
+  model.root.rotation.x = -num('tilt', 0) * Math.PI / 180; model.root.updateMatrixWorld(true);
   aim();
 }
 await load();

@@ -115,7 +115,7 @@ function buildCluster(ctx: PrefabContext, p: PrefabParams): PrefabResult {
   const size = Number(p.size ?? 1.8), count = Math.round(Number(p.count ?? 5)), rng = new Rng(Number(p.variant ?? 1) * 6151 + 5);
   const shapes = clusterShapes(rng, count, size);
   const edge = [[0.055, 6, 15], [0.13, 3, 8], [0.3, 2, 4]] as const;
-  const { parts, far, bounds } = levels(stone(ctx, p, clamp(size * 1.1, 1.2, 4)), (lod, m) => {
+  const { parts, far, bounds } = levels(stone(ctx, p, clamp(size * 0.85, 1, 3)), (lod, m) => {
     const [step, lo, hi] = edge[lod]!;
     for (const s of shapes) addBoulder(m, s, clamp(Math.round((Math.max(...s.size) * 0.62) / (step * Math.sqrt(size))), lo, hi));
   }, 9 * Math.sqrt(size), 30 * Math.sqrt(size), size < 0.7 ? 160 : Infinity);

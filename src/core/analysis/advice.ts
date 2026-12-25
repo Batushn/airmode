@@ -13,11 +13,14 @@ const NAME: Record<(typeof AXES)[number], { en: string; tr: string; tr_at: strin
   roll: { en: 'roll', tr: 'Roll', tr_at: "roll’da" }, pitch: { en: 'pitch', tr: 'Pitch', tr_at: "pitch’te" }, yaw: { en: 'yaw', tr: 'Yaw', tr_at: "yaw’da" },
 };
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
-const num = (v: number, digits = 0): [en: string, tr: string] => { const s = v.toFixed(digits); return [s, s.replace('.', ',')]; };
+const num = (v: number, digits = 0): string => v.toFixed(digits);
 
 /** Value of a parameter with the tune of a drone, falling back to the defaults. */
 export const tuneReader = (d: Pick<DroneConfig, 'tune' | 'overrides'> | null, base?: (k: ParamKey) => number) => (k: ParamKey): number =>
   d?.tune[k] ?? d?.overrides?.[k] ?? base?.(k) ?? DEF.get(k)?.def ?? 0;
+
+/** deg/s with resting stick from which more I is worth it */
+const DRIFT = 5;
 
 export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   const out: Advice[] = [];
@@ -65,7 +68,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
         },
         changes: list(scaled(F, 1 - pct / 100)),
       });
-    } else if (sure && s.overshoot > 12 && s.peakMs < 130) {
+    } else if (sure && !pushed && s.overshoot > 12 && s.peakMs < 130) {
       const os = Math.round(s.overshoot);
       const pct = os < 20 ? 10 : os < 28 ? 15 : 20;
       if (a < 2 && !noisy && value(D) > 0) {
@@ -84,7 +87,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
           id: `overshoot-${axis}`, level: os > 25 ? 'bad' : 'warn', axis: a,
           title: { en: `${cap(n.en)} P down ${pct} %`, tr: `${n.tr} P %${pct} aşağı` },
           text: a < 2
-            ? { en: `Overshoot of ${os} % on ${n.en}, and the D term is already noisy (${num(x.dNoise, 1)[0]} % of motor output). Less P is the safer way to calm it.`, tr: `${cap(n.tr_at)} %${os} aşım var ve D terimi zaten gürültülü (motor çıkışının %${num(x.dNoise, 1)[1]} kadarı). Sakinleştirmenin güvenli yolu daha az P.` }
+            ? { en: `Overshoot of ${os} % on ${n.en}, and the D term is already noisy (${num(x.dNoise, 1)} % of motor output). Less P is the safer way to calm it.`, tr: `${cap(n.tr_at)} %${os} aşım var ve D terimi zaten gürültülü (motor çıkışının %${num(x.dNoise, 1)} kadarı). Sakinleştirmenin güvenli yolu daha az P.` }
             : { en: `Overshoot of ${os} % on yaw. Yaw has no D to brake it, so lower P until the bounce at the end of a spin is gone.`, tr: `Yaw’da %${os} aşım var. Yaw’da frenleyecek D yok, dönüş sonundaki sekme bitene kadar P’yi düşür.` },
           changes: list(scaled(P, 1 - pct / 100)),
         });
@@ -112,12 +115,12 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
         changes: weakF || a === 2 ? list(scaled(F, 1.15)) : list(scaled(P, 1.1), scaled(D, 1.1), scaled(DMAX, 1.1)),
       });
     }
-    if ((sure && s.steady < 0.93) || x.drift > 8) {
+    if ((sure && s.steady < 0.93) || x.drift > DRIFT) {
       add({
         id: `weak-i-${axis}`, level: 'warn', axis: a,
         title: { en: `${cap(n.en)} I up 15 %`, tr: `${n.tr} I %15 yukarı` },
-        text: x.drift > 8
-          ? { en: `${cap(n.en)} drifts by ${num(x.drift, 0)[0]} deg/s while the stick rests. More I holds the attitude in wind and in fast forward flight.`, tr: `Stick ortadayken ${n.tr_at} saniyede ${num(x.drift, 0)[1]} derece kayma var. Daha fazla I, rüzgarda ve hızlı uçuşta açıyı tutar.` }
+        text: x.drift > DRIFT
+          ? { en: `${cap(n.en)} drifts by ${num(x.drift, 0)} deg/s while the stick rests. More I holds the attitude in wind and in fast forward flight.`, tr: `Stick ortadayken ${n.tr_at} saniyede ${num(x.drift, 0)} derece kayma var. Daha fazla I, rüzgarda ve hızlı uçuşta açıyı tutar.` }
           : { en: `${cap(n.en)} settles at ${Math.round(s!.steady * 100)} % of what you ask for. More I closes the gap.`, tr: `${n.tr} istediğin değerin %${Math.round(s!.steady * 100)} kadarında kalıyor. Aradaki farkı I kapatır.` },
         changes: list(scaled(I, 1.15)),
       });
@@ -125,7 +128,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
   }
 
   if (r.propwash !== null && r.propwash < 45) {
-    const rms = num(Math.hypot(r.axes[0].propwash.rms, r.axes[1].propwash.rms) / Math.SQRT2, 0)[0];
+    const rms = num(Math.hypot(r.axes[0].propwash.rms, r.axes[1].propwash.rms) / Math.SQRT2, 0);
     const quiet = Math.max(r.axes[0].dNoise, r.axes[1].dNoise) < 2;
     const idleOff = value('fc.dyn_idle_min_rpm') === 0;
     // The slowest speed a prop still answers quickly from scales with its size.
@@ -152,8 +155,8 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
       id: 'd-noise', level: dn > 5 ? 'bad' : 'warn',
       title: { en: 'D term filters down 15 %', tr: 'D terimi filtreleri %15 aşağı' },
       text: {
-        en: `Noise in the D term moves the motors by ${num(dn, 1)[0]} % of their range. That turns into heat. Filter a little more before you raise D again.`,
-        tr: `D terimindeki gürültü motorları aralıklarının %${num(dn, 1)[1]} kadarı oynatıyor. Bu ısıya dönüşür. D’yi tekrar yükseltmeden önce biraz daha filtrele.`,
+        en: `Noise in the D term moves the motors by ${num(dn, 1)} % of their range. That turns into heat. Filter a little more before you raise D again.`,
+        tr: `D terimindeki gürültü motorları aralıklarının %${num(dn, 1)} kadarı oynatıyor. Bu ısıya dönüşür. D’yi tekrar yükseltmeden önce biraz daha filtrele.`,
       },
       changes: list(scaled('fc.dterm_lpf1_dyn_min', 0.85), scaled('fc.dterm_lpf1_dyn_max', 0.85), scaled('fc.dterm_lpf2_hz', 0.85)),
     });
@@ -185,11 +188,12 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     }
   }
   const delay = Math.max(...main.map((x) => x.filterDelayMs ?? 0));
-  if (dn > 0 && dn < 0.8 && left < 1.2 && delay > 1.6) {
+  // Only where the quad would gain something from it: a clean gyro alone is no reason to touch a good tune.
+  if (dn > 0 && dn < 0.8 && left < 1.2 && delay > 1.6 && (r.propwash ?? 100) < 60) {
     add({
       id: 'open-filters', level: 'info',
       title: { en: 'Filters up 20 %', tr: 'Filtreler %20 yukarı' },
-      text: { en: `The gyro is very clean (${num(left, 1)[0]} deg/s of noise after the filters) while they delay it by ${num(delay, 1)[0]} ms. Higher cutoffs give less delay and less propwash.`, tr: `Gyro çok temiz (filtrelerden sonra ${num(left, 1)[1]} derece/sn gürültü), ama filtreler ${num(delay, 1)[1]} ms gecikme ekliyor. Daha yüksek kesim frekansı daha az gecikme ve daha az propwash demek.` },
+      text: { en: `The gyro is very clean (${num(left, 1)} deg/s of noise after the filters) while they delay it by ${num(delay, 1)} ms. Higher cutoffs give less delay and less propwash.`, tr: `Gyro çok temiz (filtrelerden sonra ${num(left, 1)} derece/sn gürültü), ama filtreler ${num(delay, 1)} ms gecikme ekliyor. Daha yüksek kesim frekansı daha az gecikme ve daha az propwash demek.` },
       changes: list(scaled('fc.gyro_lpf2_hz', 1.2), scaled('fc.dterm_lpf1_dyn_min', 1.2), scaled('fc.dterm_lpf1_dyn_max', 1.2), scaled('fc.dterm_lpf2_hz', 1.2)),
     });
   }

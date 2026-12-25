@@ -1,16 +1,16 @@
 // Open logs, what is selected, and the results of the worker as signals.
 import { signal, type Signal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { app } from '../../core/app';
 import { db } from '../../core/db';
 import { L as T, t } from '../../core/i18n';
 import { applyChanges, type Change } from '../../core/analysis/advice';
 import { duration, fromSim, type Axis, type Channel, type FlightLog, type Marker } from '../../core/analysis/log';
-import { markersBetween } from '../../core/analysis/markers';
+import { flightBefore, flownSeconds, markersBetween } from '../../core/analysis/markers';
 import type { Report } from '../../core/analysis/report';
 import { deleteDrone, saveDrone, setSetting, userDrones } from '../../core/store';
 import type { DroneConfig } from '../../core/types';
-import { L } from '../../sim/gen';
+import { L, LOG_STRIDE } from '../../sim/gen';
 import { toast } from '../kit';
 import { currentDrone, droneById } from '../content';
 import { JobError, job } from './jobs';
@@ -69,20 +69,29 @@ export function addLog(log: FlightLog, markers: Marker[], drone: DroneConfig | n
   return e;
 }
 
-/** Copies the blackbox of the running simulator. Returns null when nothing was flown. */
+const KEEP_S = 8;
+/**
+ * Copies the blackbox of the running simulator, and the flight before the last respawn. Returns the one to look at: the current flight,
+ * unless it has only just begun. Null when nothing was flown.
+ */
 export async function capture(seconds = 60): Promise<Entry | null> {
   if (!app?.sim) return null;
+  const before = flightBefore();
+  const old = before && (await take(before.records, before.markers, t(T('Flight before the reset', 'Sıfırlamadan önceki uçuş')), before.ended));
   const rec = app.sim.blackbox(seconds);
-  if (rec.length < 400 * 32) return null;
-  const drone = currentDrone.peek() ?? null;
-  const t0 = rec[L.time];
-  const t1 = rec[rec.length - 32 + L.time];
-  const same = entries.peek().find((e) => e.log.meta.headers.sim_end === String(t1));
+  const flown = flownSeconds(rec);
+  if (flown < 0.2) return old;
+  const now = await take(rec, markersBetween(rec[L.time], rec[rec.length - LOG_STRIDE + L.time]), t(T('Last flight', 'Son uçuş')));
+  return old && flown < KEEP_S && duration(old.log) > duration(now.log) ? old : now;
+}
+async function take(records: Float32Array, marks: Marker[], name: string, created?: string): Promise<Entry> {
+  // The same flight seen again by another visit is not a new log.
+  const end = [0, L.gyro_raw_roll, L.vbat].map((c) => records[records.length - LOG_STRIDE + c]).join('/');
+  const same = entries.peek().find((e) => e.log.meta.headers.sim_end === end);
   if (same) return same;
-  const log = fromSim(rec, t(T('Last flight', 'Son uçuş')), markersBetween(t0, t1));
-  log.meta.headers.sim_end = String(t1);
-  const markers = await job('put', { log });
-  return addLog(log, markers, drone);
+  const log = fromSim(records, name, marks);
+  log.meta.headers.sim_end = end;
+  return addLog(log, await job('put', { log }), currentDrone.peek() ?? null, false, created);
 }
 
 export async function importFiles(files: File[]): Promise<void> {
@@ -179,12 +188,10 @@ export async function openLog(id: string): Promise<Entry | null> {
 /** Result of a worker job that belongs to the current selection. The previous one stays visible, greyed, until the new one is there. */
 export function useJob<R>(key: string | null, run: () => Promise<R>, delay = 120): { data: R | null; stale: boolean } {
   const [state, set] = useState<{ key: string; data: R } | null>(null);
-  const latest = useRef(run);
-  latest.current = run;
   useEffect(() => {
     if (key === null || state?.key === key) return;
     let alive = true;
-    const timer = setTimeout(() => { latest.current().then((data) => { if (alive) set({ key, data }); }, (e) => { if (alive) fail(e); }); }, state ? delay : 0);
+    const timer = setTimeout(() => { run().then((data) => { if (alive) set({ key, data }); }, (e) => { if (alive) fail(e); }); }, state ? delay : 0);
     return () => { alive = false; clearTimeout(timer); };
   }, [key]);
   return { data: key === null ? null : state?.data ?? null, stale: state?.key !== key };

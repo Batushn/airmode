@@ -113,7 +113,7 @@ const trussBridge = prefab({
       const yd = thr ? y0 + 0.3 : y1 + 0.3; for (const z of [-0.75, 0.75]) k.steel(css, w).box(x0 + len / 2, yd - 0.15, z, len, 0.4, 0.2, { skip: '-x+x' });
       if (use === 'rail') k.hit('wood', () => { for (let x = x0 + 0.3; x < x0 + len; x += 0.62) if (!k.chance(0.03)) plank(k, k.r(0.42, 0.68)).box(x, yd + 0.14, k.r(-0.05, 0.05), 0.24, 0.2, Math.min(W - 0.5, 2.9)); });
       else if (use === 'open') k.hit('wood', () => { for (let x = x0 + 0.3; x < x0 + len; x += 0.62) if (k.chance(0.35)) k.at(x, yd + 0.14, 0, () => plank(k, k.r(0.42, 0.68)).box(0, 0, 0, 0.24, 0.2, Math.min(W - 0.5, 2.9)), k.r(-9, 9)); });
-      if (thr) { k.opening(x0 + S / 2, yd + (T - 1.4) / 2 + 0.2, 0, W - 0.9, Math.max(1.5, T - 2), 90); k.opening(X(Math.floor(bays / 2)) + bl * 0.36, y0 + T * 0.36, zc, bl * 0.42, T * 0.4); }
+      if (thr) { k.opening(x0 + S / 2, yd + (T - 1.4) / 2 + 0.2, 0, W - 0.9, Math.max(1.5, T - 2), 90); if (T * 0.4 > 1.25 && bl * 0.42 > 1.25) k.opening(X(Math.floor(bays / 2)) + bl * 0.36, y0 + T * 0.36, zc, bl * 0.42, T * 0.4); }
       else if (T > 3.4) k.opening(X(1), y0 + T * 0.3, 0, W * 0.5, T * 0.4, 90);
     }
     const yd = thr ? y0 + 0.3 : y1 + 0.3; if (use === 'rail') k.at(0, yd + 0.24, 0, () => rails(k, -L / 2 - 4, L / 2 + 4, 0)); if (use === 'road') { k.hit('concrete', () => conc(k, 0.75).box(0, yd + 0.15, 0, L, 0.24, W - 0.4, { align: true, skip: '+y' })); road(k, -L / 2, L / 2, yd + 0.28, W - 1.2); }

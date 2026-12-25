@@ -432,25 +432,36 @@ fn nothing_winds_up_on_the_ground() {
 }
 
 #[test]
-fn a_lost_link_stops_the_motors_after_the_guard_time() {
+fn a_lost_link_levels_then_stops_the_motors() {
     let mut r = Rig::hovering(&PARAM_DEFAULTS);
-    r.input.rc = [0.2, 0.0, 0.0];
+    r.input.rc = [0.3, 0.0, 0.2];
     r.run(0.1, |_| {});
     r.input.link_ok = false;
     let lost = r.t;
-    let mut dropped = 0.0;
-    r.run(0.6, |r| {
+    let (mut centred, mut dropped) = (0.0, 0.0);
+    r.run(1.7, |r| {
+        let since = r.t - lost;
+        if centred == 0.0 && r.out.setpoint[2] < 1.0 {
+            centred = since;
+        }
         if dropped == 0.0 && !r.out.armed {
-            dropped = r.t - lost;
+            dropped = since;
         }
     });
-    println!("motors off {:.0} ms after the link was lost", dropped * 1000.0);
-    assert!((dropped - 0.4).abs() < 0.01 && r.out.motor == [0.0; 4]);
+    println!("without a link the sticks are centred after {:.0} ms and the motors off after {:.0} ms", centred * 1000.0, dropped * 1000.0);
+    assert!((0.3..0.4).contains(&centred) && (dropped - 1.5).abs() < 0.01 && r.out.motor == [0.0; 4]);
     assert_eq!(r.out.arm_block, 6);
-    // the link comes back with the switch still on: no surprise start
+    println!("falls with {:.0} deg of tilt", r.quad.tilt());
+    // somebody puts it on the ground, the link comes back with the switch still on: no surprise start
+    let mut ground = Quad::new(true);
+    ground.ground = true;
+    ground.pos.y = 0.0;
+    r.quad = ground;
+    r.run(1.0, |_| {});
     r.input.link_ok = true;
     r.input.throttle = 0.0;
-    r.run(1.0, |r| assert!(!r.out.armed));
+    r.run(0.9, |r| assert!(!r.out.armed && r.out.arm_block == 6));
+    r.run(0.3, |r| assert!(!r.out.armed));
     assert_eq!(r.out.arm_block, 5);
     r.arm();
 }
@@ -578,6 +589,38 @@ fn a_new_tune_in_flight_does_not_shake_the_craft() {
     println!("largest motor change within 20 ms of a new tune: {jump:.3}");
     assert!(jump < 0.12 && (r.out.pid_i[0] - before.0[0]).abs() < 3.0);
     assert!(r.out.armed);
+}
+
+/// A slider of the tuning screen may jump from one end to the other while the craft turns.
+#[test]
+fn any_setting_can_change_in_flight() {
+    for (n, key) in PARAM_KEYS.iter().enumerate() {
+        // these two take the power away or turn the notches into a wall, and have to be felt
+        if !(key.starts_with("fc.") || key.starts_with("rx.")) || ["fc.motor_output_limit", "fc.rpm_q"].contains(key) {
+            continue;
+        }
+        let default = PARAM_DEFAULTS[n];
+        for value in if default == 0.0 { [1.0, 60.0] } else { [0.0, 1.5 * default] } {
+            // a deadband moves the setpoint
+            if n == p::RX_DEADBAND && value > 1.0 {
+                continue;
+            }
+            let mut r = Rig::hovering(&PARAM_DEFAULTS);
+            r.noise = 1.0;
+            r.vibration = 30.0;
+            r.input.rc = [0.25, 0.1, 0.0];
+            r.run(0.25, |_| {});
+            for q in [with(&[(n, value)]), PARAM_DEFAULTS] {
+                r.fc.apply(&q);
+                let before = r.out.motor;
+                let mut jump = 0.0f32;
+                r.run(0.002, |r| jump = r.out.motor.iter().zip(before).fold(jump, |j, (m, b)| j.max((m - b).abs())));
+                let mut error = 0.0f64;
+                r.run(0.1, |r| error = r.quad.rates().iter().zip(r.out.setpoint).fold(error, |e, (w, s)| e.max((w - s as f64).abs())));
+                assert!(r.out.armed && jump < 0.06 && error < 4.0, "{key} to {}: motors jump by {jump}, {error} deg/s off", q[n]);
+            }
+        }
+    }
 }
 
 // ───────────────────────── robustness

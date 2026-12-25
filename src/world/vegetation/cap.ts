@@ -20,9 +20,9 @@ export function capped<T extends THREE.Material>(m: T, cap: Cap): T {
         float capA = texture(amNoise, vAmPos.xz / 2.9 + vAmPos.y * 0.11).r, capB = texture(amNoise, vAmPos.xz / 0.61 + vAmPos.y * 0.4).g;
         ${cap === 'snow' ? /* glsl */ `
           float capM = smoothstep(0.30, 0.46, dot(capN, vec3(0.16, 0.96, 0.23)) + (capA - 0.5) * 0.35 + (capB - 0.5) * 0.3);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.84, 0.90) * (0.94 + 0.1 * capB), capM);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.65, 0.72) * (0.9 + 0.16 * capB), capM);
           roughnessFactor = mix(roughnessFactor, 0.62, capM);
-          normal = normalize(mix(normal, nonPerturbedNormal, capM * 0.75));` : /* glsl */ `
+          normal = normalize(mix(normal, nonPerturbedNormal, capM * 0.6));` : /* glsl */ `
           float capM = smoothstep(0.46, 0.92, capN.y * 0.62 + capA * 0.5 + (capB - 0.5) * 0.55);
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.030, 0.043, 0.009), vec3(0.105, 0.125, 0.026), capB) * (0.7 + 0.7 * capA), capM * 0.92);
           roughnessFactor = mix(roughnessFactor, 0.96, capM);`}

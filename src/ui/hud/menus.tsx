@@ -5,15 +5,16 @@ import { app, type ReplayCamera, type ReplayControls } from '../../core/app';
 import { L, t } from '../../core/i18n';
 import { back, paused, route } from '../../core/store';
 import type { InputAction, L10n } from '../../core/types';
-import { allMaps, currentDrone, launch, pendingMap } from '../content';
-import { hud, resetHud, type ResultView } from '../hud-state';
+import { allMaps, currentDrone, launch, lessons, pendingMap } from '../content';
+import { hud, resetHud, touchScreen, type ResultView } from '../hud-state';
 import { Button, clickSound, Dialog, hoverSound, Icon, IconButton, pushLayer, SegmentedControl, Stars, toast } from '../kit';
 import { download } from '../lib/backup';
 import { CoursePlan, MedalMark, MedalScale } from '../lib/course';
 import { BlackboxActions, BlackboxView, moduleExport } from '../lib/modules';
 import { delta, int, medalFor, MEDAL, time } from '../lib/format';
 import { SettingsPanel } from '../screens/settings/index';
-import { ActionHint, actionKeys } from './action-hint';
+import { startLesson } from '../screens/train';
+import { ActionHint, hasKey } from './action-hint';
 
 export function leave(): void { paused.value = false; app.quit(); resetHud(); back(); }
 export function again(): void { paused.value = false; hud.result.value = null; app.restart(); }
@@ -57,7 +58,7 @@ export function PauseMenu() {
           <p class="pause-sub">{hud.lesson.value ? t(hud.lesson.value.title) : course ? t(course.name) : t(L('Free flight', 'Serbest uçuş'))}</p>
           <BigMenu items={items} label={t(L('Pause menu', 'Duraklatma menüsü'))} />
         </div>
-        {hud.source.value !== 'touch' && <aside class="pause-keys" aria-label={t(L('Keys', 'Tuşlar'))}>{KEYS.map(([a, name]) => { const k = actionKeys(a); return k.length ? <div key={a}><span>{t(name)}</span><ActionHint action={a} /></div> : null; })}</aside>}
+        {hud.source.value !== 'touch' && <aside class="pause-keys" aria-label={t(L('Keys', 'Tuşlar'))}>{KEYS.map(([a, name]) => hasKey(a) ? <div key={a}><span>{t(name)}</span><ActionHint action={a} /></div> : null)}</aside>}
       </> : <>
         <header class="screen-head"><IconButton icon="back" variant="solid" label={t(L('Back', 'Geri'))} sound="back" onClick={() => setView('menu')} /><h2 class="t-title">{t(view === 'tune' ? L('Tune the drone', 'Drone’u ayarla') : view === 'blackbox' ? L('Blackbox', 'Blackbox') : L('Settings', 'Ayarlar'))}</h2>{view === 'blackbox' && <div class="screen-actions"><BlackboxActions /></div>}</header>
         {view === 'tune' && tune ? <div class="pause-tune">{tune()}</div> : view === 'blackbox' ? <div class="pause-tune"><BlackboxView /></div> : <SettingsPanel tab={tab} onTab={setTab} />}
@@ -86,6 +87,7 @@ export function Result() {
       <div class="result-in">
         <header><h2 class="t-title">{t(headline(r))}</h2><p class="pause-sub">{[t(r.map.name), r.lesson ? t(r.lesson.title) : r.course && t(r.course.name), r.drone].filter(Boolean).join(', ')}</p></header>
         {r.kind === 'race' ? <RaceResult r={r} /> : r.kind === 'lesson' ? <LessonResult r={r} /> : <FreestyleResult r={r} />}
+        {r.advice && r.advice.length > 0 && <CoachAdvice list={r.advice} />}
         <footer class="row">
           {next && <Button variant="primary" size="l" iconEnd="next" onClick={next.run} autoFocus>{t(next.label)}</Button>}
           <Button variant={next ? 'plate' : 'primary'} size="l" icon="reset" onClick={again} autoFocus={!next}>{t(L('Fly again', 'Tekrar uç'))}</Button>
@@ -117,6 +119,15 @@ function RaceResult({ r }: { r: ResultView }) {
     </div>
   );
 }
+/** What the coach saw in the flight, each with the lesson that trains it. */
+function CoachAdvice({ list }: { list: NonNullable<ResultView['advice']> }) {
+  return (
+    <section class="coach" aria-label={t(L('Coach', 'Eğitmen'))}>
+      <h3>{t(L('Coach', 'Eğitmen'))}</h3>
+      <ul>{list.map((a, i) => { const l = lessons.value.find((x) => x.id === a.lesson); return <li key={i}><p>{t(a.text)}</p>{l && <Button size="s" icon="train" onClick={() => { hud.result.value = null; startLesson(l); }}>{t(l.title)}</Button>}</li>; })}</ul>
+    </section>
+  );
+}
 function LessonResult({ r }: { r: ResultView }) {
   return (
     <div class="result-cols">
@@ -128,7 +139,8 @@ function LessonResult({ r }: { r: ResultView }) {
 function FreestyleResult({ r }: { r: ResultView }) {
   return (
     <div class="result-cols">
-      <div><div class="board"><span class="t-num">{int(r.score ?? 0)}</span></div>{r.previousScore !== undefined && <p class="board-sub"><span class="t-small t-muted">{t(L('Your best: {n}', 'En iyin: {n}'), { n: int(r.previousScore) })}</span></p>}</div>
+      <div><div class="board"><span class="t-num">{int(r.score ?? 0)}</span></div>{r.previousScore !== undefined && <p class="board-sub"><span class="t-small t-muted">{t(L('Your best: {n}', 'En iyin: {n}'), { n: int(r.previousScore) })}</span></p>}
+        {r.goals && <ul class="result-goals">{r.goals.map((g, i) => <li key={i} class={g.done ? 'done' : ''}><Icon name={g.done ? 'check' : 'minus'} size={1.1} /><span>{t(g.label)}</span>{g.value && <b class="t-num">{g.value}</b>}</li>)}</ul>}</div>
       {r.tricks && <ul class="result-goals">{r.tricks.map((x, i) => <li key={i} class="done"><b class="t-num">{x.count}×</b><span>{t(x.name)}</span><b class="t-num">{int(x.points)}</b></li>)}</ul>}
     </div>
   );
@@ -141,7 +153,7 @@ export function LostController() {
   if (!l) return null;
   return (
     <Dialog open title={t(L('Controller disconnected', 'Kumanda bağlantısı kesildi'))} icon="controller" onClose={() => { hud.lostController.value = null; }}
-      actions={<><Button variant="primary" onClick={() => { hud.lostController.value = null; app.resume(); }} autoFocus>{t(L('Fly with the keyboard', 'Klavyeyle uç'))}</Button><Button onClick={leave}>{t(L('Leave', 'Çık'))}</Button></>}>
+      actions={<><Button variant="primary" onClick={() => { hud.lostController.value = null; app.resume(); }} autoFocus>{touchScreen.value ? t(L('Fly with touch sticks', 'Dokunmatikle uç')) : t(L('Fly with the keyboard', 'Klavyeyle uç'))}</Button><Button onClick={leave}>{t(L('Leave', 'Çık'))}</Button></>}>
       <p>{t(L('{n} is gone. Plug it back in and move a stick, the flight waits for you.', '{n} yok oldu. Tekrar tak ve bir stick oynat, uçuş seni bekliyor.'), { n: l.name })}</p>
     </Dialog>
   );

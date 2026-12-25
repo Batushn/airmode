@@ -7,11 +7,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
-import type { PrefabParams, PrefabResult, QualityLevel, Vec3 } from '../src/core/types';
+import type { BuiltWorld, PrefabParams, PrefabResult, QualityLevel, Vec3 } from '../src/core/types';
 import { Engine, type MapLight } from '../src/render/engine';
-import { simTools } from '../src/sim/tools';
+import type { WorldLight } from '../src/world/build';
 import { CollisionBuilder, localColliders } from '../src/world/collision';
 import { InstanceSystem } from '../src/world/instancing';
+import { bakeProbes } from '../src/world/probes';
 import { createPrefabContext } from '../src/world/prefabs/context';
 import { allPrefabs, getPrefab, loadPrefabModules, resolveParams } from '../src/world/prefabs/registry';
 import { atlasCanvas, atlasStats } from '../src/world/prefabs/urban/lib/atlas';
@@ -33,7 +34,7 @@ function parse(s: string): { id: string; params: PrefabParams }[] {
 }
 async function show(spec: string, gap = 2): Promise<string> {
   inst.root.removeFromParent(); inst.dispose(); inst = new InstanceSystem(); scene.add(inst.root); shown = []; extras.clear();
-  let x = 0; const out: string[] = [], lights: MapLight[] = [], solids = new CollisionBuilder(), box = new THREE.Box3(), baked: { pos: Vec3; color: Vec3; range: number }[] = [];
+  let x = 0; const out: string[] = [], lights: MapLight[] = [], solids = new CollisionBuilder(), box = new THREE.Box3(), baked: WorldLight[] = [];
   let indoor = false;
   for (const [i, it] of parse(spec).entries()) {
     const def = getPrefab(it.id); if (!def) { console.error(`unknown prefab ${it.id}`); continue; }
@@ -46,9 +47,9 @@ async function show(spec: string, gap = 2): Promise<string> {
     const m = new THREE.Matrix4().makeTranslation(x, 0, 0); x += r.bounds.max.x;
     inst.add(inst.addProto(r), m); shown.push({ r, m }); box.union(r.bounds.clone().applyMatrix4(m));
     for (const l of r.lights ?? []) {
-      const pos = new THREE.Vector3(...l.pos).applyMatrix4(m), color = new THREE.Color(l.color).multiplyScalar(l.intensity);
-      if (l.realtime) lights.push({ type: l.type, pos, dir: new THREE.Vector3(...(l.dir ?? [0, -1, 0])), color, range: l.range, angle: l.angle ?? 45 });
-      if (l.bake) { const k = engine.lampScale; baked.push({ pos: pos.toArray(), color: [color.r * k, color.g * k, color.b * k], range: l.realtime ? -l.range : l.range }); }
+      const pos = new THREE.Vector3(...l.pos).applyMatrix4(m), dir = new THREE.Vector3(...(l.dir ?? [0, -1, 0])), color = new THREE.Color(l.color).multiplyScalar(l.intensity);
+      if (l.realtime) lights.push({ type: l.type, pos, dir, color, range: l.range, angle: l.angle ?? 45 });
+      if (l.bake) baked.push({ pos, dir, color, def: l });
     }
     for (const c of localColliders(r.colliders)) solids.add(c, m);
     if (q.has('col')) for (const c of localColliders(r.colliders)) {
@@ -64,13 +65,13 @@ async function show(spec: string, gap = 2): Promise<string> {
   if (q.get('bake') === '1' || (indoor && q.get('bake') !== '0')) await bake(solids, box, baked); else engine.setProbes(null);
   return out.join('\n');
 }
-async function bake(solids: CollisionBuilder, box: THREE.Box3, points: { pos: Vec3; color: Vec3; range: number }[]): Promise<void> {
-  const size = box.getSize(new THREE.Vector3()).addScalar(0.4), min = box.min.clone().addScalar(-0.2), cell = Math.max(0.25, Math.cbrt((size.x * size.y * size.z) / 40000));
-  const dims = size.toArray().map((s) => Math.max(2, Math.ceil(s / cell) + 1)) as Vec3, sun = engine.sun;
-  engine.setProbes(await simTools().bake(solids.build(), {
-    sunDir: sun.dir.toArray(), sunColor: sun.visible ? sun.color.toArray() as Vec3 : [0, 0, 0], skySh: engine.environmentSh, points,
-    min: min.toArray(), cell: size.toArray().map((s, i) => s / (dims[i]! - 1)) as Vec3, dims, rays: num('rays', 192), bounces: 4,
-  }));
+/** The bake of a real map: the volume, the density and the rays are the ones the game would use for a whoop map of this size. */
+async function bake(solids: CollisionBuilder, box: THREE.Box3, lamps: WorldLight[]): Promise<void> {
+  const size = box.getSize(new THREE.Vector3()), t0 = performance.now();
+  const world = { def: { scale: Math.max(size.x, size.z) > 40 ? 'normal' : 'whoop', bounds: { radius: size.length(), ceiling: 0 }, objects: [], spawns: [], courses: [] }, lights: lamps } as unknown as BuiltWorld;
+  const v = await bakeProbes(world, solids.build(), engine, { min: box.min.toArray(), max: box.max.toArray() });
+  engine.setProbes(v);
+  console.log('[dev] bake', Math.round(performance.now() - t0), 'ms');
 }
 function cam(p: Vec3, t: Vec3, fov = 60): void { camera.position.set(...p); camera.fov = fov; controls.target.set(...t); controls.update(); engine.cut(); }
 /** Frames everything from a direction. */

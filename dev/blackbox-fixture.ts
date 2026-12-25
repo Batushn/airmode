@@ -111,7 +111,8 @@ export function syntheticFlight(o: FlightOptions = {}): Float32Array {
       vib += a * (Math.sin(phase[m]) + 0.45 * Math.sin(2 * phase[m] + 1) + 0.3 * Math.sin(3 * phase[m] + 2)) * 0.5;
     }
     // frame resonance: a lightly damped oscillator shaken by noise
-    const wr = 2 * Math.PI * res.hz;
+    // (the integration step bends high frequencies upwards, this undoes it)
+    const wr = 2 * hz * Math.sin((Math.PI * res.hz) / hz);
     ringV += (-wr * wr * ring - 2 * 0.03 * wr * ringV + g() * res.amp * wr * wr * 0.25) / hz;
     ring += ringV / hz;
     for (let a = 0; a < 3; a++) {

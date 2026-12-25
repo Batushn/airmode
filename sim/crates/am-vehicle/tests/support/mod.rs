@@ -8,7 +8,7 @@ pub const DT: f64 = 1.0 / 8000.0;
 /// 5 inch 6S freestyle quad with the calibrated Gemfan 51433 propeller, calm air, full battery.
 pub fn reference() -> Params {
     let mut q = PARAM_DEFAULTS;
-    q[p::PROP_CHORD] = 0.0098;
+    q[p::PROP_CHORD] = 0.0091;
     q[p::ENV_TURBULENCE] = 0.0;
     q
 }
@@ -90,4 +90,9 @@ pub fn events(v: &mut Vehicle) -> Vec<[f32; EVENT_STRIDE]> {
     let mut e = Vec::new();
     v.drain_events(&mut |r| e.push(*r));
     e
+}
+
+/// Attitude with the nose pushed down.
+pub fn nose_down(deg: f64) -> Quat {
+    Quat::from_axis_angle(Vec3::X, -deg.to_radians())
 }

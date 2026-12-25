@@ -91,7 +91,7 @@ export const PRESETS: Record<string, Preset> = {
         { op: 'path', points: [[-128, -20], [-60, -8], [-10, 12], [50, 4], [128, 30]], width: 1.8, falloff: 2.2, smooth: 8, lower: 0.08 },
       ],
       layers: [
-        { texture: 'forest_leaves_02' },
+        { texture: 'forest_leaves_02', tint: '#c6cbbd' },
         { texture: 'forrest_ground_01', mask: 'noise', noise: 0.6 },
         { texture: 'leafy_grass', mask: 'noise', noise: 0.25, grass: 0.5 },
         { texture: 'brown_mud_leaves_01', mask: 'path', noise: 0.7 },
@@ -106,21 +106,21 @@ export const PRESETS: Record<string, Preset> = {
   },
   coast: {
     env: { sky: 'summer_field', wind: { x: 5, z: 2, turbulence: 0.3, gust: 0.4 } },
-    water: { y: 0, wave: 0.7, kind: 'sea', color: '#0d5a63', clarity: 7 },
+    water: { y: 0, wave: 0.7, kind: 'sea', color: '#0b4650', clarity: 6 },
     terrain: {
       size: 1024, resolution: 1025, horizon: 'sea',
       ops: [
         { op: 'fbm', amp: 12, freq: 0.003, octaves: 6, seed: 6, warp: 0.4 },
         { op: 'flat', height: 0 },
         { op: 'fbm', amp: 9, freq: 0.003, octaves: 6, seed: 6, warp: 0.4 },
-        { op: 'coast', angle: 100, offset: 40, width: 60, depth: 24, cliff: 34, noise: 0.8 },
+        { op: 'coast', angle: 100, offset: 40, width: 60, depth: 24, cliff: 34, noise: 2 },
         { op: 'erode', iterations: 14, strength: 0.4, seed: 4 },
       ],
       layers: [
         { texture: 'aerial_grass_rock', grass: 0.8 },
         { texture: 'leafy_grass', mask: 'noise', noise: 0.45, grass: 1 },
         { texture: 'rocky_terrain_02', slope: [22, 30, 90, 91], noise: 0.5 },
-        { texture: 'rock_face_03', slope: [34, 42, 90, 91], noise: 0.5, scale: 8, tint: '#e8dccb' },
+        { texture: 'rock_face_03', slope: [34, 42, 90, 91], noise: 0.5, scale: 8 },
         { texture: 'sand_01', height: [-100, -99, 1.8, 3.2], slope: [0, 0, 20, 28] },
       ],
     },
@@ -138,9 +138,10 @@ export const PRESETS: Record<string, Preset> = {
     terrain: {
       size: 512, resolution: 513, horizon: 'plains',
       ops: [
-        { op: 'fbm', amp: 6, freq: 0.005, octaves: 6, seed: 3, warp: 0.3 },
+        { op: 'flat', height: 0 },
         { op: 'mound', x: 10, z: 0, radius: 175, height: -44, shape: 'plateau', noise: 0.5 },
         { op: 'terrace', steps: 6, sharpness: 0.9, strength: 0.92 },
+        { op: 'fbm', amp: 5, freq: 0.005, octaves: 7, seed: 3, warp: 0.3 },
         { op: 'mound', x: -60, z: 60, radius: 26, height: 9, shape: 'cone', noise: 0.5 },
         { op: 'mound', x: 40, z: 70, radius: 18, height: 6, shape: 'cone', noise: 0.5 },
         { op: 'thermal', iterations: 6, angle: 52 },
@@ -150,7 +151,7 @@ export const PRESETS: Record<string, Preset> = {
         { texture: 'gravel_ground_01' },
         { texture: 'sparse_grass', height: [-5, -2, 1e4, 1e4], slope: [0, 0, 24, 32], grass: 0.7 },
         { texture: 'dry_ground_rocks', mask: 'noise', height: [-1e3, -1e3, -6, -3], noise: 0.5 },
-        { texture: 'rock_face_03', slope: [32, 40, 90, 91], noise: 0.4, scale: 6, tint: '#f1e6d2' },
+        { texture: 'rock_face_03', slope: [32, 40, 90, 91], noise: 0.4, scale: 6 },
         { texture: 'red_laterite_soil_stones', mask: 'path', tint: '#dccab4', noise: 0.8 },
       ],
     },
@@ -184,6 +185,44 @@ export const PRESETS: Record<string, Preset> = {
       ice: { x: 20, z: -20, up: 1.2, yaw: 0, pitch: -14, abs: true },
       low: { x: -40, z: 90, up: 12, yaw: 10, pitch: -12 },
       high: { x: 0, z: 200, up: 120, yaw: 0, pitch: -14 },
+    },
+  },
+  river: {
+    env: { sky: 'clear_morning', wind: { x: 1.5, z: 0.5, turbulence: 0.2, gust: 0.2 } },
+    water: { y: -3.2, wave: 0.2, kind: 'river', flow: [1.6, -0.5], clarity: 1.6 },
+    terrain: {
+      size: 512, resolution: 513, horizon: 'hills',
+      ops: [
+        { op: 'fbm', amp: 7, freq: 0.004, octaves: 7, seed: 14, warp: 0.4 },
+        { op: 'canyon', path: [[-256, 70], [-150, 60], [-60, 10], [20, 0], [90, -50], [180, -60], [256, -110]], width: 74, depth: 6.5, wall: 0.1, floor_width: 20, noise: 0.8 },
+        { op: 'erode', iterations: 20, strength: 0.4, seed: 8 },
+      ],
+      layers: [
+        { texture: 'leafy_grass', grass: 1 },
+        { texture: 'sparse_grass', mask: 'noise', noise: 0.6, grass: 0.5 },
+        { texture: 'gravel_ground_01', height: [-100, -99, -2.9, -1.9], noise: 0.7 },
+        { texture: 'rock_face_03', slope: [33, 42, 90, 91], noise: 0.5 },
+      ],
+    },
+    views: {
+      bank: { x: 0, z: 26, up: 1.8, yaw: 60, pitch: -10 },
+      stream: { x: -60, z: 10, up: 1.4, yaw: 95, pitch: -6, abs: true },
+      high: { x: 0, z: 190, up: 110, yaw: 10, pitch: -22 },
+      down: { x: 20, z: 6, up: 16, yaw: 30, pitch: -60, abs: true },
+    },
+  },
+  city: {
+    env: { sky: 'summer_field' },
+    water: { y: -0.25, wave: 0.12, kind: 'pool', bounds: { x: 0, z: -14, hx: 12, hz: 6 } },
+    terrain: {
+      size: 256, resolution: 257, horizon: 'city',
+      ops: [{ op: 'flat', height: 0 }, { op: 'mask_rect', x: 0, z: -14, hx: 12.5, hz: 6.5, target: -2, falloff: 0.4 }],
+      layers: [{ texture: 'concrete_floor_worn_001' }, { texture: 'leafy_grass', mask: 'paint0', grass: 1 }],
+    },
+    views: {
+      pool: { x: 9, z: 0, up: 2.2, yaw: -25, pitch: -14 },
+      skyline: { x: 0, z: 60, up: 12, yaw: 0, pitch: 0 },
+      high: { x: 0, z: 90, up: 120, yaw: 20, pitch: -12 },
     },
   },
 };

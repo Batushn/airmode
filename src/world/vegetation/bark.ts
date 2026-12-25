@@ -47,7 +47,12 @@ function birchTextures(): { map: THREE.Texture; normal: THREE.Texture } {
   // lenticels: short dark dashes across the trunk
   for (let i = 0; i < 230; i++) dab(rng.range(0, W), rng.range(0, H), rng.range(3, 20) * (rng.chance(0.15) ? 1.8 : 1), rng.range(0.7, 1.7), rng.range(0.35, 0.85), 0.5);
   // branch scars: dark chevrons
-  for (let i = 0; i < 9; i++) { const x = rng.range(0, W), y = rng.range(0, H), s = rng.range(8, 24); dab(x, y, s, s * 0.45, 0.95, 1.1); dab(x - s * 0.7, y + s * 0.35, s * 0.6, s * 0.16, 0.8, 0.9); dab(x + s * 0.7, y + s * 0.35, s * 0.6, s * 0.16, 0.8, 0.9); }
+  for (let i = 0; i < 7; i++) {
+    const x = rng.range(0, W), y = rng.range(0, H), s = rng.range(7, 22);
+    dab(x, y, s * 0.8, s * 0.34, 0.92, 1.4);
+    // the arms of the scar hang down and thin out
+    for (const q of [-1, 1]) for (let k = 1; k < 6; k++) dab(x + q * s * 0.28 * k, y - s * 0.05 * k * k, s * 0.34, s * 0.16 * (1 - k * 0.13), 0.7 - k * 0.09, 1.2);
+  }
   const normal = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const h = (a: number, b: number) => height[(((y + b) % H + H) % H) * W + wrap(x + a)]!;
@@ -71,10 +76,10 @@ function birchTextures(): { map: THREE.Texture; normal: THREE.Texture } {
 function weathered(m: THREE.MeshStandardMaterial, moss: THREE.Color, snow: number, key: string): void {
   extend(m, key, (s) => {
     s.uniforms.barkMoss = { value: new THREE.Vector4(moss.r, moss.g, moss.b, snow) };
-    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aWear; varying vec2 vWear;');
-    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\nvWear = vec2(max(aWear.x - (1.0 - aWear.w) * ${CROWN_SHADE.toFixed(2)}, 0.0), aWear.w);`);
-    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vWear; uniform vec4 barkMoss;');
-    s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, barkMoss.rgb * (0.6 + 0.8 * diffuseColor.g), clamp(vWear.x * 1.2 - diffuseColor.r * 0.35, 0.0, 0.9));');
+    s.vertexShader = swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aWear; varying vec3 vWear;');
+    s.vertexShader = swap(s.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\nvWear = vec3(max(aWear.x - (1.0 - aWear.w) * ${CROWN_SHADE.toFixed(2)}, 0.0), aWear.w, aWear.y);`);
+    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nvarying vec3 vWear; uniform vec4 barkMoss;');
+    s.fragmentShader = swap(s.fragmentShader, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, barkMoss.rgb * (0.6 + 0.8 * diffuseColor.g), clamp(vWear.x * 1.2 - diffuseColor.r * 0.35, 0.0, 0.9));\n// young wood is brown and smooth\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.062, 0.04) * (0.7 + 0.6 * diffuseColor.g), vWear.z);');
     s.fragmentShader = swap(s.fragmentShader, '#include <aomap_fragment>', '#include <aomap_fragment>\n{ float ao = 0.18 + 0.82 * vWear.y; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= 0.55 + 0.45 * vWear.y; }');
     s.fragmentShader = swap(s.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (barkMoss.a > 0.0) {

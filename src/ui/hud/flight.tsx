@@ -174,6 +174,18 @@ export function Freestyle() {
   </>;
 }
 
+/** Three tasks at the left edge, where a lesson has its card. */
+export function FreeTasks() {
+  const f = hud.freestyle.value;
+  if (!f?.tasks?.length) return null;
+  return (
+    <section class="free-tasks" aria-label={t(L('Challenges', 'Görevler'))}>
+      <h3>{f.daily ? t(L('Challenge of the day', 'Günün görevi')) : t(L('Challenges', 'Görevler'))}</h3>
+      <ul>{f.tasks.map((x, i) => <li key={i} class={x.done ? 'done' : ''}><Icon name={x.done ? 'check' : 'minus'} size={1} /><span>{t(x.label)}</span>{x.value && <b class="t-num">{x.value}</b>}</li>)}</ul>
+    </section>
+  );
+}
+
 // ───────────────────────── instruments
 
 export function StickOverlay() {

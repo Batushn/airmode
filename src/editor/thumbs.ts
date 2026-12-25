@@ -18,6 +18,7 @@ export class Thumbs {
   private busy = false;
   private readonly context;
   private target: THREE.WebGLRenderTarget | null = null;
+  private light: THREE.WebGLRenderTarget | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.05, 4000);
   private readonly canvas = document.createElement('canvas');
@@ -47,7 +48,7 @@ export class Thumbs {
     };
   }
   /** New code or new parameters of a prefab give a new picture. */
-  private key(d: PrefabDef): string { return `prefab-thumb/2/${d.id}/${hash(d.build.toString() + JSON.stringify(d.params ?? [])).toString(36)}`; }
+  private key(d: PrefabDef): string { return `prefab-thumb/3/${d.id}/${hash(d.build.toString() + JSON.stringify(d.params ?? [])).toString(36)}`; }
 
   private async pump(): Promise<void> {
     if (this.busy) return;
@@ -86,8 +87,7 @@ export class Thumbs {
     }
     group.position.y = SKY_Y;
     this.scene.add(group);
-    this.scene.environment = this.engine.scene.environment;
-    this.scene.environmentIntensity = this.engine.scene.environmentIntensity;
+    this.scene.environment = (this.light ??= daylight(this.engine.renderer)).texture;
     const box = r.bounds.isEmpty() ? new THREE.Box3().setFromObject(group) : r.bounds.clone().translate(new THREE.Vector3(0, SKY_Y, 0));
     const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
     // Looking at the front from a little above; long pieces from closer to the side
@@ -150,7 +150,27 @@ export class Thumbs {
   dispose(): void {
     this.dead = true;
     this.target?.dispose();
+    this.light?.dispose();
     for (const s of this.urls.values()) if (s.value) URL.revokeObjectURL(s.value);
   }
+}
+/** Light of the pictures: the same soft daylight on every map, because the pictures are kept and used on all of them. The key light comes over the left shoulder. */
+function daylight(gl: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  const w = 256, h = 128, px = new Uint16Array(w * h * 4), half = THREE.DataUtils.toHalfFloat, key = new THREE.Vector3(-0.35, 0.75, 0.75).normalize(), d = new THREE.Vector3();
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const lat = ((j + 0.5) / h - 0.5) * Math.PI, lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI, o = (j * w + i) * 4;
+    d.set(Math.cos(lon) * Math.cos(lat), Math.sin(lat), Math.sin(lon) * Math.cos(lat));
+    const up = Math.max(0, d.y), ground = Math.min(1, Math.max(0, 0.5 - d.y * 6)), lamp = 9 * Math.min(1, Math.max(0, (d.dot(key) - 0.8) / 0.12));
+    [0.62 - up * 0.2, 0.7 - up * 0.14, 0.78].forEach((sky, k) => { px[o + k] = half(sky * (1 - ground) + [0.3, 0.28, 0.25][k] * ground + lamp * [1, 0.96, 0.9][k]); });
+    px[o + 3] = half(1);
+  }
+  const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  const pmrem = new THREE.PMREMGenerator(gl), old = gl.getRenderTarget(), out = pmrem.fromEquirectangular(t);
+  gl.setRenderTarget(old);
+  pmrem.dispose(); t.dispose();
+  return out;
 }
 const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });

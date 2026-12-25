@@ -36,6 +36,8 @@ const DECAY: f32 = 16.0;
 const SPREAD: f32 = 0.13;
 /// Turbulence intensity of the decaying jet relative to its speed.
 const INTENSITY: f32 = 1.0;
+/// Share of the turbulence of a wake on the ground that is felt above it.
+const LANDED: f32 = 0.12;
 
 impl Wake {
     pub fn new() -> Box<Wake> {
@@ -104,9 +106,13 @@ impl Wake {
             let age = (self.path[i] - 2.5) * 0.5;
             let age = if age > 0.0 { age } else { 0.0 };
             let age = if age < 1.0 { age } else { 1.0 };
+            // a jet drags along what is beside and ahead of it, not the air behind it
+            let ahead = 1.0 + (dx * self.dx[i] + dy * self.dy[i] + dz * self.dz[i]) / self.r[i];
+            let ahead = if ahead > 0.0 { ahead } else { 0.0 };
+            let ahead = if ahead < 1.0 { ahead } else { 1.0 };
             // (1 + q^2)^-2 cut off at zero three radii away
             let b = e * e - 0.01;
-            g[i] = if b > 0.0 { b * age * self.w[i] } else { 0.0 };
+            g[i] = if b > 0.0 { b * age * ahead * self.w[i] } else { 0.0 };
         }
         let (mut sx, mut sy, mut sz, mut sw, mut n) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
         for i in 0..N {
@@ -114,7 +120,9 @@ impl Wake {
                 sx += g[i] * self.dx[i];
                 sy += g[i] * self.dy[i];
                 sz += g[i] * self.dz[i];
-                sw += g[i];
+                // a jet that hit the ground has lost its direction and runs away along it, little of it comes back up
+                let jet = self.dx[i] * self.dx[i] + self.dy[i] * self.dy[i] + self.dz[i] * self.dz[i];
+                sw += g[i] * (LANDED + (1.0 - LANDED) * jet);
                 n += g[i] / self.w[i];
             }
         }

@@ -68,7 +68,7 @@ impl Noise {
         }
     }
     /// Up to four independent lookups for the price of one: `p` holds (x, z), all on the same layer.
-    #[inline(always)]
+    #[inline(never)]
     pub fn values(&self, p: [(f32, f32); 4], layer: u32) -> [f32; 4] {
         self.at4(F4::new([p[0].0, p[1].0, p[2].0, p[3].0]), F4::new([p[0].1, p[1].1, p[2].1, p[3].1]), layer).v.array()
     }
@@ -113,7 +113,8 @@ impl Fractal {
         self.octaves = self.octaves.min(max).max(1.0);
         self
     }
-    #[inline(always)]
+    // once per sum and four noises long: inlined into every op it would be a tenth of the whole wasm
+    #[inline(never)]
     fn start(&self, n: &Noise, x: F4, z: F4) -> (F4, F4) {
         let (mut px, mut pz) = (x * self.freq, z * self.freq);
         if self.warp > 0.0 {

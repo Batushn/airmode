@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Layout } from '../layout';
 import type { BatterySpec } from '../parts/index';
+import { DEFAULT_APPEARANCE } from '../presets';
 import { batteryFaces, bellBand, hash, rng } from './atlas';
 import { armRoot } from './airframe';
 import type { Build } from './ctx';
@@ -52,10 +53,13 @@ function coil(g: Geo, w: number, h: number, l: number, n: number): void {
   for (const s of [0, 3]) { const c = g.vert(0, 0, s ? l / 2 : -l / 2, 0, 0, s ? 1 : -1, 0, 0), o = rows[s]; for (let j = 0; j < k; j++) if (s) g.tri(c, o[j], o[j + 1]); else g.tri(c, o[j + 1], o[j]); }
 }
 
+/** The default black of the appearance stands for the finish the maker delivers, any other colour is anodised over it. */
+export const bellColor = (l: Layout): string => { const c = l.config.appearance.motor_color.toLowerCase(); return c === DEFAULT_APPEARANCE.motor_color ? l.motor.design.bell_color : c; };
+
 /** Spinning part: bell, magnets, shaft, nut. */
 export function motorBell(b: Build): Geo {
-  const g = new Geo(), { l, q, pal } = b, m = l.motor, D = l.motorDim, R = D.od / 2, r = D.d / 2, small = D.d < 14, d = m.design;
-  const col = surf(d.bell_color, 0.33, 1, PAT.turned), raw = surf([0.78, 0.79, 0.8], 0.22, 1, PAT.turned);
+  const g = new Geo(), { l, q, pal } = b, m = l.motor, D = l.motorDim, R = D.od / 2, r = D.d / 2, small = D.d < 14, d = m.design, tone = bellColor(l);
+  const col = surf(tone, 0.33, 1, PAT.turned), raw = surf([0.78, 0.79, 0.8], 0.22, 1, PAT.turned);
   const y0 = small ? 1.6 : 2.9, top = D.height - (small ? 1.2 : D.d < 20 ? 2.2 : 4), seg = b.n(72, 24, 10), wall = small ? 0.55 : D.d < 20 ? 0.9 : 1.25;
   const crown = small ? 0.7 : 1.3;
   g.s = col;
@@ -67,7 +71,7 @@ export function motorBell(b: Build): Geo {
   g.s = { ...pal.steel, rough: 0.45 }; g.lathe([[R - wall, top - 0.6], [R - wall, y0]], seg);
   if (q === 0) {
     g.s = surf('#ffffff', 0.36, 0.7, PAT.atlas);
-    const uv = bellBand(b.atlas, l, d.bell_color), hBand = Math.min(4.4, (top - y0) * 0.45), yb = (y0 + top) / 2 - hBand / 2;
+    const uv = bellBand(b.atlas, l, tone), hBand = Math.min(4.4, (top - y0) * 0.45), yb = (y0 + top) / 2 - hBand / 2;
     g.lathe([[R + 0.02, yb], [R + 0.02, yb + hBand]], 60, 0, Math.PI * 2, (a, t) => [uv[0] + (uv[2] - uv[0]) * (a / (Math.PI * 2)), uv[1] + (uv[3] - uv[1]) * Math.min(1, t / hBand)]);
     g.s = pal.magnet;
     for (let i = 0; i < m.poles; i++) { const a = (i / m.poles) * Math.PI * 2, h = (Math.PI / m.poles) * 0.88; g.lathe([[R - wall - 0.9, y0 + 0.4], [R - wall, y0 + 0.4]], 2, a - h, a + h); g.lathe([[R - wall - 0.9, y0 + 0.5 + D.h], [R - wall - 0.9, y0 + 0.4]], 2, a - h, a + h); }
@@ -86,13 +90,13 @@ export function motorBell(b: Build): Geo {
   }
   const cap = cutSoft(0.4, circle(0, 0, R - wall - 0.5), ...wins);
   const dome = (x: number, z: number) => crown * (1 - Math.min(1, Math.hypot(x, z) / (R - wall)) ** 2);
-  g.plate(b.shape('bell', cap, [-R, -R, R, R]), top - (small ? 1 : 1.9), top + 0.05, q === 0 ? 0.25 : 0, undefined, 0, true, dome);
+  g.plate(b.shape(q === 0 ? 'bell' : 'bell-mid', cap, [-R, -R, R, R]), top - (small ? 1 : 1.9), top + 0.05, q === 0 ? 0.25 : 0, undefined, 0, true, dome);
   // Prop seat, shaft and fixing
   const seat = D.height, hub = l.hubHeight, s2 = b.n(28, 12);
   g.s = col; g.lathe([[ri + 0.2, top + crown * 0.7], [ri, seat - 0.3], [ri - 0.3, seat], [0, seat]], s2);
   if (d.mount === 'nut') {
     g.s = pal.steel; g.at([0, seat, 0], () => { g.s = { ...pal.steel, pat: PAT.turned }; g.lathe([[D.shaft / 2, 0], [D.shaft / 2, hub + 7.4], [D.shaft / 2 - 0.6, hub + 8], [0, hub + 8]], s2); });
-    const nut = surf(d.base_color === d.bell_color ? '#101114' : d.base_color, 0.3, 1);
+    const nut = surf(d.base_color === tone ? '#101114' : d.base_color, 0.3, 1);
     g.at([0, seat + hub, 0], () => { g.s = nut; g.lathe([[2.6, 0], [5.2, 0], [5.4, 0.5], [5.0, 1.2], [4.4, 1.3]], s2); g.hex(4.55, 4.3, 1.1, 6, 0.5); g.s = surf('#2b6bd0', 0.5); g.ring(2.55, 3.3, 0.5, s2, 0, 5.1); });
   } else if (d.mount === 'tmount') {
     g.s = pal.steel; g.cyl(D.shaft / 2, hub + 2.2, s2, 0.3, seat);
@@ -103,12 +107,14 @@ export function motorBell(b: Build): Geo {
 
 // ── Propellers
 export interface BladeCut { /** Remaining length 0..1 per blade. */ len: number[]; nick: number }
+/** Clear dyed polycarbonate comes out of a polished mould, the dark glass filled nylon is matte. */
+const gloss = (color: string): number => { const c = new THREE.Color(color); return 0.13 + 0.20 * Math.max(0, 1 - (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 0.12); };
 /**
  * One propeller around its own hub centre. `dir` is +1 for props that turn counter-clockwise seen from above. Vertex alpha carries the optical thickness of the plastic.
  */
 export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): Geo {
   const g = new Geo(), p = l.prop, R = l.propRadius, hubR = p.design.hub_mm / 2, hub = l.hubHeight, carbon = !!p.design.carbon;
-  const base = carbon ? surf([0.05, 0.05, 0.053], 0.3, 0, PAT.twill) : tint(surf(l.config.appearance.prop_color, 0.13, 0, PAT.plain), 0.42);
+  const base = carbon ? surf([0.05, 0.05, 0.053], 0.3, 0, PAT.twill) : tint(surf(l.config.appearance.prop_color, gloss(l.config.appearance.prop_color), 0, PAT.plain), 0.42);
   const alphaAt = (th: number) => (carbon ? 1 : 1 - Math.exp(-(0.26 + th * 0.52)));
   const setA = (a: number) => { g.raw.col[(g.nv - 1) * 4 + 3] = Math.round(255 * a); };
   g.s = base;
@@ -334,12 +340,14 @@ export function perArm(b: Build, form: string): void {
       const f = cutSoft(0.6, union(3, circle(0, 0, R + 4.4), rbox(0, -3, R * 0.8, R + 2.4, 4)), circle(0, 0, R + 1.6), rbox(0, R + 6, l.frame.arm_width_mm * 0.62, R + 6, 1));
       g.put([mx, 0, mz], [0, yaw, 0], () => g.plate(b.shape('bumper', f, [-R - 6, -R - 8, R + 6, R + 8]), l.armBottom - 1.4, 4.2, q === 2 ? 0 : 0.7, undefined, 0, false));
     } else if (form === 'armled') {
-      const a0 = len * 0.40, a1 = len - R - 4, n = Math.max(3, Math.floor((a1 - a0) / 5.6)), px = -uz * (l.frame.arm_width_mm / 2 + 0.5), pz = ux * (l.frame.arm_width_mm / 2 + 0.5);
+      // The strip follows the edge of the arm, which gets narrower towards the motor.
+      const w = l.frame.arm_width_mm / 2, arm = l.frame.design.arm, half = (d: number) => w * (arm === 'straight' ? 1 : arm === 'slim' ? (d < len * 0.45 ? 1.22 - 0.8 * d / len : 0.86 - 0.29 * (d / len - 0.45)) : 1.22 - 0.44 * d / len);
+      const a0 = len * 0.42, a1 = len - R - 4, n = Math.max(3, Math.floor((a1 - a0) / 5.6)), h0 = half(a0), h1 = half(a1), turn = Math.atan2(h0 - h1, a1 - a0) * 180 / Math.PI;
       for (const s of [-1, 1]) {
-        const m = (a0 + a1) / 2;
+        const at = (d: number, out: number): V3 => { const o = (h0 + (h1 - h0) * (d - a0) / (a1 - a0) + out) * s; return [rx + ux * d - uz * o, -ta * 0.5, rz + uz * d + ux * o]; };
         g.s = surf('#e8e8e6', 0.5);
-        g.put([rx + ux * m + px * s, -ta * 0.5, rz + uz * m + pz * s], [0, yaw, 0], () => g.box(0.6, ta * 0.86, a1 - a0));
-        for (let k = 0; k < n; k++) { const d = a0 + ((k + 0.5) / n) * (a1 - a0); g.s = surf('#ffffff', 0.3, 0, PAT.glow); const v0 = g.nv; g.put([rx + ux * d + px * s * 1.07, -ta * 0.5, rz + uz * d + pz * s * 1.07], [0, yaw, 0], () => g.box(1.1, ta * 0.62, 3.4, 0.2)); glowU(g, v0, (k + 0.5) / n); }
+        g.put(at((a0 + a1) / 2, 0.45), [0, yaw + turn * s, 0], () => g.box(0.7, ta * 0.86, a1 - a0));
+        for (let k = 0; k < n; k++) { g.s = surf('#ffffff', 0.3, 0, PAT.glow); const v0 = g.nv; g.put(at(a0 + ((k + 0.5) / n) * (a1 - a0), 0.95), [0, yaw + turn * s, 0], () => g.box(1.1, ta * 0.62, 3.4, 0.2)); glowU(g, v0, (k + 0.5) / n); }
       }
     } else if (form === 'guard') {
       // Hoop with three arms, clipped under the motor

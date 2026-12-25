@@ -81,6 +81,7 @@ impl Engine {
 
     pub fn teleport(&mut self, pos: Vec3, att: Quat, vel: Vec3) {
         self.vehicle.teleport(pos, att, vel);
+        self.fc.set_attitude(att.x as f32, att.y as f32, att.z as f32, att.w as f32);
         self.write_state();
     }
 
@@ -142,6 +143,7 @@ impl Engine {
             for _ in 0..sub {
                 self.vehicle.step(sub_dt, &self.out.motor, &self.out.reverse, frozen, &self.world);
             }
+            self.world.advance(fc_dt);
             if self.time >= self.log_due {
                 self.log_due = (self.log_due + log_dt).max(self.time - log_dt);
                 self.record();
@@ -220,7 +222,7 @@ impl Engine {
             r[log::RPM0 + m] = rpm[m];
         }
         r[log::VBAT] = self.vehicle.vbat();
-        r[log::IBAT] = self.state[s::IBAT];
+        r[log::IBAT] = self.vehicle.ibat();
         self.log_next = (self.log_next + 1) % LOG_CAPACITY;
         self.log_len = (self.log_len + 1).min(LOG_CAPACITY);
     }
@@ -234,5 +236,76 @@ impl Engine {
             v.extend_from_slice(&self.log[k * LOG_STRIDE..(k + 1) * LOG_STRIDE]);
         }
         v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn floor() -> Engine {
+        let mut e = Engine::new();
+        e.world.add_triangles(&[-200.0, 0.0, -200.0, 200.0, 0.0, -200.0, 200.0, 0.0, 200.0, -200.0, 0.0, 200.0], &[0, 2, 1, 0, 3, 2], mat::CONCRETE);
+        e.world.commit();
+        e.reset(vec3(0.0, 0.05, 0.0), Quat::IDENTITY);
+        e
+    }
+
+    #[test]
+    fn arms_takes_off_and_logs() {
+        let mut e = floor();
+        for _ in 0..60 {
+            e.step(1.0 / 60.0);
+        }
+        e.input[inp::ARM] = 1.0;
+        for _ in 0..30 {
+            e.step(1.0 / 60.0);
+        }
+        assert_eq!(e.state[s::ARMED], 1.0, "arm block {}", e.state[s::ARM_BLOCK]);
+        e.input[inp::THROTTLE] = 0.5;
+        for _ in 0..60 {
+            e.step(1.0 / 60.0);
+        }
+        assert!(e.state[s::PY] > 3.0, "height {}", e.state[s::PY]);
+        assert!(e.state[s::ATT_ROLL].abs() < 5.0 && e.state[s::ATT_PITCH].abs() < 5.0);
+        let log = e.log_tail(1000);
+        assert_eq!(log.len(), 1000 * LOG_STRIDE);
+        let last = &log[999 * LOG_STRIDE..];
+        assert!(last[log::IBAT] > 1.0 && last[log::VBAT] > 15.0, "{} A {} V", last[log::IBAT], last[log::VBAT]);
+    }
+
+    #[test]
+    fn teleport_moves_the_attitude_estimate_too() {
+        let mut e = floor();
+        e.step(0.1);
+        // Rolled 40 degrees to the right
+        let h = 20f64.to_radians();
+        e.teleport(vec3(0.0, 30.0, 0.0), Quat { x: 0.0, y: 0.0, z: -h.sin(), w: h.cos() }, vec3(0.0, 0.0, -5.0));
+        e.step(0.02);
+        assert!((e.state[s::ATT_ROLL] - 40.0).abs() < 2.0 && e.state[s::ATT_PITCH].abs() < 2.0, "{} {}", e.state[s::ATT_ROLL], e.state[s::ATT_PITCH]);
+        // Nose 30 degrees down
+        let h = 15f64.to_radians();
+        e.teleport(vec3(0.0, 30.0, 0.0), Quat { x: -h.sin(), y: 0.0, z: 0.0, w: h.cos() }, vec3(0.0, 0.0, -5.0));
+        e.step(0.02);
+        assert!((e.state[s::ATT_PITCH] - 30.0).abs() < 2.0 && e.state[s::ATT_ROLL].abs() < 2.0, "{} {}", e.state[s::ATT_ROLL], e.state[s::ATT_PITCH]);
+    }
+
+    #[test]
+    fn frame_rate_does_not_change_the_flight() {
+        let fly = |fps: u32| {
+            let mut e = floor();
+            e.params[p::RX_JITTER_MS] = 0.0;
+            e.apply();
+            for f in 0..fps * 2 {
+                let t = f as f32 / fps as f32;
+                e.input[inp::ARM] = 1.0;
+                e.input[inp::THROTTLE] = if t < 0.5 { 0.0 } else { 0.45 };
+                e.input[inp::ROLL] = if (1.2..1.4).contains(&t) { 0.3 } else { 0.0 };
+                e.step(1.0 / fps as f64);
+            }
+            (e.state[s::PX], e.state[s::PY])
+        };
+        let (a, b) = (fly(60), fly(240));
+        assert!((a.0 - b.0).abs() < 1.0 && (a.1 - b.1).abs() < 1.0, "{a:?} {b:?}");
     }
 }

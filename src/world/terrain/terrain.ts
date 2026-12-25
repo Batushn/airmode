@@ -11,7 +11,7 @@ import { Edge } from './edge';
 import { Field, MAX_LAYERS, PAINT_N, pathField, splat, type Paths, type Rect } from './fields';
 import { PatchLod } from './lod';
 import { Scenery, treeReach } from './scenery';
-import { injectDepth, injectFunctions, injectSurface, type TerrainUniforms } from './shader';
+import { injectDepth, injectSurface, lateFunctions, TERRAIN_FUNCTIONS, type TerrainUniforms } from './shader';
 import { encodeHorizon, encodeTerrain } from './spec';
 import { Wide, wideLayers } from './wide';
 
@@ -101,6 +101,7 @@ export class Terrain {
   private wideShade: Float32Array | null = null;
   private sunStale = 0;
   private scenery: Scenery;
+  private sun: THREE.Object3D | undefined;
   private readonly eye = new THREE.Vector3();
   private arrays: LoadedTextureArray;
   private colors: THREE.DataArrayTexture | null = null;
@@ -175,7 +176,7 @@ export class Terrain {
       terS: { value: this.arrayTexture(this.weights, S, 2) },
       terSO: { value: this.arrayTexture(this.wide.splat, this.wide.res, 3) },
       terAlb: { value: null }, terNrm: { value: null }, terArm: { value: null },
-      terLay: { value: Array.from({ length: MAX_LAYERS }, V4) }, terTint: { value: Array.from({ length: MAX_LAYERS }, () => new THREE.Vector3(1, 1, 1)) }, terAvg: { value: Array.from({ length: MAX_LAYERS }, V4) },
+      terLay: { value: Array.from({ length: MAX_LAYERS }, V4) }, terTint: { value: Array.from({ length: MAX_LAYERS }, () => new THREE.Vector3(1, 1, 1)) }, terAvg: { value: Array.from({ length: MAX_LAYERS }, V4) }, terSoak: { value: new Float32Array(MAX_LAYERS) },
       terRing: { value: V4() }, terWat: { value: V4() },
     };
     this.bindLayers();
@@ -192,8 +193,7 @@ export class Terrain {
     this.material.onBeforeCompile = (s) => injectSurface(s, u);
     this.material.customProgramCacheKey = () => `terrain|${JSON.stringify(this.material.defines)}`;
     engine.materials.patch(this.material);
-    const patched = this.material.onBeforeCompile;
-    this.material.onBeforeCompile = (s, r) => { patched.call(this.material, s, r); injectFunctions(s); };
+    lateFunctions(this.material, TERRAIN_FUNCTIONS);
     this.depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
     this.depth.defines = { ...(this.wide.forest ? { TER_FOREST: 1 } : {}) };
     this.depth.onBeforeCompile = (s) => injectDepth(s, u);
@@ -271,7 +271,8 @@ export class Terrain {
     this.uniforms.terCam.value.copy(this.eye);
     const s = this.engine.settings;
     if (s.quality !== this.quality || s.view_distance !== this.viewDistance) this.configure();
-    const sun = this.engine.scene.getObjectByName('sun');
+    this.scenery.update();
+    const sun = this.sun?.parent ? this.sun : (this.sun = this.engine.scene.getObjectByName('sun'));
     if (sun) {
       const p = sun.position, l = p.length() || 1;
       if (Math.abs(p.x / l - this.sunDir.x) + Math.abs(p.y / l - this.sunDir.y) + Math.abs(p.z / l - this.sunDir.z) > 1e-3) {
@@ -405,7 +406,7 @@ export class Terrain {
     const l = LEVELS[this.quality];
     this.material.defines = {
       ...this.material.defines, TER_LAYERS: Math.max(1, this.layers.length), TER_TOP: l.blend, TER_POM: l.parallax, TER_FAR0: l.far[0].toFixed(1), TER_FAR1: l.far[1].toFixed(1),
-      ...(this.wide.forest ? { TER_FOREST: 1 } : {}), ...(this.wide.farmland ? { TER_FIELDS: 1 } : {}),
+      ...(this.wide.forest ? { TER_FOREST: 1 } : {}), ...(this.wide.farmland ? { TER_FIELDS: 1 } : {}), ...(this.wide.town ? { TER_TOWN: 1 } : {}),
     };
   }
   private bindLayers(): void {
@@ -416,6 +417,8 @@ export class Terrain {
       const snow = /snow/.test(l.texture) ? 1 : 0;
       // parallax depth: a share of the repeat, stones and tufts of a 2 m texture are some centimetres high
       u.terLay.value[i].set(1 / scale, l.roughness ?? 1, Math.min(0.09, 0.022 * Math.min(scale, 4)) * (snow ? 0.6 : 1), snow);
+      const name = `${l.texture} ${l.material ?? ''}`;
+      u.terSoak.value[i] = /asphalt|concrete|tile|pav|brick/.test(name) ? 0 : /grass|leaves|moss|forr?est|sand_0|wood_chip/.test(name) ? 1 : /gravel|pebble|rocks|stones/.test(name) ? 0.6 : 0.2;
       const want = l.tint ? undefined : NATURAL[l.texture];
       if (want) u.terTint.value[i].set(want[0] / info.avg[0], want[1] / info.avg[1], want[2] / info.avg[2]); else u.terTint.value[i].copy(lin(l.tint));
       u.terAvg.value[i].set(...info.avg, info.rough);

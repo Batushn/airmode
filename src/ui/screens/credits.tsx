@@ -28,7 +28,7 @@ export function Credits() {
   return (
     <Screen title={L('Credits and licences', 'Emeği geçenler ve lisanslar')} scrim="soft" class="credits">
       <div class="credits-page" data-hit>
-        <Tabs label={t(L('Credits', 'Emeği geçenler'))} value={tab} onChange={setTab} shoulder tabs={[{ id: 'about', label: 'AIRMODE' }, { id: 'assets', label: t(L('Photos and models', 'Doku ve modeller')), badge: credits?.length }, { id: 'software', label: t(L('Software', 'Yazılım')), badge: SOFTWARE.length }]} />
+        <Tabs label={t(L('Credits', 'Emeği geçenler'))} value={tab} onChange={setTab} shoulder tabs={[{ id: 'about', label: 'AIRMODE' }, { id: 'assets', label: t(L('Textures and models', 'Doku ve modeller')), badge: credits?.length }, { id: 'software', label: t(L('Software', 'Yazılım')), badge: SOFTWARE.length }]} />
         {tab === 'about' && <div class="prose">
           <p>{t(L('AIRMODE is free software. You may use, study, share and change it under the GNU General Public License, version 3 or later. If you pass on a changed version, pass on its source code too.', 'AIRMODE özgür yazılımdır. GNU Genel Kamu Lisansı sürüm 3 veya sonrası altında kullanabilir, inceleyebilir, paylaşabilir ve değiştirebilirsin. Değiştirdiğin sürümü dağıtırsan kaynak kodunu da ver.'))}</p>
           <p>{t(L('It comes without any warranty. A simulator is no substitute for the rules at your field: check them before you fly outside.', 'Hiçbir garanti verilmez. Simülatör sahadaki kuralların yerini tutmaz, dışarıda uçmadan önce kurallara bak.'))}</p>

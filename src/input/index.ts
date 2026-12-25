@@ -109,8 +109,11 @@ export class Input {
   hoverThrottle = 0.28;
   /** Angle mode helps the throttle of the keyboard. The game sets it with every step. */
   assist: ThrottleAssist = 'off';
-  /** Climb speed in m/s for it. */
+  /** Climb speed in m/s for it, and how much more throttle than level the drone needs because it leans. */
   climb = 0;
+  lean = 1;
+  /** A card on the screen waits to be closed: the arm button of a pad and the arm key do that instead of stopping the motors. Returns false when nothing waits. */
+  confirm: (() => boolean) | null = null;
   /** Overrides the automatic decision whether keys belong to the game (test pages, editor test flights). */
   capture: boolean | null = null;
 
@@ -291,7 +294,7 @@ export class Input {
   /** Injects an action from an on-screen button. */
   trigger(a: InputAction | 'turtle' | 'launch'): void { this.act(a); }
   /** Motors off until the pilot arms by hand, also with automatic arming. A switch that is still on has to go off first. */
-  disarm(): void { this.armed = this.turtle = this.switchReady = this.lenient = false; this.userOff = true; }
+  disarm(): void { this.armed = this.turtle = this.switchReady = this.lenient = false; this.userOff = this.hoverLatch = true; }
 
   /** Settings from outside. Changes made in the store arrive on their own. */
   applySettings(c: ControlSettings): void {
@@ -337,7 +340,7 @@ export class Input {
     this.armHold = Math.max(0, this.armHold - dt);
     this.flip = Math.max(0, this.flip - dt);
 
-    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle, this.assist, this.climb);
+    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle * (this.assist === 'air' || this.assist === 'low' ? this.lean : 1), this.assist, this.climb);
     this.mouse.update(dt);
     let hoverMode = false;
     let armSwitch: boolean | null = null;
@@ -359,17 +362,18 @@ export class Input {
       if (m && this.mouse.wheel) { this.keys.throttle = clamp(this.keys.throttle + this.mouse.wheel, 0, 1); this.mouse.wheel = 0; }
       f.throttle = this.keys.throttle;
     }
-    // Switches of every connected controller work, so a radio can fly while a pad (or a USB button box) triggers actions.
-    for (const pad of this.pads.values()) {
-      const sw = this.readSwitches(pad, t0, live);
-      if (pad === p) armSwitch = sw;
-    }
     let asked = f.throttle > THROTTLE_LOW;
     if (hoverMode) {
       // A stick that rests at hover would refuse to arm: it counts as closed until it is moved once.
       asked = Math.abs(f.throttle - this.hoverThrottle) > 0.03;
       if (asked && this.armed && this.armHold <= 0) this.hoverLatch = false;
-      if (this.hoverLatch) f.throttle = 0;
+      // Without motors the stick is shown as it is: the stick tour asks for it, and it blocks arming like any open throttle.
+      if (this.hoverLatch && !(asked && !this.armed)) f.throttle = 0;
+    }
+    // Switches of every connected controller work, so a radio can fly while a pad (or a USB button box) triggers actions.
+    for (const pad of this.pads.values()) {
+      const sw = this.readSwitches(pad, t0, live);
+      if (pad === p) armSwitch = sw;
     }
     this.updateArming(armSwitch, f.throttle, asked, flying);
     if (this.armHold > 0) f.throttle = 0;
@@ -447,7 +451,7 @@ export class Input {
   private arm(): void { this.armed = true; this.userOff = false; this.intent = 'none'; this.armHold = ARM_HOLD_S; this.hoverLatch = true; }
 
   private toggleArm(): void {
-    if (this.armed) { this.armed = false; this.userOff = true; this.turtle = false; return; }
+    if (this.armed) { this.armed = false; this.userOff = true; this.turtle = false; this.hoverLatch = true; return; }
     if (this.frame.throttle > THROTTLE_LOW) { this._armBlock.value = 'throttle'; return; }
     this.arm();
   }
@@ -467,7 +471,7 @@ export class Input {
     switch (a) {
       case 'turtle': this.setTurtle(!this.turtle, true); return;
       case 'launch': this.launch = !this.launch; return;
-      case 'arm_toggle': this.toggleArm(); break;
+      case 'arm_toggle': if (this.armed && this.source !== 'touch' && this.confirm?.()) return; this.toggleArm(); break;
       case 'mode': this.mode = (this.mode + 1) % MODES; break;
     }
     if (!this.queue.includes(a)) this.queue.push(a);

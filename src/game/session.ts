@@ -762,8 +762,11 @@ export class Session {
     if (auto) this.flyBot(Math.min(dt, slice));
     sticks1[0] = f.roll; sticks1[1] = f.pitch; sticks1[2] = f.yaw; sticks1[3] = f.throttle;
     const mode = this.forcedMode ?? f.mode;
-    this.deps.input.assist = mode !== ANGLE || sim.input[I.frozen] > 0.5 ? 'off' : sim.state[S.landed] > 0.5 || sim.state[S.in_contact] > 0.5 || sim.state[S.agl] < 0.12 ? 'ground' : 'air';
+    const frozen = sim.input[I.frozen] > 0.5;
+    this.deps.input.assist = this.hold || (frozen && !race && sim.state[S.agl] > 0.3) ? 'held' : frozen || mode !== ANGLE ? 'off' : sim.state[S.landed] > 0.5 || sim.state[S.in_contact] > 0.5 || sim.state[S.agl] < 0.12 ? 'ground' : sim.state[S.agl] < 2.5 ? 'low' : 'air';
     this.deps.input.climb = sim.state[S.vy];
+    const up = 1 - 2 * (sim.state[S.qx] ** 2 + sim.state[S.qz] ** 2);
+    this.deps.input.lean = up > 0.2 ? Math.max(0.6, up) ** -0.9 : 1;
     let left = dt;
     for (let guard = 0; left > 1e-7 && guard < 64; guard++) {
       let h = Math.min(left, slice + 1e-6);

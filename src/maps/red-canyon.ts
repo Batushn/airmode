@@ -46,7 +46,7 @@ const railway: ObjectDef[] = [
 // ───────── camp at the end of the track, mine, huts
 
 const camp: ObjectDef[] = [
-  put('launch', 'pad_launch', SPAWN[0], SPAWN[2], 0, { diameter: 1.6 }),
+  put('launch', 'pad_launch', SPAWN[0], SPAWN[2], 0, { diameter: 1.6 }, 0.02),
   put('van', 'van', 55.6, 249.5, 196, { paint: 'sand', seed: 3 }), put('camper', 'caravan', 52.5, 240, 256),
   put('tent', 'pilot_tent', 46.5, 252.5, 158, { width: 4, depth: 3, color: '#b3471f', accent: '#f2e6d2', sponsor: 'airmode' }), put('desk', 'gear_table', 45, 249.2, 158, { width: 1.8, seed: 4 }),
   put('sock', 'wind_sock', 39.5, 236.5, 0, { height: 5, size: 1.8 }), put('power', 'race_generator', 51, 254.5, 20), put('jeep', 'car', 39, 252.5, 128, { body: 'suv', paint: 'green', seed: 6 }),

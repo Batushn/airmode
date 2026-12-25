@@ -365,6 +365,32 @@ describe('game pad', () => {
     p.axes[1] = 0;
     expect(r2.step(0.1).throttle).toBeCloseTo(0.4);
   });
+  it('hover mode: the arm button stops the motors and starts them again with the stick at rest', () => {
+    const prof = defaultProfile(p);
+    prof.axes.throttle.mode = 'center_hover';
+    const r2 = new Rig([p], { profiles: [prof] });
+    r2.input.hoverThrottle = 0.4;
+    const press = (): boolean => { p.press(0); r2.step(0.1); p.press(0, false); return r2.step(0.3).arm; };
+    r2.step(0.3);
+    p.axes[1] = -0.5; r2.step(0.1); p.axes[1] = 0; r2.step(0.1);
+    expect(press()).toBe(false);
+    expect(press()).toBe(true);
+    expect(r2.step(0.3).throttle).toBe(0);
+    // without motors the stick is still shown, and an open one keeps them off
+    expect(press()).toBe(false);
+    p.axes[1] = -1;
+    expect(r2.step(0.1).throttle).toBeCloseTo(1);
+    expect(press()).toBe(false);
+  });
+  it('a card that waits takes the arm button, the motors go on', () => {
+    rig.step(0.3);
+    let closed = 0;
+    rig.input.confirm = () => { closed++; return true; };
+    p.press(0); expect(rig.step(0.1).arm).toBe(true); p.press(0, false); rig.step(0.1);
+    expect(closed).toBe(1);
+    rig.input.confirm = () => false;
+    p.press(0); expect(rig.step(0.1).arm).toBe(false);
+  });
   it('turtle button runs the disarm and arm sequence', () => {
     rig.step(0.3);
     p.press(2); const on = rig.step(0.016); p.press(2, false);
@@ -421,20 +447,38 @@ describe('keyboard', () => {
     rig.input.assist = 'ground';
     rig.step(0.3);
     rig.key('KeyW', true);
-    expect(rig.step(0.9).throttle).toBeCloseTo(0.52, 2); // lifts off, but not like a rocket
+    expect(rig.step(0.9).throttle).toBeCloseTo(0.496, 2); // lifts off, but not like a rocket
     rig.input.assist = 'air';
     rig.key('KeyW', false);
     expect(rig.step(0.6).throttle).toBeCloseTo(0.4, 2);
     rig.input.climb = 1;
-    expect(rig.step(0.6).throttle).toBeCloseTo(0.352, 2); // takes the climb out
+    expect(rig.step(0.6).throttle).toBeCloseTo(0.32, 2); // takes the climb out
     rig.key('KeyS', true);
-    expect(rig.step(0.6).throttle).toBeCloseTo(0.312, 2); // sinks with the motors on
+    expect(rig.step(0.6).throttle).toBeCloseTo(0.3, 2); // sinks with the motors on
     rig.input.assist = 'ground';
     expect(rig.step(0.6).throttle).toBe(0);
     rig.key('KeyS', false);
     expect(rig.step(0.6).throttle).toBe(0);
     rig.key('ShiftLeft', true, { key: 'Shift' }); rig.key('KeyW', true);
     expect(rig.step(0.8).throttle).toBe(1);
+  });
+  it('in Angle S sinks at a steady speed, a leaning drone gets more, and a drone that hangs in the air is taken over at hover', () => {
+    const rig = new Rig();
+    rig.input.hoverThrottle = 0.4;
+    rig.step(0.3);
+    rig.input.assist = 'held';
+    expect(rig.step(0.2).throttle).toBe(0);
+    rig.key('KeyW', true);
+    expect(rig.step(0.05).throttle).toBeCloseTo(0.4, 2);
+    rig.key('KeyW', false);
+    rig.input.assist = 'air';
+    rig.key('KeyS', true);
+    expect(rig.step(0.5).throttle).toBeCloseTo(0.3, 2);
+    rig.input.climb = -2;
+    expect(rig.step(0.3).throttle).toBeGreaterThan(0.38);
+    rig.key('KeyS', false);
+    rig.input.climb = 0; rig.input.lean = 1.3;
+    expect(rig.step(0.6).throttle).toBeCloseTo(0.52, 2);
   });
   it('actions, mode cycling and key repeat', () => {
     const rig = new Rig();

@@ -76,7 +76,7 @@ export const PRESETS: DroneConfig[] = [
   }),
   preset({
     id: 'whoop-65', name: 'Moth 65', tilt: 22, fov: 160, mount: 'bottom', out: false,
-    blurb: L('Twenty six grams of living room chaos. Bumps into everything, breaks nothing.', 'Yirmi altı gramlık salon kaosu. Her şeye çarpar, hiçbir şeyi kırmaz.'),
+    blurb: L('Twenty seven grams of living room chaos. Bumps into everything, breaks nothing.', 'Yirmi yedi gramlık salon kaosu. Her şeye çarpar, hiçbir şeyi kırmaz.'),
     parts: { frame: 'moth-65', motor: 'pirpir-0802-25000', prop: 'fir-31-3', battery: 'kor-1s-300', esc: 'nodewerk-aio-12a', fc: 'mote-g4-air', camera: 'kivilcim-nano', vtx: 'telsiz-25', antenna: 'tepe-whip', receiver: 'elr-onboard', extras: [] },
     tune: { ...pids([62, 78, 40, 50, 65], [66, 82, 45, 56, 70], [65, 75, 25]), ...rates(120, 850, 45, [110, 650, 40]), ...filters(300, 600, 600, 90, 180, 180, 1, 150, 700), 'fc.dyn_idle_min_rpm': 0, 'fc.motor_idle': 7, 'fc.tpa_rate': 40, 'fc.thrust_linear': 20, 'fc.vbat_sag_comp': 80 },
     look: { frame_color: '#f2f3f5', arm_color: '#f2f3f5', prop_color: '#ff8a2b', tpu_color: '#ff8a2b', motor_color: '#b02a30', canopy: 'full', led_color: '#ff5a2a' },

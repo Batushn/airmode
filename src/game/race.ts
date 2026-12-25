@@ -88,8 +88,8 @@ export class Race {
   get progress(): number { return this.total ? this.passed / this.total : 0; }
 
   private clearHints(): void { this.flownPast = false; this.away = 0; this.lastDistance = Infinity; }
-  /** Call after a teleport: the jump is not a flight path. */
-  moved(): void { this.clearHints(); }
+  /** Call after a teleport: the jump is not a flight path, and what was missed before it lies ahead again. */
+  moved(): void { this.clearHints(); this.state.missed = this.state.wrong_way = false; }
 
   /** Time until the craft may leave. Splitting a frame at GO keeps the clock exact. */
   get untilGo(): number { return this.state.phase === 'countdown' ? this.countLeft : Infinity; }

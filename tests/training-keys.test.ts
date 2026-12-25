@@ -10,11 +10,11 @@ import { hoverStick } from '../src/game/params';
 import { KeySticks } from '../src/input/keyboard';
 import { I, P, S } from '../src/sim/gen';
 import { demoSites, hasSim, newSim, realCraft, trainingGround } from './training.helpers';
-import { random } from './training.human';
+import { human, random, SKILLS } from './training.human';
 
 /** Seconds from the picture to the finger. */
 const DELAY = 0.28;
-/** `lets go`: holds W until the drone is in the air and then waits. `holds`: keeps W or S pressed until the picture says otherwise. `taps`: a short press, a look, the next press. */
+/** `lets go`: holds W until the drone is in the air and then waits, holds S to land. `holds`: keeps W or S pressed until the picture says otherwise. `taps`: a short press, a look, the next press. */
 async function fly(id: string, style: 'holds' | 'taps' | 'lets go', seed: number, max = 120) {
   const def = lessonById(id)!, sim = await newSim(), craft = realCraft(sim, def), rnd = random(seed), keys = new KeySticks();
   const hover = hoverStick(sim, toSimParams(PRESETS.find((d) => d.id === lessonMeta(id)!.drone)!, { ...defaultSettings().gameplay, ...def.gameplay }))!;
@@ -33,12 +33,12 @@ async function fly(id: string, style: 'holds' | 'taps' | 'lets go', seed: number
         const [, h, vy] = seen[0], goal = runner?.step.goal, [lo, hi] = goal?.type === 'hold' && goal.alt ? goal.alt : [1, 3], landing = goal?.type === 'land', down = landing && f.contact;
         if (now >= until && now >= look) {
           const off = (lo + hi) / 2 - h, more = (landing ? -0.7 : clamp(off * 0.7, -1, 1.2)) - vy;
-          key = down ? -1 : style === 'lets go' && !landing ? (h < 0.8 && !lifted ? 1 : 0) : !landing && Math.abs(off) < (hi - lo) * 0.2 && Math.abs(vy) < 0.3 ? 0 : more > 0.35 ? 1 : more < -0.35 ? -1 : 0;
+          key = down ? -1 : style === 'lets go' ? (landing ? -1 : h < 0.8 && !lifted ? 1 : 0) : !landing && Math.abs(off) < (hi - lo) * 0.2 && Math.abs(vy) < 0.3 ? 0 : more > 0.35 ? 1 : more < -0.35 ? -1 : 0;
           lifted ||= goal?.type === 'hold' && h >= 0.8 && h < 100;
           until = now + 0.08;
           if (key && style === 'taps' && !down) { until = now + 0.06 + rnd() * 0.05; look = until + 0.22 + rnd() * 0.1; }
         } else if (now >= until && style === 'taps') key = 0;
-        keys.update(dt, new Set(key > 0 ? ['throttle_up'] : key < 0 ? ['throttle_down'] : []), 1, false, hover, f.landed || f.contact || f.agl < 0.12 ? 'ground' : 'air', f.vy);
+        keys.update(dt, new Set(key > 0 ? ['throttle_up'] : key < 0 ? ['throttle_down'] : []), 1, false, hover, f.landed || f.contact || f.agl < 0.12 ? 'ground' : f.agl < 2.5 ? 'low' : 'air', f.vy);
         // On the ground with the throttle closed: Space
         return { ...want, throttle: keys.throttle, arm: want.arm && !(landing && f.landed && keys.throttle === 0) };
       },
@@ -47,21 +47,64 @@ async function fly(id: string, style: 'holds' | 'taps' | 'lets go', seed: number
   return { ...r, top };
 }
 
+type Axis = 'roll' | 'pitch' | 'yaw';
+/** All four axes on the keys: sees late and not quite right, taps to steer, and lets go of W and S to hold a height. */
+async function steer(id: string, skill: keyof typeof SKILLS, seed: number, max = 240) {
+  const def = lessonById(id)!, sim = await newSim(), craft = realCraft(sim, def), keys = new KeySticks(), person = human({ ...SKILLS[skill], shake: 0, pump: 0 }, seed);
+  const hover = hoverStick(sim, toSimParams(PRESETS.find((d) => d.id === lessonMeta(id)!.drone)!, { ...defaultSettings().gameplay, ...def.gameplay }))!;
+  const eye = { y: 0, vy: 0 }, sum = { roll: 0, pitch: 0, yaw: 0 }, key = { roll: 0, pitch: 0, yaw: 0, thr: 0 }, next = { roll: 0, pitch: 0, yaw: 0, thr: 0 };
+  const name: Record<Axis, [string, string]> = { roll: ['roll_right', 'roll_left'], pitch: ['pitch_forward', 'pitch_back'], yaw: ['yaw_right', 'yaw_left'] };
+  let runner: LessonRunner | undefined, now = 0, epoch = -1, height = 2;
+  return flyLesson(def, {
+    ground: trainingGround(def), ...demoSites(def), ...craft.options, pilot: { ...craft.options.pilot, ...person.pilot }, max, watch: (x) => { runner = x; },
+    human: {
+      see(f, dt) { const e = person.human!.see(f, dt); eye.y = e.y; eye.vy = e.vy; return e; },
+      move(want, f, dt, op) {
+        now += dt;
+        const w = person.human!.move(want, f, dt, op);
+        if (op?.do === 'sticks') return w;
+        if (!f.armed) { keys.reset(); return { ...w, throttle: 0 }; }
+        // Taken over in the air: at hover, as the game does it
+        if (runner && runner.epoch !== epoch) { epoch = runner.epoch; if (f.agl > 0.3) keys.throttle = Math.max(keys.throttle, hover); }
+        const set = new Set<string>();
+        for (const a of ['roll', 'pitch', 'yaw'] as const) {
+          sum[a] = clamp(sum[a] + (w[a] - keys[a]) * dt, -0.05, 0.05);
+          if (now >= next[a]) { const d = Math.abs(sum[a]) > 0.012 ? Math.sign(sum[a]) : sum[a] * key[a] > 0 ? key[a] : 0; if (d !== key[a]) { key[a] = d; next[a] = now + 0.07; } }
+          if (key[a]) set.add(name[a][key[a] > 0 ? 0 : 1]);
+        }
+        if (op?.do === 'climb') height = op.to; else if (op?.do === 'hover') height = op.at[1];
+        const goal = runner?.step.goal, alt = goal && 'alt' in goal ? goal.alt : undefined, pad = op?.do === 'land' && Math.hypot(op.at[0] - f.x, op.at[2] - f.z) <= 1.5;
+        const off = op?.do === 'land' ? 1.6 - f.agl : (alt ? (alt[0] + alt[1]) / 2 - f.agl + f.y : height) - eye.y, dir = pad ? -1 : Math.abs(off) < 0.4 ? 0 : Math.sign(off);
+        if (now >= next.thr) { const d = pad && f.contact ? -1 : dir && eye.vy * dir < (pad ? 0.6 : clamp(Math.abs(off) * 0.8, 0.4, 1.2)) ? dir : 0; if (d !== key.thr) { key.thr = d; next.thr = now + 0.08; } }
+        if (key.thr) set.add(key.thr > 0 ? 'throttle_up' : 'throttle_down');
+        const ground = f.landed || f.contact || f.agl < 0.12;
+        keys.update(dt, set, 1, false, ground ? hover : hover * Math.max(0.6, f.uy) ** -0.9, ground ? 'ground' : f.agl < 2.5 ? 'low' : 'air', f.vy);
+        return { ...w, roll: keys.roll, pitch: keys.pitch, yaw: keys.yaw, throttle: keys.throttle };
+      },
+    },
+  });
+}
+
 describe.skipIf(!hasSim)('keyboard', () => {
   for (const style of ['holds', 'taps'] as const) it(`who ${style} the keys has flown the first lesson within two minutes`, async () => {
     const r = await fly('first-arm', style, 1);
     expect(r.finished, r.fails.join(', ')).toBe(true);
     expect(r.top).toBeLessThan(6);
   }, 120_000);
-  it('who lets go of the key after take-off stays at that height', async () => {
+  it('who lets go of the key after take-off stays at that height, and lands by holding S', async () => {
     const r = await fly('first-arm', 'lets go', 1, 60);
-    expect(r.top).toBeLessThan(6);
+    expect(r.top).toBeLessThan(4);
     expect(r.finished, r.fails.join(', ')).toBe(true);
+    expect(r.runner.metrics.get('touch')).toBeLessThan(2.2);
+  }, 120_000);
+  for (const [id, skill] of [['throttle-control', 'first'], ['hover-angle', 'first'], ['turn-in-place', 'first'], ['landing', 'hours']] as const) it(`steers through ${id}, skill: ${skill}`, async () => {
+    const r = await steer(id, skill, 2);
+    expect(r.finished, `${r.runner.step?.id}: ${r.fails.join(', ')}`).toBe(true);
   }, 120_000);
   it('the hover point is that of the stick, also behind a soft throttle curve', async () => {
     const sim = await newSim();
-    for (const id of ['trainer-5', 'race-5', 'whoop-65']) {
-      const p = toSimParams(PRESETS.find((d) => d.id === id)!, defaultSettings().gameplay);
+    for (const drone of PRESETS) for (const battery of [0, 1] as const) {
+      const id = `${drone.id}, battery ${battery}`, p = toSimParams(drone, { ...defaultSettings().gameplay, battery });
       for (const k of ['env.wind_x', 'env.wind_z', 'env.turbulence', 'env.gust'] as const) p[P[k]] = 0;
       sim.setParams(p); sim.reset([0, 60, 0], [0, 0, 0, 1]);
       sim.input.fill(0); sim.input[I.link] = 1; sim.input[I.mode] = 1; sim.input[I.arm] = 0;
@@ -74,7 +117,7 @@ describe.skipIf(!hasSim)('keyboard', () => {
         stick += e * 0.0005; sim.input[I.throttle] = clamp(stick + e * 0.05, 0, 1); sim.step(0.01);
         if (i >= 400) sum += sim.input[I.throttle] / 300;
       }
-      expect(Math.abs(sum - hover), `${id}: ${sum.toFixed(3)} holds the height, ${hover.toFixed(3)} was said`).toBeLessThan(0.035);
+      expect(Math.abs(sum - hover), `${id}: ${sum.toFixed(3)} holds the height, ${hover.toFixed(3)} was said`).toBeLessThan(0.012);
     }
-  }, 60_000);
+  }, 120_000);
 });

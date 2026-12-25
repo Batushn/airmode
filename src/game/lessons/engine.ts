@@ -29,6 +29,8 @@ export interface LessonHost {
   /** Flight mode for the coming step (INPUT.mode). */
   setMode(mode: number): void;
   setSlowmo?(k: number): void;
+  /** Throttle stick that holds the height, when the game knows it. */
+  readonly hover?: number;
   /** Motors off, so that the pilot arms by hand. */
   disarm?(): void;
   /** Values on top of the tune of the drone, null restores it. */
@@ -161,6 +163,7 @@ export class LessonRunner {
     this.host.setSlowmo?.(s.slowmo ?? this.def.slowmo ?? 1);
     if (this.host.setTune) this.host.setTune(s.tune ?? null);
     this.saved = this.metrics.snapshot();
+    if (this.host.hover) this.diary.hover = this.host.hover;
     this.fresh();
     // Beginners cannot read and fly at the same time. Later lessons flow on without a pause, except on maps nobody knows yet.
     const f = this.flight;
@@ -239,8 +242,8 @@ export class LessonRunner {
     switch (this.phase) {
       case 'card': if (this.opts.autoNext) this.next(); break;
       case 'ready':
-        // In the air the drone waits until the pilot takes the throttle
-        if (f.armed && k.throttle > READY_THR && this.phaseT > 0.25) { inp[I.frozen] = 0; this.launch(); this.setPhase('fly'); }
+        // In the air the drone waits until the pilot takes the throttle. With less than it needs it would drop out of the hands of a careful beginner.
+        if (f.armed && k.throttle > Math.max(READY_THR, (this.host.hover ?? 0) * 0.8) && this.phaseT > 0.25) { inp[I.frozen] = 0; this.launch(); this.setPhase('fly'); }
         break;
       case 'fly': this.fly(k, dt); break;
       case 'praise': if (this.phaseT > PRAISE) this.advance(); break;

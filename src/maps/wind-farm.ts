@@ -104,15 +104,15 @@ const gates: ObjectDef[] = [
   arch('go', [-24, 281], 338, 0, 7, 4.6), arch('mill_arch', [-170, 24], 336, 2), arch('r0', [-190, -150], 6, 1), arch('r1', [-105, -321], 92, 4), arch('r2', [55, -374], 90, 2), arch('r3', [215, -317], 95, 1), arch('r4', [402, -283], 183, 3),
   arch('r5', [330, 140], 218, 0), arch('end', [120, 246], 264, 4, 8, 5, { finish: true }), arch('drop', [146, 34], 208, 4, 8, 5), arch('mill_back', [-208, 128], 150, 0),
 ];
-const STAGE = 1.11;
+const STAGE = 1.128;
 const paddock: ObjectDef[] = [
   ...row(4, (i) => put(`tent${i}`, 'pilot_tent', [66 + i * 6, 243 + i * 0.7], 350, { width: 4, depth: 3, ...team(i), walls: i % 2 ? 'sides' : 'back' })), put('gear', 'gear_table', [73, 240.6], 350, { seed: 4 }), put('power', 'race_generator', [92, 247], 30),
   put('stand', 'spectator_stand', [18, 240], 178, { length: 12, rows: 4 }), put('board', 'scoreboard', [38, 240], 196, { width: 4.4, height: 1.8 }),
   ...row(3, (i) => put(`barrier${i}`, 'crowd_barrier', [10 + i * 9.4, 235.2], 180, { count: 4, banner: true, sponsor: ['airmode', 'volterra', 'poyraz'][i]! })),
   ...row(4, (i) => put(`feather${i}`, 'flag_feather', [[54, 221.6], [54, 234.4], [28, 218.6], [-18, 228]][i] as unknown as XZ, 0, { height: 4.6, ...team(i + 1), side: i % 2 ? 'left' : 'right' })),
   // the lay-by with the view: somebody has been waiting here for the light
-  // the pad lies on a stack of bales, above the ears of the wheat
-  ...row(12, (i) => { const l = Math.floor(i / 4), o = ((i % 4) - 1.5) * 0.49, a = l % 2 ? 90 : 0; return put(`stage${i}`, 'hay_bale', a ? [LOOKOUT[0] + o, LOOKOUT[1]] : [LOOKOUT[0], LOOKOUT[1] + o], a + ((i * 7) % 5) - 2, { shape: 'square', count: 2 }, l * 0.374 - 0.02); }),
+  // the pad lies on a stack of bales, above the ears of the wheat. The ground rises to the south, the stack stays level.
+  ...row(12, (i) => { const l = Math.floor(i / 4), o = ((i % 4) - 1.5) * 0.49, a = l % 2 ? 90 : 0; return put(`stage${i}`, 'hay_bale', a ? [LOOKOUT[0] + o, LOOKOUT[1]] : [LOOKOUT[0], LOOKOUT[1] + o], a + ((i * 7) % 5) - 2, { shape: 'square', count: 2 }, l * 0.374 - 0.02 - (a ? 0 : o * 0.027)); }),
   put('pad', 'pad_launch', LOOKOUT, 358, { diameter: 1, color: ORANGE, accent: INK }, STAGE), put('view_van', 'van', [6.4, 321.6], 74, { paint: 'graphite', seed: 5 }), put('view_table', 'gear_table', [0.8, 320.4], 350, { width: 1.8, seed: 7 }),
   put('view_bench', 'picnic_table', [-13.4, 321.4], 14, { kind: 'old', seed: 6 }), put('view_flag', 'flag_feather', [-14.6, 313.6], 0, { height: 4.2, ...team(0), side: 'right' }), put('sock', 'wind_sock', [11.6, 312], 0, { height: 6, size: 1.8 }),
   ...row(2, (i) => put(`view_bale${i}`, 'hay_bale', [[-20.6, 316], [-21.8, 317.8]][i] as unknown as XZ, 20 + i * 50, { shape: 'round', count: 1 })),

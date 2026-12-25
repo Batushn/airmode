@@ -114,6 +114,17 @@ describe('race', () => {
     expect(h.race.state.missed).toBe(false);
   });
 
+  it('forgets a missed gate when the drone is put back in front of it', () => {
+    const h = make(course({}, 4), square());
+    h.put(0, 2, 0); h.wait(3); h.fly(0, 2, -30);
+    h.fly(20, 2, -30); h.fly(20, 6, -40); h.fly(30, 6, -40); h.fly(40, 2, -30); h.fly(40, 2, -10); // over gate 1, through gate 2
+    expect(h.race.state.missed).toBe(true);
+    h.put(0, 2, -20); h.race.moved(); h.wait(0.5);
+    expect(h.race.state.missed).toBe(false);
+    h.fly(0, 2, -40); h.fly(30, 2, -40);
+    expect(h.race.state.gate).toBe(2);
+  });
+
   it('does not accept a gate from behind unless it is open both ways', () => {
     for (const both of [false, true]) {
       const h = make(course({ kind: 'sprint' }, 2), [gateAt([0, 2, -10], 180, [2, 2], { both }), gateAt([0, 2, -30], 0)]);

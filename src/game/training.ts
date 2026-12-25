@@ -69,13 +69,14 @@ export class Training implements SessionExtension {
         blackbox: (sec) => sim.blackbox(sec),
         raycast: (o, d, m) => sim.raycast(o, d, m),
       },
-      ground: this.ground,
+      ground: this.ground, get hover() { return s.deps.input.hoverThrottle; },
       setMode: (m) => s.setMode(m), setSlowmo: (k) => s.setSlowmo(k), disarm: () => s.deps.input.disarm(), setTune: (t) => s.setTune(t),
       courses: this.courses, spots: this.spots, spawns: this.spawns,
     };
     this.runner = new LessonRunner(def, host);
     engine.scene.add(this.markers.root, this.cues.root);
     if (def.camera === 'los') s.setCamera('los', true);
+    s.deps.input.confirm = this.confirm;
     this.off = lessonHud.subscribe((h) => { hud.lesson.value = h && h.phase !== 'done' ? this.view(h) : null; });
   }
   private readonly ground = (x: number, z: number): number => this.s.world.groundHeight(x, z);
@@ -103,6 +104,13 @@ export class Training implements SessionExtension {
   private readonly slowmo = (): void => { this.s.deps.input.trigger('slowmo'); };
   private readonly next = (): void => this.runner.next();
   private readonly skip = (): void => this.runner.skip();
+  /** The button that says yes everywhere else must not stop the motors while a card is read. */
+  private readonly confirm = (): boolean => {
+    if (this.show) { this.stop(); return true; }
+    if (!lessonHud.peek()?.confirm) return false;
+    this.next();
+    return true;
+  };
   private get hasDemo(): boolean { const t = this.runner.step?.goal.type; return t !== 'ack' && t !== 'sticks' && t !== 'arm' && this.runner.step?.demo !== false; }
 
   /** The bot has flown the lesson ahead of time. Its flight takes the place of the own drone, with its sticks on the card. */
@@ -245,6 +253,8 @@ export class Training implements SessionExtension {
     if (again) this.runner.retry(); else { this.epoch = -1; this.eased = 0; this.runner.start(); }
   }
   dispose(): void {
+    // The next lesson may have taken the button already
+    if (this.s.deps.input.confirm === this.confirm) this.s.deps.input.confirm = null;
     this.off();
     this.runner.dispose();
     this.markers.dispose();

@@ -79,7 +79,7 @@ export const hasMedals = (m: CourseDef['medals']): boolean => MEDALS.every((k) =
 /** Graduated time scale with the four medal times and the pilot's own time as the needle. Faster is right. */
 export function MedalScale({ medals, best, now }: { medals: CourseDef['medals']; best?: number; /** Time of the run that was just flown */ now?: number }) {
   const mine = now ?? best;
-  if (!hasMedals(medals)) return <p class="t-small t-muted">{t(L('This course has no medal times yet. In the map designer the autopilot can fly it and set them.', 'Bu parkurda henüz madalya süresi yok. Harita tasarımında otopilota uçurup koyabilirsin.'))}</p>;
+  if (!hasMedals(medals)) return <p class="t-small t-muted">{t(L('This course has no medal times yet. In the map designer the autopilot can fly it and set them.', 'Bu parkurda henüz madalya süresi yok. Harita tasarımında parkuru otopilota uçurtarak ayarlayabilirsin.'))}</p>;
   const slow = Math.max(medals.bronze * 1.06, Math.min(mine ?? 0, medals.bronze * 1.35)), fast = Math.min(medals.author * .97, (mine ?? Infinity) * .985);
   const p = (s: number) => Math.min(1, Math.max(0, (slow - s) / (slow - fast)));
   const style = (s: number) => ({ '--p': p(s) }) as CSSProperties;

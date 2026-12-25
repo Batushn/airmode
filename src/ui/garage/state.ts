@@ -34,7 +34,13 @@ export function open(id?: string): DroneConfig | null {
   return d;
 }
 
-const uniqueName = (want: string) => { const taken = new Set(allDrones.peek().map((d) => d.name)); let n = want; for (let i = 2; taken.has(n); i++) n = `${want} ${i}`; return n.slice(0, 32); };
+/** "Vanta 5 (2)": many names end in a number of their own, and a copy of a copy counts on. */
+const uniqueName = (want: string) => {
+  const taken = new Set(allDrones.peek().map((d) => d.name)), base = want.replace(/ \(\d+\)$/, '').slice(0, 27);
+  let n = want.slice(0, 32);
+  for (let i = 2; taken.has(n); i++) n = `${base} (${i})`;
+  return n;
+};
 let ids = 0;
 const newId = () => `own-${Date.now().toString(36)}${(ids++).toString(36)}`;
 /** A copy that belongs to the pilot. */

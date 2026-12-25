@@ -34,16 +34,27 @@ class SpringAxis {
 }
 
 /** Throttle around the hover point in Angle, as shares of it: how far a key pushes at first without the full-stick modifier. */
-const HOVER_UP = 1.3;
-const HOVER_DOWN = 0.78;
+const HOVER_UP = 1.24;
+const HOVER_DOWN = 0.75;
 /** Seconds a key is held before it goes further, and how fast it does then. */
 const HOVER_HOLD = 1.2;
 const HOVER_MORE = 0.5;
 /** A released key takes the climb out as a thumb would: this share of the hover throttle per m/s, and never more than HOVER_CATCH_MAX. */
-const HOVER_CATCH = 0.12;
-const HOVER_CATCH_MAX = 0.16;
-/** Help for the keyboard throttle: none, or that of Angle mode on the ground and in the air. */
-export type ThrottleAssist = 'off' | 'ground' | 'air';
+const HOVER_CATCH = 0.2;
+const HOVER_CATCH_MAX = 0.3;
+/** The keys ask for a speed up or down in m/s, not for thrust all the time: that would end as a rocket or as a fall. It is lower close to the ground, and beyond it this share of the hover throttle per m/s is taken back. */
+const CLIMB = 1.8;
+const CLIMB_LOW = 1;
+const SINK = 1.1;
+const SINK_LOW = 0.6;
+/** How much more it is when the key stays down. */
+const SPEED_MORE = 4;
+const SPEED_BRAKE = 0.3;
+/**
+ * Help for the keyboard throttle: none, or that of Angle mode on the ground, in the air and `low`, where the key for down is a landing. `held`: the drone hangs in the air until the pilot takes over. A key has
+ * no position to start from, so it takes over at hover, in every mode.
+ */
+export type ThrottleAssist = 'off' | 'ground' | 'low' | 'air' | 'held';
 
 /**
  * Keyboard pilot. Roll, pitch and yaw spring back. The throttle stays where it was left, as on a radio. In Angle mode, which is for the first
@@ -75,7 +86,8 @@ export class KeySticks {
       this.r.step(roll, reach, speed, STEP);
       this.p.step(pitch, reach, speed, STEP);
       this.y.step(yaw, reach, speed, STEP);
-      if (assist === 'off' || full) this.stepThrottle(thr, speed, hover); else this.hoverThrottle(thr, speed, hover, assist === 'air', climb);
+      if (assist === 'held' && thr > 0) this.throttle = Math.max(this.throttle, hover);
+      else if (assist === 'off' || assist === 'held' || full) this.stepThrottle(thr, speed, hover); else this.hoverThrottle(thr, speed, hover, assist, climb);
     }
     this.roll = expo(this.r.pos, 0.3);
     this.pitch = expo(this.p.pos, 0.3);
@@ -91,14 +103,23 @@ export class KeySticks {
     this.throttle = clamp(this.throttle, 0, 1);
   }
 
-  private hoverThrottle(dir: number, speed: number, hover: number, air: boolean, climb: number): void {
+  private hoverThrottle(dir: number, speed: number, hover: number, assist: ThrottleAssist, climb: number): void {
     if (dir !== this.thrDir) { this.thrDir = dir; this.thrHeld = 0; }
     this.thrHeld += STEP;
-    const t = this.throttle, more = Math.max(0, this.thrHeld - HOVER_HOLD) * HOVER_MORE;
-    if (dir > 0) this.throttle = Math.max(t, Math.min(1, hover * HOVER_UP + more, t + 1.2 * speed * STEP));
+    const t = this.throttle, air = assist !== 'ground', low = assist === 'low', more = low && dir < 0 ? 0 : Math.max(0, this.thrHeld - HOVER_HOLD) * HOVER_MORE;
+    if (dir > 0) {
+      const want = Math.min(1, hover * (HOVER_UP - Math.min(HOVER_UP - 1, Math.max(0, climb - (low ? CLIMB_LOW : CLIMB) - more * SPEED_MORE) * SPEED_BRAKE)) + more);
+      this.throttle += clamp(want - t, -1.2 * speed * STEP, 1.2 * speed * STEP);
+    }
     // In the air the motors keep pulling, on the ground the throttle closes
-    else if (dir < 0) this.throttle = Math.min(t, Math.max(air ? hover * Math.max(0.55, HOVER_DOWN - more) : 0, t - (air && t < hover ? 1.2 : 2.4) * speed * STEP));
-    else if (air) this.throttle += clamp(hover * (1 - clamp(climb * HOVER_CATCH, -HOVER_CATCH_MAX, HOVER_CATCH_MAX)) - t, -0.6 * STEP, 0.6 * STEP);
+    else if (dir < 0 && air) {
+      const want = hover * Math.min(1.15, Math.max(0.55, HOVER_DOWN - more) + Math.max(0, -climb - (low ? SINK_LOW : SINK) - more * SPEED_MORE) * SPEED_BRAKE);
+      this.throttle += clamp(want - t, -(t < hover ? 1.2 : 2.4) * speed * STEP, 1.2 * speed * STEP);
+    } else if (dir < 0) this.throttle = Math.max(0, t - 2.4 * speed * STEP);
+    else if (air) {
+      const rate = (Math.abs(climb) > 1 ? 1.2 : 0.6) * STEP;
+      this.throttle += clamp(hover * (1 - clamp(climb * HOVER_CATCH, -HOVER_CATCH_MAX, HOVER_CATCH_MAX)) - t, -rate, rate);
+    }
   }
 
   reset(): void {

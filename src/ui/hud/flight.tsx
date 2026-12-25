@@ -202,7 +202,7 @@ export function LessonPanel() {
     return () => window.removeEventListener('keydown', key);
   }, [go, isFlying]);
   if (!l) return null;
-  const { showing } = l, src = hud.source.value, pad = src === 'radio' || src === 'gamepad', enter = !small && !pad && <kbd>{t(L('Enter', 'Enter'))}</kbd>;
+  const { showing } = l, src = hud.source.value, pad = src === 'radio' || src === 'gamepad', enter = src === 'gamepad' ? app.input.activeDevice.value.device?.profile.switches.arm_toggle && <ActionHint action="arm_toggle" /> : !small && !pad && <kbd>{t(L('Enter', 'Enter'))}</kbd>;
   // Between two thumbs there is only room for the goals. The text comes back with a tap.
   const brief = small && !l.waiting && !showing && !open;
   return (

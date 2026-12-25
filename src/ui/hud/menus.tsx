@@ -39,9 +39,12 @@ export function PauseMenu() {
   const root = useRef<HTMLElement>(null), state = useRef(view); state.current = view;
   const resume = () => { paused.value = false; app.resume(); };
   useLayoutEffect(() => pushLayer(root.current!, () => { if (state.current === 'menu') resume(); else setView('menu'); }), []);
-  const map = pendingMap.value, course = hud.course.value, r = hud.race.value;
+  const map = pendingMap.value, course = hud.course.value, r = hud.race.value, l = hud.source.value === 'touch' ? null : hud.lesson.value;
   const items: MenuItem[] = [
     { id: 'resume', label: L('Keep flying', 'Uçmaya devam'), run: resume, sound: 'confirm' },
+    // A finger reaches the buttons on the lesson card, a pad and a radio find them here
+    ...(l?.demo ? [{ id: 'demo', label: L('Show me this step', 'Bu adımı göster'), run: () => { resume(); l.demo!(); } }] : []),
+    ...(l?.skip ? [{ id: 'skip', label: L('Skip this step', 'Bu adımı atla'), run: () => { resume(); l.skip!(); } }] : []),
     { id: 'restart', label: r ? L('Restart race', 'Yarışı baştan başlat') : hud.lesson.value ? L('Restart lesson', 'Dersi baştan başlat') : L('Back to the start', 'Başa dön'), run: () => { again(); app.resume(); } },
     ...(tune ? [{ id: 'tune', label: L('Tune the drone', 'Drone’u ayarla'), run: () => setView('tune') }] : []),
     { id: 'blackbox', label: L('Blackbox', 'Blackbox'), run: () => setView('blackbox') },

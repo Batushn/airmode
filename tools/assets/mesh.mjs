@@ -177,14 +177,65 @@ export function repairSeams(low, source) {
   return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), uv: Float32Array.from(uv), idx: out };
 }
 
-/** Low poly mesh of positions only, for the physics. */
+const GRID = 384, VIEWS = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2]]; // horizontal directions of the picture plane
+
+/** Pictures of the outline from three sides, as filled cells of a grid over the box `b`. */
+export function outline(parts, b) {
+  const size = Math.hypot(...b.max.map((v, i) => v - b.min[i])), s = (GRID - 2) / size, c = b.min.map((v, i) => (v + b.max[i]) / 2);
+  return { cell: 1 / s, views: VIEWS.map(([ux, uz]) => {
+    const grid = new Uint8Array(GRID * GRID), h = GRID / 2;
+    for (const { pos, idx } of parts) for (let t = 0; t < idx.length; t += 3) {
+      const [ax, ay, bx, by, cx, cy] = [0, 1, 2].flatMap((k) => { const v = idx[t + k] * 3; return [((pos[v] - c[0]) * ux + (pos[v + 2] - c[2]) * uz) * s + h, (pos[v + 1] - c[1]) * s + h]; });
+      // The edges on their own keep everything that is thinner than a cell
+      for (const [x0, y0, x1, y1] of [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]) {
+        const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) || 1;
+        for (let k = 0; k <= n; k++) grid[(Math.min(GRID - 1, Math.max(0, y0 + ((y1 - y0) * k) / n)) | 0) * GRID + (Math.min(GRID - 1, Math.max(0, x0 + ((x1 - x0) * k) / n)) | 0)] = 1;
+      }
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      if (Math.abs(area) < 0.5) continue;
+      const Y1 = Math.min(GRID - 1, Math.floor(Math.max(ay, by, cy))), X1 = Math.min(GRID - 1, Math.floor(Math.max(ax, bx, cx))), X0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+      for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy))); y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+        const px = x + 0.5, py = y + 0.5, w1 = ((px - ax) * (cy - ay) - (cx - ax) * (py - ay)) / area, w2 = ((bx - ax) * (py - ay) - (px - ax) * (by - ay)) / area;
+        if (w1 >= 0 && w2 >= 0 && w1 + w2 <= 1) grid[y * GRID + x] = 1;
+      }
+    }
+    return grid;
+  }) };
+}
+
+/** How much of the outline changes when it is seen with pixels of `pixel` metres: 0 for the same picture, 1 when everything is gone. Worst side. */
+export function outlineError(a, b, pixel) {
+  const n = Math.max(1, Math.round(pixel / a.cell));
+  return Math.max(...a.views.map((va, k) => {
+    const vb = b.views[k];
+    let sum = 0, diff = 0;
+    for (let y = 0; y < GRID; y += n) for (let x = 0; x < GRID; x += n) {
+      let p = 0, q = 0;
+      for (let j = y; j < Math.min(GRID, y + n); j++) for (let i = x; i < Math.min(GRID, x + n); i++) { p += va[j * GRID + i]; q += vb[j * GRID + i]; }
+      sum += p; diff += Math.abs(p - q);
+    }
+    return sum ? diff / sum : 0;
+  }));
+}
+
+/** Low poly mesh of positions only for the physics, or null when nothing useful is left. */
 export function collider(parts, target, maxError) {
   const all = join(parts), map = remap(all, [[all.pos, 3, 2e3]]);
-  const m = compact(all, all.idx.map((i) => map[i]));
-  let idx = MeshoptSimplifier.simplify(m.idx, m.pos, 3, Math.min(m.idx.length, target * 3), maxError, ['ErrorAbsolute', 'Prune'])[0];
-  if (idx.length > target * 3 * 1.5) idx = MeshoptSimplifier.simplifySloppy(m.idx, m.pos, 3, null, target * 3, 1)[0];
-  const out = compact(m, idx);
-  return { pos: out.pos, idx: out.idx };
+  const m = compact(all, all.idx.map((i) => map[i])), box = bounds([m]), shape = outline([m], box);
+  let best = null, score = Infinity;
+  // Thin bars collapse long before the allowed error is reached: go on with a finer one until the shape is there.
+  for (const e of [1, 0.5, 0.25, 0.12, 0.06]) for (const more of [1, 1.6, 2.5]) {
+    const idx = MeshoptSimplifier.simplify(m.idx, m.pos, 3, Math.min(m.idx.length, Math.round(target * more) * 3), maxError * e, ['ErrorAbsolute', 'Prune'])[0];
+    if (idx.length < 12 || idx.length > target * 3 * 2.7) continue;
+    const c = compact(m, idx), s = outlineError(shape, outline([c], box), 0.06);
+    if (s < score - 0.02) { best = c; score = s; }
+    if (score < 0.12) return { pos: best.pos, idx: best.idx, error: score };
+  }
+  if (score > 0.5) {
+    const c = compact(m, MeshoptSimplifier.simplifySloppy(m.idx, m.pos, 3, null, Math.min(m.idx.length, target * 3), 1)[0]), s = c.idx.length < 12 ? 1 : outlineError(shape, outline([c], box), 0.06);
+    if (s < score) { best = c; score = s; }
+  }
+  return best && score < 0.6 ? { pos: best.pos, idx: best.idx, error: score } : null; // many small separate parts vanish completely: the box has to do
 }
 
 /** Leaves of the far LODs: whole leaves disappear and the others grow, so that the silhouette keeps its density. */

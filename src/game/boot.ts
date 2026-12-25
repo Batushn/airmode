@@ -137,10 +137,11 @@ async function follow(app: App, query: URLSearchParams): Promise<void> {
   }
   const info = mapInfo(id);
   if (!info) { toast(L('This map does not exist here.', 'Böyle bir harita burada yok.'), { kind: 'error' }); return; }
-  const drone = droneById(query.get('drone') ?? undefined) ?? (info.drone && !query.has('drone') ? droneById(info.drone) : undefined) ?? currentDrone.value;
-  if (!drone) throw new Error('no drones are installed');
   const auto = query.get('autopilot');
   const mode = (query.get('mode') ?? (query.has('course') ? 'race' : 'free')) as GameMode;
+  const course = info.courses.find((c) => c.id === query.get('course')) ?? (mode === 'race' ? info.courses[0] : undefined);
+  const drone = droneById(query.get('drone') ?? course?.drone ?? info.drone) ?? currentDrone.value;
+  if (!drone) throw new Error('no drones are installed');
   await fly(app, { map: info, drone, mode, course: query.get('course') ?? undefined, lesson: query.get('lesson') ?? undefined, autopilot: auto === null || auto === '0' ? undefined : auto === '1' ? 0.6 : Number(auto) });
   const s = app.session;
   if (!s) return;

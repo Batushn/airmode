@@ -32,12 +32,20 @@ export interface MotorSpec extends MotorPart {
     mount: 'nut' | 'tmount' | 'press';
   };
 }
-export interface PropSpec extends PropPart { design: { tip: 'round' | 'square' | 'bullnose' | 'sickle'; hub_mm: number; carbon?: boolean; ring?: boolean } }
+export interface PropSpec extends PropPart {
+  /** Mean chord and pitch for the blade element model. `chord_mm` is the widest point of the blade, which the calliper and the 3D model show. */
+  aero: { chord_mm: number; pitch_in: number };
+  design: { tip: 'round' | 'square' | 'bullnose' | 'sickle'; hub_mm: number; carbon?: boolean; ring?: boolean };
+}
 export interface BatterySpec extends BatteryPart {
   design: { art: 'bolt' | 'grid' | 'wave' | 'stripe' | 'topo' | 'plain'; base: string; accent: string; ink: string; plug: 'ph2' | 'xt30' | 'xt60' | 'xt90'; parallel: number; cell?: '18650' | '21700' };
 }
 export interface EscSpec extends EscPart { design: { aio: boolean; pcb: string; sink: boolean; per_side: number } }
-export interface FcSpec extends FcPart { design: { aio: boolean; pcb: string; usb: 'side' | 'front'; shield: boolean } }
+export interface FcSpec extends FcPart {
+  /** PID loop divider the firmware sets up on this processor. */
+  pid_denom: number;
+  design: { aio: boolean; pcb: string; usb: 'side' | 'front'; shield: boolean };
+}
 export interface CameraSpec extends CameraPart { design: { body: string; ring: string; coat: string; barrel_mm: number; bare: boolean } }
 export interface VtxSpec extends VtxPart { size_mm: [w: number, h: number, l: number]; design: { form: 'board' | 'shielded' | 'finned' | 'module'; body: string; antennas: 1 | 2 | 4; onboard: boolean } }
 export interface AntennaSpec extends AntennaPart { design: { form: 'stubby' | 'lollipop' | 'pagoda' | 'dipole' | 'whip' | 'cube'; length_mm: number; cap_mm: number } }

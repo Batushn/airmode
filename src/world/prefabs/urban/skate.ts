@@ -4,12 +4,14 @@ import type { SurfaceMaterial } from '../../../sim/gen';
 import { arcPts, flag, num, str, type Build, type P2, type P3, type Surf } from './lib/build';
 import { def, pBool, pNum, pSeed, pSel } from './lib/def';
 import { railing } from './lib/facade';
+import { stone } from './lib/stone';
+import { ceramic } from '../indoor/lib/ceramic';
 import type { AtlasDraw } from './lib/atlas';
 
 interface Skin { ride: Surf; body: Surf; steel: Surf; mat: SurfaceMaterial; wood: boolean; frame: Surf }
 const skin = (b: Build, p: PrefabParams): Skin => {
   const wood = str(p, 'surface', 'concrete') === 'wood';
-  return { wood, ride: wood ? b.tuv('plywood', { tint: '#d9c3a0' }) : b.tex('concrete_wall_001', { variation: 0.6, tint: '#e9e7e2' }), body: wood ? b.tuv('plywood', { tint: '#a88f6d' }) : b.tex('concrete_wall_008', { tint: '#d9d6cf' }), steel: b.pal('#8f9395', 0.38, 0.9), frame: b.tuv('raw_plank_wall', { tint: '#c7b08c' }), mat: wood ? 'wood' : 'concrete' };
+  return { wood, ride: wood ? b.tuv('plywood', { tint: '#d9c3a0' }) : b.tex('concrete_wall_001', { variation: 0.6, tint: '#e9e7e2' }), body: wood ? b.tuv('plywood', { tint: '#a88f6d' }) : b.tex('concrete_wall_008', { tint: '#d9d6cf' }), steel: b.pal('#8f9395', 0.52, 0.7), frame: b.timber('#d8c096'), mat: wood ? 'wood' : 'concrete' };
 };
 /** Transition from the flat (0, 0) up to (x, h) with radius R. */
 export const transition = (h: number, R: number, n: number): P2[] => { const a1 = Math.acos(Math.max(-1, 1 - h / R)); return Array.from({ length: n + 1 }, (_, i): P2 => { const a = (a1 * i) / n; return [R * Math.sin(a), R - R * Math.cos(a)]; }); };
@@ -60,7 +62,7 @@ function bank(b: Build, s: Surf, w: number, d: number, h: number, run: number): 
   q([-a, 0, c], [a, 0, c], [A, h, C], [-A, h, C]); q([a, 0, -c], [-a, 0, -c], [-A, h, -C], [A, h, -C]); q([a, 0, c], [a, 0, -c], [A, h, -C], [A, h, C]); q([-a, 0, -c], [-a, 0, c], [-A, h, C], [-A, h, -C]); q([-A, h, C], [A, h, C], [A, h, -C], [-A, h, -C]);
 }
 function ledge(b: Build, s: Skin, l: number, h: number, d: number, granite = false): void {
-  b.box(granite ? b.tex('terrazzo_tiles', { tint: '#8f8c88' }) : s.body, [d, h, l], [0, h / 2, 0], { bevel: 0.012, c: 'concrete' });
+  b.box(granite ? stone(b, '#8b8884', 'granite') : s.body, [d, h, l], [0, h / 2, 0], { bevel: 0.012, c: 'concrete' });
   for (const sg of [-1, 1]) { b.box(s.steel, [0.045, 0.006, l + 0.004], [sg * (d / 2 - 0.021), h + 0.001, 0]); b.box(s.steel, [0.006, 0.045, l + 0.004], [sg * (d / 2 + 0.001), h - 0.02, 0]); }
 }
 function funbox(b: Build, p: PrefabParams): void {
@@ -120,7 +122,7 @@ function bowl(b: Build, p: PrefabParams): void {
   basin(b, s.ride, n, T); b.cmesh('concrete', (g) => basin(g, g.pal('#fff'), 6, transition(h, R, 6)));
   b.tube(s.steel, ring.slice(0, m).filter((_, i) => i === 0 || len[i] - len[i - 1] > 1e-3).map((q): P3 => [q.p[0], h + 0.004, q.p[1]]), 0.03, { seg: 10, closed: true, c: 'metal' });
   // tiles under the coping, like a pool
-  b.grid(b.tex('square_tiled_wall', { tint: '#9fc3cf' }), m, 1, (u, v) => { const q = ring[m - Math.round(u * m)], y = h - 0.03 - v * 0.17, x = Math.sqrt(Math.max(0, 2 * R * y - y * y)); return [q.p[0] + q.n[0] * (X - x + 0.004), y, q.p[1] + q.n[1] * (X - x + 0.004)]; }, { closedU: true });
+  b.grid(ceramic(b, '#5f9fb8', 'mosaic'), m, 1, (u, v) => { const q = ring[m - Math.round(u * m)], y = h - 0.03 - v * 0.17, x = Math.sqrt(Math.max(0, 2 * R * y - y * y)); return [q.p[0] + q.n[0] * (X - x + 0.004), y, q.p[1] + q.n[1] * (X - x + 0.004)]; }, { closedU: true });
   const o2: P2[] = [[-W / 2 - deck, -D / 2 - deck], [W / 2 + deck, -D / 2 - deck], [W / 2 + deck, D / 2 + deck], [-W / 2 - deck, D / 2 + deck]], hole = ring.slice(0, m).map((q): P2 => [q.p[0], -q.p[1]]);
   b.extrude(s.ride, o2, h, [0, h / 2, 0], { rot: [-90, 0, 0], holes: [hole], caps: 2, edge: s.body }); b.cmesh('concrete', (g) => g.extrude(g.pal('#fff'), o2, h, [0, h / 2, 0], { rot: [-90, 0, 0], holes: [hole], caps: 2 }));
   // steps and guard rail on the outside

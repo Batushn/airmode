@@ -1,11 +1,11 @@
-// Pieces that exist only in this canyon: the stone itself (generated offline, see bake/), the timber trestle, the mine and the masonry huts under the ledge.
+// Pieces that exist only in this canyon: the stone itself (generated offline, see bake/), the timber trestle, the mine and the adobe huts under the ledge.
 import * as THREE from 'three';
 import type { PrefabContext, PrefabDef, PrefabPart } from '../../core/types';
 import { num, prefab, seed } from '../../world/prefabs/industrial/define';
 import { lerp, type Kit, type P3 } from '../../world/prefabs/industrial/kit';
 import { rails } from '../../world/prefabs/industrial/rail';
 import { registerPrefabs } from '../../world/prefabs/registry';
-import { decode, type Chunk, type Tile } from './codec';
+import { decode, skirt, type Chunk, type Tile } from './codec';
 import rockText from './data/rock.txt?raw';
 import farText from './data/far.txt?raw';
 import { DRIFT, LEDGE, MESA, MINE, RAIL, TRESTLE } from './layout';
@@ -15,32 +15,56 @@ import { DRIFT, LEDGE, MESA, MINE, RAIL, TRESTLE } from './layout';
 let tiles: Tile[] | undefined, far: Tile[] | undefined;
 export const rockTiles = (): Tile[] => (tiles ??= decode(rockText));
 export const farRocks = (): Tile[] => (far ??= decode(farText));
+/** Edge of a tile, and per level the depth of its skirt and how close to the border an edge has to be to get one. */
+const TILE = 48, RANGES = [42, 140], SKIRTS = [0.5, 0.9, 2.2], REACH = [0.6, 1, 1.8];
 /** Tiles stand this much below zero, so that nothing of them counts as a floor that keeps the grass away. */
 export const SINK = 60;
 
-function geometry(c: Chunk): THREE.BufferGeometry {
+function geometry(c: Chunk, sink: number, dx = 0, dz = 0): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), n = c.position.length / 3, p = new Float32Array(c.position), wear = new Uint8Array(n * 4), color = new Uint8Array(c.color);
-  for (let i = 0; i < n; i++) { p[i * 3 + 1]! += SINK; wear[i * 4] = c.color[i * 4 + 3]! * 0.45; wear[i * 4 + 2] = 128; wear[i * 4 + 3] = 255; color[i * 4 + 3] = 255; }
+  for (let i = 0; i < n; i++) { p[i * 3 + 1]! += sink; wear[i * 4] = c.color[i * 4 + 3]!; wear[i * 4 + 2] = 128; wear[i * 4 + 3] = 255; color[i * 4 + 3] = 255; p[i * 3]! += dx; p[i * 3 + 2]! += dz; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(c.normal, 3, true));
   g.setAttribute('color', new THREE.BufferAttribute(color, 4, true)); g.setAttribute('aWear', new THREE.BufferAttribute(wear, 4, true));
   g.setIndex(new THREE.BufferAttribute(c.index, 1)); g.computeBoundingBox(); g.computeBoundingSphere();
   return g;
 }
-/** The scan is a dark, saturated cliff. The colour in the vertices is at most one, so the brightness comes from here. */
+/** The scan is a dark, saturated cliff. The colour in the vertices is at most one, so the brightness comes from here. Sand (the overlay) lies on what is flat. */
 function stone(ctx: PrefabContext): THREE.Material {
-  const m = ctx.material('cliff_side', { scale: 8, vertexColors: true, variation: 0.4, normalScale: 1.25 }) as THREE.MeshStandardMaterial;
-  m.color.setRGB(2.05, 2.2, 2.45);
+  const m = ctx.material('cliff_side', { scale: 9.6, vertexColors: true, variation: 0.4, normalScale: 1.2, overlay: { texture: 'dirt_floor', amount: 0.3, scale: 3, level: 1 } }) as THREE.MeshStandardMaterial;
+  m.color.setRGB(2.1, 2, 2.3);
   return m;
 }
-const rocks = (id: string, en: string, tr: string, list: () => Tile[], ranges: number[]): PrefabDef => ({
-  id, name: { en, tr }, category: 'nature', tags: ['rock', 'canyon'], params: [num('tile', 'Tile', 'Parça', 0, 0, 999)],
-  needs: () => ({ textures: ['cliff_side'] }),
+const rock: PrefabDef = {
+  id: 'canyon_rock', name: { en: 'Canyon stone', tr: 'Kanyon kayası' }, category: 'nature', tags: ['rock', 'canyon'], params: [num('tile', 'Tile', 'Parça', 0, 0, 999)],
+  needs: () => ({ textures: ['cliff_side', 'dirt_floor'] }),
   build(ctx, p) {
-    const t = list()[Number(p.tile)] ?? list()[0]!, material = stone(ctx), geo = t.levels.map(geometry), n = geo.length;
-    const parts: PrefabPart[] = geo.map((g, i) => ({ geometry: g, material, castShadow: true, receiveShadow: true, ...(n > 1 ? { range: [i ? ranges[i - 1]! : 0, i === n - 1 ? 1e5 : ranges[i]!] as [number, number] } : {}) }));
-    return { parts, colliders: ranges.length ? [{ shape: 'mesh', geometry: geo[0]!, material: 'rock' }] : [], bounds: geo[0]!.boundingBox!.clone() };
+    // Tiles out of reach come without the finest level
+    const t = rockTiles()[Number(p.tile)] ?? rockTiles()[0]!, material = stone(ctx), n = t.levels.length, off = 3 - n, far = (i: number): number => RANGES[i + off]!;
+    const geo = t.levels.map((l, i) => geometry(skirt(l, TILE, SKIRTS[i + off]!, REACH[i + off]!), SINK));
+    const parts: PrefabPart[] = geo.map((g, i) => ({ geometry: g, material, castShadow: true, receiveShadow: true, range: [i ? far(i - 1) : 0, i === n - 1 ? 1e5 : far(i)] }));
+    return { parts, colliders: [{ shape: 'mesh', geometry: geometry(t.levels[0]!, SINK), material: 'rock' }], bounds: geo[0]!.boundingBox!.clone() };
   },
-});
+};
+/** Heading, distance, which one, turned by, size, height of the foot: low mesas just outside the flying area, the big ones on the horizon. The first one takes the railway in. */
+const HORIZON: [number, number, number, number, number, number][] = [
+  [73.7, 640, 0, 8, 0.62, 41], [24, 760, 3, 75, 0.5, 40], [-31, 860, 1, 30, 0.6, 44], [104, 900, 4, 40, 0.62, 39], [138, 740, 3, 160, 0.42, 39], [172, 880, 2, 20, 0.62, 43], [248, 760, 0, 115, 0.5, 44], [274, 980, 1, 80, 0.66, 42], [328, 700, 4, 200, 0.42, 45], [2, 1050, 0, 95, 0.7, 42],
+  [-22, 1450, 1, 20, 1, 44], [-6, 1900, 2, 65, 1.25, 52], [11, 2500, 0, 10, 1.5, 60], [36, 1500, 4, 40, 1.05, 40], [52, 2100, 3, 100, 1.3, 56], [64, 1350, 1, 200, 1.1, 50], [94, 2300, 0, 60, 1.4, 65], [121, 1500, 2, 250, 1, 42],
+  [152, 2200, 3, 20, 1.5, 54], [184, 1700, 4, 130, 1.2, 49], [201, 1400, 1, 300, 0.9, 45], [226, 2400, 0, 150, 1.5, 62], [259, 1450, 2, 15, 1.15, 42], [285, 2100, 4, 220, 1.4, 64], [329, 2400, 1, 110, 1.5, 70],
+];
+const horizon: PrefabDef = {
+  id: 'canyon_horizon', name: { en: 'Distant mesas', tr: 'Uzak mesalar' }, category: 'nature', tags: ['rock', 'canyon'], params: [num('side', 'Quarter', 'Çeyrek', 0, 0, 3)],
+  needs: () => ({ textures: ['cliff_side', 'dirt_floor'] }),
+  build(ctx, p) {
+    const material = stone(ctx), parts: PrefabPart[] = [], bounds = new THREE.Box3();
+    for (const [h, d, i, turn, s, y] of HORIZON) {
+      if (Math.floor((((h + 45 + 360) % 360) / 90)) !== Number(p.side)) continue;
+      const t = farRocks()[i]!, g = geometry(t.levels[0]!, 0, t.x, t.z), a = (h * Math.PI) / 180;
+      const matrix = new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(a) * d, y, -Math.cos(a) * d), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (turn * Math.PI) / 180), new THREE.Vector3(8 * s, 8 * s, 8 * s));
+      parts.push({ geometry: g, material, matrix, castShadow: false, receiveShadow: false }); bounds.union(g.boundingBox!.clone().applyMatrix4(matrix));
+    }
+    return { parts, colliders: [], bounds };
+  },
+};
 
 // ───────── timber
 
@@ -106,6 +130,73 @@ const trestle = prefab({
   },
 });
 
+/** Two rusty plate girders over the slot, without a parapet and with holes where sleepers were. */
+const girder = prefab({
+  id: 'canyon_girder', en: 'Plate girder bridge', tr: 'Dolu gövdeli köprü', cat: 'structure', tags: ['bridge', 'railway', 'canyon'], params: [num('length', 'Length (m)', 'Uzunluk (m)', 28, 8, 40), seed(4)], tex: ['wood_planks_grey'],
+  build(k, p) {
+    const L = p.n('length'), D = 0.438; k.solid = 'metal';
+    for (const s of [-0.95, 0.95]) {
+      k.steel('#6b4334', 0.85).box(0, D - 0.95, s, L, 1.3, 0.05); for (const y of [-0.3, -1.6]) k.box(0, D + y, s, L, 0.06, 0.42);
+      for (let q = -L / 2 + 0.7; q < L / 2; q += 1.75) k.hit(null, () => k.steel('#6b4334', 0.95).box(q, D - 0.95, s, 0.05, 1.24, 0.34));
+    }
+    for (let q = -L / 2 + 1.5; q < L / 2; q += 3.5) k.steel('#5c3b2f', 0.9).box(q, D - 1.1, 0, 0.12, 0.5, 1.9);
+    for (let q = -L / 2 + 0.2; q < L / 2; q += 0.56) if (!k.chance(0.16)) k.hit(null, () => timber(k, k.r(0.6, 1.05)).box(q, D - 0.14, k.r(-0.06, 0.06), 0.25, 0.24, 2.7));
+    k.cbox(0, D - 0.13, 0, L, 0.2, 2.6, 'wood'); k.at(0, D, 0, () => rails(k, -L / 2, L / 2, 0, 0.9));
+    // stone seats
+    k.hit('rock', () => { for (const s of [-1, 1]) k.tex('cliff_side', { scale: 2.5 }, 1.6).box(s * (L / 2 - 0.8), D - 2.4, 0, 1.8, 1.7, 3.6, { bevel: 0.08 }); });
+  },
+});
+
+/** Telegraph line along the track: a row of poles with cross arms, glass insulators and what is left of the wires. Starts at the origin, runs along +x. */
+const poles = prefab({
+  id: 'canyon_poles', en: 'Telegraph line', tr: 'Telgraf hattı', cat: 'structure', tags: ['railway', 'old', 'canyon'], params: [num('count', 'Poles', 'Direk', 4, 2, 8), num('span', 'Span (m)', 'Açıklık (m)', 38, 20, 60), seed(6)], tex: ['wood_planks_grey'],
+  build(k, p) {
+    const n = Math.round(p.n('count')), span = p.n('span'), arms = [-0.95, -0.55, 0.55, 0.95], tip: P3[][] = [];
+    for (let i = 0; i < n; i++) {
+      const x = i * span + k.r(-1.2, 1.2), z = k.r(-0.25, 0.25), lx = k.r(-0.35, 0.35), lz = k.r(-0.3, 0.3), h = k.r(6.9, 7.5), at = (y: number): P3 => [x + (lx * y) / h, y, z + (lz * y) / h];
+      k.solid = 'wood'; timber(k, k.r(0.75, 1)).cyl(at(-2.6), at(h), 0.15, 0.1, 9, { caps: true });
+      const a = at(h - 0.55), tilt = k.r(-0.07, 0.07);
+      k.hit(null, () => {
+        timber(k, 0.9).beam([a[0] + 0.12, a[1] - 1.15 * tilt, a[2] - 1.15], [a[0] + 0.12, a[1] + 1.15 * tilt, a[2] + 1.15], 0.09, 0.12); for (const s of [-1, 1]) k.steel('#5a4234', 0.9).beam([a[0] + 0.1, a[1] - 0.62, a[2]], [a[0] + 0.1, a[1] - 0.04, a[2] + s * 0.6], 0.012, 0.035);
+        tip.push(arms.map((s) => [a[0] + 0.12, a[1] + 0.2 + s * tilt, a[2] + s]));
+        k.detail(120, () => { for (const t of tip[i]!) { k.steel('#5a4234', 0.8).cyl([t[0], t[1] - 0.16, t[2]], [t[0], t[1], t[2]], 0.012, 0.012, 5); k.steel('#5f8f86', 0.05).cyl([t[0], t[1] - 0.06, t[2]], [t[0], t[1] + 0.04, t[2]], 0.04, 0.026, 8, { caps: true }); } });
+      });
+    }
+    k.hit(null, () => { for (let i = 0; i + 1 < n; i++) for (let w = 0; w < 4; w++) {
+      const a = tip[i]![w]!, b = tip[i + 1]![w]!, sag = k.r(0.7, 1.1), broken = k.chance(0.28), end = broken ? k.r(0.12, 0.2) : 1, m = broken ? 5 : 12;
+      k.steel('#3b3028', 0.6).tube(Array.from({ length: m + 1 }, (_, j): P3 => { const t = (j / m) * end; return [lerp(a[0], b[0], t), Math.max(0.02, broken ? a[1] - 6.8 * (j / m) ** 1.4 : lerp(a[1], b[1], t) - sag * 4 * t * (1 - t)), lerp(a[2], b[2], t)]; }), 0.011, 3);
+    } });
+  },
+});
+
+/** Water tank for steam engines: a tub of staves on a timber stand, with the spout towards the track (local +z). */
+const tank = prefab({
+  id: 'canyon_tank', en: 'Timber water tank', tr: 'Ahşap su kulesi', cat: 'structure', tags: ['railway', 'old', 'canyon'], params: [seed(2)], tex: ['wood_planks_grey', 'rusty_corrugated_iron'],
+  build(k) {
+    const H = 6.4, R = 2.75, T = 4.3, n = 34, ring = (r: number, a: number, y: number): P3 => [Math.cos(a) * r, y, Math.sin(a) * r];
+    k.solid = 'wood';
+    for (const x of [-1.75, 0, 1.75]) for (const z of [-1.75, 0, 1.75]) { timber(k, k.r(0.7, 0.95)).beam([x * 1.16, -1.2, z * 1.16], [x, H - 0.5, z], 0.3, 0.3, { bevel: 0.02 }); k.hit('rock', () => k.tex('cliff_side', { scale: 2.5 }, 1.5).box(x * 1.14, 0, z * 1.14, 0.75, 0.5, 0.75, { bevel: 0.06 })); }
+    for (const s of [-1, 1]) for (const [y0, y1] of [[0.5, 3], [3.1, 5.7]] as const) for (const d of [-1, 1]) {
+      const f = (y: number): number => 1.75 * lerp(1.16, 1, (y + 1.2) / (H + 0.7)) + 0.17;
+      timber(k, k.r(0.65, 0.9)).beam([d * f(y0), y0, s * f(y0)], [-d * f(y1), y1, s * f(y1)], 0.08, 0.22, { up: [0, 0, 1], caps: false }); timber(k, k.r(0.65, 0.9)).beam([s * f(y0), y0, d * f(y0)], [s * f(y1), y1, -d * f(y1)], 0.08, 0.22, { up: [1, 0, 0], caps: false });
+    }
+    for (const x of [-1.75, 0, 1.75]) timber(k, k.r(0.7, 0.9)).box(x, H - 0.33, 0, 0.32, 0.36, 5.3);
+    for (let i = 0; i < 13; i++) k.hit(null, () => timber(k, k.r(0.65, 1)).box(0, H - 0.09, -2.7 + i * 0.45, 5.7 - Math.abs(i - 6) * 0.12, 0.12, 0.38));
+    k.cbox(0, H - 0.09, 0, 5.4, 0.14, 5.4, 'wood');
+    // The tub: staves held by hoops, dark where it leaked
+    k.hit(null, () => {
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, w = ((Math.PI * 2 * R) / n) * 1.02, wet = k.chance(0.2) ? 0.55 : 1; k.at(...ring(R, a, H), () => timber(k, k.r(0.8, 1.1) * wet).box(0, T / 2, 0, 0.1, T + k.r(-0.03, 0.05), w), (-a * 180) / Math.PI); }
+      for (const y of [0.35, 0.95, 1.65, 2.5, 3.5]) k.steel('#5a3a2c', 0.9).tube(Array.from({ length: 33 }, (_, i) => ring(R + 0.065, (i / 32) * Math.PI * 2, H + y)), 0.03, 4, { closed: true });
+      k.tex('rusty_corrugated_iron', { variation: 0.5 }, 0.85); const seg = 16; for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, b = ((i + 1) / seg) * Math.PI * 2; k.quad(ring(R + 0.35, b, H + T - 0.05), ring(R + 0.35, a, H + T - 0.05), ring(0.12, a, H + T + 1.35), ring(0.12, b, H + T + 1.35), { back: true }); }
+    });
+    k.ccyl([0, H, 0], [0, H + T, 0], R + 0.05, R + 0.05, 14, 'wood'); k.ccyl([0, H + T - 0.05, 0], [0, H + T + 1.35, 0], R + 0.35, 0.12, 12, 'metal');
+    k.solid = 'metal'; k.steel('#4d3a30', 0.85).cyl([0, H + 0.5, R], [0, H + 0.5, R + 1], 0.16, 0.16, 12); k.steel('#4d3a30', 0.85).cyl([0, H + 0.55, R + 0.95], [0, H + 2.4, R + 1.75], 0.15, 0.19, 12, { caps: true });
+    k.hit(null, () => { k.steel('#4d3a30', 0.8).tube([[0, H + 2.35, R + 1.7], [0, H + T + 0.1, R + 0.4]], 0.018, 4); k.steel('#5a3a2c', 0.8).tube([[0.35, H + 2.2, R + 1.6], [0.36, H - 1.6, R + 1.55]], 0.014, 4); });
+    for (const s of [-0.24, 0.24]) timber(k, 0.9).beam([R * 0.72 + 0.6 + s, 0, -R * 0.72 - 0.9 - s], [R * 0.72 + 0.1 + s, H + T, -R * 0.72 - 0.1 - s], 0.07, 0.09);
+    k.hit(null, () => { for (let y = 0.4; y < H + T; y += 0.42) { const t = y / (H + T), cx = R * 0.72 + lerp(0.6, 0.1, t), cz = -R * 0.72 - lerp(0.9, 0.1, t); timber(k, 0.9).beam([cx - 0.26, y, cz + 0.26], [cx + 0.26, y, cz - 0.26], 0.05, 0.05); } });
+  },
+});
+
 // ───────── mine
 
 const mine = prefab({
@@ -125,8 +216,8 @@ const mine = prefab({
         k.hit(null, () => { for (let j = 0; j < 5; j++) if (k.chance(0.7)) timber(k, k.r(0.6, 1)).box(-1.4 + j * 0.7, h + 0.28, -0.8, 0.3, 0.05, k.r(1.2, 2.2)); });
       }, yaw);
       if (Math.round((s - 4) / 5.2) % 2 === 0) k.at(p[0], p[1], p[2], () => {
-        k.hit(null, () => { k.steel('#3a3a38', 0.6).cyl([1.18, 2.62, 0], [1.18, 2.95, 0], 0.02, 0.02, 6); k.use(k.s.glow, [1, 0.62, 0.26]).cyl([1.18, 2.42, 0], [1.18, 2.6, 0], 0.055, 0.055, 10, { caps: true }); k.steel('#3a3a38', 0.6).cyl([1.18, 2.6, 0], [1.18, 2.64, 0], 0.1, 0.06, 10, { caps: true }); });
-        k.light({ type: 'point', pos: [1.0, 2.45, 0], color: '#ffb066', intensity: 0.7, range: 13, bake: true, realtime: true });
+        k.hit(null, () => { k.steel('#3a3a38', 0.6).cyl([1.18, 2.62, 0], [1.18, 2.95, 0], 0.02, 0.02, 6); k.use(k.s.lamp('#ffab5e', 9)).cyl([1.18, 2.42, 0], [1.18, 2.6, 0], 0.055, 0.055, 10, { caps: true }); k.steel('#3a3a38', 0.6).cyl([1.18, 2.6, 0], [1.18, 2.64, 0], 0.1, 0.06, 10, { caps: true }); });
+        k.light({ type: 'point', pos: [1.0, 2.45, 0], color: '#ffb066', intensity: 90, range: 13, bake: true, realtime: true });
       }, yaw);
     }
     // Narrow gauge
@@ -157,9 +248,9 @@ const mine = prefab({
 // ───────── huts under the ledge
 
 const huts = prefab({
-  id: 'canyon_huts', en: 'Masonry huts', tr: 'Taş kulübeler', cat: 'building', tags: ['ruin', 'canyon'], params: [seed(5)], tex: ['red_sandstone_wall', 'wood_planks_grey'],
+  id: 'canyon_huts', en: 'Adobe huts', tr: 'Kerpiç kulübeler', cat: 'structure', tags: ['ruin', 'canyon'], params: [seed(5)], tex: ['mud_cracked_dry_03', 'wood_planks_grey'],
   build(k) {
-    const wall = (s = 1): Kit => k.tex('red_sandstone_wall', { variation: 0.5, scale: 2.4 }, [1.02 * s, 0.74 * s, 0.56 * s]);
+    const wall = (s = 1): Kit => k.tex('mud_cracked_dry_03', { variation: 0.6, scale: 2.2, normalScale: 0.6 }, [0.62 * s, 0.52 * s, 0.46 * s]);
     /** One wall of a room as a plate with holes, the crown broken. Local x along the wall, front towards +z. */
     const plate = (w: number, h: number, holes: [number, number, number, number][], ruin: number): void => {
       const n = Math.max(3, Math.round(w / 0.7)), topEdge: [number, number][] = [];
@@ -172,7 +263,7 @@ const huts = prefab({
         k.solid = 'rock'; k.at(0, 0, d / 2, () => plate(w, h, front, ruin)); k.at(0, 0, -d / 2, () => plate(w, h + 0.2, back, ruin * 0.6));
         for (const s of [-1, 1]) k.at(s * (w / 2 - 0.02), 0, 0, () => plate(d, h + 0.1, side, ruin * 0.8), 90);
         k.solid = 'wood'; for (let q = -w / 2 + 0.5; q < w / 2 - 0.2; q += 0.75) if (k.chance(roof)) timber(k, k.r(0.8, 1.1)).cyl([q, h - 0.3, -d / 2 - 0.35], [q + k.r(-0.1, 0.1), h - 0.32, d / 2 + k.r(0.3, 0.6)], 0.09, 0.08, 8, { caps: true });
-        if (roof > 0.9) { k.solid = 'rock'; k.tex('red_sandstone_wall', { variation: 0.5, scale: 2.4 }, [0.8, 0.52, 0.38]).box(0, h - 0.12, 0, w - 0.4, 0.2, d - 0.4); }
+        if (roof > 0.9) { k.solid = 'rock'; k.tex('mud_cracked_dry_03', { variation: 0.6, scale: 2.2 }, [0.55, 0.44, 0.38]).box(0, h - 0.12, 0, w - 0.4, 0.2, d - 0.4); }
       }, yaw);
     };
     room(-12.5, -3.2, 6.4, 4.2, 3.2, 6, [[-1.4, 1.35, 1.5, 2.7], [1.6, 1.7, 1.3, 1.3]], [], [[0, 1.7, 1.3, 1.3]], 0.9, 0.5);
@@ -181,11 +272,11 @@ const huts = prefab({
     room(12.4, -2.6, 5.4, 4, 3.4, -9, [[0.3, 1.5, 2.1, 3]], [], [[0.2, 1.7, 1.2, 1.2]], 1.6, 0.2);
     // loose stones, a ladder, a parapet along the edge
     k.solid = 'rock'; for (let i = 0; i < 40; i++) wall(k.r(0.7, 1)).chunk(k.r(-17, 17), 0.12, k.r(-1, 2.6), k.r(0.25, 0.6), k.r(0.2, 0.4), k.r(0.2, 0.5));
-    for (const [a, b, h] of [[-19, -9.5, 0.9], [-1.5, 8, 0.6], [11, 17, 0.8]] as const) k.at((a + b) / 2, 0, 3.6, () => plate(b - a, h, [], 0.4));
+    for (const [a, b, h] of [[-18.4, -15.8, 0.8], [-15.4, -13.2, 0.3], [-11.8, -9.8, 1], [-1.5, 1.6, 0.55], [2.4, 6.2, 0.2], [11, 13.4, 0.8], [14.2, 16.6, 0.3]] as const) k.at((a + b) / 2, 0, 3.5 + k.r(-0.3, 0.2), () => plate(b - a, h, [], 0.5), k.r(-7, 7));
     k.solid = 'wood'; for (const s of [-0.26, 0.26]) timber(k, 1.1).beam([-7.9 + s, 0, 0.6], [-7.7 + s, 3.7, -1.2], 0.08, 0.08); for (let y = 0.4; y < 3.6; y += 0.42) timber(k, 1.1).box(-7.88 + y * 0.05, y, 0.6 - y * 0.486, 0.62, 0.06, 0.06);
     k.opening(-4.6, 4.8, -1.6, 1.8, 1.8, 0);
   },
 });
 
-registerPrefabs([rocks('canyon_rock', 'Canyon stone', 'Kanyon kayası', rockTiles, [42, 140]), rocks('canyon_far', 'Distant butte', 'Uzak tepe', farRocks, []), trestle, mine, huts]);
+registerPrefabs([rock, horizon, trestle, girder, poles, tank, mine, huts]);
 void RAIL; void LEDGE;

@@ -125,7 +125,7 @@ float amCascade(int c, vec3 wp, vec3 n, float slope, vec4 foot, float wide) {
   #endif
   return s;
 }
-float amSunShadow(vec3 wp, vec3 n) {
+float amCascades(vec3 wp, vec3 n) {
   vec2 ls = vec2(dot(amShX.xyz, wp), dot(amShY.xyz, wp));
   int count = int(amShMisc.x);
   float ndl = clamp(dot(n, amSun.xyz), 0.0, 1.0);
@@ -147,8 +147,13 @@ float amSunShadow(vec3 wp, vec3 n) {
   return 1.0;
 }
 #else
-float amSunShadow(vec3 wp, vec3 n) { return 1.0; }
+float amCascades(vec3 wp, vec3 n) { return 1.0; }
 #endif
+// Floodlights that stand in for the sun light only their stadium, see EnvDef.floodlight.
+float amSunShadow(vec3 wp, vec3 n) {
+  float reach = amPrDim.w > 0.0 ? 1.0 - smoothstep(0.8, 1.0, length(wp.xz) * amPrDim.w) : 1.0;
+  return reach > 0.0 ? reach * amCascades(wp, n) : 0.0;
+}
 `;
 
 /** Baked irradiance volume: three slabs (R, G, B) stacked along z of one texture to save texture units. */

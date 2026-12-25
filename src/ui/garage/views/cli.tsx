@@ -75,7 +75,7 @@ export function ProfilesDialog({ drone, onClose }: { drone: DroneConfig; onClose
               <Button size="s" onClick={() => { pinned.value = { ...drone, tune: p.tune }; onClose(); }}>{t(L('Compare', 'Karşılaştır'))}</Button></>}
             <IconButton icon="trash" size="s" label={t(L('Delete {n}', '{n} profilini sil'), { n: p.name })} onClick={() => put(i, null)} />
           </li>); })}
-        {list.length < 3 && <li class="new"><Button icon="plus" block onClick={() => put(list.length, { name: t(L('Tune {n}', 'Tune {n}'), { n: list.length + 1 }), ...here() })}>{t(L('Save the current tune as a profile', 'Şu anki tune\'u profil olarak kaydet'))}</Button></li>}
+        {list.length < 3 && <li class="new"><Button icon="plus" block autoFocus onClick={() => put(list.length, { name: t(L('Tune {n}', 'Tune {n}'), { n: list.length + 1 }), ...here() })}>{t(L('Save the current tune as a profile', 'Şu anki tune\'u profil olarak kaydet'))}</Button></li>}
       </ul>
     </Dialog>
   );

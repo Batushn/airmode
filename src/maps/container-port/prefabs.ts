@@ -32,7 +32,7 @@ const lane = prefab({
     k.detail(170, () => {
       for (let i = 0; i < L / 5; i++) k.floor(k.pick(['tyre', 'tyre', 'stain0', 'crack0', 'stain0']), k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(2, 6), k.r(0.6, 1.8), k.r(75, 105), k.r(0.35, 0.7));
     });
-    for (let i = 0; i < p.n('wet') * L / 6; i++) puddle(k, k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(1.6, 5), k.r(1.2, 3.2));
+    for (let i = 0; i < p.n('wet') * L / 12; i++) puddle(k, k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(1.6, 5), k.r(1.2, 3.2));
   },
 });
 
@@ -48,7 +48,7 @@ const slots = prefab({
       digits(k, p.n('number'), -W / 2 + 1.25, L / 2 - 1.6, 1.9, YELLOW); digits(k, p.n('number'), W / 2 - 1.25, -L / 2 + 1.6, 1.9, YELLOW, 180);
     });
     k.detail(150, () => { for (let i = 0; i < n * 2; i++) k.floor(k.pick(['stain0', 'tyre', 'crack0', 'rust1']), k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(1, 3.4), k.r(0.6, 2), k.r(0, 360), k.r(0.3, 0.7)); });
-    for (let i = 0; i < p.n('wet') * n * 0.8; i++) puddle(k, k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(1.4, 4.2), k.r(1.2, 3));
+    for (let i = 0; i < p.n('wet') * n * 0.5; i++) puddle(k, k.r(-W / 2, W / 2), 0.004, k.r(-L / 2, L / 2), k.r(1.4, 4.2), k.r(1.2, 3));
   },
 });
 
@@ -65,6 +65,12 @@ const rail = prefab({
   },
 });
 
+/** Tractors and trailers stand all over the yard, so their wheels are plain discs from some way off. */
+function tyre(k: Kit, r: number, w: number): void {
+  k.near(55); wheel(k, r, w);
+  k.far(55).hit(null, () => { for (const [q, h, css] of [[r, w / 2, '#1b1b1c'], [r * 0.55, w / 2 + 0.012, '#c9c7bd']] as const) k.matte(css, 0.3).cyl([-h, 0, 0], [h, 0, 0], q, q, 10, { caps: true }); });
+  k.all();
+}
 const truck = prefab({
   id: 'port_truck', en: 'Terminal tractor with trailer', tr: 'Terminal çekicisi ve dorse', cat: 'vehicle', tags: ['port'],
   params: [select('load', 'Load', 'Yük', 'mix', [['none', 'Empty', 'Boş'], ...LIVERIES]), color('color', 'Colour', 'Renk', '#d9a31c'), bool('lights', 'Lights', 'Işıklar', true), bool('tractor', 'Tractor', 'Çekici', true), wear(0.18), seed(1)],
@@ -74,7 +80,7 @@ const truck = prefab({
     // Skeletal trailer, long axis z, drives towards -z
     k.steel('#8d2f24', w + 0.12); for (const x of [-0.48, 0.48]) k.ibeam([x, 1.0, -5.6], [x, 1.0, 6.5], 0.34, 0.16);
     for (const z of [-5.9, -2, 2, 6.0]) k.box(0, 1.14, z, 2.4, 0.16, 0.22, { bevel: 0.02 }); for (const z of [-4, 0, 4]) k.box(0, 1.0, z, 1, 0.2, 0.12);
-    for (const z of [4.1, 5.5]) { for (const s of [-1, 1]) k.at(s * 0.92, 0.51, z, () => wheel(k, 0.51, 0.52)); k.steel('#2d2f31', 0.4).cyl([-0.8, 0.51, z], [0.8, 0.51, z], 0.09, 0.09, 8); }
+    for (const z of [4.1, 5.5]) { for (const s of [-1, 1]) k.at(s * 0.92, 0.51, z, () => tyre(k, 0.51, 0.52)); k.steel('#2d2f31', 0.4).cyl([-0.8, 0.51, z], [0.8, 0.51, z], 0.09, 0.09, 8); }
     k.steel('#2d2f31', 0.3).box(0, 0.78, 6.4, 2.3, 0.14, 0.12, { bevel: 0.02 });
     for (const s of [-1, 1]) { lamp(k, s * 0.95, 0.8, 6.5, 0.34, 0.12, '#ff2418', on ? 3 : 0, 180); if (!p.b('tractor')) k.steel('#5c6164', 0.4).box(s * 0.7, 0.45, -4.2, 0.14, 0.9, 0.14); }
     k.detail(90, () => { k.at(0, 0.78, 6.47, () => k.decal('hazard', 0, 0, 1.4, 0.12)); });
@@ -82,7 +88,7 @@ const truck = prefab({
     if (!p.b('tractor')) return;
     // Tractor: narrow cab on the left, engine to the right of it
     k.steel('#26282a', 0.3).box(0, 0.86, -6.7, 0.95, 0.3, 5.2, { bevel: 0.03 }); k.cyl([0, 1.02, -5.4], [0, 1.12, -5.4], 0.5, 0.5, 16, { caps: true });
-    for (const s of [-1, 1]) { k.at(s * 0.98, 0.52, -8.2, () => wheel(k, 0.52, 0.34)); k.at(s * 0.9, 0.52, -5.3, () => wheel(k, 0.52, 0.56)); k.steel(css, w).box(s * 0.98, 1.16, -8.2, 0.42, 0.08, 1.2, { bevel: 0.03 }); }
+    for (const s of [-1, 1]) { k.at(s * 0.98, 0.52, -8.2, () => tyre(k, 0.52, 0.34)); k.at(s * 0.9, 0.52, -5.3, () => tyre(k, 0.52, 0.56)); k.steel(css, w).box(s * 0.98, 1.16, -8.2, 0.42, 0.08, 1.2, { bevel: 0.03 }); }
     k.steel(css, w).box(0, 0.72, -9.15, 2.4, 0.42, 0.34, { bevel: 0.06 }); k.box(0.62, 1.42, -8.25, 1.05, 0.92, 1.9, { bevel: 0.1 }); k.steel('#26282a', 0.2).box(-0.56, 1.0, -7.9, 1.25, 0.2, 1.8);
     k.at(-0.56, 1.1, -7.95, () => windscreen(k, 1.3, 1.95, 1.75, css, w, { rake: 0.22 }));
     k.metal('#a9adae', 0.2).cyl([1.02, 1.8, -7.2], [1.02, 3.3, -7.2], 0.07, 0.07, 10); k.detail(90, () => { k.at(1.155, 1.45, -8.3, () => k.decal('vent', 0, 0, 1.2, 0.6), 90); k.at(0, 0.72, -9.33, () => k.decal('hazard', 0, 0, 2.2, 0.3), 180); });
@@ -95,7 +101,11 @@ const truck = prefab({
 /** Four legged concrete block as it lies on every modern breakwater. */
 function tetrapod(k: Kit, s: number): void {
   const h = s * 0.82, r0 = s * 0.33, r1 = s * 0.2;
-  for (const [x, y, z] of [[0, 1, 0], [0.943, -0.333, 0], [-0.471, -0.333, 0.816], [-0.471, -0.333, -0.816]] as P3[]) k.cyl([0, 0, 0], [x * h, y * h, z * h], r0, r1, 7, { capB: true });
+  for (const [x, y, z] of [[0, 1, 0], [0.943, -0.333, 0], [-0.471, -0.333, 0.816], [-0.471, -0.333, -0.816]] as P3[]) {
+    k.near(110).cyl([0, 0, 0], [x * h, y * h, z * h], r0, r1, 7, { capB: true });
+    k.far(110).hit(null, () => k.cyl([0, 0, 0], [x * h, y * h, z * h], r0, r1, 4, { capB: true }));
+  }
+  k.all();
 }
 const breakwater = prefab({
   id: 'port_breakwater', en: 'Breakwater', tr: 'Dalgakıran', cat: 'structure', tags: ['port', 'modular', 'water'], tex: [...TEX.conc, ...TEX.floor],

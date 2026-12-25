@@ -68,8 +68,9 @@ float terWideH(vec2 xz) {
   float h = mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
   #ifdef TER_FOREST
     float od = length(max(abs(xz) - terGeo.w, 0.0));
-    if (od > terLod.z) h += textureLod(terSO, vec3((f + 0.5) / terWide.y, 2.0), 0.0).r * terWide.w * smoothstep(terLod.z, terLod.z * 1.25, od)
-      * (0.62 + 0.38 * fract(sin(dot(mod(floor(xz / 7.0), 811.0), vec2(12.9898, 78.233))) * 43758.5453));
+    // the last single trees stand in it up to their crowns, so that no gap opens where they end
+    if (od > terLod.z * 0.55) h += textureLod(terSO, vec3((f + 0.5) / terWide.y, 2.0), 0.0).r * terWide.w * smoothstep(terLod.z * 0.55, terLod.z * 0.95, od)
+      * (0.78 + 0.22 * fract(sin(dot(mod(floor(xz / 7.0), 811.0), vec2(12.9898, 78.233))) * 43758.5453));
   #endif
   return h;
 }
@@ -129,7 +130,7 @@ vec3 terAlbedo; vec3 terGrad; vec3 terSurf; float terHgt; vec3 terN; float terSu
 struct TerTex { vec4 a; vec3 g; vec3 r; };
 float terLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// One projection of one layer. Every few repeats another copy, shifted and slightly turned, takes over where the heights agree.
+// One projection of one layer. Every few repeats another copy, shifted and turned, takes over where the heights agree.
 void terFetch(float l, vec2 uv, vec2 dx, vec2 dy, float turn, bool broad, out vec4 a, out vec2 g, out vec3 r) {
   float k = texture(amNoise, uv * 0.09 + l * 0.37).b * (broad ? 4.0 : 5.0);
   float i = floor(k), f = k - i;
@@ -178,13 +179,14 @@ void terLayerAt(int i, highp vec3 p, vec3 px, vec3 py, float steep, float dist, 
   float bold = 1.0 - 0.8 * q.w;
   float foot = sqrt(length(cross(px, py))) * q.x;
   farther = max(farther, smoothstep(0.014, 0.045, foot));
-  if (farther < 1.0) terProject(l, p, px, py, q.x, steep, terN, 0.7, false, o);
+  // the cavities fade as well, otherwise a line runs across snow and gravel where the texture ends
+  if (farther < 1.0) { terProject(l, p, px, py, q.x, steep, terN, 0.7, false, o); o.r = mix(o.r, vec3(1.0, terAvg[i].w, 0.0), farther); }
   else { o.a = vec4(avg, 0.5); o.g = vec3(0.0); o.r = vec3(1.0, terAvg[i].w, 0.0); }
   if (mid > 0.0) {
     TerTex b;
     float vast = farther < 1.0 ? 0.0 : max(smoothstep(TER_FAR1, TER_FAR1 * 4.0, dist), smoothstep(0.014, 0.045, foot * 0.137));
     if (vast < 1.0) {
-      terProject(l, p + 13.7, px, py, q.x * 0.137, steep, terN, 1.4, true, b);
+      terProject(l, p + 13.7, px, py, q.x * 0.137, steep, terN, 6.3, true, b);
       // a single dark stone would come back every few steps as a dot of a pattern
       vec3 ratio = clamp(b.a.rgb / avg, 0.6, 1.7);
       float k = mid * (1.0 - vast);
@@ -196,7 +198,7 @@ void terLayerAt(int i, highp vec3 p, vec3 px, vec3 py, float steep, float dist, 
     // even this one repeats, after some hundred metres: on far mountains it would show as rows of bricks
     vast *= 1.0 - smoothstep(0.012, 0.04, foot * 0.022);
     if (vast > 0.0) {
-      terProject(l, p + 71.3, px, py, q.x * 0.022, steep, terN, 1.4, true, b);
+      terProject(l, p + 71.3, px, py, q.x * 0.022, steep, terN, 6.3, true, b);
       o.a.rgb *= mix(vec3(1.0), clamp(b.a.rgb / avg, 0.55, 1.8), vast * 0.7 * bold);
       o.g = mix(o.g, b.g, vast * (0.5 + 0.4 * steep) * bold);
       o.r.r = mix(o.r.r, b.r.r, vast * 0.7);
@@ -227,7 +229,12 @@ void terShade() {
   vec2 uv = p.xz / terGeo.y + 0.5;
   float od = length(max(abs(p.xz) - terGeo.w, 0.0));
   float wide = smoothstep(0.0, terWide.z, od);
-  vec4 n1 = texture(amNoise, p.xz / 61.0), n2 = texture(amNoise, (p.xz + p.y * vec2(0.4, 0.7)) / 8.3), n3 = texture(amNoise, p.zx / 430.0);
+  // each noise turned its own way: along a common lattice they would add up to rows across a meadow
+  highp vec2 ra = mat2(0.8, 0.6, -0.6, 0.8) * p.xz, rb = mat2(0.28, 0.96, -0.96, 0.28) * p.xz;
+  vec4 n1 = texture(amNoise, ra / 61.0), n2 = texture(amNoise, (mat2(0.9, -0.436, 0.436, 0.9) * p.xz + p.y * vec2(0.4, 0.7)) / 8.3), n3 = texture(amNoise, rb / 430.0);
+  // Metres per pixel, whatever the bumps of the canopy do. Noise that repeats every few pixels would cover far hills with a weave.
+  float metre = min(length(px), length(py)) / sqrt(clamp(toCam.y / dist + 0.25, 0.1, 1.0));
+  n1 = mix(n1, vec4(0.5), smoothstep(1.5, 5.0, metre)); n2 = mix(n2, vec4(0.5), smoothstep(0.25, 1.2, metre));
   vec4 f = vec4(0.0); vec4 s0 = vec4(0.0), s1 = vec4(0.0), cover = vec4(0.0);
   // borders of the layers fray at the scale of tufts, not of splat texels
   vec2 fray = (n2.rg - 0.5) * 0.8 / terGeo.y;
@@ -328,7 +335,7 @@ void terShade() {
     // Close up stones and tufts stick out of the layer that covers their surroundings, from afar both blend like paint
     float soft = smoothstep(12.0, 90.0, dist), sharp = mix(2.6, 1.0, soft);
     // tufts and stones of a hand's to a step's width fray the border
-    float torn = (texture(amNoise, p.xz / 3.1 + 0.3).b - 0.5) * 0.9 + (texture(amNoise, p.xz / 0.83).r - 0.5) * 0.7;
+    float torn = (texture(amNoise, ra / 4.7 + 0.3).r - 0.5) * 0.95 + (texture(amNoise, rb / 1.37).r - 0.5) * 0.65;
     torn *= (1.0 - soft) * (i0 < i1 ? 1.0 : -1.0);
     float e0 = (w0 - 0.5) * sharp + t0.a.a + torn, e1 = (w1 - 0.5) * sharp + t1.a.a - torn, e2 = -9.0;
     #if TER_TOP > 2
@@ -359,7 +366,7 @@ void terShade() {
     a.rgb = mix(a.rgb, a.rgb * vec3(0.66, 0.58, 0.46), soil * 0.75);
   }
   // Tufts of one to three metres: what is left of the relief of grass and gravel once single blades are smaller than a pixel
-  float tufts = (texture(amNoise, p.xz / 9.7 + p.y * 0.11).b - 0.5) * 0.6 + (texture(amNoise, p.zx / 4.1).r - 0.5) * 0.5;
+  float tufts = (texture(amNoise, rb / 9.7 + p.y * 0.11).b - 0.5) * 0.6 + (texture(amNoise, ra / 4.1).r - 0.5) * 0.5;
   tufts *= smoothstep(10.0, 45.0, dist) * (1.0 - smoothstep(150.0, 420.0, dist)) * (1.0 - snow);
   a.rgb *= 1.0 + tufts * 0.42;
   g += vec3(tufts, 0.0, -tufts) * 0.22;
@@ -374,29 +381,31 @@ void terShade() {
   #ifdef TER_FOREST
   if (cover.r > 0.01) {
     float edge = smoothstep(0.25, 0.75, cover.r + (n1.b - 0.5) * 0.45 + (n2.r - 0.5) * 0.2);
-    float closed = smoothstep(terLod.z * 0.9, terLod.z * 1.3, od);
+    float closed = smoothstep(terLod.z * 0.5, terLod.z * 0.85, od);
     // Near the border real trees stand on dark litter, further out the woods are one surface of crowns 5 to 9 m wide
     vec3 litter = mix(vec3(0.050, 0.044, 0.022), vec3(0.036, 0.052, 0.016), smoothstep(0.38, 0.62, n1.g * 0.6 + n2.b * 0.4)) * (0.6 + 0.8 * n2.r);
     a.rgb = mix(a.rgb, litter, edge * (1.0 - closed) * 0.85);
     edge *= closed;
     if (edge > 0.0) {
-      vec2 q = p.xz / 7.3 + (n2.rg - 0.5) * 0.5;
+      vec2 q = p.xz / 7.3 + (n2.rg - 0.5) * 0.7 + vec2(n1.b - 0.5, 0.0) * 0.9;
       float best = 9.0; vec2 dv = vec2(0.0); float id = 0.0;
       vec2 c = floor(q);
-      float detail = 1.0 - smoothstep(700.0, 2000.0, dist);
+      float detail = 1.0 - smoothstep(0.7, 2.0, metre);
       if (detail > 0.0) {
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec2 o = c + vec2(float(x), float(y));
           vec2 h = fract(sin(vec2(dot(o, vec2(127.1, 311.7)), dot(o, vec2(269.5, 183.3)))) * 43758.5453);
-          vec2 d = o + 0.15 + 0.7 * h - q; float e = dot(d, d) * (0.75 + 0.6 * h.y);
+          vec2 d = o + h - q; float e = dot(d, d) * (0.6 + 0.9 * fract(h.x * 7.3 + h.y));
           if (e < best) { best = e; dv = d; id = h.x; }
         }
       }
       float dome = 1.0 - clamp(best * 1.3, 0.0, 1.0);
-      vec3 leaf = mix(vec3(0.020, 0.033, 0.012), vec3(0.046, 0.058, 0.019), clamp((id - 0.5) * 0.7 * detail + 0.35 + 0.4 * n3.b + (n1.r - 0.5) * 0.5, 0.0, 1.0));
-      leaf *= mix(0.72, 0.42 + 0.62 * dome, detail);
+      // Seen from outside a wood is much darker than its leaves: most of the light gets lost between the crowns
+      vec3 leaf = mix(vec3(0.012, 0.023, 0.007), vec3(0.029, 0.042, 0.011), clamp((id - 0.5) * 0.7 * detail + 0.35 + 0.4 * n3.b + (n1.r - 0.5) * 0.5, 0.0, 1.0));
+      leaf *= mix(0.72 + 0.7 * (texture(amNoise, p.xz / 97.0).g - 0.5), (0.45 + 0.55 * dome) * (0.7 + 0.6 * n2.r), detail);
+      leaf = mix(leaf, vec3(0.40, 0.43, 0.48), snow * (0.18 + 0.30 * dome * detail));
       a.rgb = mix(a.rgb, leaf, edge);
-      g = mix(g, vec3(-dv.x, 0.0, -dv.y) * 1.5 * detail + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.9, edge);
+      g = mix(g, vec3(-dv.x, 0.0, -dv.y) * 1.1 * detail + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.9, edge);
       r = mix(r, vec3(mix(0.6, 0.35 + 0.65 * dome, detail), 0.86, 0.0), edge);
       snow *= 1.0 - edge * 0.85;
     }
@@ -474,7 +483,7 @@ const NORMAL_STAGE = /* glsl */ `
     float pn = texture(amNoise, vTerPos.xz / 53.0).g * 0.36 + texture(amNoise, qr / 11.3).r * 0.32 + texture(amNoise, qr / 2.3).g * 0.12 + (1.0 - terHgt) * 0.2 + smoothstep(0.3, 0.7, terFlow) * 0.12;
     // grass and litter let the water through, only packed or sealed ground keeps it
     float rim = 0.71 - wet * 0.12 + terDrain * 0.15;
-    float puddle = wet > 0.0 ? level * smoothstep(rim, rim + 0.05, pn) * (1.0 - terSnow) : 0.0;
+    float puddle = wet > 0.0 ? level * smoothstep(rim - 0.015, rim + 0.085, pn) * (1.0 - terSnow) : 0.0;
     float porous = clamp(terSurf.g * 1.3 - 0.2, 0.0, 1.0);
     diffuseColor.rgb *= mix(1.0, mix(0.85, 0.45, porous), max(damp, puddle));
     roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.5 + 0.05, damp * (wet > 0.0 ? 1.0 : 0.35));
@@ -559,5 +568,7 @@ export function injectDepth(shader: Shader, uniforms: TerrainUniforms): void {
   let v = shader.vertexShader;
   v = swap(v, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
   v = swap(v, '#include <begin_vertex>', 'vec3 transformed = terPosition();\nvTerPos = transformed;');
+  // The caster stands back by about a step of the lattice. Slopes a low sun only grazes would otherwise be lit and shaded triangle by triangle.
+  v = swap(v, '#include <project_vertex>', '#include <project_vertex>\nmvPosition.z -= 0.4 + 0.35 * terPatch.z * terGeo.x;\ngl_Position = projectionMatrix * mvPosition;');
   shader.vertexShader = v;
 }

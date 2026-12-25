@@ -85,6 +85,8 @@ export class Build {
   private N?: number;
   private cast = true;
   private noCollide = 0;
+  /** Leaves scanned details out, in maps that have to save their download. */
+  noScans = false;
   /** Extra vertex tint from the position in the prefab: dirt near the ground, soot, faded tops. */
   grime?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number;
   /** Dirt in cavities and worn edges of textured surfaces, both 0..1 (the `aWear` attribute of the world materials). */
@@ -104,6 +106,8 @@ export class Build {
   }
   /** Texture set mapped with UVs in metres, so grain and weave follow each piece. */
   tuv(id: string, o: MaterialOpts = {}): Surf { return { ...this.tex(id, { ...o, triplanar: false }), grainV: GRAIN_V.has(id) }; }
+  /** Sawn posts, beams and rails: one continuous grain that runs along the piece. */
+  timber(tint: string): Surf { return this.tuv('oak_veneer_01', { tint, roughness: 1.5 }); }
   /** Plain colour. All of them share one material (a palette texture). `e` is emitted radiance. */
   pal(color: string, rough = 0.6, metal = 0, e?: { color: string; k: number }): Surf {
     if (this.dry) return DRY;
@@ -112,7 +116,7 @@ export class Build {
   }
   plain(o: Parameters<PrefabContext['plain']>[0]): Surf { return { id: `p:${JSON.stringify(o)}`, material: this.ctx.plain(o), uv: 'none', vc: false, tone: [1, 1, 1] }; }
   /** Printed (or glowing) artwork from a canvas. The drawing gets a w x h pixel area. */
-  art(key: string, w: number, h: number, draw: AtlasDraw, kind: 'print' | 'glow' | 'gloss' = 'print'): Surf {
+  art(key: string, w: number, h: number, draw: AtlasDraw, kind: 'print' | 'glow' | 'gloss' | 'lens' = 'print'): Surf {
     if (this.dry) return DRY;
     const slot = atlasSlot(key, w, h, draw);
     return { id: `a:${slot.page}:${kind}`, material: atlasMaterial(this.ctx, slot.page, kind), uv: 'rect', rect: slot.rect, vc: false, tone: [1, 1, 1] };
@@ -396,7 +400,7 @@ export class Build {
     this.at(pos, () => { if (I.length) this.mesh(s, P, N, I, U, o.tone ?? 1); this.mesh(o.edge ?? s, Pe, Ne, Ie, Ue, o.tone ?? 1); }, o.rot);
   }
   /** Parametric sheet with smooth normals. f(u, v) with u, v in 0..1; the front side is where du x dv points. */
-  grid(s: Surf, nu: number, nv: number, f: (u: number, v: number) => P3, o: { double?: boolean; closedU?: boolean; uv?: (u: number, v: number) => P2; tone?: (u: number, v: number) => number } = {}): void {
+  grid(s: Surf, nu: number, nv: number, f: (u: number, v: number) => P3, o: { double?: boolean; closedU?: boolean; uv?: (u: number, v: number) => P2; tone?: (u: number, v: number) => number; /** Pulls the normals this way: thin cloth passes light on, its folds are never as dark as those of a solid. */ lean?: P3 } = {}): void {
     if (this.dry) return;
     const P: number[] = [], U: number[] = [], I: number[] = [], C: number[] = [], W = nu + 1;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
@@ -409,6 +413,7 @@ export class Build {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * W + i; I.push(a, a + 1, a + W + 1, a, a + W + 1, a + W); }
     const N = smoothNormals(P, I);
     if (o.closedU) for (let j = 0; j <= nv; j++) { const a = j * W, b = a + nu; for (let k = 0; k < 3; k++) { const m = N[a * 3 + k] + N[b * 3 + k]; N[a * 3 + k] = N[b * 3 + k] = m; } }
+    if (o.lean) for (let i = 0; i < N.length; i += 3) { const x = N[i] + o.lean[0], y = N[i + 1] + o.lean[1], z = N[i + 2] + o.lean[2], l = Math.hypot(x, y, z) || 1; N[i] = x / l; N[i + 1] = y / l; N[i + 2] = z / l; }
     this.mesh(s, P, N, I, U, 1, C);
     if (o.double) this.mesh(s, P, N.map((x) => -x), flip(I), U, 1, C);
   }
@@ -551,18 +556,21 @@ export class Build {
 }
 
 /**
- * Some photographed sets are much darker than the real surface (white plaster reflects 60 to 80 % of the light, its texture 25 %).
- * Vertex colours cannot brighten, so these sets get a copy of the world material with a factor. One factor per set: no extra draw calls.
+ * Some photographed sets are much darker than the real surface (white plaster reflects 60 to 80 % of the light, its texture 25 %), others have a
+ * colour cast (concrete that is green, slate that is yellow). Vertex colours cannot brighten, so these sets get a copy of the world material
+ * with a factor per channel. One factor per set: no extra draw calls.
  */
-const GAIN: Record<string, number> = {
-  white_plaster_02: 2.4, beige_wall_001: 1.7, worn_cracked_plaster: 1.9, concrete_wall_001: 1.45, concrete_wall_008: 1.5, concrete_slab_wall: 1.2, concrete_pavers: 2, brick_pavement_02: 2.1, concrete_floor_worn_001: 1.7, red_brick: 1.15, painted_worn_brick: 1.7, dirty_carpet: 2.4, worn_asphalt: 1.3,
+const GAIN: Record<string, number | P3> = {
+  white_plaster_02: [2.35, 2.4, 2.6], beige_wall_001: 1.7, worn_cracked_plaster: [2.3, 2.8, 4.2], concrete_wall_001: 1.45, concrete_wall_008: [1.4, 1.47, 1.95], concrete_slab_wall: 1.2, concrete_pavers: [2.07, 2.2, 2.55], brick_pavement_02: [2.05, 2.1, 2.2],
+  concrete_floor_worn_001: 1.7, red_brick: 1.15, painted_worn_brick: [1.7, 1.8, 2.5], dirty_carpet: 2.4, worn_asphalt: [1.35, 2, 2.55], asphalt_02: [0.68, 0.65, 0.75], roof_slates_02: [0.46, 0.54, 0.76], clay_roof_tiles_02: [0.85, 1.2, 1.6],
+  wood_floor_deck: [1, 2.4, 4.5], bark_willow: 2.6, rock_wall_08: 2.3, weathered_planks: 1.9, wood_planks_grey: 2.1, plywood: [1.5, 1.8, 2.6], wood_table_001: [2, 3, 4], brick_wall_10: 1.5,
 };
 const brighter = new WeakMap<PrefabContext, Map<string, THREE.MeshStandardMaterial>>();
 function exposed(ctx: PrefabContext, id: string, opts: MaterialOpts): THREE.Material {
   const base = ctx.material(id, opts), gain = GAIN[id];
   if (!gain) return base;
   let all = brighter.get(ctx); if (!all) brighter.set(ctx, (all = new Map()));
-  let m = all.get(base.uuid); if (!m) { m = base.clone(); m.color.multiplyScalar(gain); all.set(base.uuid, m); }
+  let m = all.get(base.uuid); if (!m) { m = base.clone(); if (typeof gain === 'number') m.color.multiplyScalar(gain); else m.color.multiply(new THREE.Color(...gain)); all.set(base.uuid, m); }
   return m;
 }
 

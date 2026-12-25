@@ -60,16 +60,18 @@ export const DRIFT = { a: [-80, 2.9, -10] as Vec3, b: [-170, 5.4, -55] as Vec3, 
 export const MINE = { x: -127, z: -33, w: 4.6, room: 5.6 };
 /** Two windows side by side in a fin of the north west bend. */
 export const TWINS = { x: -262, z: -318, yaw: -70, windows: [[-7.6, 9.4, 9.6, 6.2], [6.6, 13.5, 12.6, 5]] as readonly (readonly [u: number, w: number, h: number, base: number])[] };
-/** Hollow high in the north wall with the masonry huts of the miners. */
+/** Hollow high in the north wall with the adobe huts of the miners. */
 export const LEDGE = { x: -168, z: -372, yaw: 165, w: 46, y: 9.5, h: 13, depth: 13 };
 /** Slickrock domes on the mesa: centre, half axes, height above the mesa. The first one holds the railway tunnel. */
 export const DOMES: readonly (readonly [x: number, z: number, a: number, b: number, h: number])[] = [
   [182, -176, 44, 30, 20], [246, -118, 30, 26, 12], [214, -58, 24, 30, 10], [156, -84, 20, 17, 7], [150, 118, 26, 22, 12], [196, 156, 34, 28, 17], [236, 84, 28, 24, 10], [122, 196, 19, 22, 8],
   [-84, -108, 25, 20, 8], [-52, -66, 15, 13, 5], [-292, -66, 36, 30, 16], [-332, 22, 28, 34, 12], [-262, 96, 26, 22, 9], [60, -334, 34, 26, 15], [122, -286, 24, 22, 9], [-236, 190, 30, 24, 13], [-150, 250, 24, 18, 8],
-  [300, 10, 40, 34, 18], [-60, -400, 40, 28, 16], [300, 250, 46, 40, 20], [-400, 120, 44, 40, 20], [150, 330, 38, 30, 14], [-300, -170, 26, 24, 9], [320, -250, 36, 30, 13],
+  [300, 10, 40, 34, 18], [-60, -400, 40, 28, 16], [300, 250, 46, 40, 20], [-400, 120, 44, 40, 20], [150, 330, 38, 30, 14], [-338, -224, 26, 24, 9], [320, -250, 36, 30, 13],
 ];
 export const CAMP: P2 = [48, 246];
-export const SPAWN: Vec3 = [27, 0, 224];
+export const SPAWN: Vec3 = [24, 0, 206];
+/** Middle of the slot 3.6 m over its floor, printed by bake/slot.ts. */
+export const SLOT_LINE: readonly Vec3[] = [[-103.2, 5.4, 40.5], [-120.5, 5.8, 36.5], [-136.4, 6.1, 27.6], [-146.4, 7.4, 15.5], [-157.5, 7.7, 3.3], [-163.1, 7.8, -12.2], [-168.6, 7.4, -27.8], [-172.1, 7.4, -43], [-176, 7.4, -58], [-183.7, 8.4, -73.3], [-192, 8.6, -88], [-195.7, 9.2, -103.2], [-198.2, 9.2, -118], [-194.5, 9, -133.7], [-186.5, 9.2, -148.3], [-177, 9.1, -161.3], [-167.5, 9.3, -173.7], [-163.4, 9.1, -188.9], [-162.6, 8.4, -204], [-165.9, 8, -218.2], [-170.1, 7.6, -232], [-166.4, 7.1, -247.2], [-160.4, 6.7, -262.2], [-148.4, 6.3, -273]];
 export const LIMIT = { radius: 430, ceiling: 135 };
 
 /** Smooth curve through the points (centripetal enough at this spacing), about one point per `step` metres. */

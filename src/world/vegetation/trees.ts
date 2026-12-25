@@ -12,20 +12,35 @@ import { SPECIES, type Season, type Species, rgb } from './species';
 import type { TwigAtlas } from './twigs';
 
 /** Materials and atlases that all trees of one species, season and snow level share. */
-interface Kit { leaves: TwigAtlas; leafMaterial: THREE.Material; bark: THREE.Material; far: ImpostorAtlas[]; look: LeafLookup; users: WeakSet<object> }
+interface Kit { leaves: TwigAtlas; leafMaterial: THREE.Material; bark: THREE.Material; far: ImpostorAtlas[]; look: LeafLookup; users: Set<object> }
 const kits = new Map<string, Kit>();
-let recent: object[] = [];
+
+/** The part of WorldPrefabContext that tells when a map, the scenery around it or a thumbnail studio is done with its plants. */
+interface Life { onDispose?(free: () => void): void; onTrim?(trim: (used: ReadonlySet<THREE.Material>) => void): void }
+const watched = new WeakSet<object>();
+function watch(ctx: PrefabContext & Life): void {
+  if (watched.has(ctx)) return;
+  watched.add(ctx);
+  ctx.onDispose?.(() => release(ctx));
+  ctx.onTrim?.((used) => release(ctx, used));
+}
+/** Takes a context off everything, or off what is not in `used`, and frees what has no user left. Bark belongs to the shared materials. */
+function release(ctx: object, used?: ReadonlySet<THREE.Material>): void {
+  for (const [key, k] of kits) {
+    k.far = k.far.filter((f) => {
+      if (!used?.has(f.material) && !used?.has(f.shadowMaterial)) f.users.delete(ctx);
+      if (!f.users.size) f.dispose();
+      return f.users.size > 0;
+    });
+    if (!used?.has(k.leafMaterial) && !k.far.some((f) => f.users.has(ctx))) k.users.delete(ctx);
+    if (k.users.size) continue;
+    k.leaves.target.dispose(); k.leafMaterial.dispose();
+    kits.delete(key);
+  }
+}
 
 function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): Kit {
-  // A new context means a new map. Atlases of maps before the previous one are given back, bark belongs to the shared materials.
-  if (recent[0] !== ctx) {
-    recent = [ctx, ...recent.filter((c) => c !== ctx)].slice(0, 2);
-    for (const [key, k] of kits) if (!recent.some((c) => k.users.has(c))) {
-      k.leaves.target.dispose(); k.leafMaterial.dispose();
-      for (const f of k.far) f.dispose();
-      kits.delete(key);
-    }
-  }
+  watch(ctx);
   const quality = settings.value.graphics.quality;
   const key = `${s.id}|${season}|${snow}|${quality}`;
   let k = kits.get(key);
@@ -34,7 +49,7 @@ function kitFor(ctx: PrefabContext, s: Species, season: Season, snow: number): K
     const bare = season === 'winter';
     const look: LeafLookup = { through: new THREE.Vector3(...(bare ? [0, 0, 0] as const : season === 'autumn' ? l.through.map((v) => v * 0.7) as [number, number, number] : l.through)), round: bare ? 0.3 : l.round, roughness: bare ? 0.9 : l.roughness, self: bare ? 0.1 : l.self, snow };
     const leaves = s.twig(season)();
-    k = { leaves, leafMaterial: leafMaterial(ctx, leaves.target, look), bark: barkMaterial(ctx, s.bark, snow), far: [], look, users: new WeakSet() };
+    k = { leaves, leafMaterial: leafMaterial(ctx, leaves.target, look), bark: barkMaterial(ctx, s.bark, snow), far: [], look, users: new Set() };
     kits.set(key, k);
   }
   k.users.add(ctx);
@@ -73,7 +88,7 @@ function buildHedge(ctx: PrefabContext, p: PrefabParams): PrefabResult {
       { geometry: leaves(s.mid, 1.42), material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [14, 45] },
       { geometry: leaves(0.13, 2.5), material: kit.leafMaterial, castShadow: true, receiveShadow: true, range: [45, Infinity] },
     ],
-    colliders: woodCollider(plant, 0.012, 0.5),
+    colliders: woodCollider(plant, 0.012, 0.03),
     bounds: new THREE.Box3(new THREE.Vector3(-length / 2, 0, -width / 2), new THREE.Vector3(length / 2, height, width / 2)),
   };
 }
@@ -107,6 +122,7 @@ export function buildTree(ctx: PrefabContext, s: Species, p: { variant: number; 
   const k = TILE_SCALE[settings.value.graphics.quality];
   let atlas = kit.far[kit.far.length - 1];
   if (!atlas || atlas.full) kit.far.push((atlas = new ImpostorAtlas(ctx, PER_ATLAS, [Math.round(s.tile[0] * k), Math.round(s.tile[1] * k)], kit.look)));
+  atlas.users.add(ctx);
   const card = atlas.add([{ geometry: wood, atlas: null, color: rgb(s.barkFar) }, { geometry: leaves, atlas: kit.leaves.target, color: new THREE.Color(1, 1, 1) }], { radius: radius * 1.01, half: half * 1.01, center: half });
 
   const parts: PrefabPart[] = [
@@ -119,7 +135,7 @@ export function buildTree(ctx: PrefabContext, s: Species, p: { variant: number; 
   if (lod.shadows) parts.push({ geometry: card, material: atlas.shadowMaterial, castShadow: true, receiveShadow: false, range: [lod.near, lod.mid] });
   // Spacing and picking use the crown, not the longest twig
   const r = radius * 0.86;
-  return { parts, colliders: big ? woodCollider(plant, 0.035, 1.5) : p.height > 1.8 ? woodCollider(plant, 0.012, 0.6) : [], bounds: new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, box.max.y, r)) };
+  return { parts, colliders: big ? woodCollider(plant, 0.035, 0.035) : p.height > 1.8 ? woodCollider(plant, 0.012, 0.03) : [], bounds: new THREE.Box3(new THREE.Vector3(-r, 0, -r), new THREE.Vector3(r, box.max.y, r)) };
 }
 
 const SEASONS: ParamSpec = {

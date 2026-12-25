@@ -102,7 +102,7 @@ export class Scenery {
       mesh.castShadow = engine.settings.quality !== 'low';
       mesh.onBeforeShadow = () => { mesh.count = near; };
       mesh.onAfterShadow = () => { mesh.count = all; };
-      this.owned.push(mesh);
+      this.owned.push(mesh, card.geometry);
       this.root.add(mesh);
     }
   }
@@ -133,7 +133,7 @@ export class Scenery {
         const forest = wide.forestAt(px, pz);
         // closed woods where the map says so, hedges along the fields, lone trees elsewhere
         const border = wide.fieldBorder(px, pz), wood = forest * forest * (3 - 2 * forest);
-        const street = wide.town ? townTree(px, pz, (a, b) => wide.townAt(a, b)) : -1;
+        const street = wide.town ? townTree(px, pz, half, (a, b) => wide.townAt(a, b)) : -1;
         const chance = street >= 0 ? street : border >= 0 ? (border < 3.5 ? 0.55 * Math.min(1, Math.max(0, patchNoise(px, pz, 210) * 3 - 1)) : wood > 0.8 ? wood : 0) : Math.max(wood, 0.01);
         if (r() > chance) continue;
         const y = ground.height(px, pz);

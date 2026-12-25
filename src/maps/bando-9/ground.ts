@@ -11,8 +11,10 @@ const N = 512;
 type Rect = [x0: number, z0: number, x1: number, z1: number];
 const CONCRETE: Rect[] = [
   [-38, -14, 48, 3.4], [-42, 3, -38.6, 22], [-42, 17.4, -8, 22], [-11.4, 3, -5, 20], [24, 0, 36, 58], [36, 30, 56, 48], [-52, -56, -31, 6], [-82, -13.6, -42, -5], [-76, -13, -67.4, 24], [-70, 7, -44, 16],
-  [-52, -53, 54, -38], [40, -56, 54, 30], [48, 3, 84, 25], [-70, 24, -52, 48], [-6, 12, 26, 20],
+  [-52, -53, 54, -38], [40, -56, 54, 30], [48, 3, 84, 25], [-72, 26, -50, 48], [-8, 2, 50, 31],
 ];
+/** Kept clear: the start pad, and what is seen from it at eye height of a drone. */
+const CLEAR: [x: number, z: number, r: number][] = [[44, 34, 9], [36, 29, 8], [28, 24, 7], [47.5, 41, 7]];
 const GRAVEL: Rect[] = [[-150, RAIL_Z - 3.4, 62, RAIL_Z + 3.4], [-74, -57, -50, -40], [54, -48, 80, -11], [76, -66, 88, -44], [-8, 30, 24, 36]];
 
 const clamp = (v: number): number => Math.min(1, Math.max(0, v));
@@ -36,9 +38,11 @@ export function groundPaint(): string {
     // Weeds took the joints of the slabs first and eat their way in from there
     const joint = Math.min(Math.abs((((x + 1.7) / 6) % 1 + 1) % 1 - 0.5), Math.abs((((z + 0.4) / 6) % 1 + 1) % 1 - 0.5)) * 6, old = fbm(x * 0.05 + 9, z * 0.05 + 2);
     const weed = clamp(1.25 - joint * (2.6 - 2.1 * clamp((old - 0.42) * 4))) * clamp((fine - 0.3) * 4), wall = Math.max(clamp(1 + inside(hall, x, z) / 1.6), clamp(1 + inside(pool, x, z) / 1.3), clamp(1 - (Math.hypot(x - CHIMNEY.at[0], z - CHIMNEY.at[2]) - 6) / 1.8));
-    const hole = clamp((fbm(x * 0.09 + 31, z * 0.09 + 17) - 0.6) * 9);
-    d[q] = 255 * concrete * (1 - hole) * (1 - 0.92 * weed);
-    d[q + 1] = 255 * clamp(Math.max(weed * concrete * 0.9, wall * clamp((fine - 0.2) * 3), hole * concrete * 0.8, clamp((fbm(x * 0.07 + 80, z * 0.07) - 0.56) * 6) * 0.8));
+    let kept = 0;
+    for (const [cx, cz, r] of CLEAR) kept = Math.max(kept, clamp((r - Math.hypot(x - cx, z - cz)) / 3));
+    const hole = clamp((fbm(x * 0.09 + 31, z * 0.09 + 17) - 0.6) * 9) * (1 - kept), grown = weed * (1 - 0.8 * kept);
+    d[q] = 255 * Math.max(concrete, kept) * (1 - hole) * (1 - 0.92 * grown);
+    d[q + 1] = 255 * (1 - 0.7 * kept) * clamp(Math.max(grown * concrete * 0.9, wall * clamp((fine - 0.2) * 3), hole * concrete * 0.8, clamp((fbm(x * 0.07 + 80, z * 0.07) - 0.56) * 6) * 0.8));
     d[q + 2] = 255 * cover(GRAVEL, x, z, (n - 0.5) * 3 + (fine - 0.5) * 1.5) * (1 - 0.7 * clamp((fine - 0.6) * 5));
     const out = -inside([SITE.x0, SITE.z0, SITE.x1, SITE.z1], x, z), road = clamp(3.6 - Math.abs(x - roadX(z)));
     d[q + 3] = 255 * clamp((out - 1 + (n - 0.5) * 5) / 3) * (1 - (z > SITE.z1 - 2 ? road : 0));

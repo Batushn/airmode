@@ -61,7 +61,8 @@ export function railing(b: Build, s: Surf, pts: P3[], h: number, o: { style?: 'b
 export function acUnit(b: Build, pos: P3, rot: P3 = [0, 0, 0], lod: 0 | 1 = 0): void {
   // The scan ends in a drain pipe 0.37 m below the housing. Which ones are rusty depends on the place, not on the random sequence: that is shared by all LODs.
   const old = Math.abs(Math.sin(pos[0] * 12.9 + pos[1] * 4.1 + pos[2] * 7.7)) < 0.35 ? 'rusted' : 'clean'; let done = false;
-  b.at(pos, () => { done = b.prop(`exterior_aircon_unit/${old}`, [0, -0.37, 0.02], { back: true, cut: lod ? 3 : 1, cullAt: 1e9 }); }, rot); if (done) return;
+  if (b.dry && !b.noScans) for (const k of ['rusted', 'clean']) b.prop(`exterior_aircon_unit/${k}`, pos);
+  if (!b.noScans) b.at(pos, () => { done = b.prop(`exterior_aircon_unit/${old}`, [0, -0.37, 0.02], { back: true, cut: lod ? 3 : 1, cullAt: 1e9 }); }, rot); if (done) return;
   const w = b.pal('#cfcec8', 0.5), d = b.pal('#1d1e1f', 0.8);
   b.at(pos, () => {
     b.box(w, [0.82, 0.56, 0.3], [0, 0.28, 0.2], { bevel: lod ? 0 : 0.015 });

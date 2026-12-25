@@ -272,7 +272,7 @@ export function drawAtlas(): HTMLCanvasElement {
   logo('logo2', 'TERRALIN', `700 86px ${FONT}`, (h) => { g.fillRect(16, h * 0.18, h * 0.7, h * 0.16); g.fillRect(h * 0.4, h * 0.18, h * 0.17, h * 0.66); g.fillRect(16, h * 0.5, h * 0.28, h * 0.14); });
   logo('logo3', 'OSTVEKT', `900 88px ${FONT}`, (h) => { g.lineWidth = 15; g.beginPath(); g.arc(h * 0.5, h * 0.5, h * 0.3, 0, 7); g.stroke(); g.fillRect(h * 0.42, h * 0.1, h * 0.16, h * 0.8); });
   ['NHLU 482 113 6', 'HCYU 907 455 1', 'TLNU 330 278 4', 'OSVU 615 092 8'].forEach((s, i) => cell(g, `code${i}` as Cell, (w, h) => { g.fillStyle = '#fff'; g.font = `700 34px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, w / 2, h * 0.55, w - 8); }));
-  cell(g, 'plate', (w, h) => { g.fillStyle = '#fff'; g.font = `600 13px ${FONT}`; g.textAlign = 'left'; ['MAX GROSS  30,480 KG', 'TARE        2,230 KG', 'NET        28,250 KG', 'CU.CAP.  33.2 CU.M'].forEach((s, i) => g.fillText(s, 12, 14 + i * 15, w - 20)); });
+  cell(g, 'plate', (w) => { g.fillStyle = '#fff'; g.font = `600 13px ${FONT}`; g.textAlign = 'left'; ['MAX GROSS  30,480 KG', 'TARE        2,230 KG', 'NET        28,250 KG', 'CU.CAP.  33.2 CU.M'].forEach((s, i) => g.fillText(s, 12, 14 + i * 15, w - 20)); });
   cell(g, 'vent', (w, h) => { g.fillStyle = '#1b1a18'; g.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) { const y = 4 + i * 10.2; g.fillStyle = '#5a5a58'; g.fillRect(4, y, w - 8, 4.5); g.fillStyle = '#8a8a86'; g.fillRect(4, y, w - 8, 1.4); } });
 
   // ── graffiti

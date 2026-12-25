@@ -95,7 +95,7 @@ impl Trim {
             for i in 0..4 {
                 let d = self.motors[i].demand(&self.c.motor, duty, false, self.volts);
                 let hub = v + self.c.mounts[i].axis * self.c.interference(i, &self.rotors, v);
-                let w = self.c.rotor_wrench(i, &mut self.rotors[i], self.motors[i].omega, hub, Vec3::ZERO, 1.0, 1.0, 0.03);
+                let w = self.c.rotor_wrench(i, &mut self.rotors[i], self.motors[i].omega, hub, 0.0, Vec3::ZERO, 1.0, 1.0, 0.03);
                 net.force += w.force;
                 net.thrust[i] = w.thrust;
                 net.torque[i] = w.torque;

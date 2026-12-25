@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import type { PrefabContext, PrefabDef } from '../../core/types';
 import { registerPrefabs } from '../../world/prefabs/registry';
-import { bool, num, prefab, seed } from '../../world/prefabs/industrial/define';
-import { DEG, lerp, rect, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
+import { bool, color, num, prefab, seed, select } from '../../world/prefabs/industrial/define';
+import { DEG, lerp, rect, rounded, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
 import {
   batten, brokenEdge, catwalk, conc, concFloor, concSlab, concStair, corrRust, footing, glazing, graffiti, grit, jagged, ladder, pipe, plan, puddle, railing, rebar, redBrick,
   roofing, rubble, slab, streaks, TEX,
@@ -13,9 +13,15 @@ import { BASIN, BAY, BEAM, CHIMNEY, chimneyRadius, COL, FACADE, hasSlab, HX, HZ,
 
 const TAU = Math.PI * 2;
 /** Oil paint on the lower part of walls and columns, the green of every old workshop. */
-const DADO: P3 = [0.5, 0.66, 0.56];
-/** Lime paint: the wall scan, bleached. */
-const whitewash = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.9, overlay: { texture: 'damaged_concrete_floor', amount: 0.42, scale: 2.3 } }, [1.72 * s, 1.92 * s, 2.7 * s]);
+const DADO: P3 = [0.52, 0.93, 0.86];
+/** Painted render. The wall scan at a calmer scale does for it, a set of its own would be two more megabytes. */
+const plaster = (k: Kit, tone: number | P3 = 1): Kit => k.tex('concrete_wall_008', { variation: 0.8, scale: 4.3, normalScale: 0.5, overlay: { texture: 'damaged_concrete_floor', amount: 0.22, scale: 2.9 } }, typeof tone === 'number' ? [0.92 * tone, 0.95 * tone, tone] : tone);
+/** Rain gets in through every window, but the middle of the hall dries. */
+const oldFloor = (k: Kit, s = 0.85): Kit => k.tex('garage_floor', { variation: 0.7, wetness: 0.3, overlay: { texture: 'damaged_concrete_floor', amount: 0.32, scale: 3.7 } }, [0.86 * s, s, 1.15 * s]);
+/** Bricks after a hundred years of coal smoke. */
+const oldBrick = (k: Kit, s = 0.9): Kit => k.tex('red_brick', { variation: 0.75 }, [0.84 * s, 0.8 * s, 0.76 * s]);
+const tar = (k: Kit, s = 1): Kit => k.tex('bitumen', { variation: 0.7, wetness: 0.36 }, s);
+const OXIDE: P3 = [0.74, 0.17, 0.11];
 const FRAME = ['#59665e', '#6b6f66', '#4f5a55'] as const;
 
 // ───────────────────────────── The factory
@@ -55,13 +61,13 @@ function facadeBay(k: Kit, kind: Bay, f: number, side: Side, i: number): void {
       k.hit('concrete', () => conc(k, 0.9).box(0, SILL - 0.03, 0.05, w, 0.07, t + 0.16, { bevel: 0.012 }));
       streaks(k, -hw, hw, SILL - 0.06, 0.8, { z: out, density: 0.95 });
       if (k.chance(0.6)) k.hit(null, () => {
-        k.tex('worn_cracked_plaster', { variation: 0.5 }, k.r(0.78, 0.95));
+        plaster(k, k.r(0.7, 0.95));
         const a = k.r(-hw, -hw * 0.3), b = k.r(hw * 0.2, hw);
         k.poly([[a, 0.02], ...brokenEdge(k, [a, 0.02], [b, 0.02], 0.12, 0.3), [b, 0.02], ...brokenEdge(k, [b, 0.02], [b, SILL - 0.1], 0.3, 0.2), [b, SILL - 0.1], [a, SILL - 0.1], ...brokenEdge(k, [a, SILL - 0.1], [a, 0.02], 0.3, 0.2)], [], 0.02, { z: out + 0.006, back: false });
       });
     }
     // The inside is painted, tags are everywhere where a hand reaches
-    k.at(0, 0, 0, () => { k.hit(null, () => { k.tex('worn_cracked_plaster', { variation: 0.5 }, DADO).poly(rect(-hw + 0.01, 0.02, hw - 0.01, kind === 'L' ? 0.42 : SILL - 0.08), [], 0.016, { z: out + 0.004, back: false }); }); if (k.chance(0.5)) graffiti(k, k.r(-1.8, 1.8), 0.45, 0.75, { z: out + 0.012, big: false }); }, 180);
+    k.at(0, 0, 0, () => { k.hit(null, () => { plaster(k, DADO).poly(rect(-hw + 0.01, 0.02, hw - 0.01, kind === 'L' ? 0.42 : SILL - 0.08), [], 0.016, { z: out + 0.004, back: false }); }); if (k.chance(0.5)) graffiti(k, k.r(-1.8, 1.8), 0.45, 0.75, { z: out + 0.012, big: false }); }, 180);
     if (f === 0) { footing(k, -hw, hw, 0, 0.6, { z: out + 0.02, moss: 0.7 }); if (k.chance(0.45)) graffiti(k, k.r(-1.7, 1.7), 0.46, 0.8, { z: out + 0.02, big: false }); }
   });
   if (kind === 'L') return;
@@ -90,7 +96,7 @@ function column(k: Kit, x: number, z: number, f: number, wide: boolean): void {
     conc(k, k.r(0.84, 0.98));
     k.lathe([[r, y0], [r, y1 - 1.05], [head, y1 - (wide ? 0.2 : 0.35)], [head, y1]], 8, a);
     if (wide) k.box(0, y1 - 0.07, 0, 2.7, 0.14, 2.7, { bevel: 0.02, skip: '+y' });
-    k.hit(null, () => { k.tex('worn_cracked_plaster', { variation: 0.5 }, DADO.map((c) => c * k.r(0.85, 1.05)) as P3).lathe([[r + 0.012, y0], [r + 0.012, y0 + 1.45]], 8, a); });
+    k.hit(null, () => { plaster(k, DADO).lathe([[r + 0.012, y0], [r + 0.012, y0 + 1.45]], 8, a); });
     const face = r * Math.cos(Math.PI / 8) + 0.014, side = k.i(0, 3) * 90;
     k.at(0, 0, 0, () => { footing(k, -0.13, 0.13, y0, 0.4, { z: face, moss: 0.15 }); if (k.chance(0.22)) k.detail(90, () => k.decal(k.pick(['tag1', 'tag3', 'tag5', 'danger']), 0, y0 + 1.75, 0.27, 0.27, { z: face + 0.002 })); if (k.chance(0.3)) k.detail(60, () => k.decal('spall0', 0, y0 + k.r(0.4, 2.4), 0.3, 0.5, { z: face + 0.001 })); }, side);
   });
@@ -100,19 +106,19 @@ function column(k: Kit, x: number, z: number, f: number, wide: boolean): void {
 function tear(k: Kit, a: P2, b: P2, y: number, depth: number): void {
   const e = brokenEdge(k, a, b, depth, 0.45), ux = b[0] - a[0], uz = b[1] - a[1], l = Math.hypot(ux, uz), n: P3 = [-uz / l, 0, ux / l];
   slab(k, [a, ...e, b], [], y, SLAB * 0.92, (q) => concFloor(q, 0.7), (q) => conc(q, 0.86));
-  for (let t = 0.18; t < 1; t += 0.32) rebar(k, [a[0] + ux * t + n[0] * depth * 0.4, y - 0.12, a[1] + uz * t + n[2] * depth * 0.4], [n[0], -0.25, n[2]], 1.25, 7, [ux / l * 1.5, 0, uz / l * 1.5], 0.9);
+  for (let t = 0.05; t < 0.98; t += k.r(0.02, 0.075)) { const s = k.r(-0.45, 0.45); rebar(k, [a[0] + ux * t + n[0] * depth * 0.4, y - k.r(0.06, 0.18), a[1] + uz * t + n[2] * depth * 0.4], [n[0] + (ux / l) * s, k.r(-0.9, 0.1), n[2] + (uz / l) * s], k.r(0.45, 1.15), 1, [0, 0, 0], 0.5); }
 }
 
 const hall = prefab({
   id: 'b9_hall', en: 'Factory no. 9, slice', tr: '9 numaralı fabrika, dilim', cat: 'structure', tags: ['bando', 'building', 'ruin'],
   params: [num('part', 'Slice', 'Dilim', 0, 0, NX / 2 - 1), bool('debris', 'Debris', 'Döküntü', true)],
-  tex: [...TEX.conc, ...TEX.floor, ...TEX.slab, ...TEX.red, ...TEX.plaster, ...TEX.corrRust, ...TEX.gravel, ...TEX.roofing], models: ['Barrel_01', 'old_tyre', 'trashbag'],
+  tex: [...TEX.conc, ...TEX.floor, ...TEX.slab, ...TEX.red, ...TEX.corrRust, ...TEX.gravel, ...TEX.roofing], models: ['Barrel_01', 'old_tyre'],
   build(k, p) {
     const part = p.n('part'), i0 = part * 2, xa = X(i0) - (part === 0 ? 0.55 : 0), xb = X(i0 + 2) + (i0 + 2 === NX ? 0.55 : 0);
     const mine = (x: number) => x >= X(i0) && x < X(i0 + 2);
     for (let q = 0; q < part * 137; q++) k.rnd();
     k.solid = 'concrete';
-    slab(k, plan(xa, -HZ - 0.55, xb, HZ + 0.55), [], Y[0], 0.4, (q) => concFloor(q, 0.78), (q) => conc(q, 0.8));
+    slab(k, plan(xa, -HZ - 0.55, xb, HZ + 0.55), [], Y[0], 0.4, (q) => oldFloor(q, 0.8), (q) => conc(q, 0.8));
 
     // ── floors and roof
     for (let f = 1; f <= 3; f++) for (let i = i0; i < i0 + 2; i++) for (let j = 0; j < NZ; j++) {
@@ -127,7 +133,7 @@ const hall = prefab({
         for (let q = 0; q < 6; q++) { const a = (q / 6) * TAU + k.r(0, 0.6); rebar(k, [h.x + Math.cos(a) * h.r * 0.98, Y[f] - 0.12, h.z + Math.sin(a) * h.r * 0.98], [-Math.cos(a), -0.5, -Math.sin(a)], 0.65, 3, [-Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5], 0.5); }
         rubble(k, h.x + 0.4, Y[f - 1], h.z - 0.3, 1.5, 0.42, { n: 24 });
       }
-      slab(k, plan(x0, z0, x1, z1), holes, Y[f], SLAB, f === 3 ? (q) => roofing(q, 0.85) : (q) => concFloor(q, k.r(0.78, 0.84)), (q) => conc(q, 0.94));
+      slab(k, plan(x0, z0, x1, z1), holes, Y[f], SLAB, f === 3 ? (q) => tar(q, 0.85) : (q) => oldFloor(q, 0.82), (q) => conc(q, 0.94));
     }
     // Upstand around the light well
     for (const s of [-1, 1]) for (let f = 1; f <= 3; f++) {
@@ -227,12 +233,12 @@ const hall = prefab({
 
     // ── partitions with doorways
     const partition = (x: number, f: number, j: number, kind: 'full' | 'door' | 'broken' | 'hatch') => { if (mine(x)) k.at(x, Y[f], Z(j) + 3, () => k.hit('brick', () => {
-      const hw = 2.72, h = Y[f + 1] - Y[f] - SLAB, paint = () => { k.tex('worn_cracked_plaster', { variation: 0.5 }, k.r(0.85, 1)); };
-      paint();
+      const hw = 2.72, h = Y[f + 1] - Y[f] - SLAB;
+      plaster(k, k.r(0.74, 0.95));
       if (kind === 'broken') k.poly([[-hw, 0], [hw, 0], [hw, 0.35], ...brokenEdge(k, [hw, 0.35], [-hw + 1.2, h], 0.8, 0.24, 0.2), [-hw + 1.2, h], [-hw, h]], [], 0.16);
       else k.poly(rect(-hw, 0, hw, h), kind === 'door' ? [rect(-1.75, 0, 1.75, 3.05)] : kind === 'hatch' ? [rect(-1.5, 1.1, 1.5, 2.9)] : [], 0.16);
       for (const s of [0, 180]) k.at(0, 0, 0, () => {
-        k.hit(null, () => { const d = k.tex('worn_cracked_plaster', { variation: 0.5 }, DADO); if (kind === 'full') d.poly(rect(-hw, 0.02, hw, 1.4), [], 0.014, { z: 0.09, back: false }); else if (kind === 'door') for (const q of [-1, 1]) d.poly(rect(q < 0 ? -hw : 1.77, 0.02, q < 0 ? -1.77 : hw, 1.4), [], 0.014, { z: 0.09, back: false }); });
+        k.hit(null, () => { const d = plaster(k, DADO); if (kind === 'full') d.poly(rect(-hw, 0.02, hw, 1.4), [], 0.014, { z: 0.09, back: false }); else if (kind === 'door') for (const q of [-1, 1]) d.poly(rect(q < 0 ? -hw : 1.77, 0.02, q < 0 ? -1.77 : hw, 1.4), [], 0.014, { z: 0.09, back: false }); });
         if (kind === 'full') graffiti(k, k.r(-0.4, 0.4), 1.5, 4, { z: 0.1, big: true }); else if (kind === 'door') graffiti(k, -2.25, 1.3, 0.8, { z: 0.1 });
         footing(k, -hw, kind === 'door' ? -1.75 : hw, 0, 0.5, { z: 0.1, moss: 0.1 });
       }, s);
@@ -269,9 +275,21 @@ const hall = prefab({
     if (mine(6)) duct(6.6, 11.8, Y[2] - SLAB - 0.6, 9.2, Y[1] + 0.32);
     for (let f = 0; f < 3; f++) for (let i = i0; i < i0 + 2; i++) for (const j of [1, 3]) if (hasSlab(i, j) && k.chance(0.5)) batten(k, X(i) + 3, Y[f + 1] - SLAB - 0.02, Z(j) + 3, false, 1.5);
     k.detail(60, () => {
-      k.matte('#1d1c1b', 0.2);
-      for (let q = 0; q < 16; q++) { const f = k.i(0, 2), i = k.i(i0, i0 + 1), j = k.i(0, 3); if (!hasSlab(i, j)) continue; const x = X(i) + k.r(1.2, 4.8), z = Z(j) + k.r(1.2, 4.8), y = Y[f + 1] - SLAB, l = k.r(0.4, 1.3), a = k.r(0, 6.28); k.tube([[x + Math.cos(a) * 1.4, y - 0.03, z + Math.sin(a) * 1.4], [x + 0.2, y - 0.05, z], [x, y - l * 0.6, z], [x + k.r(-0.2, 0.2), y - l, z + k.r(-0.2, 0.2)]], 0.011, 4); }
+      k.matte('#26231f', 0.2);
+      for (let q = 0; q < 12; q++) {
+        const f = k.i(0, 2), i = k.i(i0, i0 + 1), j = k.i(0, 3);
+        if (!hasSlab(i, j)) continue;
+        const x = X(i) + k.r(1.2, 4.8), z = Z(j) + k.r(1.2, 4.8), y = Y[f + 1] - SLAB, l = k.r(0.35, 1.1), a = k.r(0, TAU), c = Math.cos(a), s = Math.sin(a);
+        // Clipped to the ceiling, then a curl that hangs down from the last clip
+        k.tube(rounded([[x + c * 1.6, y - 0.012, z + s * 1.6], [x, y - 0.012, z], [x - c * 0.06, y - l * 0.55, z - s * 0.06], [x - c * k.r(-0.1, 0.25), y - l, z + k.r(-0.12, 0.12)]], 0.22, 4), 0.006, 4);
+      }
     });
+    // Enamel shades over the machines
+    k.hit(null, () => { k.near(130); for (let f = 0; f < 2; f++) for (const z of [-8.8, 8.8]) for (let i = i0; i < i0 + 2; i++) {
+      if (!hasSlab(i, z < 0 ? 0 : 3) || (i === STAIR.i && z < 0) || k.chance(0.35)) continue;
+      const y = Y[f + 1] - SLAB, l = 0.75;
+      k.at(X(i) + 3, y, z, () => { k.matte('#1d1c1b', 0.2).cyl([0, 0, 0], [0, -l, 0], 0.008, 0.008, 4); k.steel('#2f5144', 0.45).lathe([[0.05, -l - 0.02], [0.09, -l - 0.1], [0.3, -l - 0.24], [0.31, -l - 0.27]], 14); k.matte('#cfcabb', 0.2).lathe([[0.3, -l - 0.262], [0.05, -l - 0.09]], 14); }, k.r(0, 360), k.r(-9, 9), k.r(-6, 6));
+    } k.all(); });
     for (const s of [-1, 1]) if (part % 2 === (s > 0 ? 1 : 0)) k.hit(null, () => { const x = X(i0 + (s > 0 && part === 1 ? 2 : 0)) + 0.4, z = s * (HZ + 0.32); pipe(k, [[x, Y[3] - 0.4, z], [x, 0.4, z]], 0.055, { css: '#8b8f8a', wear: 0.6, flange: 4 }); });
 
     // ── roof: vents, stains, moss
@@ -295,7 +313,7 @@ const hall = prefab({
       k.detail(60, () => { k.rust(1); for (const a of [-1, 1]) for (const b of [-1, 1]) k.cyl([x + a * (w / 2 - 0.2), Y[0] + 0.48, z + b * 0.45], [x + a * (w / 2 - 0.2), Y[0] + 0.6, z + b * 0.45], 0.018, 0.018, 6, { capB: true }); });
       footing(k, x - w / 2, x + w / 2, Y[0], 0.4, { z: z + 0.65, moss: 0.3 });
     }
-    for (let q = 0; q < 5; q++) { const f = k.i(0, 1), j = k.pick([0, 3]), i = k.i(i0, i0 + 1); if (f > 0 && !hasSlab(i, j) || (i === STAIR.i && j === 0) || i === 10 || (i > 0 && i < 4 && j === 3)) continue; k.model(k.pick(['Barrel_01', 'old_tyre', 'trashbag', 'old_tyre']), X(i) + k.r(1.2, 4.8), Y[f], j ? HZ - k.r(0.8, 1.6) : -HZ + k.r(0.8, 1.6), k.r(0, 360), 1, { far: 90 }); }
+    for (let q = 0; q < 5; q++) { const f = k.i(0, 1), j = k.pick([0, 3]), i = k.i(i0, i0 + 1); if (f > 0 && !hasSlab(i, j) || (i === STAIR.i && j === 0) || i === 10 || (i > 0 && i < 4 && j === 3) || 'DT'.includes(FACADE[j ? 'S' : 'N'][f][i])) continue; k.model(k.pick(['Barrel_01', 'old_tyre', 'old_tyre']), X(i) + k.r(1.2, 4.8), Y[f], j ? HZ - k.r(0.8, 1.6) : -HZ + k.r(0.8, 1.6), k.r(0, 360), 1, { far: 90 }); }
   },
 });
 
@@ -303,7 +321,7 @@ const hall = prefab({
 
 const tower = prefab({
   id: 'b9_tower', en: 'Lift tower with the nine', tr: 'Dokuz yazılı asansör kulesi', cat: 'structure', tags: ['bando', 'building', 'dive', 'landmark'], params: [seed(3)],
-  tex: [...TEX.conc, ...TEX.slab, ...TEX.floor, ...TEX.plaster, ...TEX.gravel, ...TEX.red], 
+  tex: [...TEX.conc, ...TEX.slab, ...TEX.floor, ...TEX.gravel], 
   build(k) {
     const { x: cx, z0, z1, half: h, wall: t, top, door: [dw, dh] } = TOWER, cz = (z0 + z1) / 2, W = h * 2 + t * 2;
     k.solid = 'concrete';
@@ -344,7 +362,7 @@ const tower = prefab({
 function nine(k: Kit, x: number, y: number, w: number, h: number, z: number): void {
   const b = w * 0.24, rx = w / 2, ry = h * 0.3, cy = y + h - ry, n = 28;
   k.hit(null, () => {
-    whitewash(k);
+    k.tex('concrete_slab_wall', { variation: 0.9, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 2.3 } }, OXIDE);
     const ring = (a: number, c: number) => Array.from({ length: n }, (_, i): P2 => [x + Math.cos((i / n) * TAU) * a, cy + Math.sin((i / n) * TAU) * c]);
     const o = { z, back: false, side: false } as const;
     k.poly(ring(rx, ry), [ring(rx - b, ry - b)], 0, o);
@@ -397,6 +415,41 @@ const fallen = prefab({
 
 // ───────────────────────────── Chimney
 
+// ───────────────────────────── The extension that never got walls
+
+const annex = prefab({
+  id: 'b9_annex', en: 'Unfinished extension', tr: 'Yarım kalmış ek bina', cat: 'structure', tags: ['bando', 'building', 'ruin'], params: [seed(6)],
+  tex: [...TEX.conc, ...TEX.floor, ...TEX.red, ...TEX.gravel],
+  build(k) {
+    const nx = 3, nz = 2, x = (i: number) => (i - nx / 2) * BAY, z = (j: number) => (j - nz / 2) * BAY, lv = [0.12, 3.9, 7.7], e = 0.35;
+    k.solid = 'concrete';
+    slab(k, plan(x(0) - 0.5, z(0) - 0.5, x(nx) + 0.5, z(nz) + 0.5), [], lv[0], 0.4, (q) => oldFloor(q, 0.76), (q) => conc(q, 0.8));
+    for (let f = 1; f <= 2; f++) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      // The upper deck was poured on two bays only, one bay below stayed open for a crane
+      if ((f === 1 && i === 1 && j === 0) || (f === 2 && i === 2)) continue;
+      const open = f === 2 && i === 1, x1 = x(i + 1) + (i === nx - 1 ? e : 0), z0 = z(j) - (j === 0 ? e : 0), z1 = z(j + 1) + (j === nz - 1 ? e : 0);
+      slab(k, plan(x(i) - (i === 0 ? e : 0), z0, x1, z1), [], lv[f], 0.22, (q) => oldFloor(q, 0.8), (q) => conc(q, 0.92));
+      if (open) for (let q = 0; q < 14; q++) rebar(k, [x1 - 0.05, lv[f] - 0.11, z0 + 0.3 + q * 0.42], [1, k.r(-0.12, 0.06), k.r(-0.08, 0.08)], 1.1, 1, [0, 0, 0], 0.4);
+      if (f === 1 || !open) k.at(0, 0, 0, () => streaks(k, x(i), x(i + 1), lv[f], 0.7, { z: z(nz) + e + 0.005, density: 0.8 }));
+    }
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) for (let f = 0; f < 2; f++) {
+      const y1 = f === 1 && i === nx ? lv[1] + 1.1 : lv[f + 1] - 0.22;
+      conc(k, k.r(0.84, 1)).post(x(i), lv[f], z(j), 0.42, y1 - lv[f], 0.42, { bevel: 0.02, skip: '-y' });
+      if (f === 1 && i === nx) for (let q = 0; q < 4; q++) rebar(k, [x(i) + (q % 2 ? 0.14 : -0.14), y1 - 0.05, z(j) + (q > 1 ? 0.14 : -0.14)], [k.r(-0.15, 0.15), 1, k.r(-0.15, 0.15)], 1.2, 1, [0, 0, 0], 0);
+    }
+    const infill = (px: number, y: number, pz: number, yaw: number, h: number, broken: boolean) => k.at(px, y, pz, () => k.hit('brick', () => {
+      const hw = BAY / 2 - 0.21;
+      redBrick(k, k.r(0.8, 0.95)).poly(broken ? [[-hw, 0], [hw, 0], [hw, h * 0.3], ...brokenEdge(k, [hw, h * 0.3], [-hw, h], 0.5, 0.24, 0.075), [-hw, h]] : rect(-hw, 0, hw, h), [], 0.2);
+      for (const s of [0, 180]) k.at(0, 0, 0, () => { footing(k, -hw, hw, 0, 0.6, { z: 0.1, moss: 0.6 }); if (!broken || k.chance(0.4)) graffiti(k, broken ? -1.2 : 0, h > 2 ? 1.4 : 0.6, h > 2 ? 3.6 : 1.1, { z: 0.1, big: h > 2 }); }, s);
+    }), yaw);
+    const h = lv[1] - lv[0] - 0.22;
+    infill(x(0), lv[0], z(0) + 3, 90, h, false); infill(x(0) + 3, lv[0], z(nz), 0, 1.1, false); infill(x(2) + 3, lv[0], z(nz), 0, h, true); infill(x(nx), lv[0], z(1) + 3, 90, h, true); infill(x(1) + 3, lv[0], z(0), 180, 1.1, true);
+    infill(x(0), lv[1], z(1) + 3, 90, h, true); infill(x(0) + 3, lv[1], z(0), 180, 0.9, false); infill(x(1) + 3, lv[1], z(nz), 0, 0.9, true);
+    rubble(k, x(1) + 3.4, lv[0], z(0) + 2.6, 1.9, 0.6, { n: 34 });
+    k.opening(x(1) + 3, lv[0] + h / 2, z(nz), BAY - 0.5, h, 0); k.opening(x(nx), lv[0] + h / 2, z(0) + 3, BAY - 0.5, h, 90); k.opening(x(1) + 3, lv[1], z(0) + 3, BAY - 0.6, BAY - 0.6, 0, -90);
+  },
+});
+
 const chimney = prefab({
   id: 'b9_chimney', en: 'Chimney with a hole', tr: 'Delik açılmış baca', cat: 'industrial', tags: ['tower', 'dive', 'landmark'], params: [seed(4)],
   tex: [...TEX.red, ...TEX.conc, ...TEX.gravel],
@@ -405,22 +458,27 @@ const chimney = prefab({
     k.solid = 'concrete';
     conc(k, 0.8).box(0, 0.02, 0, 12, 0.3, 12, { bevel: 0.06 });
     const soot = (_a: number, y: number) => 1 - 0.45 * Math.min(1, Math.max(0, (y - H + 9) / 9)), base = 0.15;
-    const band = (y0: number, y1: number, a: number, seg: number) => {
-      const o = { a0: face + a, a1: face + TAU - a, crease: 5, solidSeg: 18 };
-      redBrick(k, 0.86).lathe([[r(y0) - t, y0], [r(y0), y0], [r(y1), y1], [r(y1) - t, y1]], seg, { ...o, shade: soot });
-      redBrick(k, 0.46).lathe([[r(y1) - t, y1], [r(y0) - t, y0]], seg, o);
-      if (a > 0) for (const g of [o.a0, o.a1]) { const c = Math.cos(g), s = Math.sin(g), q = (R: number, y: number): P3 => [c * R, y, s * R]; redBrick(k, 0.72).quad(q(r(y0) - t, y0), q(r(y0), y0), q(r(y1), y1), q(r(y1) - t, y1), { back: true }); }
+    // Light reaches the lower part of the flue through the hole, the soot sits higher up
+    const inner = (_a: number, y: number) => 0.95 - 0.4 * Math.min(1, Math.max(0, (y - 9) / 16));
+    const band = (y0: number, y1: number, left: number, right: number, seg: number) => {
+      const o = { a0: face + left, a1: face + TAU - right, crease: 5, solidSeg: 18 };
+      oldBrick(k, 0.92).lathe([[r(y0) - t, y0], [r(y0), y0], [r(y1), y1], [r(y1) - t, y1]], seg, { ...o, shade: soot });
+      oldBrick(k, 0.62).lathe([[r(y1) - t, y1], [r(y0) - t, y0]], seg, { ...o, shade: inner });
+      if (left > 0) for (const g of [o.a0, o.a1]) { const c = Math.cos(g), s = Math.sin(g), q = (R: number, y: number): P3 => [c * R, y, s * R]; oldBrick(k, 0.85).quad(q(r(y0) - t, y0), q(r(y0), y0), q(r(y1), y1), q(r(y1) - t, y1), { back: true }); }
     };
     k.hit('brick', () => {
-      // The hole: courses that were knocked out from the bottom up, wide at the foot
-      const rows = 14, ys = Array.from({ length: rows + 1 }, (_, i) => lerp(base, gapH + 0.5, i / rows));
-      for (let i = 0; i < rows; i++) { const u = (ys[i] - base) / gapH, w = u > 0.98 ? 0.5 : (gapW / 2) * (1.12 - 0.5 * u ** 2.4) + k.r(-0.22, 0.22); band(ys[i], ys[i + 1], w / r(ys[i]), 26); }
+      const rows = 30, ys = Array.from({ length: rows + 1 }, (_, i) => lerp(base, gapH + 0.5, i / rows)), walk = [0, 0];
+      for (let i = 0; i < rows; i++) {
+        const u = i / rows, half = (gapW / 2) * (u < 0.8 ? 1.1 - 0.42 * (u / 0.8) ** 2 : 0.68 * Math.sqrt(Math.max(0.03, 1 - ((u - 0.8) / 0.2) ** 2)));
+        const w = walk.map((v, s) => { walk[s] = Math.max(-0.4, Math.min(0.4, v + k.pick([-0.24, -0.12, 0, 0.12, 0.24]))); return Math.max(0.12, half + walk[s]) / r(ys[i]); });
+        band(ys[i], ys[i + 1], w[0], w[1], 26);
+      }
       const up = 13;
-      for (let i = 0; i < up; i++) band(lerp(ys[rows], H, i / up), lerp(ys[rows], H, (i + 1) / up), 0, 30);
-      for (let i = 0; i < 5; i++) redBrick(k, 0.62).lathe([[r(H), H - 2.4 + i * 0.38], [r(H) + 0.12 + i * 0.07, H - 2.4 + i * 0.38], [r(H) + 0.12 + i * 0.07, H - 2.06 + i * 0.38], [r(H), H - 2.03 + i * 0.38]], 30, { crease: 5, solidSeg: 14 });
+      for (let i = 0; i < up; i++) band(lerp(ys[rows], H, i / up), lerp(ys[rows], H, (i + 1) / up), 0, 0, 30);
+      for (let i = 0; i < 5; i++) oldBrick(k, 0.62).lathe([[r(H), H - 2.4 + i * 0.38], [r(H) + 0.12 + i * 0.07, H - 2.4 + i * 0.38], [r(H) + 0.12 + i * 0.07, H - 2.06 + i * 0.38], [r(H), H - 2.03 + i * 0.38]], 30, { crease: 5, solidSeg: 14 });
     });
     // A ring of white bricks below the crown, faded
-    k.hit(null, () => { whitewash(k, 0.86); for (const [a, b] of [[H - 9, H - 7.4], [H - 13, H - 11.4]]) k.lathe([[r(a) + 0.014, a], [r(b) + 0.014, b]], 30); });
+    k.hit(null, () => { plaster(k, 0.95); for (const [a, b] of [[H - 9, H - 7.4], [H - 13, H - 11.4]]) k.lathe([[r(a) + 0.014, a], [r(b) + 0.014, b]], 30); });
     k.hit(null, () => { for (let y = 9.2; y < H - 3; y += 3.3) k.steel('#4b423c', 0.8).lathe([[r(y) + 0.005, y - 0.07], [r(y) + 0.04, y - 0.06], [r(y) + 0.04, y + 0.06], [r(y) + 0.005, y + 0.07]], 30); });
     // Ladder and gallery on the side away from the yard
     const back = yaw + 180, lean = Math.atan2(CHIMNEY.r0 - CHIMNEY.r1, H) / DEG;
@@ -461,7 +519,6 @@ const basin = prefab({
     k.at(hx, 0, 0, () => side(hz * 2, false), 90); k.at(-hx, 0, 0, () => side(hz * 2, false), -90);
     // Railing on the side of the road, half of it gone, ladder, sluice
     railing(k, [[-hx, top, hz + 1.05], [-hx + 9, top, hz + 1.05]], { css: '#8d8f8c', wear: 0.6, toe: false, every: 2 });
-    railing(k, [[-hx - 1.05, top, hz], [-hx - 1.05, top, hz - 2.4]], { css: '#8d8f8c', wear: 0.6, toe: false, every: 1.2 });
     k.at(hx - 1.6, 0, hz - 0.05, () => ladder(k, 0, -2, 0.1, 0, { css: '#7a6a5a', wear: 0.8 }), 180);
     k.at(-hx - 0.35, 0, -3.9, () => {
       k.hit('metal', () => { k.steel('#4f5f5a', 0.7); for (const s of [-0.7, 0.7]) k.post(0, 0.2, s, 0.12, 2, 0.12); k.box(0, 2.2, 0, 0.16, 0.16, 1.7); k.cyl([0, -0.6, 0], [0, 2.9, 0], 0.035, 0.035, 8); });
@@ -499,7 +556,7 @@ const leafMaterials = new WeakMap<object, THREE.Material>();
 function leaves(ctx: PrefabContext): THREE.Material {
   const key = ctx.plain({ color: '#ffffff', roughness: 1 });
   let m = leafMaterials.get(key);
-  if (!m) { m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 }); if (ctx.patch) m = ctx.patch(m, { triplanar: false, vertexColors: true }); leafMaterials.set(key, m); }
+  if (!m) { m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }); if (ctx.patch) m = ctx.patch(m, { triplanar: false, vertexColors: true }); leafMaterials.set(key, m); }
   return m;
 }
 const ivy = prefab({
@@ -527,19 +584,93 @@ const ivy = prefab({
     const leaf = (s: number, spread: number) => {
       const q = pts[Math.min(pts.length - 1, Math.floor(k.rnd() * pts.length))];
       const f = spread * (1 - q.t * 0.6), a = k.r(0, TAU), d = Math.sqrt(k.rnd()) * f, x = q.x + Math.cos(a) * d, y = Math.max(0.03, q.y + Math.sin(a) * d * 0.8 - 0.05), bulge = 0.05 + 0.24 * (1 - d / (f + 0.01)) * k.rnd() * (1 - q.t * 0.5);
-      const dry = k.chance(aut * (0.4 + 0.9 * q.t)), c = k.r(0.55, 1.1), g: P3 = dry ? [0.52 * c, 0.24 * c, 0.1 * c] : [0.115 * c, 0.21 * c, 0.062 * c];
+      const dry = k.chance(aut * (0.4 + 0.9 * q.t)), c = k.r(0.55, 1.1), lit = 0.6 + 2 * bulge, g: P3 = dry ? [0.15 * c * lit, 0.036 * c * lit, 0.012 * c * lit] : [0.05 * c * lit, 0.105 * c * lit, 0.021 * c * lit];
       k.use(m, g).at(x, y, bulge, () => {
-        // Kite folded along the middle, tip down
-        const l = s * k.r(0.75, 1.2), w = l * 0.52;
+        // Kite folded along the middle, tip down. The deeper a leaf sits, the darker it is: no shadow map resolves this.
+        const l = s * k.r(0.7, 1.2), w = l * k.r(0.42, 0.56);
         k.quad([0, -l * 0.62, 0.02], [w, 0.02, -0.03], [0, l * 0.4, 0.015], [-w, 0.02, -0.03]);
       }, k.r(-38, 38), k.r(-42, 12), k.r(-32, 32));
     };
     const n = Math.round(W * H * 52 * dens);
     k.shadow = false;
-    k.near(48); for (let i = 0; i < n; i++) leaf(0.135, 0.62);
-    k.range = [48, 420]; for (let i = 0; i < n * 0.22; i++) leaf(0.3, 0.6);
+    k.near(48); for (let i = 0; i < n * 1.5; i++) leaf(0.11, 0.56);
+    k.range = [48, 420]; for (let i = 0; i < n * 0.4; i++) leaf(0.25, 0.56);
     k.all();
   },
+});
+
+// ───────────────────────────── What is left of the production
+
+const GREEN = '#4c6a58', GREY = '#7c8580';
+const machine = prefab({
+  id: 'b9_machine', en: 'Old machine', tr: 'Eski makine', cat: 'industrial', tags: ['bando', 'indoor'],
+  params: [select('type', 'Type', 'Tür', 'press', [['press', 'Eccentric press', 'Eksantrik pres'], ['lathe', 'Lathe', 'Torna'], ['drill', 'Radial drill', 'Radyal matkap'], ['cabinets', 'Switch cabinets', 'Pano dizisi'], ['lockers', 'Lockers', 'Soyunma dolapları'], ['tank', 'Pressure tank', 'Basınç tankı']]), seed(1)],
+  build(k, p) {
+    k.solid = 'metal';
+    const paint = (css = GREEN) => k.steel(css, 0.62), dark = () => k.steel('#3b3a37', 0.8);
+    switch (p.s('type')) {
+      case 'press': {
+        paint().box(0, 0.4, 0, 1.3, 0.8, 1.5, { bevel: 0.05 });
+        for (const s of [-1, 1]) k.at(s * 0.42, 0, 0, () => k.poly([[-0.75, 0.8], [0.75, 0.8], [0.75, 1.0], [-0.12, 1.12], [-0.2, 1.75], [0.62, 1.95], [0.7, 2.75], [0.4, 3], [-0.62, 3], [-0.75, 2.6]], [], 0.22, { bevel: 0.02 }), 90);
+        k.box(0, 2.55, -0.3, 0.62, 0.7, 0.8, { bevel: 0.03 });
+        dark().box(0, 1.6, -0.42, 0.34, 0.75, 0.3, { bevel: 0.02 }); k.box(0, 0.88, -0.35, 1.02, 0.16, 0.86, { bevel: 0.02 });
+        paint(GREY); for (const s of [-1, 1]) k.cyl([s * 0.72, 2.55, 0.1], [s * (s > 0 ? 0.92 : 0.8), 2.55, 0.1], s > 0 ? 0.62 : 0.22, s > 0 ? 0.62 : 0.22, 24, { caps: true });
+        break;
+      }
+      case 'lathe': {
+        paint(); for (const x of [-1.25, 1.2]) k.box(x, 0.38, 0, 0.62, 0.76, 0.66, { bevel: 0.03 });
+        k.box(0.1, 0.84, 0, 3.1, 0.2, 0.42, { bevel: 0.02 }); k.box(-1.25, 1.22, 0, 0.76, 0.62, 0.56, { bevel: 0.05 }); k.box(1.25, 1.12, 0, 0.34, 0.4, 0.36, { bevel: 0.03 }); k.box(0.1, 1.02, -0.05, 0.5, 0.18, 0.72, { bevel: 0.02 });
+        dark().cyl([-0.87, 1.24, 0], [-0.68, 1.24, 0], 0.21, 0.21, 18, { caps: true }); k.cyl([0.9, 1.24, 0], [1.1, 1.24, 0], 0.05, 0.03, 10, { caps: true }); k.cyl([-0.7, 0.68, -0.27], [1.5, 0.68, -0.27], 0.022, 0.022, 6);
+        for (const x of [-1.4, -1.1]) k.cyl([x, 1.3, -0.28], [x, 1.3, -0.36], 0.09, 0.09, 10, { caps: true });
+        break;
+      }
+      case 'drill': {
+        paint().box(0, 0.12, 0, 1.1, 0.24, 1.9, { bevel: 0.03 }); k.cyl([0, 0.24, 0.6], [0, 2.7, 0.6], 0.2, 0.2, 18, { caps: true }); k.cyl([0, 1.7, 0.6], [0, 2.25, 0.6], 0.29, 0.29, 18, { caps: true });
+        k.box(0, 1.98, -0.25, 0.26, 0.42, 1.9, { bevel: 0.03 }); k.box(0.02, 1.95, -0.75, 0.52, 0.72, 0.5, { bevel: 0.04 }); dark().cyl([0, 1.6, -0.75], [0, 1.12, -0.75], 0.08, 0.04, 12, { caps: true }); k.box(0, 0.42, -0.6, 0.7, 0.36, 0.6, { bevel: 0.02 });
+        break;
+      }
+      case 'cabinets': for (let i = 0; i < 4; i++) k.at(-1.35 + i * 0.9, 0, 0, () => {
+        paint(GREY); k.box(0, 1.05, 0.27, 0.88, 2.1, 0.03); for (const s of [-1, 1]) k.box(s * 0.43, 1.05, 0, 0.025, 2.1, 0.54); k.box(0, 2.09, 0, 0.88, 0.03, 0.56); k.box(0, 0.05, 0, 0.88, 0.1, 0.54);
+        if (k.chance(0.65)) k.at(-0.42, 0, -0.27, () => { k.box(0.42, 1.08, -0.012, 0.84, 1.98, 0.022, { bevel: 0.004 }); k.detail(60, () => { k.decal('danger', 0.42, 1.65, 0.2, 0.2, { z: -0.03, rot: 0 }); }); }, k.chance(0.5) ? 0 : k.r(25, 110));
+        k.detail(70, () => { k.matte('#5c564b', 0.2).box(0, 1.15, 0.22, 0.7, 1.5, 0.02); k.matte('#23211f'); for (let q = 0; q < 9; q++) k.box(-0.24 + (q % 3) * 0.24, 0.75 + Math.floor(q / 3) * 0.4, 0.17, 0.15, 0.2, 0.09); k.matte('#7c2f22'); for (let q = 0; q < 5; q++) { const x = k.r(-0.3, 0.3); k.tube(rounded([[x, 1.8, 0.16], [x + k.r(-0.1, 0.1), 1, 0.02], [x + k.r(-0.2, 0.2), 0.25, -0.05]], 0.2, 3), 0.007, 4); } });
+      }); break;
+      case 'lockers': for (let i = 0; i < 7; i++) k.at(-1.2 + i * 0.4, 0, 0, () => {
+        paint(GREY); k.box(0, 0.95, 0.23, 0.39, 1.8, 0.015); for (const s of [-1, 1]) k.box(s * 0.193, 0.95, 0, 0.012, 1.8, 0.46); k.box(0, 1.85, 0, 0.39, 0.015, 0.47); k.box(0, 0.06, 0, 0.39, 0.02, 0.46); k.box(0, 1.55, 0.02, 0.37, 0.012, 0.42);
+        if (k.chance(0.8)) k.at(-0.19, 0.95, -0.23, () => { k.steel(k.pick([GREY, '#5d7686', GREY]), 0.5).box(0.19, 0, -0.008, 0.375, 1.76, 0.014); k.detail(35, () => { k.matte('#1d1c1b'); for (let q = 0; q < 4; q++) k.box(0.19, 0.6 + q * 0.05, -0.016, 0.2, 0.012, 0.004); }); }, k.chance(0.45) ? 0 : k.r(20, 125));
+      }); break;
+      default: {
+        k.hit('metal', () => { paint(GREY).lathe([[0, 0.55], [0.5, 0.6], [0.72, 0.78], [0.75, 0.95], [0.75, 2.5], [0.72, 2.67], [0.5, 2.85], [0, 2.9]], 24); });
+        for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.4; dark().beam([Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [Math.cos(a) * 0.62, 0.8, Math.sin(a) * 0.62], 0.1); }
+        pipe(k, [[0, 2.85, 0], [0, 3.25, 0], [1.3, 3.25, 0], [1.3, 0, 0]], 0.06, { css: GREY, wear: 0.7 }); dark().cyl([0, 1.6, -0.74], [0, 1.6, -0.82], 0.2, 0.2, 14, { caps: true });
+      }
+    }
+    k.detail(50, () => { for (let i = 0; i < 3; i++) k.floor('stain0', k.r(-1, 1), 0, k.r(-1.2, 0.6), k.r(0.8, 1.6), k.r(0.6, 1.4), k.r(0, 360), 0.7); });
+  },
+});
+
+/** The pilots hang these up along their line. Warm bulbs, they show the way through the dark part of the hall. */
+const festoon = prefab({
+  id: 'b9_festoon', en: 'String of bulbs', tr: 'Ampul dizisi', cat: 'light', tags: ['bando', 'light', 'line'],
+  params: [num('length', 'Length (m)', 'Uzunluk (m)', 12, 2, 40, 0.5), num('sag', 'Sag (m)', 'Sehim (m)', 0.25, 0, 3, 0.05), num('spacing', 'Spacing (m)', 'Aralık (m)', 1, 0.4, 4, 0.1), num('fix', 'Hooks', 'Kanca', 3, 1, 12), bool('upright', 'Hangs down', 'Aşağı sarkıtılmış', false), bool('live', 'Lights the room', 'Odayı aydınlatır', true), seed(1)],
+  build(k, p) {
+    const L = p.n('length'), n = Math.max(2, Math.round(L / p.n('spacing'))), hooks = p.n('fix'), sag = p.n('sag'), warm = '#ffb868';
+    const at = (t: number): P3 => { if (p.b('upright')) return [Math.sin(t * 9) * 0.03, -t * L, Math.cos(t * 7) * 0.03]; const u = (t * hooks) % 1; return [(t - 0.5) * L, -sag * 4 * u * (1 - u), 0]; };
+    k.shadow = false;
+    k.matte('#1a1918', 0.1).tube(Array.from({ length: hooks * 8 + 1 }, (_, i) => at(i / (hooks * 8))), 0.007, 4);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = at((i + 0.5) / n);
+      k.near(60); k.matte('#1a1918', 0.1).cyl([x, y, z], [x, y - 0.06, z], 0.016, 0.018, 6); k.all();
+      if (i % 9 === 5) continue;
+      k.at(x, y, z, () => k.use(k.s.lamp(warm, 7)).lathe([[0, -0.15], [0.026, -0.138], [0.036, -0.108], [0.026, -0.075], [0.014, -0.055]], 8));
+    }
+    const m = Math.max(1, Math.round(L / 6));
+    for (let i = 0; i < m; i++) { const [x, y, z] = at((i + 0.5) / m); k.light({ type: 'point', pos: [x, y - 0.2, z], color: warm, intensity: 5, range: 13, bake: true, realtime: p.b('live') }); }
+  },
+});
+
+const arrow = prefab({
+  id: 'b9_arrow', en: 'Sprayed arrow', tr: 'Sprey ok işareti', cat: 'prop', tags: ['bando', 'line'], params: [num('length', 'Length (m)', 'Uzunluk (m)', 2.4, 0.6, 6, 0.1), color('color', 'Colour', 'Renk', '#e3a51d')],
+  build(k, p) { const l = p.n('length'); k.floor('arrow', 0, 0.004, 0, l * 0.8, l, 0, 0.92, p.s('color')); },
 });
 
 /** Loose grit along walls and in corners, breaks the straight line where buildings meet the yard. */
@@ -549,10 +680,10 @@ const drift = prefab({
   build(k, p) {
     const L = p.n('length'), D = p.n('depth'), a = k.r(0, 6);
     grit(k, 0.62).grid(Math.round(L * 2), 4, (u, v) => { const e = Math.sin(u * Math.PI) ** 0.4, w = D * (0.6 + 0.3 * Math.sin(u * L * 1.7 + a) + 0.12 * Math.sin(u * L * 4.1 + a)) * e; return [(u - 0.5) * L, 0.16 * D * e * (1 - v) ** 1.6 - 0.015, v * w]; }, { solid: false });
-    k.near(80);
+    k.near(80); k.solid = null;
     for (let i = 0; i < L * 5; i++) { const s = k.r(0.05, 0.2), x = k.r(-L / 2, L / 2); (k.chance(0.4) ? redBrick(k, 0.8) : conc(k, 0.85)).chunk(x, 0.05, k.r(0.05, D * 1.3), s, s * 0.6, s * 0.8, 0.35); }
   },
 });
 
-export const BANDO9_PREFABS: PrefabDef[] = [hall, tower, roofSign, fallen, chimney, basin, fence, ivy, drift];
+export const BANDO9_PREFABS: PrefabDef[] = [hall, tower, roofSign, fallen, chimney, basin, annex, fence, ivy, machine, festoon, arrow, drift];
 registerPrefabs(BANDO9_PREFABS);

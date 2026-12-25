@@ -1,9 +1,10 @@
 // MapDef -> living scene: terrain, water, objects, scatter, gates, lights, collision and baked light. Objects can be edited while it runs.
 import * as THREE from 'three';
 import { L } from '../core/i18n';
-import type { BuiltWorld, L10n, MapDef, ObjectDef, PrefabLight, PrefabOpening, PrefabParams, PrefabResult, ResolvedGate, Vec3 } from '../core/types';
+import type { BuiltWorld, L10n, MapDef, ObjectDef, PrefabLight, PrefabOpening, PrefabParams, PrefabResult, ResolvedGate, Vec3, WaterDef } from '../core/types';
 import type { Engine } from '../render/engine';
 import type { CollisionGeometry, ISim } from '../sim/api';
+import { MATERIAL_ID } from '../sim/gen';
 import { simTools } from '../sim/tools';
 import { CollisionBuilder, floorsOf, localColliders, type Floor, type LocalCollider } from './collision';
 import { composeMatrix, resolveCourse, type GateSource } from './gates';
@@ -97,6 +98,7 @@ const breathe = (): Promise<void> => (globalThis.document?.hidden ? Promise.reso
 const SLICE = 32;
 const IDLE_KINDS = 8;
 const NATURE = new Set(['nature', 'rock', 'tree']);
+const inWater = ({ bounds: b }: WaterDef, x: number, z: number): boolean => !b || (Math.abs(x - b.x) <= b.hx && Math.abs(z - b.z) <= b.hz);
 
 class World implements LiveWorld {
   readonly root = new THREE.Group();
@@ -471,7 +473,22 @@ class World implements LiveWorld {
     for (const e of this.entries.values()) add(e.kind, e.handle);
     for (const [h, s] of this.scattered) if (s.collide) add(s.kind, h);
     const t = this.terrain;
-    return b.build(t ? { heights: t.heights, materials: t.materialIds, nx: t.n, nz: t.n, x0: -t.size / 2, z0: -t.size / 2, sx: t.size, sz: t.size } : undefined);
+    return b.build(t ? { ...this.frozenGround(t), nx: t.n, nz: t.n, x0: -t.size / 2, z0: -t.size / 2, sx: t.size, sz: t.size } : undefined);
+  }
+  /** Ice carries a drone: the ground of the physics is the higher one of terrain and frozen water. */
+  private frozenGround(t: Terrain): { heights: Float32Array; materials: Uint8Array } {
+    const w = this.def.water;
+    if (!w?.frozen) return { heights: t.heights, materials: t.materialIds };
+    const heights = t.heights.slice(), materials = t.materialIds.slice();
+    for (let iz = 0, i = 0; iz < t.n; iz++) {
+      const z = (iz / (t.n - 1) - 0.5) * t.size;
+      for (let ix = 0; ix < t.n; ix++, i++) {
+        if (heights[i]! >= w.y || !inWater(w, (ix / (t.n - 1) - 0.5) * t.size, z)) continue;
+        heights[i] = w.y;
+        materials[i] = MATERIAL_ID.ice;
+      }
+    }
+    return { heights, materials };
   }
   syncPhysics(): void { this.sim?.setWorld(this.collision()); }
 
@@ -490,7 +507,10 @@ class World implements LiveWorld {
 
   // ── frame loop
 
-  groundHeight(x: number, z: number): number { return this.terrain ? this.terrain.height(x, z) : 0; }
+  groundHeight(x: number, z: number): number {
+    const y = this.terrain ? this.terrain.height(x, z) : 0, w = this.def.water;
+    return w?.frozen && y < w.y && inWater(w, x, z) ? w.y : y;
+  }
 
   update(dt: number, t: number, camera: THREE.Camera): void {
     const g = this.engine.settings;

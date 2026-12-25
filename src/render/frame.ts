@@ -21,7 +21,7 @@ const LAYOUT = {
   shD: 20, // [4] depth scale, depth offset, -, -
   prMin: 24, // xyz min corner, w enabled
   prInv: 25, // xyz 1 / size, w cell size
-  prDim: 26, // xyz dims, w unused
+  prDim: 26, // xyz dims, w 1 / reach of the floodlights around the origin, 0 = a real sun
   env0: 27, env1: 28, env2: 29, // rows of the rotation world -> environment map
   misc: 30, // light count, lod dither seed, sin(sun elevation), interior brightness of unlit far shadow
   lightP: 31, // [8] position, 1 / range^2

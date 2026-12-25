@@ -1,4 +1,6 @@
 // Construction site and yard clutter: hoarding, fence, drums, stacks, pipes, piles, barriers, skip.
+import type { ModelId } from '../../../core/types';
+import { field } from './atlas';
 import { clamp, DEG, type P2, type P3 } from './kit';
 import { bool, color, num, prefab, seed, select, wear } from './define';
 import { conc, corr, flood, footing, graffiti, osb, plank, ply, rebar, redBrick, rubble, sheets, sign, streaks, TEX, COOL, grit, pine } from './parts';
@@ -113,21 +115,39 @@ const pile = prefab({
   params: [select('type', 'Material', 'Malzeme', 'gravel', [['gravel', 'Gravel', 'Çakıl'], ['sand', 'Sand', 'Kum'], ['earth', 'Earth', 'Toprak'], ['coal', 'Coal', 'Kömür']]), num('radius', 'Radius (m)', 'Yarıçap (m)', 4, 0.8, 25, 0.1), num('height', 'Height (m)', 'Yükseklik (m)', 2.4, 0.3, 14, 0.1), num('stretch', 'Stretch', 'Uzama', 1.3, 1, 4, 0.1), seed(1)],
   tex: (p) => [p.s('type') === 'sand' ? 'sand_01' : p.s('type') === 'earth' ? 'dirt_floor' : 'gravel_floor'],
   build(k, p) {
-    const R = p.n('radius'), H = Math.min(p.n('height'), R * 0.85), st = p.n('stretch'), t = p.s('type'), f = [k.r(0, 9), k.r(0, 9), k.r(0, 9), k.r(0, 9)];
-    const nu = R > 6 ? 72 : 48, nv = R > 6 ? 20 : 14, tone = (m: number): P3 => (t === 'coal' ? [0.10 * m, 0.13 * m, 0.2 * m] : t === 'gravel' ? [0.44 * m, 0.62 * m, m] : [m, m, m]);
-    k.hit(t === 'sand' ? 'sand' : t === 'earth' ? 'dirt' : 'rock', () => {
-      k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, tone(0.95));
-      k.grid(nu, nv, (u, v) => {
-        const a = -u * Math.PI * 2, e = 1 + 0.1 * Math.sin(a * 2 + f[0]) + 0.07 * Math.sin(a * 5 + f[1]) + 0.025 * Math.sin(a * 13 + f[2]), q = Math.max(0.004, 1 - v), foot = smoothFoot(q);
-        const rr = q * R * e, y = H * foot * (1 + 0.06 * Math.sin(a * 3 + f[3]) * q) + 0.05 * Math.min(1, R * 0.2) * Math.sin(q * 21 + a * 4) * Math.sin(a * 9 + f[1]) * q * (1 - q) * 3 - (v === 0 ? 0.06 : 0);
-        return [Math.cos(a) * rr * st, y, Math.sin(a) * rr];
+    const R = p.n('radius'), H = Math.min(p.n('height'), R * 0.85), st = p.n('stretch'), t = p.s('type'), id = t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor';
+    const tone = (m: number): P3 => (t === 'coal' ? [0.10 * m, 0.13 * m, 0.2 * m] : t === 'gravel' ? [0.44 * m, 0.62 * m, m] : t === 'sand' ? [m, 0.84 * m, 0.77 * m] : [m, m, m]);
+    // Several tipped loads next to each other; the first one reaches the full height
+    const n = 1 + Math.round((st - 1) * 2.4) + (R > 2 ? 1 : 0), loads = Array.from({ length: n }, (_, i) => { const q = i === 0 ? 1 : k.r(0.62, 0.9); return { x: n > 1 ? (st - q) * R * ((i / (n - 1)) * 2 - 1) : 0, z: i === 0 ? 0 : k.r(-1, 1) * R * (1 - q) * 0.9, r: R * q, h: H * q }; });
+    const nz = field(Math.floor(k.r(1, 9999)), 32), wave = (x: number, z: number, w: number): number => nz(x / w / 32, z / w / 32) * 2 - 1;
+    const soft = Math.min(1, R * 0.25), rough = (x: number, z: number): number => soft * (0.11 * wave(x, z, 1.7) + 0.055 * wave(x + 5, z, 0.62) + 0.03 * wave(x, z + 9, 0.3));
+    const heap = (x: number, z: number): number => {
+      let sum = 0;
+      for (const l of loads) { const dx = x - l.x, dz = z - l.z, a = Math.atan2(dz, dx), q = Math.hypot(dx, dz) / l.r * (1 + 0.05 * Math.sin(a * 3 + l.r * 40) + 0.035 * Math.sin(a * 7 + l.r * 90)); if (q < 1) sum += (l.h * heapProfile(q)) ** 5; }
+      return sum ** 0.2;
+    };
+    const rim = (a: number): number => { const c = Math.cos(a), s = Math.sin(a), far = R * st * 1.25; let r = far; while (r > R * 0.2 && heap(c * r, s * r) <= 0) r -= R * 0.03; return r + R * 0.03; };
+    k.clean = true;
+    const skin = (nu: number, nv: number): void => {
+      // The skin reaches a little further than the heap and dips below the ground there, so the outline is the real foot line
+      const raw = Array.from({ length: nu }, (_, i) => rim(-i / nu * Math.PI * 2)), edge = Array.from({ length: nu + 1 }, (_, i) => { let m = 0; for (let d = -2; d <= 2; d++) m += raw[(i + d + nu) % nu] * (d === 0 ? 0.36 : Math.abs(d) === 1 ? 0.22 : 0.1); return Math.max(m, raw[i % nu]) * 1.03; });
+      const at = (u: number, v: number): P2 => { const a = -u * Math.PI * 2, r = edge[Math.round(u * nu)] * Math.max(0.003, 1 - v ** 0.92); return [Math.cos(a) * r, Math.sin(a) * r]; };
+      k.tex(id, { variation: 0.5 }, tone(1)).grid(nu, nv, (u, v) => { const [x, z] = at(u, v), h = heap(x, z); return [x, v === 0 || h <= 0 ? -0.06 : h - 0.02 + rough(x, z) * clamp(h / 0.35, 0, 1), z]; }, {
+        uv: (u, v) => at(u, v),
+        // Damp and fine at the foot, sorted by size: pale streaks where the last load ran down
+        shade: (u, v) => { const [x, z] = at(u, v); return clamp(0.8 + 0.24 * Math.min(1, heap(x, z) / (H * 0.4)) + 0.13 * wave(x, z, 0.9) + 0.1 * wave(Math.atan2(z, x) * 9, 3, 1), 0.6, 1.2); },
       });
-    });
-    k.hit(null, () => k.detail(70, () => { k.tex(t === 'sand' ? 'sand_01' : t === 'earth' ? 'dirt_floor' : 'gravel_floor', { variation: 0.5 }, tone(0.85)); for (let i = 0; i < 40 + R * 14; i++) { const a = k.r(0, 6.283), q = 0.75 + Math.abs(k.r(-1, 1) * k.rnd()) * 0.4, s = k.r(0.03, 0.12) * (1 + R * 0.05); k.chunk(Math.cos(a) * q * R * st, Math.max(0, H * smoothFoot(Math.min(1, q))) + s * 0.2, Math.sin(a) * q * R, s, s * 0.7, s * 0.9, 0.4); } }));
+    };
+    const big = R > 6;
+    k.hit(null, () => { k.near(55); skin(big ? 120 : 88, big ? 40 : 28); k.far(55); skin(big ? 60 : 40, big ? 16 : 10); k.all(); });
+    k.hit(t === 'sand' ? 'sand' : t === 'earth' ? 'dirt' : 'rock', () => { const nu = 28, nv = 8, pts: P3[] = [], tri: number[] = []; for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) { const a = (i / nu) * Math.PI * 2, r = rim(a) * Math.max(0.003, 1 - j / nv), x = Math.cos(a) * r, z = Math.sin(a) * r; pts.push([x, j ? heap(x, z) : -0.05, z]); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * nu + i, b = j * nu + (i + 1) % nu; tri.push(a, b + nu, b, a, a + nu, b + nu); } k.collide(pts, tri); });
+    // The coarse pieces roll to the foot and a little beyond
+    k.hit(null, () => k.detail(45, () => { for (let i = 0; i < (90 + R * 22) * (t === 'sand' ? 0.35 : 1); i++) { const a = k.r(0, 6.283), e = rim(a), q = 0.96 + (k.rnd() ** 2) * (k.chance(0.5) ? 0.22 : -0.5), r = e * q, s = k.r(0.025, 0.075) * (1 + R * 0.05) * (t === 'sand' ? 0.8 : 1), x = Math.cos(a) * r, z = Math.sin(a) * r; k.tex(id, { variation: 0.5 }, tone(k.r(0.7, 1.05))).chunk(x, heap(x, z) + s * 0.12, z, s, s * 0.65, s * 0.85, 0.45); } }));
+    k.clean = false;
   },
 });
 /** Height profile of a tipped heap: straight flank at the angle of repose, round top, thin run-out at the foot. */
-function smoothFoot(q: number): number { const s = 1 - q; return clamp(s < 0.12 ? s * s * 3.2 : s * 1.02 - 0.076, 0, 1) * (1 - 0.13 * Math.max(0, s - 0.72) / 0.28); }
+function heapProfile(q: number): number { const s = 1 - q; return clamp(s < 0.12 ? s * s * 3.2 : s * 1.02 - 0.076, 0, 1) * (1 - 0.13 * Math.max(0, s - 0.72) / 0.28); }
 
 const jersey = prefab({
   id: 'jersey_barrier', en: 'Concrete barrier', tr: 'Beton bariyer', cat: 'prop', tags: ['road', 'construction'],
@@ -196,7 +216,10 @@ const pallets = prefab({
 const clutter = prefab({
   id: 'yard_clutter', en: 'Yard clutter', tr: 'Saha döküntüsü', cat: 'prop', tags: ['yard', 'bando'],
   params: [select('type', 'Things', 'Nesneler', 'barrels', [['barrels', 'Barrels', 'Variller'], ['crates', 'Crates', 'Sandıklar'], ['tyres', 'Tyres', 'Lastikler'], ['gas', 'Gas bottles', 'Gaz tüpleri'], ['mixed', 'Mixed', 'Karışık']]), num('count', 'Count', 'Adet', 8, 1, 30), num('radius', 'Spread (m)', 'Yayılma (m)', 2, 0.5, 8, 0.1), num('fallen', 'Fallen', 'Devrilmiş', 0.2, 0, 1, 0.1), seed(1)],
-  models: ['Barrel_01', 'Barrel_02', 'barrel_03', 'wooden_crate_01', 'wooden_crate_02', 'old_tyre', 'propane_tank', 'cement_bag', 'portable_generator', 'metal_jerrycan', 'old_military_crate'],
+  models: (p) => {
+    const only: Record<string, ModelId[]> = { barrels: ['Barrel_01', 'Barrel_02', 'barrel_03'], crates: ['wooden_crate_01', 'wooden_crate_02', 'old_military_crate'], tyres: ['old_tyre'], gas: ['propane_tank'] };
+    return only[p.s('type')] ?? [...Object.values(only).flat(), 'cement_bag', 'portable_generator', 'metal_jerrycan'];
+  },
   build(k, p) {
     const sets: Record<string, [string, number, number][]> = { barrels: [['Barrel_01', 0.3, 1], ['barrel_03', 0.3, 1], ['Barrel_02', 0.3, 1]], crates: [['wooden_crate_01', 0.5, 0], ['wooden_crate_02', 0.5, 0], ['old_military_crate', 0.48, 0]], tyres: [['old_tyre', 0.36, 0]], gas: [['propane_tank', 0.2, 1]] };
     const all = p.s('type') === 'mixed' ? [...sets.barrels, ...sets.crates, ...sets.tyres, ...([['cement_bag', 0.35, 0], ['portable_generator', 0.46, 0], ['metal_jerrycan', 0.2, 0]] as [string, number, number][])] : sets[p.s('type')], spots: P3[] = [], R = p.n('radius');
@@ -204,7 +227,7 @@ const clutter = prefab({
       const [id, r, tip] = k.pick(all); let x = 0, z = 0;
       for (let t = 0; t < 30; t++) { const a = k.r(0, 6.283), q = Math.sqrt(k.rnd()) * R * 0.62 * (1 + t * 0.03); x = Math.cos(a) * q; z = Math.sin(a) * q; if (spots.every((s) => Math.hypot(s[0] - x, s[2] - z) > (s[1] + r) * 1.05)) break; }
       const down = tip > 0 && k.chance(p.n('fallen')); spots.push([x, down ? r * 2 : r, z]);
-      if (down) k.model(id as never, x, r, z, k.r(0, 360), 1, { roll: 90, ground: false }); else k.model(id as never, x, 0, z, k.r(0, 360));
+      const collide = tip > 0 || id === 'old_tyre' ? 'cyl' : 'box'; if (down) k.model(id as never, x, r, z, k.r(0, 360), 1, { roll: 90, ground: false, collide }); else k.model(id as never, x, 0, z, k.r(0, 360), 1, { collide });
     }
   },
 });
@@ -227,7 +250,7 @@ const beamLamp = prefab({
   build(k, p) {
     const H = p.n('height'), n = p.n('heads');
     k.solid = 'metal'; k.steel('#c9a227', 0.2); for (let i = 0; i < 3; i++) { const a = i / 3 * 6.283 + 0.5; k.cyl([Math.cos(a) * H * 0.3, 0, Math.sin(a) * H * 0.3], [0, H * 0.55, 0], 0.016, 0.016, 6); } k.steel('#8f9698', 0.1).cyl([0, H * 0.35, 0], [0, H, 0], 0.02, 0.02, 8); k.box(0, H, 0, n * 0.42, 0.035, 0.035);
-    for (let i = 0; i < n; i++) flood(k, (i - (n - 1) / 2) * 0.42, H + 0.14, -0.05, 0, p.n('tilt'), p.b('lights'), 0.3, COOL, { power: 3, range: 22, light: i === 0, realtime: true });
+    for (let i = 0; i < n; i++) flood(k, (i - (n - 1) / 2) * 0.42, H + 0.14, -0.05, 0, p.n('tilt'), p.b('lights'), 0.3, COOL, { power: 8 * n, range: 28, angle: 100, light: i === 0, realtime: true });
     k.hit(null, () => k.matte('#d8841e').tube([[0, H * 0.9, 0.03], [0.1, H * 0.4, 0.1], [0.25, 0.02, 0.2], [0.7, 0.012, 0.4], [1.3, 0.012, 0.2]], 0.008, 5));
   },
 });

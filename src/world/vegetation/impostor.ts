@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { PrefabContext } from '../../core/types';
 import { atlasTarget, bake, coverage, drawAtlas } from './bake';
-import { CUTOUT, type LeafLookup, LEAF_LIGHT, SOFT_EDGE, TREE_HASH, softUniform, extend, patchWith, swap } from './foliage';
+import { CUTOUT, type LeafLookup, LEAF_LIGHT, SOFT_EDGE, TREE_HASH, softUniform, extend, patchWith, swap, GRAIN } from './foliage';
 
 /** Height angles of the rows. Drones look at trees from the side and from above, never from far below. */
 const TILT = [0, 24, 48, 76].map((a) => (a * Math.PI) / 180);
@@ -20,6 +20,9 @@ export class ImpostorAtlas {
   /** Draws nothing in the picture, but throws the shadow of the card that faces the sun. */
   readonly shadowMaterial: THREE.Material;
   private readonly at: Grid = { grid: { value: new THREE.Vector2(1, 1) }, size: { value: new THREE.Vector2(1, 1) } };
+  /** Prefab contexts (one per map) whose plants are in here. */
+  readonly users = new Set<object>();
+  private gone = false;
   private used = 0;
   private sealed = false;
 
@@ -44,8 +47,7 @@ export class ImpostorAtlas {
     const { target, tile, at } = this;
     const list = layers.map((l) => ({ ...l, geometry: l.geometry.clone() }));
     void bake(Promise.resolve(), (r) => {
-      this.seal();
-      drawSlot(r, target, slot, at.grid.value.x, tile, list, shape);
+      if (!this.gone) { this.seal(); drawSlot(r, target, slot, at.grid.value.x, tile, list, shape); }
       for (const l of list) l.geometry.dispose();
     });
     const g = new THREE.BufferGeometry();
@@ -57,7 +59,7 @@ export class ImpostorAtlas {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     return g;
   }
-  dispose(): void { this.target.dispose(); this.material.dispose(); this.shadowMaterial.dispose(); }
+  dispose(): void { this.gone = true; this.target.dispose(); this.material.dispose(); this.shadowMaterial.dispose(); }
 }
 
 // ───────────────────────────── Baking
@@ -235,13 +237,17 @@ function impostorMaterial(ctx: PrefabContext, target: THREE.WebGLRenderTarget, a
     f = swap(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LEAF_LIGHT}`);
     f = swap(f, '#include <common>', `#include <common>
       varying vec4 vCardUv; varying float vCardMix; varying float vTree; varying vec3 vCardX; varying vec3 vCardZ; varying float vCardSun;
-      uniform sampler2D cardData; uniform float leafSoft; uniform vec2 cardSize; uniform vec3 leafThroughK; uniform vec4 leafK;
-      ${CUTOUT}`);
+      uniform sampler2D cardData; uniform float leafSoft; uniform vec2 cardSize, cardGrid; uniform vec3 leafThroughK; uniform vec4 leafK;
+      ${CUTOUT}${GRAIN}`);
     f = swap(f, '#include <map_fragment>', /* glsl */ `
       vec4 cardA = texture2D(map, vCardUv.xy), cardB = texture2D(map, vCardUv.zw);
       float cardK = smoothstep(0.15, 0.85, vCardMix);
       vec4 leafTex = mix(cardA, cardB, cardK);
       float leafRaw = leafTex.a, leafFine = 1.0;
+      vec2 leafCell = vCardUv.xy * cardSize;
+      #ifndef ALPHA_TO_COVERAGE
+        leafFine = 0.6;
+      #endif
       leafTex.a = leafAlpha(leafTex.a, vCardUv.xy, cardSize);
       float tree = vTree - 0.5;
       leafTex.rgb *= vec3(1.0 + tree * 0.24, 1.0 + tree * 0.14, 1.0);
@@ -265,9 +271,11 @@ function impostorMaterial(ctx: PrefabContext, target: THREE.WebGLRenderTarget, a
       #ifdef LEAF_SNOW
       {
         float up = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-        float snow = leafK.z * smoothstep(-0.3, 0.9, up) * (0.25 + 0.5 * leafSky) * smoothstep(0.0, 0.3, leafD.a) * smoothstep(0.02, 0.09, dot(leafC, vec3(0.6)) + 0.03);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.8, 0.86), snow);
-        leafC *= 1.0 - snow;
+        vec4 grain = texture2D(amNoise, fract(vCardUv.xy * cardGrid * vec2(${VIEWS.toFixed(1)}, ${ROWS.toFixed(1)})) * vec2(1.1, 2.4) + vTree * 3.1);
+        float snow = leafK.z * smoothstep(-0.3, 0.9, up) * (0.42 + 0.42 * leafSky) + (grain.r - 0.5) * 0.9 + (grain.g - 0.5) * 0.4;
+        snow = smoothstep(0.26, 0.74, snow) * 0.84 * smoothstep(0.0, 0.3, leafD.a) * smoothstep(0.02, 0.09, dot(leafC, vec3(0.6)) + 0.03);
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.76, 1.0), vec3(0.74, 0.78, 0.84), snow);
+        leafC *= 0.6 * (1.0 - snow);
       }
       #endif
       leafThrough = pow(max(leafC, vec3(0.0)), vec3(0.88)) * leafThroughK * leafD.a;`);

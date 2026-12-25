@@ -33,7 +33,7 @@ export const RACING: LessonDef[] = [
       { id: 'one', title: L('Clean start', 'Temiz kalkış'), text: L('Take off, lean forward at once and stay low. Three gates.', 'Kalk, hemen öne yatır ve alçak kal. Üç kapı.'), sticks: ANIM.launch, time_limit: 14, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark), demo: jump },
       { id: 'two', title: L('Faster', 'Daha hızlı'), text: L('Again. Full throttle until you are under the top edge of the first gate.', 'Bir daha. İlk kapının üst kenarının altına girene kadar tam gaz.'), start: grid, sticks: ANIM.launch, time_limit: 8, goal: { type: 'gates', gates: CIRCUIT.slice(0, 3) }, markers: CIRCUIT.slice(0, 3).map(mark), demo: jump },
     ],
-    two: [{ m: 'time', max: 15 }, { m: 'resets', max: 5 }], three: [{ m: 'time', max: 11 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 20 }, { m: 'resets', max: 6 }], three: [{ m: 'time', max: 13 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'gate-stack', category: 'racing', minutes: 5, level: 4, drone: 'race-5', gameplay: race, after: ['ladder', 'split-s'],
@@ -44,7 +44,7 @@ export const RACING: LessonDef[] = [
       { id: 'down', title: L('Top to bottom', 'Üstten alta'), text: L('North through the top opening, turn over and come back through the lowest one.', 'Üst açıklıktan kuzeye geç, dön ve en alttakinden geri gel.'), sticks: ANIM.splitS, goal: { type: 'gates', gates: [ladderGate(2, 0), ladderGate(0, 180)] }, markers: [mark(ladderGate(2, 0)), mark(ladderGate(0, 180))] },
       { id: 'up', title: L('Bottom to top', 'Alttan üste'), text: L('North through the lowest, climb around and back through the top.', 'En alttan kuzeye geç, tırmanarak dön ve üstten geri gel.'), start: { at: [lx, 1.6, lz + 18], heading: 0, air: true }, sticks: ANIM.loop, goal: { type: 'gates', gates: [ladderGate(0, 0), ladderGate(2, 180)] }, markers: [mark(ladderGate(0, 0)), mark(ladderGate(2, 180))] },
     ],
-    two: [{ m: 'time', max: 20 }, { m: 'resets', max: 4 }], three: [{ m: 'time', max: 14 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 30 }, { m: 'resets', max: 5 }], three: [{ m: 'time', max: 18 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'corner-speed', category: 'racing', minutes: 5, level: 4, drone: 'race-5', gameplay: race, after: ['racing-line', 'tight-180'],
@@ -55,7 +55,7 @@ export const RACING: LessonDef[] = [
       { id: 'look', title: L('Smooth first', 'Önce akıcı'), text: L('Through the four gates around the hairpin. Watch your lowest speed.', 'Virajın etrafındaki dört kapıdan geç. En düşük hızına dikkat et.'), sticks: ANIM.turn, goal: { type: 'gates', gates: corner }, markers: corner.map(mark) },
       { id: 'fast', title: L('Never below eight', 'Sekizin altına düşme'), text: L('Again. At least eight metres per second in every gate.', 'Bir daha. Her kapıda en az saniyede sekiz metre.'), start: flying, sticks: ANIM.turn, goal: { type: 'gates', gates: corner.map((g) => ({ ...g, min_speed: 8 })) }, markers: corner.map(mark), demo: [{ do: 'race', gates: corner, speed: 14 }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'time', max: 36 }, { m: 'min_speed', min: 5 }], three: [{ m: 'time', max: 30 }, { m: 'min_speed', min: 7.5 }, { m: 'resets', max: 1 }],
+    two: [{ m: 'time', max: 48 }, { m: 'min_speed', min: 4 }], three: [{ m: 'time', max: 36 }, { m: 'min_speed', min: 7 }, { m: 'resets', max: 1 }],
   },
   {
     id: 'consistency', category: 'racing', minutes: 7, level: 4, drone: 'race-5', gameplay: race, after: ['racing-line'],

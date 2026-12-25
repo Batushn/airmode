@@ -117,6 +117,8 @@ pub struct Vehicle {
     flipped_rest: f64,
     crash_impulse: f64,
     crash_quiet: f64,
+    /// Largest velocity change of a crash that is still going on, with point, normal and material.
+    crash: Option<(f64, Vec3, Vec3, u8)>,
     /// Recent velocity change through each corner of the craft, m/s.
     knock: [f64; 4],
     strike_quiet: [f64; 4],
@@ -166,6 +168,7 @@ impl Vehicle {
             flipped_rest: 0.0,
             crash_impulse: 0.0,
             crash_quiet: 0.0,
+            crash: None,
             knock: [0.0; 4],
             strike_quiet: [0.0; 4],
             events: Vec::with_capacity(MAX_EVENTS),
@@ -228,6 +231,7 @@ impl Vehicle {
         self.contacts.reset();
         self.flipped_rest = 0.0;
         self.crash_impulse = 0.0;
+        self.crash = None;
         self.knock = [0.0; 4];
         self.imu.settle(self.specific);
     }
@@ -236,6 +240,13 @@ impl Vehicle {
     pub fn hold_velocity(&mut self, vel: Vec3) {
         if vel.is_finite() {
             self.vel = vel;
+        }
+    }
+
+    /// Overrides the body rates (rad/s) and keeps everything else, like `hold_velocity`.
+    pub fn hold_rate(&mut self, rate: Vec3) {
+        if rate.is_finite() {
+            self.rate = rate;
         }
     }
 
@@ -341,6 +352,7 @@ impl Vehicle {
             if self.in_water {
                 self.water(&mut vel, &mut rate, dt);
             }
+            self.fade_impacts(dt);
             self.contacts.broadphase(self.pos, self.att, self.vel.len(), dt, world);
             let mut touched = false;
             if !self.contacts.idle() {
@@ -399,7 +411,7 @@ impl Vehicle {
         let (axial, edge, x, m) = split(hub);
         // air from below pushes the rotor's own wake back into the disc; edgewise flow carries it away
         let reingest = smoothstep(-0.12, -1.0, x) * (1.0 - smoothstep(-1.2, -2.2, x)) / (1.0 + (m / 1.7).powi(4));
-        let own = 0.6 * vh * reingest;
+        let own = 0.3 * vh * reingest;
         let old = sigma as f64 * (1.0 - ring);
         let rms = (own * own + old * old).sqrt() * c.propwash;
         // eddies of about the rotor's size pass at a speed between that of the free stream and that of the flow through the disc: 10 to 80 Hz
@@ -408,14 +420,14 @@ impl Vehicle {
         let hz = clamp(0.15 * speed / c.radius, 8.0, 80.0);
         let n = self.rng.normal() as f32;
         let eddy = self.eddies[i].step((1.0 / (core::f64::consts::TAU * hz)) as f32, dt as f32, n) as f64;
-        hub -= mount.axis * (eddy * rms + self.wind.local[i]);
+        hub -= mount.axis * self.wind.local[i];
         self.disturbed[i] += (clamp(rms / (0.35 * c.v_hover), 0.0, 1.0) - self.disturbed[i]) * (dt * 20.0).min(1.0);
         hub += mount.axis * c.interference(i, &self.rotors, air_vel);
 
         let health = self.health[i];
         // a broken propeller keeps a stub of its blades
         let area = if health < GONE { 0.02 } else { 0.15 + 0.85 * smoothstep(0.0, 1.0, health) };
-        let mut w = c.rotor_wrench(i, &mut self.rotors[i], omega, hub, self.rate, self.surface[i], area, dt);
+        let mut w = c.rotor_wrench(i, &mut self.rotors[i], omega, hub, eddy * rms, self.rate, self.surface[i], area, dt);
         if self.in_water {
             // water is 800 times denser: the propeller stalls the motor and produces hardly any useful force
             w.torque = w.torque.abs() * 60.0 + 1e-7 * omega * omega * c.radius / 0.065;
@@ -529,6 +541,24 @@ impl Vehicle {
         vel.y += 0.55 * self.craft.g * dt;
     }
 
+    /// The memory of impacts fades within 20 ms, also in the air after a bounce. A crash is reported once its impulse is past the peak.
+    fn fade_impacts(&mut self, dt: f64) {
+        let keep = 1.0 - (dt / 0.02).min(1.0);
+        for i in 0..4 {
+            self.knock[i] *= keep;
+            self.strike_quiet[i] -= dt;
+        }
+        self.crash_impulse *= keep;
+        self.crash_quiet -= dt;
+        if let Some((peak, point, normal, material)) = self.crash {
+            if self.crash_impulse < 0.5 * peak {
+                self.crash = None;
+                self.crash_quiet = 0.4;
+                emit(&mut self.events, ev::CRASH, point, normal, peak * self.craft.mass, material, peak);
+            }
+        }
+    }
+
     /// Damage, rotor braking and events from the contacts of this step.
     fn after_contact(&mut self, b: &mut Body, dt: f64) {
         let mass = self.craft.mass;
@@ -537,14 +567,12 @@ impl Vehicle {
         let tough = self.params[p::COL_TOUGHNESS].max(0.05) as f64;
         // velocity change that a resting or slowly tumbling craft needs anyway
         let rest = 4.0 * self.craft.g * dt;
-        let fade = (dt / 0.02).min(1.0);
         for i in 0..4 {
-            self.strike_quiet[i] -= dt;
             let n = self.contacts.prop_impulse[i];
             let hit = (n / mass - rest).max(0.0);
             let foot = (self.contacts.foot_impulse[i] / mass - rest).max(0.0);
             // velocity change through this corner within about 20 ms: impact stress depends on speed, not on size
-            self.knock[i] += hit + foot - self.knock[i] * fade;
+            self.knock[i] += hit + foot;
             if level > 1.5 && self.knock[i] > 11.0 * tough && !self.lost[i] {
                 self.lose_arm(i);
             }
@@ -583,12 +611,10 @@ impl Vehicle {
         }
 
         // ---- crash: velocity change by contacts within about 20 ms
-        self.crash_impulse += (self.contacts.total_impulse / mass - self.craft.g * dt).max(0.0) - self.crash_impulse * fade;
-        self.crash_quiet -= dt;
-        if self.crash_impulse > 4.0 && self.crash_quiet <= 0.0 {
+        self.crash_impulse += (self.contacts.total_impulse / mass - self.craft.g * dt).max(0.0);
+        if self.crash_impulse > 4.0 && self.crash_quiet <= 0.0 && self.crash.is_none_or(|c| c.0 < self.crash_impulse) {
             if let Some((point, normal, material)) = self.contacts.worst {
-                self.crash_quiet = 0.4;
-                emit(&mut self.events, ev::CRASH, point, normal, self.crash_impulse * mass, material, self.crash_impulse);
+                self.crash = Some((self.crash_impulse, point, normal, material));
             }
         }
         let events = &mut self.events;

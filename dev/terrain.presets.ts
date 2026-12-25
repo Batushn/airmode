@@ -16,7 +16,7 @@ export const PRESETS: Record<string, Preset> = {
       ],
       layers: [
         { texture: 'leafy_grass', grass: 1 },
-        { texture: 'sparse_grass', mask: 'noise', noise: 0.5, grass: 0.8 },
+        { texture: 'forrest_ground_01', mask: 'noise', noise: 0.5, grass: 0.8, tint: '#dfe6c4' },
         { texture: 'withered_grass', mask: 'noise', noise: 0.15, grass: 0.7, tint: '#c3c08c' },
         { texture: 'gravel_ground_01', mask: 'path', noise: 0.6 },
       ],
@@ -94,7 +94,7 @@ export const PRESETS: Record<string, Preset> = {
         { texture: 'forest_leaves_02', tint: '#c6cbbd' },
         { texture: 'forrest_ground_01', mask: 'noise', noise: 0.6 },
         { texture: 'leafy_grass', mask: 'noise', noise: 0.25, grass: 0.5 },
-        { texture: 'brown_mud_leaves_01', mask: 'path', noise: 0.7 },
+        { texture: 'wood_chip_path', mask: 'path', noise: 0.7, tint: '#c9c6a8' },
       ],
     },
     views: {

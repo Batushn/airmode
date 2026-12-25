@@ -22,8 +22,9 @@ export const PARAMS = [
   ['fc.d_max_roll', 40, 0, 250, 1, '', 'Roll D during fast moves'],
   ['fc.d_max_pitch', 46, 0, 250, 1, '', 'Pitch D during fast moves'],
   ['fc.d_max_yaw', 0, 0, 250, 1, '', 'Yaw D during fast moves'],
-  ['fc.d_max_gain', 37, 0, 100, 1, '', 'How eagerly D rises to D max'],
-  ['fc.d_max_advance', 20, 0, 200, 1, '', 'Use setpoint to raise D earlier'],
+  // 2026.12 raises D from the stick movement only, the gyro part is off
+  ['fc.d_max_gain', 0, 0, 100, 1, '', 'How eagerly gyro movement raises D to D max'],
+  ['fc.d_max_advance', 35, 0, 200, 1, '', 'How eagerly stick movement raises D to D max'],
   ['fc.pidsum_limit', 500, 100, 1000, 1, '', 'PID sum limit roll/pitch'],
   ['fc.pidsum_limit_yaw', 400, 100, 1000, 1, '', 'PID sum limit yaw'],
   ['fc.iterm_limit', 400, 0, 500, 1, '', 'I term limit'],
@@ -110,7 +111,9 @@ export const PARAMS = [
   ['fc.launch_gain', 40, 0, 200, 1, '', 'Launch control gain'],
   ['fc.launch_angle_limit', 0, 0, 80, 1, 'deg', 'Launch control angle limit'],
   ['fc.looptime_khz', 8, 1, 8, 1, 'kHz', 'Gyro loop rate'],
-  ['fc.pid_denom', 1, 1, 8, 1, '', 'PID process denominator'],
+  // The firmware default is 1, but on F4, F7 and G4 it raises it to 2 as soon as the motors report their speed (bidirectional DShot), and every
+  // tune here has the RPM filter on. Boards that run another rate say so in the parts database.
+  ['fc.pid_denom', 2, 1, 8, 1, '', 'PID process denominator'],
 
   // ───────────────────────── Rates
   ['rates.type', 3, 0, 4, 1, 'enum', '0 Betaflight, 1 RaceFlight, 2 KISS, 3 Actual, 4 Quick'],
@@ -159,6 +162,7 @@ export const PARAMS = [
   ['veh.m3_x', -0.0795, -1, 1, 1e-4, 'm', 'Motor 4 (front left) X'],
   ['veh.m3_y', 0.008, -1, 1, 1e-4, 'm', 'Motor 4 Y'],
   ['veh.m3_z', -0.0795, -1, 1, 1e-4, 'm', 'Motor 4 Z'],
+  // the firmware's default is props in; most builds of the last years, and all presets but the ducted ones, spin them out
   ['veh.props_out', 1, 0, 1, 1, 'bool', 'Prop direction: 0 props in, 1 props out'],
   ['veh.motor_tilt', 0, -20, 20, 0.5, 'deg', 'Forward motor tilt'],
 
@@ -179,9 +183,9 @@ export const PARAMS = [
   ['esc.braking', 1, 0, 1, 1, 'bool', 'Damped light (active braking)'],
 
   ['prop.diameter', 0.1295, 0.02, 0.6, 0.0001, 'm', 'Diameter'],
-  ['prop.pitch', 0.109, 0.01, 0.5, 0.0001, 'm', 'Geometric pitch'],
+  ['prop.pitch', 0.109, 0.01, 0.5, 0.0001, 'm', 'Pitch of the blade element model'],
   ['prop.blades', 3, 2, 8, 1, '', 'Blade count'],
-  ['prop.chord', 0.0135, 0.001, 0.08, 0.0001, 'm', 'Mean chord'],
+  ['prop.chord', 0.0091, 0.001, 0.08, 0.0001, 'm', 'Mean chord of the blade element model, narrower than the blade on a calliper'],
   ['prop.mass', 0.0042, 0.0002, 0.1, 0.0001, 'kg', 'Mass'],
   ['prop.j', 4.6e-6, 1e-10, 1e-2, 1e-9, 'kg m2', 'Rotational inertia'],
   ['prop.ct_scale', 1, 0.3, 2, 0.001, '', 'Thrust calibration on top of the blade element model'],

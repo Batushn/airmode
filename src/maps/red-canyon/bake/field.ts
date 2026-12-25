@@ -84,7 +84,7 @@ const HOLLOWS: Hollow[] = [];
 // ───────── mesa and river bed
 
 const domeField = (x: number, z: number, i: number): number => { const d = DOMES[i]!, wx = x + 2.5 * n2(x / 16, z / 16, 30 + i), wz = z + 2.5 * n2(x / 16, z / 16, 60 + i); return Math.hypot((wx - d[0]) / d[2], (wz - d[1]) / d[3]); };
-const railDist = (x: number, z: number): number => { const e = x < RAIL.west - 6 ? RAIL.west - 6 - x : 0; return Math.hypot(z - RAIL.z, e); };
+const railDist = (x: number, z: number): number => { const e = x < RAIL.west - 6 ? RAIL.west - 6 - x : 0, yard = z > RAIL.z ? 6 * smooth(-132, -120, x) * smooth(-6, -20, x) : 0; return Math.hypot(Math.max(0, Math.abs(z - RAIL.z) - yard), e); };
 /** Relief of the plateau without domes. */
 export function mesa(x: number, z: number): number {
   const R = Math.hypot(x, z);
@@ -287,14 +287,16 @@ export function shade(x: number, y: number, z: number, ny: number, ao: number, o
   const cream = smooth(0.72, 0.8, hash(i, 6, 101)) * (yb > 24 ? 1 : 0.35) * (0.5 + 0.5 * big), dark = Math.max(B.soft * 0.7, smooth(0.24, 0.16, hash(i, 7, 101)) * 0.55);
   r = lerp(r, 0.86, cream); g = lerp(g, 0.98, cream); b = lerp(b, 1, cream);
   r *= 1 - 0.34 * dark; g *= 1 - 0.46 * dark; b *= 1 - 0.36 * dark;
+  // Thick members of the formation, brick red and orange, that can be followed around the whole canyon
+  const member = smooth(-0.22, 0.26, n2(yb / 8.5, 3.3, 110) + 0.25 * n2(x / 80, z / 80, 111)); r *= lerp(0.86, 1.07, member); g *= lerp(0.7, 1.08, member); b *= lerp(0.72, 1.06, member);
   const lam = 0.5 + 0.5 * Math.sin(yb * 3.1 + 3 * n2(x / 20, z / 20, 103)) * Math.cos(yb * 7.3); r *= 0.94 + 0.09 * lam; g *= 0.92 + 0.12 * lam; b *= 0.92 + 0.12 * lam;
   // Varnish runs down the big faces from the ledges above
-  const steep = smooth(0.45, 0.1, Math.abs(ny)), run = n2((x + z * 0.6) / 2.1, (z - x * 0.6) / 2.1 + y / 70, 104) + 0.55 * n2((x + z * 0.6) / 0.9, (z - x * 0.6) / 0.9 + y / 45, 105), field = smooth(-0.15, 0.45, n2(x / 34, z / 34 + y / 60, 106));
+  const steep = smooth(0.45, 0.1, Math.abs(ny)), run = n2((x + z * 0.6) / 3.1, (z - x * 0.6) / 3.1 + y / 80, 104) + 0.5 * n2((x + z * 0.6) / 1.3, (z - x * 0.6) / 1.3 + y / 50, 105), field = smooth(-0.3, 0.32, n2(x / 34, z / 34 + y / 60, 106));
   const varnish = steep * field * smooth(0.02, 0.5, run) * smooth(3, 13, yb) * (0.55 + 0.45 * smooth(6, 25, yb)) * 0.78;
   r = lerp(r, 0.17, varnish); g = lerp(g, 0.21, varnish); b = lerp(b, 0.32, varnish);
   // Sand and dust lie on everything flat
-  const dust = smooth(0.55, 0.9, ny) * 0.5; r = lerp(r, 0.82, dust); g = lerp(g, 0.86, dust); b = lerp(b, 0.88, dust);
+  const flat = smooth(0.66, 0.93, ny), dust = flat * 0.55, drift = flat * clamp(0.62 + 0.9 * n2(x / 11, z / 11, 112) + 0.5 * n2(x / 37, z / 37, 113)); r = lerp(r, 0.86, dust); g = lerp(g, 0.8, dust); b = lerp(b, 0.76, dust);
   // damp foot at the river
   const wet = smooth(1.3, 0.1, y); r *= 1 - 0.45 * wet; g *= 1 - 0.42 * wet; b *= 1 - 0.36 * wet;
-  const occ = lerp(1, ao, 0.55); out[0] = r * occ; out[1] = g * occ; out[2] = b * occ; out[3] = clamp((1 - ao) * 0.9 + 0.3 * dust); out[4] = 0;
+  const occ = lerp(1, ao, 0.55); out[0] = r * occ; out[1] = g * occ; out[2] = b * occ; out[3] = clamp(Math.max((1 - ao) * 0.42, drift)); out[4] = 0;
 }

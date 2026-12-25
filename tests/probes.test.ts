@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { BuiltWorld, MapDef, Vec3 } from '../src/core/types';
@@ -18,8 +19,8 @@ const top = (g: { min: Vec3; cell: Vec3; dims: Vec3 }) => g.min.map((v, k) => v 
 describe('probe grid', () => {
   it('covers the objects with a margin and stays below the limits', () => {
     const g = probeGrid(map(), boxes([[-20, 0, -10], [30, 8, 15]]))!;
-    expect(g.min[0]).toBeCloseTo(-24); expect(g.min[1]).toBeCloseTo(0); expect(g.min[2]).toBeCloseTo(-14);
-    expect(top(g)[0]).toBeCloseTo(34); expect(top(g)[1]).toBeCloseTo(12); expect(top(g)[2]).toBeCloseTo(19);
+    expect(g.min[0]).toBeCloseTo(-23); expect(g.min[1]).toBeCloseTo(0); expect(g.min[2]).toBeCloseTo(-13);
+    expect(top(g)[0]).toBeCloseTo(33); expect(top(g)[1]).toBeCloseTo(11); expect(top(g)[2]).toBeCloseTo(18);
     expect(count(g.dims)).toBeLessThan(60000);
     for (const q of ['low', 'medium', 'high'] as const) expect(count(probeGrid(map(), boxes([[-500, 0, -500], [500, 90, 500]]), q)!.dims)).toBeLessThan(60000);
   });
@@ -39,11 +40,55 @@ describe('probe grid', () => {
     geo.heightfield = { heights: new Float32Array(81).fill(50), materials: new Uint8Array(0), nx: 9, nz: 9, x0: -100, z0: -100, sx: 200, sz: 200 };
     expect(probeGrid(map(), geo)!.min[1]).toBeCloseTo(50);
   });
+  it('spends its probes inside a whoop room of 6 x 3 x 6 m', () => {
+    const g = probeGrid(map({ scale: 'whoop', bounds: { radius: 12, ceiling: 3 } }), boxes([[-3.1, -0.1, -3.1], [3.1, 3.1, 3.1]]))!;
+    expect(Math.max(...g.cell)).toBeLessThanOrEqual(0.25);
+    expect(Math.min(...g.cell)).toBeGreaterThan(0.15);
+    const inside = [6, 3, 6].reduce((a, s, k) => a * (s / g.cell[k]!), 1);
+    expect(inside / count(g.dims)).toBeGreaterThan(0.45);
+  });
+  it('covers a bando of 120 m with cells of about two metres', () => {
+    const g = probeGrid(map({ bounds: { radius: 125, ceiling: 90 } }), boxes([[-60, -0.3, -60], [60, 20, 60]]))!;
+    expect(g.min[0]).toBeLessThanOrEqual(-60); expect(top(g)[0]).toBeGreaterThanOrEqual(60); expect(top(g)[1]).toBeGreaterThanOrEqual(20);
+    expect(Math.max(...g.cell)).toBeLessThan(2.2);
+    expect(Math.max(...probeGrid(map({ bounds: { radius: 125, ceiling: 90 } }), boxes([[-60, -0.3, -60], [60, 20, 60]]), 'medium')!.cell)).toBeLessThan(2.8);
+  });
+  it('finds the buildings on a mountain of 1 km', () => {
+    // a slope from 0 to 400 m, huts and masts around (250, 300), trees everywhere
+    const n = 101, geo = boxes([[-480, 0, -480], [480, 415, 480]]);
+    geo.heightfield = { heights: Float32Array.from({ length: n * n }, (_, i) => (i % n) * 4), materials: new Uint8Array(0), nx: n, nz: n, x0: -500, z0: -500, sx: 1000, sz: 1000 };
+    const objects = Array.from({ length: 40 }, (_, i) => ({ id: `${i}`, prefab: 'x', pos: [220 + (i % 8) * 8, 0, 80 + Math.floor(i / 8) * 9] as Vec3, snap: true }));
+    objects.push({ id: 'cabin', prefab: 'x', pos: [-400, 0, -400], snap: true });
+    const g = probeGrid(map({ scale: 'large', objects, spawns: [{ pos: [250, 0, 90], yaw: 0, snap: true }], bounds: { radius: 520, ceiling: 700 } }), geo)!;
+    for (const o of objects.slice(0, 40)) {
+      const p = [o.pos[0], (o.pos[0] + 500) * 0.4, o.pos[2]];
+      for (const k of [0, 1, 2]) { expect(p[k]).toBeGreaterThanOrEqual(g.min[k]!); expect(p[k]).toBeLessThanOrEqual(top(g)[k]!); }
+      // roofs too
+      expect(p[1]! + 8).toBeLessThan(top(g)[1]!);
+    }
+    expect(Math.max(...g.cell)).toBeLessThan(3.2);
+    // without any hint the middle of the map is as good as any other place
+    expect(probeGrid(map({ scale: 'large', objects: [], spawns: [], bounds: { radius: 520, ceiling: 700 } }), geo)).not.toBeNull();
+  });
   it('obeys the map', () => {
     const g = probeGrid(map({ probe: { min: [0, 0, 0], max: [10, 5, 20], cell: 1 } }), boxes())!;
     expect(g).toEqual({ min: [0, 0, 0], cell: [1, 1, 1], dims: [11, 6, 21] });
     expect(count(probeGrid(map({ probe: { min: [0, 0, 0], max: [400, 50, 400], cell: 0.5 } }), boxes())!.dims)).toBeLessThan(60000);
     expect(probeGrid(map(), boxes())).toBeNull();
+  });
+});
+
+describe('baker and renderer', () => {
+  // The baker fits probes next to walls to what the shader does with them (sim/crates/am-world/src/shield.rs). Whoever changes one of these lines changes both.
+  it('agree about where and how a surface reads the volume', () => {
+    const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    const shader = read('src/render/glsl.ts'), baker = read('sim/crates/am-world/src/shield.rs');
+    expect(shader).toContain('wp + (n * 0.45 + normalize(amCam.xyz - wp) * 0.3) * amPrInv.w');
+    expect(baker).toContain('const OFFSET: [f64; 2] = [0.45, 0.75];');
+    expect(shader).toContain('vec3 k = min(len * 0.5 / max(l0, 1e-6), 1.0);');
+    expect(shader).toContain('return l0 * ((1.0 - k) / (1.0 + k) + 4.0 * k * pow(q, 1.0 + 2.0 * k));');
+    expect(baker).toContain('let k = (0.5 * m / l).min(1.0);');
+    expect(baker).toContain('value: l * (a + 4.0 * k * lobe)');
   });
 });
 

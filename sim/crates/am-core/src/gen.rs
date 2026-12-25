@@ -229,8 +229,8 @@ pub const PARAM_DEFAULTS: [f32; PARAM_COUNT] = [
     40.0, // fc.d_max_roll
     46.0, // fc.d_max_pitch
     0.0, // fc.d_max_yaw
-    37.0, // fc.d_max_gain
-    20.0, // fc.d_max_advance
+    0.0, // fc.d_max_gain
+    35.0, // fc.d_max_advance
     500.0, // fc.pidsum_limit
     400.0, // fc.pidsum_limit_yaw
     400.0, // fc.iterm_limit
@@ -315,7 +315,7 @@ pub const PARAM_DEFAULTS: [f32; PARAM_COUNT] = [
     40.0, // fc.launch_gain
     0.0, // fc.launch_angle_limit
     8.0, // fc.looptime_khz
-    1.0, // fc.pid_denom
+    2.0, // fc.pid_denom
     3.0, // rates.type
     7.0, // rates.rc_roll
     7.0, // rates.rc_pitch
@@ -377,7 +377,7 @@ pub const PARAM_DEFAULTS: [f32; PARAM_COUNT] = [
     0.1295, // prop.diameter
     0.109, // prop.pitch
     3.0, // prop.blades
-    0.0135, // prop.chord
+    0.0091, // prop.chord
     0.0042, // prop.mass
     0.0000046, // prop.j
     1.0, // prop.ct_scale

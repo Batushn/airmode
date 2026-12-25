@@ -25,9 +25,8 @@ pub struct Airfoil {
     /// Profile drag: pressure part, and laminar friction that goes with 1 / sqrt(Re).
     pub cd_p: f32,
     pub cd_f: f32,
-    /// Drag rise with the distance from the ideal lift coefficient.
+    /// Drag that grows with the lift coefficient squared where the separation bubble covers the blade: a thin blade loses its leading edge suction.
     pub cd_lift: f32,
-    pub cl_ideal: f32,
     /// Normal force coefficient of the separated blade.
     pub cn_sep: f32,
     /// Stall delay by rotation, grows with (c/r)^2.
@@ -40,21 +39,20 @@ pub struct Airfoil {
 }
 
 pub const AIRFOIL: Airfoil = Airfoil {
-    lift_slope: 5.41,
-    alpha0: -0.0886,
-    re_camber: 4.65e4,
-    cd_bubble: 0.024,
-    stall_pos: 0.276,
+    lift_slope: 5.23,
+    alpha0: -0.0725,
+    re_camber: 5.14e4,
+    cd_bubble: 0.0108,
+    stall_pos: 0.395,
     stall_neg: 0.18,
-    cd_p: 0.0085,
-    cd_f: 2.16,
-    cd_lift: 0.0332,
-    cl_ideal: 0.179,
-    cn_sep: 1.85,
-    stall_delay: 2.0,
-    mach_dd: 0.62,
+    cd_p: 0.0188,
+    cd_f: 1.86,
+    cd_lift: 0.0729,
+    cn_sep: 1.77,
+    stall_delay: 1.96,
+    mach_dd: 0.615,
     wave: 3.0,
-    washout: 0.004,
+    washout: 0.0124,
 };
 
 /// Mean thrust that recirculation through the disc costs in full vortex ring state, on top of what the raised inflow takes.
@@ -194,8 +192,9 @@ impl Blade {
         // First flap mode of a moulded blade, scaled from a 5 inch prop (about 130 Hz at rest).
         let f = 2.0 * PI * 130.0 * (0.065 / radius);
         o.flap_w2 = f * f * s.stiffness.max(0.05);
-        // a real shroud contracts the wake less, exit area over disc area 0.5 (open) .. 0.72 (whoop duct)
-        let sigma = 0.5 + 0.22 * o.duct;
+        // A shroud lets the wake contract less, exit area over disc area 0.5 (open) .. 0.64. Laboratory shrouds reach far more, but with tip gaps below
+        // 1 % of the radius; the short ducts of these craft leave 4 % or more.
+        let sigma = 0.5 + DUCT_AREA * o.duct;
         let kd = 4.0 * sigma * sigma;
         let dr = radius * (1.0 - ROOT) / NR as f32;
         let mut lock = 0.0;
@@ -221,7 +220,7 @@ impl Blade {
             o.st_rev[i] = 1.0 / (af.stall_neg * 0.9 * delay);
             o.re_shape[i] = 1.0 / (r * c).max(1e-9).sqrt();
             // the shroud suppresses the tip vortex, with a gap that never closes completely
-            o.tip[i] = 0.5 * b * (1.0 - x) / x + 3.0 * o.duct;
+            o.tip[i] = 0.5 * b * (1.0 - x) / x + 1.5 * o.duct;
             o.twist_load[i] = -af.washout * x / s.stiffness.max(0.05) / (200.0 * 200.0) * radius * radius;
             lock += af.lift_slope * c * r * r * r * dr;
         }
@@ -234,6 +233,9 @@ impl Blade {
     }
 }
 
+/// How much a full duct widens the far wake, as a share of the disc area.
+const DUCT_AREA: f32 = 0.14;
+
 /// Motion of the air relative to one rotor, all speeds in m/s.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Flow {
@@ -243,6 +245,9 @@ pub struct Flow {
     pub vc: f32,
     /// Edgewise speed of the hub.
     pub vt: f32,
+    /// Axial speed of eddies smaller than the wake, same sign as `vc`. The blades feel them, but they do not decide the state of the wake:
+    /// measured thrust curves of the vortex ring state are averages over such eddies already.
+    pub gust: f32,
     /// Axial speed of the blade tip from tilting of the disc, `dc cos(psi) + ds sin(psi)`. psi starts at the direction of motion and grows with the spin.
     pub dc: f32,
     pub ds: f32,
@@ -318,6 +323,7 @@ impl Rotor {
         let mut sb = [0.0f32; NR];
         let mut cb = [0.0f32; NR];
         let mut cd0 = [0.0f32; NR];
+        let mut cdl = [0.0f32; NR];
         let rough = if f.reversed { 1.8 } else { 1.0 };
         let cd_p = af.cd_p * rough + 0.06 * (1.0 - f.health);
         let re = air.rho / air.mu * om.max(1.0 / b.radius);
@@ -331,7 +337,7 @@ impl Rotor {
             let sw = if sw > lim { lim } else { sw };
             let sw = if sw < -lim { -lim } else { sw };
             ut0[i] = ur - sw;
-            up0[i] = f.vc + self.v[i];
+            up0[i] = f.vc + f.gust + self.v[i];
             // (Re_c / Re)^2, re_shape^4 = 1 / (r c)^2
             let s2 = b.re_shape[i] * b.re_shape[i];
             let lost = camber * s2 * s2;
@@ -339,6 +345,7 @@ impl Rotor {
             let tw = b.twist_load[i] * om * om + side * af.alpha0 * lost;
             sb[i] = s0[i] + c0[i] * tw;
             cb[i] = c0[i] - s0[i] * tw;
+            cdl[i] = af.cd_lift * lost;
             cd0[i] = cd_p + cd_f * b.re_shape[i] + af.cd_bubble * lost;
         }
         // ---- blade element loop
@@ -383,10 +390,9 @@ impl Rotor {
                 let cla = af.lift_slope * sl * cl * pg;
                 let sep = (1.0 - att) * af.cn_sep;
                 let clt = att * cla + sep * sa * ca;
-                let dcl = cla - side * af.cl_ideal;
                 let dm = mach - af.mach_dd;
                 let dm = if dm > 0.0 { dm } else { 0.0 };
-                let cd = cd0[i] + af.cd_lift * att * dcl * dcl + sep * sa * sa + af.wave * dm * dm;
+                let cd = cd0[i] + cdl[i] * att * cla * cla + sep * sa * sa + af.wave * dm * dm;
                 let qa = rho * w2 * b.area[i] * health;
                 let l = qa * clt;
                 let d = qa * cd;
@@ -468,7 +474,7 @@ impl Rotor {
         let hub = 0.5 * b.blades * b.flap_i * b.flap_w2;
 
         // ---- shroud: extra thrust of the inlet lip, lost in edgewise flow, plus the momentum of the turned air
-        let extra = 0.44 * b.duct * thrust / (1.0 + base / (vh2 + 0.5));
+        let extra = 2.0 * DUCT_AREA * b.duct * thrust / (1.0 + base / (vh2 + 0.5));
         let ram = b.duct * rho * b.disc_area() * vz.abs() * f.vt;
         let vrs_x = if self.vh > 0.1 { f.vc * thrust.signum() / self.vh } else { 0.0 };
         self.vrs = vrs_intensity(vrs_x as f64, (f.vt / (self.vh + 0.1)) as f64) as f32;

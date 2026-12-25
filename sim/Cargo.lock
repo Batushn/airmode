@@ -25,6 +25,8 @@ name = "am-vehicle"
 version = "0.1.0"
 dependencies = [
  "am-core",
+ "am-fc",
+ "am-world",
 ]
 
 [[package]]

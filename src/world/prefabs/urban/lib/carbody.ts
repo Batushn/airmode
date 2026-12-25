@@ -1,4 +1,4 @@
-// Car bodies without modelled meshes: a signed distance function (side silhouette, plan taper, creased flanks, glasshouse with tumblehome)
+// Car bodies without modelled meshes: a signed distance function (side silhouette, plan taper, bowed flanks, glasshouse with tumblehome)
 // is meshed on a grid that is denser at nose and tail. Windows, lamps, shut lines, wheel arches and the sill are then cut out of the
 // triangles in side, front, rear or top view, so every edge is exact and nothing lies on top of the sheet metal.
 import type { P2, P3 } from './build';
@@ -9,7 +9,6 @@ export interface CarSpec {
   xf: number; xr: number; R: number; tyre: number;
   /** Side silhouette of the lower body and of the glasshouse: x from the nose, y from the ground. */
   body: P2[]; green: P2[];
-  round: number; roundG: number;
   /** Half width of the glasshouse at the belt and at the roof, with their heights. */
   gw: [number, number]; gy: [number, number];
   /** Narrowing of the nose and of the tail in plan view. */
@@ -22,48 +21,60 @@ export interface CarSpec {
 const smax = (a: number, b: number, k: number): number => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; };
 const smin = (a: number, b: number, k: number): number => -smax(-a, -b, k);
 
-function polySdf(poly: P2[], r: number): (x: number, y: number) => number {
-  // inset by r, then grow back: rounds the convex corners
-  const area = poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
-  const P = area > 0 ? poly : [...poly].reverse(), n = P.length;
-  const I = P.map((p, i): P2 => {
-    const a = P[(i + n - 1) % n], c = P[(i + 1) % n], l0 = Math.hypot(p[0] - a[0], p[1] - a[1]), l1 = Math.hypot(c[0] - p[0], c[1] - p[1]);
-    const d0 = [(p[0] - a[0]) / l0, (p[1] - a[1]) / l0], d1 = [(c[0] - p[0]) / l1, (c[1] - p[1]) / l1], nx = -(d0[1] + d1[1]), ny = d0[0] + d1[0], k = (2 / Math.max(0.35, nx * nx + ny * ny)) * r;
-    return [p[0] + nx * k, p[1] + ny * k];
-  });
-  return (x, y) => {
-    let d = Infinity, inside = false;
+/** Smooth curve through the points (centripetal, so short segments next to long ones do not overshoot). */
+export function spline(p: P2[], step = 0.05): P2[] {
+  const o: P2[] = [];
+  for (let i = 0; i + 1 < p.length; i++) {
+    const p1 = p[i], p2 = p[i + 1], p0 = p[i - 1] ?? [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]], p3 = p[i + 2] ?? [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]], d = (a: P2, b: P2): number => Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1])) || 1e-3;
+    const t1 = d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3), n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step)), L = (a: P2, b: P2, ta: number, tb: number, t: number): P2 => { const k = (t - ta) / (tb - ta); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
+    for (let j = 0; j < n; j++) { const t = t1 + ((t2 - t1) * j) / n, A = L(p0, p1, 0, t1, t), B = L(p1, p2, t1, t2, t), C = L(p2, p3, t2, t3, t); o.push(L(L(A, B, 0, t2, t), L(B, C, t1, t3, t), t1, t2, t)); }
+  }
+  o.push(p[p.length - 1]); return o;
+}
+/** Distance to an outline, tabulated and read back through cubic B-splines: no kinks in the reflections, and quick. */
+function outline(poly: P2[], L: number, H: number): (x: number, y: number) => number {
+  const h = 0.03, x0 = -0.4, y0 = -0.2, nx = Math.ceil((L + 0.8) / h) + 4, ny = Math.ceil((H + 0.6) / h) + 4, T = new Float32Array(nx * ny), n = poly.length;
+  for (let u = 0; u < nx; u++) for (let v = 0; v < ny; v++) {
+    const x = x0 + u * h, y = y0 + v * h; let d = Infinity, inside = false;
     for (let i = 0, j = n - 1; i < n; j = i++) {
-      const a = I[j], b = I[i], ex = b[0] - a[0], ey = b[1] - a[1], wx = x - a[0], wy = y - a[1], t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey))), dx = wx - ex * t, dy = wy - ey * t;
+      const a = poly[j], b = poly[i], ex = b[0] - a[0], ey = b[1] - a[1], wx = x - a[0], wy = y - a[1], t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1))), dx = wx - ex * t, dy = wy - ey * t;
       d = Math.min(d, dx * dx + dy * dy);
       if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
     }
-    return (inside ? -Math.sqrt(d) : Math.sqrt(d)) - r;
+    T[u * ny + v] = inside ? -Math.sqrt(d) : Math.sqrt(d);
+  }
+  return (x, y) => {
+    const u = Math.max(1, Math.min(nx - 3.001, (x - x0) / h)), v = Math.max(1, Math.min(ny - 3.001, (y - y0) / h)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, a1 = 1 - a, b1 = 1 - b;
+    const w0 = a1 * a1 * a1, w1 = 3 * a * a * a - 6 * a * a + 4, w3 = a * a * a, w2 = 6 - w0 - w1 - w3, k0 = b1 * b1 * b1, k1 = 3 * b * b * b - 6 * b * b + 4, k3 = b * b * b, k2 = 6 - k0 - k1 - k3, row = (q: number): number => T[q + j - 1] * k0 + T[q + j] * k1 + T[q + j + 1] * k2 + T[q + j + 2] * k3;
+    return (row((i - 1) * ny) * w0 + row(i * ny) * w1 + row((i + 1) * ny) * w2 + row((i + 2) * ny) * w3) / 36;
   };
 }
 
 export const ARCH = 1.15;
 export class CarBody {
   readonly sdf: (x: number, y: number, z: number) => number;
+  /** Height of the shoulder line. */
+  readonly line: number;
   constructor(readonly s: CarSpec) {
+    this.line = s.belt - 0.12;
     const first = s.body[0], last = s.body[s.body.length - 1], hw = s.W / 2, curve = s.curve ?? 1;
     // the metal goes on below the sill and is cut off there, which leaves a clean edge
-    const lower = polySdf([[last[0] - 0.05, 0], [first[0] + 0.05, 0], ...s.body], s.round), green = polySdf(s.green, s.roundG);
+    const lower = outline([[last[0] - 0.05, 0], [first[0] + 0.05, 0], ...spline(s.body)], s.L, s.H), green = outline(spline(s.green), s.L, s.H);
     const plan = (x: number): number => {
       const a = Math.max(0, 1 - x / (s.L * 0.3)), b = Math.max(0, 1 - (s.L - x) / (s.L * 0.24));
       return hw - s.nose * a * a * (0.55 + 0.45 * a) - s.tail * b * b;
     };
-    const crease = s.belt - 0.15;
-    const flank = (y: number): number => { // shoulder leaning in, crease, light catcher below it, tuck-in at the rocker
-      const up = Math.max(0, y - crease), lo = Math.max(0, crease - y), k = Math.min(1, lo / 0.13), rock = Math.max(0, s.R + 0.08 - y);
-      return -0.2 * up - 0.4 * up * up - 0.02 * k * k * (3 - 2 * k) - 0.5 * rock * rock;
+    const line = this.line, wide = s.belt - 0.24;
+    const flank = (y: number): number => { // one long bow from the rocker to the belt with a single shoulder line on it
+      const q = y - wide, bow = q > 0 ? 0.8 * q * q : 0.2 * q * q, c = Math.abs(y - line);
+      return -bow - 0.009 * (1 - Math.exp(-c / 0.045));
     };
-    const arch = (x: number, y: number): number => { let d = 0; for (const xw of [s.xf, s.xr]) { const r = Math.hypot(x - xw, y - s.R) - s.R * ARCH - 0.02; d += Math.exp(-((r / 0.065) ** 2)); } return 0.013 * d; };
+    const arch = (x: number, y: number): number => { const fade = Math.max(0, Math.min(1, (line - y) / 0.16)); if (!fade) return 0; let d = 0; for (const xw of [s.xf, s.xr]) d += Math.exp(-((Math.max(0, Math.hypot(x - xw, y - s.R) - s.R * ARCH) / 0.12) ** 2)); return 0.016 * d * fade * fade * (3 - 2 * fade); };
     const tg = (s.gw[0] - s.gw[1]) / (s.gy[1] - s.gy[0]), cg = 1 / Math.hypot(1, tg);
     this.sdf = (x, y, z) => {
       const az = Math.abs(z), zz = Math.min(1.2, (az / hw) ** 2) * curve, f = 1 - 2 * Math.max(0, Math.min(1, x / s.L)), bow = f * f * f;
-      const dl = smax(lower(x - 0.085 * zz * bow, y + 0.03 * zz), az - plan(x) - flank(y) - arch(x, y), 0.07);
-      const gz = (az - (s.gw[0] - tg * (y - s.gy[0])) + 0.05 * Math.max(0, (Math.abs(x - s.L * 0.55) / s.L) * 2) ** 2) * cg;
+      const dl = smax(lower(x - 0.085 * zz * bow, y + 0.03 * zz), az - plan(x) - flank(y) - arch(x, y), 0.085);
+      const gz = (az - (s.gw[0] - (y > s.gy[0] ? tg : -0.9) * (y - s.gy[0])) + 0.05 * Math.max(0, (Math.abs(x - s.L * 0.55) / s.L) * 2) ** 2) * cg;
       const dg = smax(green(x - 0.13 * zz * Math.sign(f) * Math.min(1, Math.abs(f) * 2.5), y + 0.05 * zz), gz, 0.1);
       return smin(dl, dg, 0.028);
     };
@@ -88,11 +99,10 @@ export class CarBody {
   rear(z: number, y: number): P3 { return this.cast([this.s.L + 0.5, y, z], [-1, 0, 0]); }
   top(x: number, z: number): P3 { return this.cast([x, this.s.H + 0.5, z], [0, -1, 0]); }
 
-
   /** Half of the skin, z >= 0, as surface nets. `step` scales the grid. */
   private net(step: number): Tri[] {
     const S = this.s, f = this.sdf;
-    const X = lines([[-0.06, 0.06], [0.5, 0.055], [S.L - 0.55, 0.105], [S.L + 0.06, 0.055]], step), Y = lines([[0.09, 0.075], [S.belt - 0.25, 0.075], [S.belt + 0.1, 0.055], [S.H + 0.05, 0.07]], step);
+    const X = lines([[-0.06, 0.06], [0.5, 0.055], [S.L - 0.55, 0.105], [S.L + 0.06, 0.055]], step), q = 0.021, Y = lines([[0.09, 0.075], [this.line - q, 0.07], [this.line + q, 0.05], [S.belt + 0.1, 0.05], [S.H + 0.05, 0.062]], step); // the shoulder line runs through the middle of a row of cells
     const Z = [-0.06 * step, ...lines([[0.06 * step, 0.12], [S.W * 0.28, 0.12], [S.W / 2 + 0.06, 0.055]], step)];
     const nx = X.length, ny = Y.length, nz = Z.length, V = new Float64Array(nx * ny * nz), id = (i: number, j: number, k: number): number => (i * ny + j) * nz + k;
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) V[id(i, j, k)] = f(X[i], Y[j], Z[k]);
@@ -106,7 +116,7 @@ export class CarBody {
       }
       if (!n) continue;
       x /= n; y /= n; z = k ? z / n : 0;
-{ // down the slope onto the surface: the slope is taken once, the depth three times
+      { // down the slope onto the surface: the slope is taken once, the depth three times
         const e = 0.004, gx = (f(x + e, y, z) - f(x - e, y, z)) / (2 * e), gy = (f(x, y + e, z) - f(x, y - e, z)) / (2 * e), gz = k ? (f(x, y, z + e) - f(x, y, z - e)) / (2 * e) : 0, g2 = Math.max(0.3, gx * gx + gy * gy + gz * gz);
         for (let q = 0; q < 3; q++) { const h = f(x, y, z) / g2; x -= gx * h; y -= gy * h; z -= gz * h; }
       }
@@ -127,7 +137,7 @@ export class CarBody {
     return out;
   }
   /** The skin split into parts by name, both halves. Cuts are taken in order, what is left is `paint`; a cut into '' is thrown away. */
-  parts(step: number, cuts: Cut[]): Map<string, { P: number[]; N: number[]; I: number[] }> {
+  parts(step: number, cuts: Cut[]): Map<string, Part> {
     let rest = this.net(step); const L = this.s.L, bins = new Map<string, Tri[]>();
     for (const c of cuts) {
       const v = VIEWS[c.view], poly = ccw(c.poly), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), keep: Tri[] = []; let bin = bins.get(c.to); if (!bin) bins.set(c.to, (bin = []));
@@ -151,23 +161,24 @@ export class CarBody {
       rest = keep;
     }
     bins.set('paint', [...(bins.get('paint') ?? []), ...rest]); bins.delete('');
-    const res = new Map<string, { P: number[]; N: number[]; I: number[] }>();
+    const res = new Map<string, Part>(), maps = new Map(cuts.filter((c) => c.uv).map((c) => [c.to, c]));
     for (const [name, tris] of bins) {
-      const P: number[] = [], N: number[] = [], I: number[] = [], seen = new Map<string, number>();
-      for (const g of [1, -1]) for (const t of tris) for (const p of t) { const k = `${g}|${p.map((q, i) => Math.round(q * (i < 3 ? 2e4 : 500))).join()}`; let n = seen.get(k); if (n === undefined) { n = P.length / 3; seen.set(k, n); P.push(p[0], p[1], p[2] * g); N.push(p[3], p[4], p[5] * g); } I.push(n); }
-      if (I.length) res.set(name, { P, N, I: fixWinding(P, N, I) });
+      const P: number[] = [], N: number[] = [], I: number[] = [], UV: number[] = [], seen = new Map<string, number>(), m = maps.get(name), w = m?.uv;
+      for (const g of [1, -1]) for (const t of tris) for (const p of t) { const k = `${g}|${p.map((q, i) => Math.round(q * (i < 3 ? 2e4 : 500))).join()}`; let n = seen.get(k); if (n === undefined) { n = P.length / 3; seen.set(k, n); P.push(p[0], p[1], p[2] * g); N.push(p[3], p[4], p[5] * g); if (m && w) { const q = VIEWS[m.view].at(p, L), a = w[0] < 0 ? q[0] * g : q[0]; UV.push((a - w[0]) / (w[2] - w[0]), (q[1] - w[1]) / (w[3] - w[1])); } } I.push(n); }
+      if (I.length) res.set(name, { P, N, I: fixWinding(P, N, I), ...(w ? { UV } : {}) });
     }
     return res;
   }
 }
+export interface Part { P: number[]; N: number[]; I: number[]; UV?: number[] }
 /** Position and normal. */
 type Vert = [number, number, number, number, number, number];
 type Tri = [Vert, Vert, Vert];
 /** Convex region of the skin in one view: side (x, y), front and rear (z, y), top (x, z), lamp views run around the corner (z + distance from the end, y). */
-export interface Cut { view: 'side' | 'front' | 'rear' | 'top' | 'noseCorner' | 'tailCorner'; poly: P2[]; to: string }
+export interface Cut { view: 'side' | 'front' | 'rear' | 'top' | 'noseCorner' | 'tailCorner'; poly: P2[]; to: string; /** Area of the view that a drawing covers: left, bottom, right, top. From the middle outwards it is mirrored. */ uv?: [number, number, number, number] }
 const VIEWS: Record<Cut['view'], { at: (p: Vert, L: number) => P2; sees: (n: P3) => boolean }> = {
   side: { at: (p) => [p[0], p[1]], sees: (n) => n[2] > 0.75 }, front: { at: (p) => [p[2], p[1]], sees: (n) => n[0] < -0.4 }, rear: { at: (p) => [p[2], p[1]], sees: (n) => n[0] > 0.4 }, top: { at: (p) => [p[0], p[2]], sees: (n) => n[1] > 1.2 },
-  noseCorner: { at: (p) => [p[2] + 0.9 * p[0], p[1]], sees: (n) => n[0] < 1 && n[1] < 2.4 }, tailCorner: { at: (p, L) => [p[2] + 0.9 * (L - p[0]), p[1]], sees: (n) => n[0] > -1 && n[1] < 2.4 },
+  noseCorner: { at: (p) => [p[2] + 0.9 * p[0], p[1]], sees: (n) => n[0] < 1 && n[1] < 2.7 }, tailCorner: { at: (p, L) => [p[2] + 0.9 * (L - p[0]), p[1]], sees: (n) => n[0] > -1 && n[1] < 2.7 },
 };
 const EDGES: P2[] = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 const mix = (a: Vert, b: Vert, t: number): Vert => a.map((v, i) => v + (b[i] - v) * t) as Vert;
@@ -180,6 +191,24 @@ function lines(stops: P2[], k: number): number[] { const o = [stops[0][0]]; for 
 export function inflate(poly: P2[], d: number): P2[] {
   const p = ccw(poly), n = p.length;
   return p.map((v, i): P2 => { const a = p[(i + n - 1) % n], c = p[(i + 1) % n], l0 = Math.hypot(v[0] - a[0], v[1] - a[1]), l1 = Math.hypot(c[0] - v[0], c[1] - v[1]), nx = (v[1] - a[1]) / l0 + (c[1] - v[1]) / l1, ny = -(v[0] - a[0]) / l0 - (c[0] - v[0]) / l1, k = (2 / Math.max(0.5, nx * nx + ny * ny)) * d; return [v[0] + nx * k, v[1] + ny * k]; });
+}
+/** Polyline with its corners rounded off. */
+export function bend(p: P2[], r: number, n = 3): P2[] {
+  const o: P2[] = [p[0]];
+  for (let i = 1; i + 1 < p.length; i++) {
+    const v = p[i], a = p[i - 1], c = p[i + 1], la = Math.hypot(a[0] - v[0], a[1] - v[1]), lc = Math.hypot(c[0] - v[0], c[1] - v[1]), ka = Math.min(r / la, 0.45), kc = Math.min(r / lc, 0.45);
+    for (let j = 0; j <= n; j++) { const t = j / n, u = 1 - t, f = (k: 0 | 1): number => (v[k] + (a[k] - v[k]) * ka) * u * u + 2 * v[k] * u * t + (v[k] + (c[k] - v[k]) * kc) * t * t; o.push([f(0), f(1)]); }
+  }
+  o.push(p[p.length - 1]); return o;
+}
+/** Convex outline with rounded corners. */
+export function soft(poly: P2[], r: number, n = 3): P2[] {
+  const p = ccw(poly), o: P2[] = [];
+  p.forEach((v, i) => {
+    const a = p[(i + p.length - 1) % p.length], c = p[(i + 1) % p.length], la = Math.hypot(a[0] - v[0], a[1] - v[1]), lc = Math.hypot(c[0] - v[0], c[1] - v[1]), ka = Math.min(r / la, 0.45), kc = Math.min(r / lc, 0.45), A: P2 = [v[0] + (a[0] - v[0]) * ka, v[1] + (a[1] - v[1]) * ka], C: P2 = [v[0] + (c[0] - v[0]) * kc, v[1] + (c[1] - v[1]) * kc];
+    for (let j = 0; j <= n; j++) { const t = j / n, u = 1 - t; o.push([A[0] * u * u + 2 * v[0] * u * t + C[0] * t * t, A[1] * u * u + 2 * v[1] * u * t + C[1] * t * t]); }
+  });
+  return o;
 }
 export function hull(pts: P2[]): P2[] {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (q: P2[]): P2[] => { const h: P2[] = []; for (const v of q) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (v[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (v[0] - h[h.length - 2][0]) <= 1e-9) h.pop(); h.push(v); } return h.slice(0, -1); };

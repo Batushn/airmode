@@ -9,14 +9,15 @@ const VERSION = 1;
 // Rate distortion lambdas (higher is smaller): the highest ones without a visible difference at 1:1.
 // ETC1S albedo has a quarter of the size of UASTC. On busy surfaces (grass, gravel, leaves) it is just as close to the original, on calm
 // ones (concrete, plaster) it leaves blotches of colour. `auto` measures both. The 2k grounds are all busy.
+// Normal maps always need UASTC: ETC1S turns every crack into 4x4 blocks in raking light. They cost most of the transfer, so none is larger
+// than 1k (2-4 mm per texel on the grounds). Layers of a texture array share the smallest size anyway.
 const PROFILE = {
+  512: { albedo: { auto: 2.5, rdo: 2 }, normal: { rdo: 2 }, arm: { rdo: 4 }, normalRes: 512, armRes: 256 },
   1024: { albedo: { auto: 2.5, rdo: 4 }, normal: { rdo: 4 }, arm: { rdo: 6 }, armRes: 512 },
-  2048: { albedo: { etc1s: 255 }, normal: { rdo: 2 }, arm: { rdo: 4 }, armRes: 1024 },
+  2048: { albedo: { etc1s: 255 }, normal: { rdo: 3 }, arm: { rdo: 6 }, normalRes: 1024, armRes: 512 },
 };
-/** Aerial photographs keep 2k normals, with a stronger lambda because of their size. */
-const NORMAL_2K = { rdo: 5 };
-/** Normal maps cost most of the transfer. 1k is 2-3 mm per texel on surfaces of up to 4 m, only aerial photographs get 2k. */
-const normalRes = (res, size_m) => (res === 2048 && size_m < 4 ? 1024 : res);
+/** Fabrics and leather repeat every 10-40 cm: 512 texels are still finer than a millimetre. */
+const FINE_M = 0.5;
 
 export const textureJobs = () => Object.entries(TEXTURES).flatMap(([group, ids]) => ids.map((id) => ({ id, group, res: group.endsWith('2k') ? 2048 : 1024 })));
 
@@ -34,11 +35,11 @@ async function psnr(file, original) {
   });
 }
 
-async function build({ id, group, res }, key) {
+async function build({ id, group }, res, key) {
   const [info, files] = await Promise.all([api('info', id), api('files', id)]);
   const [w, h] = info.dimensions;
   const size_m = Math.sqrt(w * h) / 1000;
-  const profile = PROFILE[res], norRes = normalRes(res, size_m);
+  const profile = PROFILE[res], norRes = profile.normalRes ?? res;
   const label = res === 2048 ? '2k' : '1k';
   const map = (name) => { const e = files[name]?.[label]?.jpg; if (!e) throw new Error(`${id}: no ${name} map`); return download(e, `textures/${id}/${name}_${label}.jpg`); };
   const [fDiff, fNor, fArm, fDisp] = await Promise.all(['Diffuse', 'nor_gl', 'arm', 'Displacement'].map(map));
@@ -91,7 +92,7 @@ async function build({ id, group, res }, key) {
   }
   normal = null;
 
-  // Occlusion, roughness and metalness at half resolution of the albedo. Roughness grows by the slope variance hidden inside a texel (Toksvig), which
+  // Occlusion, roughness and metalness, coarser than the albedo. Roughness grows by the slope variance hidden inside a texel (Toksvig), which
   // keeps distant surfaces from sparkling and glossing over.
   const half = profile.armRes;
   const armPx = await readPixels(fArm, half, 3, { flip: true });
@@ -102,7 +103,7 @@ async function build({ id, group, res }, key) {
     rough += r / (half * half);
     arm[i * 3] = armPx[i * 3] / 255; arm[i * 3 + 1] = r ** 4; arm[i * 3 + 2] = armPx[i * 3 + 2] / 255;
   }
-  slopes = halve(slopes, res, res, 3, { box: true });
+  for (let s = res; s > half; s >>= 1) slopes = halve(slopes, s, s, 3, { box: true });
   const armLevels = [];
   for (let s = half; ; s >>= 1) {
     const o = new Float32Array(s * s * 3);
@@ -128,7 +129,7 @@ async function build({ id, group, res }, key) {
   }
   const sizes = [
     albedoSize,
-    await encodeBasis(normalLevels, { channels: 3, srgb: false, ...(norRes === 2048 ? NORMAL_2K : profile.normal), out: join(OUT, paths.normal) }),
+    await encodeBasis(normalLevels, { channels: 3, srgb: false, ...profile.normal, out: join(OUT, paths.normal) }),
     await encodeBasis(armLevels, { channels: 3, srgb: false, ...profile.arm, out: join(OUT, paths.arm) }),
   ];
   const round = (v, d = 4) => Number(v.toFixed(d));
@@ -145,12 +146,13 @@ export async function buildTextures(only, { force, jobs = 1 } = {}) {
   const list = textureJobs().filter((j) => !only || only.has(j.id));
   let done = 0;
   await pool(list, jobs, async (job) => {
-    const key = hashOf([VERSION, PROFILE[job.res], job.res, job.res === 2048 && NORMAL_2K]);
+    const [w, h] = (await api('info', job.id)).dimensions, res = Math.sqrt(w * h) < FINE_M * 1000 ? 512 : job.res;
+    const key = hashOf([VERSION, PROFILE[res], res, false]);
     if (!force && readState('textures', job.id, key)) { done++; return; }
     const t = Date.now();
     try {
-      const { s, kind } = await build(job, key);
-      console.log(`[${++done}/${list.length}] ${job.id} ${job.res}: albedo ${s[0] >> 10} ${kind} + normal ${s[1] >> 10} + arm ${s[2] >> 10} = ${(s.reduce((a, b) => a + b) / 1048576).toFixed(2)} MB, ${((Date.now() - t) / 1000).toFixed(0)} s`);
+      const { s, kind } = await build(job, res, key);
+      console.log(`[${++done}/${list.length}] ${job.id} ${res}: albedo ${s[0] >> 10} ${kind} + normal ${s[1] >> 10} + arm ${s[2] >> 10} = ${(s.reduce((a, b) => a + b) / 1048576).toFixed(2)} MB, ${((Date.now() - t) / 1000).toFixed(0)} s`);
     } catch (e) { console.error(`${job.id}: ${e.message}`); process.exitCode = 1; }
   });
 }

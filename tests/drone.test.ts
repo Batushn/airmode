@@ -37,7 +37,8 @@ describe('parts', () => {
       const kt = 60 / (2 * Math.PI * m.kv), km = kt / Math.sqrt(m.r_ohm);
       // Motor constant grows with the copper: about 3e-4 for a 0802, 4e-2 for a 3115.
       expect(km, m.id).toBeGreaterThan(1e-4); expect(km, m.id).toBeLessThan(0.08);
-      expect(m.i0_a, m.id).toBeLessThan(m.i_max_a * 0.12);
+      // Friction and iron losses weigh more the smaller the motor is: a 0702 idles at a fifth of its rating.
+      expect(m.i0_a, m.id).toBeLessThan(m.i_max_a * (m.mass_g < 4 ? 0.22 : 0.12));
       // Full pack at no load stays below what bearings and ESC firmware take.
       expect(m.kv * m.cells[1] * 4.2, m.id).toBeLessThan(130_000);
     }

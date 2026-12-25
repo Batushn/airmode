@@ -755,7 +755,7 @@ impl<T> Default for Pieces<T> {
 }
 impl<T> Pieces<T> {
     fn push(&mut self, x: T) {
-        if self.len % PIECE == 0 {
+        if self.len.is_multiple_of(PIECE) {
             self.list.push(Vec::with_capacity(PIECE));
         }
         if let Some(last) = self.list.last_mut() {

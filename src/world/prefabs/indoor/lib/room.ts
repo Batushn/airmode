@@ -6,6 +6,8 @@ import type { SurfaceMaterial } from '../../../../sim/gen';
 import { arcPts, num, str, type Build, type P2, type P3, type Surf } from '../../urban/lib/build';
 import { pNum, pSel } from '../../urban/lib/def';
 import { wall, type Hole } from '../../urban/lib/facade';
+import { stone } from '../../urban/lib/stone';
+import { ceramic } from './ceramic';
 import { painted } from './paint';
 
 export type Side = 'n' | 'e' | 's' | 'w';
@@ -100,7 +102,7 @@ function windowIn(b: Build, q: Hole, F: Surf, t: number, o: RoomOpt): void {
   if (o.radiators && !french && q.y > 0.55) radiator(b, [q.x, 0, 0.02], Math.min(1.4, q.w * 0.85), Math.min(0.6, q.y - 0.2));
 }
 export function curtain(b: Build, s: Surf, x: number, w: number, y0: number, y1: number, z: number): void {
-  const n = Math.round(w / 0.075), k = b.rng() * 9; b.grid(s, n * 6, 6, (u, v) => { const a = u * n * Math.PI * 2, open = 1 + 0.12 * (1 - v) * Math.sin(k + u * 5), amp = 0.026 + 0.014 * (1 - v); return [x + (u - 0.5) * w * open + 0.012 * Math.sin(a * 2 + k) * (1 - v), y0 + (y1 - y0) * v, z + amp * Math.sin(a + 0.5 * Math.sin(v * 3 + k)) * (0.75 + 0.25 * Math.sin(u * 17 + k))]; }, { double: true, uv: (u, v) => [u * w * 2, v * (y1 - y0)] });
+  const n = Math.round(w / 0.075), k = b.rng() * 9; b.grid(s, n * 6, 6, (u, v) => { const a = u * n * Math.PI * 2, open = 1 + 0.12 * (1 - v) * Math.sin(k + u * 5), amp = 0.026 + 0.014 * (1 - v); return [x + (u - 0.5) * w * open + 0.012 * Math.sin(a * 2 + k) * (1 - v), y0 + (y1 - y0) * v, z + amp * Math.sin(a + 0.5 * Math.sin(v * 3 + k)) * (0.75 + 0.25 * Math.sin(u * 17 + k))]; }, { double: true, lean: [0, 0, 0.9], uv: (u, v) => [u * w * 2, v * (y1 - y0)] });
   b.cbox('fabric', [w, y1 - y0, 0.07], [x, (y0 + y1) / 2, z]);
 }
 export function radiator(b: Build, pos: P3, w: number, h: number): void {
@@ -203,14 +205,15 @@ export function shellOf(p: PrefabParams): Pick<RoomOpt, 'w' | 'd' | 'h' | 'walls
 export const PAINT: Record<string, { en: string; tr: string; c: string }> = { white: { en: 'White', tr: 'Beyaz', c: '#f2efe8' }, sand: { en: 'Sand', tr: 'Kum', c: '#d8c7a8' }, sage: { en: 'Sage', tr: 'Adaçayı', c: '#a9b39a' }, clay: { en: 'Clay', tr: 'Kil', c: '#c08a6c' }, blue: { en: 'Dusty blue', tr: 'Puslu mavi', c: '#8fa3b4' }, ink: { en: 'Ink', tr: 'Mürekkep', c: '#33404d' }, plum: { en: 'Plum', tr: 'Mürdüm', c: '#6a4a5a' } };
 export const paintOf = (b: Build, k: string): Surf => painted(b, (PAINT[k] ?? PAINT.white!).c);
 export const pPaint = (key: string, label: [string, string], d: string): ParamSpec => pSel(key, label, d, Object.fromEntries(Object.entries(PAINT).map(([k, v]) => [k, [v.en, v.tr]])));
-const FLOORS: Record<string, [string, string]> = { parquet: ['Herringbone parquet', 'Balıksırtı parke'], laminate: ['Boards', 'Laminat'], tiles: ['Tiles', 'Karo'], terrazzo: ['Terrazzo', 'Terrazzo'], marble: ['Marble', 'Mermer'], carpet: ['Carpet', 'Halıfleks'], concrete: ['Concrete', 'Beton'], rubber: ['Rubber', 'Kauçuk'] };
+const FLOORS: Record<string, [string, string]> = { parquet: ['Herringbone parquet', 'Balıksırtı parke'], laminate: ['Boards', 'Laminat'], tiles: ['Tiles', 'Karo'], terrazzo: ['Terrazzo', 'Terrazzo'], marble: ['Marble mosaic', 'Mermer mozaik'], slate: ['Dark slabs', 'Koyu plaka'], carpet: ['Carpet', 'Halıfleks'], concrete: ['Concrete', 'Beton'], rubber: ['Rubber', 'Kauçuk'] };
 export const pFloor = (d: string): ParamSpec => pSel('floor', ['Floor', 'Zemin'], d, FLOORS);
 export function floorOf(b: Build, k: string): { floor: Surf; floorC: SurfaceMaterial } {
   switch (k) {
     case 'laminate': return { floor: b.tuv('laminate_floor_02'), floorC: 'wood' };
     case 'tiles': return { floor: b.tuv('interior_tiles'), floorC: 'concrete' };
-    case 'terrazzo': return { floor: b.tuv('terrazzo_tiles'), floorC: 'concrete' };
+    case 'terrazzo': return { floor: stone(b, '#cfc9bd', 'floor'), floorC: 'concrete' };
     case 'marble': return { floor: b.tuv('marble_tiles'), floorC: 'concrete' };
+    case 'slate': return { floor: ceramic(b, '#54585b', 'slab'), floorC: 'concrete' };
     case 'carpet': return { floor: b.tuv('dirty_carpet', { tint: '#8d929a' }), floorC: 'fabric' };
     case 'concrete': return { floor: b.tex('concrete_floor_worn_001'), floorC: 'concrete' };
     case 'rubber': return { floor: b.tuv('rubber_tiles'), floorC: 'rubber' };

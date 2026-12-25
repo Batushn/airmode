@@ -60,7 +60,7 @@ const birchLeaves = broad(3, 1, 1024, {
 
 export const SPECIES: Record<string, Species> = {
   pine: {
-    id: 'pine', name: { en: 'Scots pine', tr: 'Sarıçam' }, habit: 'pine', bark: { texture: 'pine_bark' }, barkFar: [0.15, 0.085, 0.05], height: [16, 8, 26], variants: 4, seasons: false, snow: true, repeat: 0.9, sway: 0.0016, flare: 0.35,
+    id: 'pine', name: { en: 'Scots pine', tr: 'Sarıçam' }, habit: 'pine', bark: { texture: 'pine_bark' }, barkFar: [0.145, 0.097, 0.06], height: [16, 8, 26], variants: 4, seasons: false, snow: true, repeat: 0.9, sway: 0.0016, flare: 0.35,
     leaf: { through: [0.5, 0.62, 0.22], round: 0.62, roughness: 0.62, self: 0.5, area: 0.3, droop: 0.04, segments: 1 }, mid: 0.42, tile: [128, 256],
     twig: () => () => {
       const sheet = new TwigSheet('leaf', 2, 2);
@@ -112,7 +112,7 @@ export const SPECIES: Record<string, Species> = {
   },
   willow: {
     id: 'willow', name: { en: 'Willow', tr: 'Söğüt' }, habit: 'willow', bark: { texture: 'bark_willow' }, barkFar: [0.13, 0.105, 0.075], height: [10, 6, 16], variants: 3, seasons: true, snow: false, repeat: 1, sway: 0.0024, flare: 0.5,
-    leaf: { through: [1.1, 1.15, 0.5], round: 0.5, roughness: 0.5, self: 0.4, area: 0.3, droop: 0.05, segments: 2 }, mid: 0.5, tile: [160, 160],
+    leaf: { through: [0.72, 0.86, 0.32], round: 0.5, roughness: 0.5, self: 0.4, area: 0.3, droop: 0.05, segments: 2 }, mid: 0.5, tile: [160, 160],
     twig: broad(41, 0.7, 1024, {
       leaf: 0.155, density: 26, spread: 32, sides: 5, stem: [0.22, 0.2, 0.08], depth: 0.4, bare: [0.7, 0.62, 0.42],
       summer: [{ sprite: 'lance_a', weight: 2, tint: green(0.5, 0.58, 0.38) }, { sprite: 'lance_b', weight: 3, tint: green(0.46, 0.55, 0.34) }, { sprite: 'grey_a', weight: 1, tint: green(0.42, 0.52, 0.34) }],
@@ -158,11 +158,11 @@ export const SPECIES: Record<string, Species> = {
     }),
   },
   dead: {
-    id: 'dead', name: { en: 'Dead tree', tr: 'Kurumuş ağaç' }, habit: 'dead', bark: { texture: 'bark_willow', tint: '#d6d0c8' }, barkFar: [0.2, 0.175, 0.145], height: [9, 4, 16], variants: 3, seasons: false, snow: true, repeat: 1, sway: 0.0006, flare: 0.5,
+    id: 'dead', name: { en: 'Dead tree', tr: 'Kurumuş ağaç' }, habit: 'dead', bark: { texture: 'bark_willow', tint: '#d6d0c8' }, barkFar: [0.13, 0.108, 0.085], height: [9, 4, 16], variants: 3, seasons: false, snow: true, repeat: 1, sway: 0.0006, flare: 0.5,
     leaf: { through: [0, 0, 0], round: 0.3, roughness: 0.9, self: 0.1, area: 0.08, droop: 0, segments: 1 }, mid: 0.6, tile: [160, 160], twig: () => deadTwigs,
   },
   snag: {
-    id: 'snag', name: { en: 'Dead conifer', tr: 'Kurumuş çam' }, habit: 'snag', bark: { texture: 'pine_bark', tint: '#b9b2aa' }, barkFar: [0.17, 0.15, 0.13], height: [13, 5, 22], variants: 3, seasons: false, snow: true, repeat: 0.9, sway: 0.0005, flare: 0.3,
+    id: 'snag', name: { en: 'Dead conifer', tr: 'Kurumuş çam' }, habit: 'snag', bark: { texture: 'pine_bark', tint: '#b9b2aa' }, barkFar: [0.135, 0.115, 0.095], height: [13, 5, 22], variants: 3, seasons: false, snow: true, repeat: 0.9, sway: 0.0005, flare: 0.3,
     leaf: { through: [0, 0, 0], round: 0.3, roughness: 0.9, self: 0.1, area: 0.08, droop: 0, segments: 1 }, mid: 0.6, tile: [96, 256], twig: () => deadTwigs,
   },
   bush: {

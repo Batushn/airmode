@@ -17,7 +17,7 @@ function road(k: Kit, x0: number, x1: number, y: number, w: number, o: { lanes?:
   if (o.joint) k.detail(140, () => { k.steel('#3d3f40', 0.5); for (let x = x0 + o.joint!; x < x1 - 1; x += o.joint!) k.box(x, y + 0.004, 0, 0.3, 0.012, w); });
 }
 function lampPost(k: Kit, x: number, y: number, z: number, h: number, on: boolean, side: number, light: boolean): void {
-  k.at(x, y, z, () => { k.hit('metal', () => { k.metal('#7f8688', 0.1).cyl([0, 0, 0], [0, h, 0], 0.09, 0.055, 8); k.tube([[0, h - 0.1, 0], [0, h + 0.25, -side * 0.5], [0, h + 0.35, -side * 1.6]], 0.04, 6); }); k.hit(null, () => { k.steel('#4e5558', 0.1).box(0, h + 0.36, -side * 1.95, 0.24, 0.1, 0.8, { bevel: 0.03 }); if (on) k.use(k.s.lamp(SODIUM, 8)); else k.metal('#cfd3d3', 0); k.box(0, h + 0.305, -side * 2, 0.17, 0.015, 0.55); }); if (on && light) k.light({ type: 'spot', pos: [0, h + 0.25, -side * 2], dir: [0, -1, 0], color: SODIUM, intensity: 5, range: h * 2.6, angle: 72, bake: true }); });
+  k.at(x, y, z, () => { k.hit('metal', () => { k.metal('#7f8688', 0.1).cyl([0, 0, 0], [0, h, 0], 0.09, 0.055, 8); k.tube([[0, h - 0.1, 0], [0, h + 0.25, -side * 0.5], [0, h + 0.35, -side * 1.6]], 0.04, 6); }); k.hit(null, () => { k.steel('#4e5558', 0.1).box(0, h + 0.36, -side * 1.95, 0.24, 0.1, 0.8, { bevel: 0.03 }); if (on) k.use(k.s.lamp(SODIUM, 8)); else k.metal('#cfd3d3', 0); k.box(0, h + 0.305, -side * 2, 0.17, 0.015, 0.55); }); if (on && light) k.light({ type: 'spot', pos: [0, h + 0.25, -side * 2], dir: [0, -1, 0], color: SODIUM, intensity: 16, range: h * 3, angle: 110, bake: true }); });
 }
 
 const suspension = prefab({

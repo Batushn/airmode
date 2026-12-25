@@ -44,6 +44,8 @@ export class Kit {
   readonly rnd: () => number;
   /** While set, shapes also write collision geometry with this material. */
   solid: SurfaceMaterial | null = null;
+  /** Loose material: no splash zone and no soot on scanned surfaces. */
+  clean = false;
   /** Distance range of what is written from now on. */
   range: [number, number] | undefined;
   shadow = true;
@@ -167,7 +169,7 @@ export class Kit {
     let b = this.bufs.get(key);
     if (!b) { b = { pos: [], nor: [], uv: [], col: [], idx: [], dirt: this.scan ? [] : null, n: 0, mat: this.mat, range: r ? [r[0], r[1]] : undefined, shadow: this.shadow, node: this.node }; this.bufs.set(key, b); }
     this.b = b;
-    if (b.dirt) this.dirt = this.rnd() * 0.24;
+    if (b.dirt) this.dirt = this.clean ? -1 : this.rnd() * 0.24;
     if (jitter) { this.uo = this.rnd() * 7.3; this.vo = this.rnd() * 7.3; } else { this.uo = 0; this.vo = 0; }
   }
   private v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, shade = 1): number {
@@ -271,8 +273,8 @@ export class Kit {
   beam(a: P3, b: P3, w: number, d = w, o: BoxOpts & { up?: P3; caps?: boolean } = {}): this {
     return this.along(a, b, (len) => { this.box(0, len / 2, 0, w, len, d, o.caps === false ? { ...o, skip: '+y-y' } : o); }, o.up);
   }
-  /** Prism with a closed 2D profile (counter clockwise, x across, y towards `up`), swept from a to b. Flat shaded. */
-  profile(a: P3, b: P3, pts: P2[], up?: P3, caps = true): this {
+  /** Prism with a closed 2D profile (counter clockwise, x across, y towards `up`), swept from a to b. Flat shaded. `hull` collides as its box. */
+  profile(a: P3, b: P3, pts: P2[], up?: P3, caps = true, hull = false): this {
     return this.along(a, b, (len) => {
       this.begin(true);
       const n = pts.length;
@@ -294,26 +296,31 @@ export class Kit {
           for (let i = 0; i < tri.length; i += 3) if (ny < 0) this.t(base[tri[i]], base[tri[i + 1]], base[tri[i + 2]]); else this.t(base[tri[i]], base[tri[i + 2]], base[tri[i + 1]]);
         }
       }
-      if (this.solid) {
+      if (this.solid && hull) {
         const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
         this.cbox((x0 + x1) / 2, len / 2, (y0 + y1) / 2, x1 - x0, len, y1 - y0);
+      } else if (this.solid) {
+        const tri: number[] = [], ends = triangulate(pts, []);
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri.push(i + n, j + n, j, i + n, j, i); }
+        for (let i = 0; i < ends.length; i += 3) tri.push(ends[i], ends[i + 1], ends[i + 2], ends[i] + n, ends[i + 2] + n, ends[i + 1] + n);
+        this.collide([0, len].flatMap((y) => pts.map((p): P3 => [p[0], y, p[1]])), tri);
       }
     }, up);
   }
   /** Rolled I section, h is the height towards `up` (default world up). */
   ibeam(a: P3, b: P3, h: number, w = h * 0.5, up?: P3, t = Math.max(0.012, h * 0.045)): this {
     const x = w / 2, y = h / 2, tw = t * 0.7 / 2 + 0.002;
-    return this.profile(a, b, [[-x, -y], [x, -y], [x, -y + t], [tw, -y + t], [tw, y - t], [x, y - t], [x, y], [-x, y], [-x, y - t], [-tw, y - t], [-tw, -y + t], [-x, -y + t]], up);
+    return this.profile(a, b, [[-x, -y], [x, -y], [x, -y + t], [tw, -y + t], [tw, y - t], [x, y - t], [x, y], [-x, y], [-x, y - t], [-tw, y - t], [-tw, -y + t], [-x, -y + t]], up, true, true);
   }
   /** Cold formed or rolled channel, open towards +x. */
   channel(a: P3, b: P3, h: number, w = h * 0.4, up?: P3, t = 0.01): this {
     const y = h / 2;
-    return this.profile(a, b, [[0, -y], [w, -y], [w, -y + t], [t, -y + t], [t, y - t], [w, y - t], [w, y], [0, y]], up);
+    return this.profile(a, b, [[0, -y], [w, -y], [w, -y + t], [t, -y + t], [t, y - t], [w, y - t], [w, y], [0, y]], up, true, true);
   }
   /** Equal angle section. */
   angle(a: P3, b: P3, s: number, up?: P3, t = Math.max(0.006, s * 0.1)): this {
-    return this.profile(a, b, [[0, 0], [s, 0], [s, t], [t, t], [t, s], [0, s]], up, false);
+    return this.profile(a, b, [[0, 0], [s, 0], [s, t], [t, t], [t, s], [0, s]], up, false, true);
   }
   /** Cone frustum or cylinder from a to b. */
   cyl(a: P3, b: P3, r0: number, r1 = r0, seg = 12, o: CylOpts = {}): this {
@@ -575,7 +582,7 @@ export class Kit {
 
   // ── models, lights, openings
   /** Model of the manifest. Missing models are skipped so a prefab never fails because of its dressing. */
-  model(id: ModelId, x: number, y: number, z: number, yaw = 0, scale = 1, o: { pitch?: number; roll?: number; collide?: 'box' | 'mesh' | false; material?: SurfaceMaterial; far?: number; ground?: boolean } = {}): boolean {
+  model(id: ModelId, x: number, y: number, z: number, yaw = 0, scale = 1, o: { pitch?: number; roll?: number; /** 'cyl' for barrels and other upright round things. */ collide?: 'box' | 'cyl' | false; material?: SurfaceMaterial; far?: number; ground?: boolean } = {}): boolean {
     let m: ReturnType<PrefabContext['model']>;
     try { m = this.ctx.model(id); } catch { return false; }
     if (!m.lods.length) return false;
@@ -590,7 +597,8 @@ export class Kit {
       this.extraBounds.union(box);
       if (o.collide !== false) {
         const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
-        this.cbox(c.x, c.y, c.z, s.x, s.y, s.z, o.material ?? 'metal');
+        if (o.collide === 'cyl') this.ccyl([c.x, b.min.y, c.z], [c.x, b.max.y, c.z], (s.x + s.z) / 4, undefined, 10, o.material ?? 'metal');
+        else this.cbox(c.x, c.y, c.z, s.x, s.y, s.z, o.material ?? 'metal');
       }
     }, yaw, o.pitch ?? 0, o.roll ?? 0, scale);
     return true;
@@ -653,7 +661,7 @@ function grime(pos: number[], nor: number[], base: number[]): Uint8Array {
   for (let i = 0; i < base.length; i++) {
     const y = pos[i * 3 + 1], ny = nor[i * 3 + 1];
     const foot = ny < 0.5 ? 0.42 * Math.exp(-Math.max(0, y) / 0.8) : 0;
-    out[i * 4] = clamp(base[i] + foot + (ny < -0.6 ? 0.16 : 0), 0, 0.8) * 255;
+    out[i * 4] = base[i] < 0 ? 0 : clamp(base[i] + foot + (ny < -0.6 ? 0.16 : 0), 0, 0.8) * 255;
     out[i * 4 + 2] = 128;
   }
   return out;
@@ -695,7 +703,6 @@ export function archRect(x0: number, y0: number, x1: number, y1: number, rise: n
   for (let i = 0; i <= seg; i++) { const t = lerp(a, -a, i / seg); p.push([cx + Math.sin(t) * R, cy + Math.cos(t) * R]); }
   return p;
 }
-export function circle(cx: number, cy: number, r: number, seg: number): P2[] { return Array.from({ length: seg }, (_, i): P2 => [cx + Math.cos((i / seg) * Math.PI * 2) * r, cy + Math.sin((i / seg) * Math.PI * 2) * r]); }
 /** Points of a polyline with rounded corners, for pipe elbows and handrails. */
 export function rounded(pts: P3[], r: number, seg = 4): P3[] {
   const out: P3[] = [pts[0]];

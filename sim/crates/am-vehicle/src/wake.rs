@@ -34,8 +34,8 @@ const PERIOD: f64 = 0.008;
 /// The merged jet halves its speed after this many rotor radii.
 const DECAY: f32 = 16.0;
 const SPREAD: f32 = 0.13;
-/// Turbulence intensity of the decaying jet relative to its speed.
-const INTENSITY: f32 = 1.0;
+/// RMS turbulence of the decaying jet relative to its speed: a free jet has 0.25 on its axis and more towards its edge, tip vortices add to it.
+const INTENSITY: f32 = 0.4;
 /// Share of the turbulence of a wake on the ground that is felt above it.
 const LANDED: f32 = 0.12;
 

@@ -180,7 +180,7 @@ function wash(tape: Tape, times: number[]): WashResult {
     for (const x of g) { const f = smooth(x, 7); for (let i = 30; i < WASH_MS; i++) { s += f[i] ** 2; n++; } }
   }
   const rms = Math.sqrt(s / Math.max(1, n));
-  return { gyro: first!, throttle: tape.cut(LOG.throttle, times[0], WASH_MS), rms, score: Math.round(100 / (1 + (rms / 34) ** 1.4)) };
+  return { gyro: first!, throttle: tape.cut(LOG.throttle, times[0], WASH_MS), rms, score: Math.round(100 / (1 + (rms / 26) ** 1.4)) };
 }
 
 const N = 1024;

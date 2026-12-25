@@ -101,10 +101,12 @@ class FpvCamera {
 // ───────────────────────────── Chase
 
 class ChaseCamera {
-  distance = 2.6;
+  distance = 1.65;
   private readonly dir = new Vector3(0, 0, -1);
   private readonly at = new Vector3();
   private readonly look = new Vector3();
+  private readonly last = new Vector3();
+  private readonly moved = new Vector3();
   private readonly track = new Tracker();
   private way = 1;
   private fresh = true;
@@ -112,6 +114,9 @@ class ChaseCamera {
   reset(): void { this.fresh = true; this.track.reset(); }
 
   update(dt: number, s: Subject, pos: Vector3, quat: Quaternion): void {
+    // The way the drone really went, right also in slow motion and in a replay at another speed
+    if (this.fresh) this.moved.set(0, 0, 0); else this.moved.copy(s.pos).sub(this.last);
+    this.last.copy(s.pos);
     // Direction of travel when there is one, else the nose. Both only as a heading, and only while they are clearly horizontal:
     // in a loop or a vertical dive the camera keeps its side instead of swinging round.
     a.copy(s.vel).setY(0);
@@ -136,7 +141,7 @@ class ChaseCamera {
     const size = Math.max(0.12, s.radius);
     const reach = this.distance * (size / 0.15) ** 0.7;
     // Falls back a little when the drone gets fast, sits above it, and leads the view.
-    const dist = reach * (1 + 0.35 * smoothstep(5, 35, s.vel.length()));
+    const dist = reach * (1 + 0.45 * smoothstep(5, 35, s.vel.length()));
     b.copy(s.pos).addScaledVector(this.dir, -dist);
     b.y += reach * 0.36;
     const way = openWay(this.cast, s.pos, b, 0.18);
@@ -145,14 +150,14 @@ class ChaseCamera {
     if (this.fresh) this.at.copy(a);
     else {
       // Follow the motion of the drone and close the remaining distance softly.
-      this.at.addScaledVector(s.vel, dt);
+      this.at.add(this.moved);
       this.at.lerp(a, ease(dt, 0.11));
       if (this.way < 0.98) this.at.lerp(a, ease(dt, 0.03));
     }
     pos.copy(this.at);
     c.copy(s.pos).addScaledVector(s.vel, 0.05);
     c.y += reach * 0.1;
-    if (this.fresh) this.look.copy(c); else { this.look.addScaledVector(s.vel, dt); this.look.lerp(c, ease(dt, 0.08)); }
+    if (this.fresh) this.look.copy(c); else { this.look.add(this.moved); this.look.lerp(c, ease(dt, 0.08)); }
     quat.copy(this.track.aim(a.copy(this.look).sub(pos), dt, 0, 0.12));
     this.fresh = false;
   }
@@ -399,7 +404,7 @@ export class CameraRig {
         lens.fovDeg = this.fpvLens.fovDeg;
         lens.fisheye = this.fpvLens.fisheye;
         break;
-      case 'chase': this.chase.update(dt, s, pos, quat); vertical = 62; break;
+      case 'chase': this.chase.update(dt, s, pos, quat); vertical = 56; break;
       case 'los': this.los.update(dt, s, pos, quat); vertical = this.los.fov; break;
       case 'orbit': this.orbit.update(dt, s, pos, quat); vertical = 50; break;
       case 'free': this.free.update(dt, pos, quat, input); vertical = this.free.fov; break;

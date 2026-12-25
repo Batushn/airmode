@@ -29,6 +29,11 @@ export function contour(x0: number, z0: number, h: number, size = TILE, field: (
   }
   const out: Raw = { p: [], idx: [], lock: [] };
   if (!any) return out;
+  // The field jumps at flat tops and ledges: wherever two blocks disagree the surface runs between them, whatever the distance says
+  for (let c = 0; c < nb; c++) for (let a = 0; a < nb; a++) for (let b = 0; b < mb; b++) {
+    const q = (c * nb + a) * mb + b, s = sign[q]!; if (s === 9) continue;
+    for (const r of [b + 1 < mb ? q + 1 : -1, a + 1 < nb ? q + mb : -1, c + 1 < nb ? q + nb * mb : -1]) if (r >= 0 && sign[r] !== 9 && sign[r]! > 0 !== s > 0) need[q] = need[r] = 1;
+  }
   for (let c = 0; c < nb; c++) for (let a = 0; a < nb; a++) for (let b = 0; b < mb; b++) {
     const q = (c * nb + a) * mb + b, f = need[q]!;
     for (let k = c * B; k < Math.min(nx, c * B + B); k++) for (let i = a * B; i < Math.min(nx, a * B + B); i++) { const x = X(i), z = Z(k); for (let j = b * B; j < Math.min(ny, b * B + B); j++) F[at(i, j, k)] = f ? field(x, Y(j), z) : sign[q]!; }
@@ -101,7 +106,7 @@ function occlusion(x: number, y: number, z: number, nx: number, ny: number, nz: 
 }
 
 /** Turns an index over bare positions into vertices with a normal per face side, so that ledges stay crisp. */
-export function dress(pos: Float32Array, idx: Uint32Array, field: typeof rock, tone: typeof shade | Float32Array, ao: boolean, E = 0.14, skirt?: { on: (v: number) => boolean; depth: number }): Level {
+export function dress(pos: Float32Array, idx: Uint32Array, field: typeof rock, tone: typeof shade | Float32Array, ao: boolean, E = 0.14): Level {
   const P: number[] = [], Nn: number[] = [], C: number[] = [], I = new Uint32Array(idx.length), twins: number[][] = [], col = [0, 0, 0, 0, 0], aoOf = new Map<number, number>();
   let t = 0;
   for (let q = 0; q < idx.length; q += 3) {
@@ -120,7 +125,7 @@ export function dress(pos: Float32Array, idx: Uint32Array, field: typeof rock, t
       let m = Math.hypot(a, b, c) || 1; a /= m; b /= m; c /= m;
       if (a * fx + b * fy + c * fz < 0.45) { a = a * 0.35 + fx; b = b * 0.35 + fy; c = c * 0.35 + fz; m = Math.hypot(a, b, c) || 1; a /= m; b /= m; c /= m; }
       const have = (twins[v[k]!] ??= []);
-      let id = have.find((i) => Nn[i * 3]! * a + Nn[i * 3 + 1]! * b + Nn[i * 3 + 2]! * c > 0.9);
+      let id = have.find((i) => Nn[i * 3]! * a + Nn[i * 3 + 1]! * b + Nn[i * 3 + 2]! * c > 0.8);
       if (id === undefined) {
         id = P.length / 3; have.push(id); P.push(x, y, z); Nn.push(a, b, c);
         if (tone instanceof Float32Array) { const q = v[k]! * 4; C.push(tone[q]!, tone[q + 1]!, tone[q + 2]!, tone[q + 3]!); I[t++] = id; continue; }
@@ -130,36 +135,29 @@ export function dress(pos: Float32Array, idx: Uint32Array, field: typeof rock, t
       I[t++] = id;
     }
   }
-  const index = Array.from(I.subarray(0, t));
-  if (skirt) {
-    // Neighbouring tiles may show another level of detail: hang a strip into the stone along the seam
-    const open = new Map<number, [number, number]>(), N = pos.length / 3;
-    for (let q = 0; q < idx.length; q += 3) for (let k = 0; k < 3; k++) { const a = idx[q + k]!, b = idx[q + ((k + 1) % 3)]!; if (!open.delete(b * N + a)) open.set(a * N + b, [a, b]); }
-    const low = new Map<number, number>(), drop = (v: number): number => { let d = low.get(v); if (d === undefined) { const i = twins[v]![0]!; d = P.length / 3; low.set(v, d); P.push(P[i * 3]! - Nn[i * 3]! * skirt.depth, P[i * 3 + 1]! - Nn[i * 3 + 1]! * skirt.depth, P[i * 3 + 2]! - Nn[i * 3 + 2]! * skirt.depth); Nn.push(Nn[i * 3]!, Nn[i * 3 + 1]!, Nn[i * 3 + 2]!); C.push(C[i * 4]!, C[i * 4 + 1]!, C[i * 4 + 2]!, C[i * 4 + 3]!); } return d; };
-    for (const [a, b] of open.values()) { if (!skirt.on(a) || !skirt.on(b) || !twins[a]?.length || !twins[b]?.length) continue; const i = twins[a]![0]!, j = twins[b]![0]!, c = drop(a), d = drop(b); index.push(i, c, j, j, c, d, i, j, c, j, d, c); }
-  }
-  return { position: new Float32Array(P), normal: new Float32Array(Nn), color: new Float32Array(C), index: new Uint32Array(index) };
+  return { position: new Float32Array(P), normal: new Float32Array(Nn), color: new Float32Array(C), index: I.slice(0, t) };
 }
 
 /** Share of the triangles to keep, largest error in metres, metres of error for a full change of colour. */
 export interface LevelSpec { ratio: number; error: number; colour: number }
-/** Coarser levels out of the finest one. Borders are free, skirts close the seams. */
-export async function coarser(l: Level, x0: number, z0: number, size: number, specs: (LevelSpec & { skirt: number; grain: number })[], field: typeof rock = rock): Promise<Level[]> {
+/** The levels of detail out of the finest mesh. Seams between tiles are closed by skirts that the decoder adds. */
+export async function coarser(l: Level, x0: number, z0: number, size: number, specs: (LevelSpec & { grain: number; lock?: boolean; soft?: number })[], field: typeof rock = rock): Promise<Level[]> {
   await S.ready;
   const map = new Map<string, number>(), pos: number[] = [], att: number[] = [], idx = new Uint32Array(l.index.length), at: number[] = [];
   for (let i = 0; i < l.position.length / 3; i++) { const p = [l.position[i * 3]!, l.position[i * 3 + 1]!, l.position[i * 3 + 2]!], k = p.map((v) => Math.round(v * 500)).join(); let v = map.get(k); if (v === undefined) { v = pos.length / 3; map.set(k, v); pos.push(...p); att.push(l.color[i * 4]!, l.color[i * 4 + 1]!, l.color[i * 4 + 2]!, l.color[i * 4 + 3]!); } at[i] = v; }
   let t = 0; for (let q = 0; q < l.index.length; q += 3) { const a = at[l.index[q]!]!, b = at[l.index[q + 1]!]!, c = at[l.index[q + 2]!]!; if (a !== b && b !== c && a !== c) { idx[t++] = a; idx[t++] = b; idx[t++] = c; } }
-  const full = idx.slice(0, t), base = new Float32Array(pos), near = (p: Float32Array, d: number) => (v: number): boolean => { const x = p[v * 3]! - x0, z = p[v * 3 + 2]! - z0; return x < d || z < d || x > size - d || z > size - d; };
-  // The finest level keeps its vertices and only gets the skirt
-  const fine: Level = { position: l.position, normal: l.normal, color: l.color, index: l.index }, open = new Map<number, [number, number]>(), N = pos.length / 3, on = near(base, 0.51);
-  for (let q = 0; q < l.index.length; q += 3) for (let k = 0; k < 3; k++) { const i = l.index[q + k]!, j = l.index[q + ((k + 1) % 3)]!, a = at[i]!, b = at[j]!; if (a === b) continue; if (!open.delete(b * N + a)) open.set(a * N + b, [i, j]); }
-  { const P = Array.from(l.position), Nn = Array.from(l.normal), C = Array.from(l.color), index = Array.from(l.index), low = new Map<number, number>(), drop = (i: number): number => { let d = low.get(i); if (d === undefined) { d = P.length / 3; low.set(i, d); for (let k = 0; k < 3; k++) { P.push(P[i * 3 + k]! - Nn[i * 3 + k]! * 0.5); Nn.push(Nn[i * 3 + k]!); } for (let k = 0; k < 4; k++) C.push(C[i * 4 + k]!); } return d; };
-    for (const [i, j] of open.values()) if (on(at[i]!) && on(at[j]!)) { const c = drop(i), d = drop(j); index.push(i, c, j, j, c, d, i, j, c, j, d, c); }
-    fine.position = new Float32Array(P); fine.normal = new Float32Array(Nn); fine.color = new Float32Array(C); fine.index = new Uint32Array(index); }
-  const out: Level[] = [fine];
+  const full = idx.slice(0, t), base = new Float32Array(pos), lock = new Uint8Array(pos.length / 3);
+  for (let v = 0; v < lock.length; v++) { const x = base[v * 3]! - x0, z = base[v * 3 + 2]! - z0; lock[v] = x < 0.51 || z < 0.51 || x > size - 0.51 || z > size - 0.51 ? 1 : 0; }
+  // Seen from afar a vertex stands for its whole neighbourhood: streaks and thin beds are averaged before most of the vertices go
+  const soft = (rounds: number): Float32Array => {
+    let a = new Float32Array(att);
+    for (let r = 0; r < rounds; r++) { const s = a.slice(), w = new Float32Array(lock.length).fill(1); for (let q = 0; q < full.length; q += 3) for (let k = 0; k < 3; k++) { const u = full[q + k]!, v = full[q + ((k + 1) % 3)]!; w[u]! += 0.5; w[v]! += 0.5; for (let c = 0; c < 4; c++) { s[u * 4 + c]! += 0.5 * a[v * 4 + c]!; s[v * 4 + c]! += 0.5 * a[u * 4 + c]!; } } for (let v = 0; v < w.length; v++) for (let c = 0; c < 4; c++) s[v * 4 + c]! /= w[v]!; a = s; }
+    return a;
+  };
+  const out: Level[] = [];
   for (const s of specs) {
-    const p = base.slice(), a = new Float32Array(att), list = full.slice(), w = s.colour, [n] = S.simplifyWithUpdate(list, p, 3, a, 4, [w, w, w], null, Math.floor((full.length * s.ratio) / 3) * 3, s.error, ['ErrorAbsolute', 'Prune']) as unknown as [number, number];
-    out.push(dress(p, list.slice(0, n), field, a, false, s.grain, { on: near(p, 0.51 + s.error), depth: s.skirt }));
+    const p = base.slice(), a = soft(s.soft ?? 0), list = full.slice(), w = s.colour, [n] = S.simplifyWithUpdate(list, p, 3, a, 4, [w, w, w], s.lock ? lock : null, Math.floor((full.length * s.ratio) / 3) * 3, s.error, ['ErrorAbsolute', 'Prune']) as unknown as [number, number];
+    out.push(dress(p, list.slice(0, n), field, a, false, s.grain));
   }
   return out;
 }

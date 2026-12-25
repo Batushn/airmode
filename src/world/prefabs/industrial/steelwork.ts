@@ -94,7 +94,7 @@ const conveyor = prefab({
       // Troughed carrying belt, idlers and return strand
       const by = 0.34, tr = bw * 0.14, prof: P2[] = [[-bw / 2, by + tr], [-bw * 0.2, by], [bw * 0.2, by], [bw / 2, by + tr]];
       k.hit(null, () => { k.matte('#1d1d1e', 0.25); for (let i = 0; i < 3; i++) { const p0 = prof[i], p1 = prof[i + 1]; k.quad([0, p0[1], bz + p0[0]], [0, p1[1], bz + p1[0]], [len, p1[1], bz + p1[0]], [len, p0[1], bz + p0[0]], { back: true }); } k.quad([0, -0.18, bz + bw / 2], [len, -0.18, bz + bw / 2], [len, -0.18, bz - bw / 2], [0, -0.18, bz - bw / 2], { back: true }); });
-      k.along([0, by, bz], [len, by, bz], (l) => k.cbox(0, l / 2, 0.02, bw, l, 0.12, 'rubber'), [0, 1, 0]);
+      k.along([0, by, bz], [len, by, bz], (l) => k.cbox(0, l / 2, tr / 2, bw, l, tr + 0.1, 'rubber'), [0, 1, 0]);
       const m = Math.round(len / 1.2);
       k.detail(80, () => { for (let i = 0; i <= m; i++) { const x = clamp((i / m) * len, 0.3, len - 0.3); k.metal('#7d8384', w * 0.6); for (let q = 0; q < 3; q++) { const p0 = prof[q], p1 = prof[q + 1]; k.cyl([x, p0[1] - 0.075, bz + p0[0] * 0.98], [x, p1[1] - 0.075, bz + p1[0] * 0.98], 0.055, 0.055, 7); } k.steel(css, w); for (const s of [-1, 1]) k.box(x, by / 2 + 0.03, bz + s * (bw / 2 + 0.05), 0.05, by + tr, 0.03); k.box(x, 0.1, bz, 0.05, 0.05, bw + 0.1); } }, true);
       k.steel(css, w); for (const s of [-1, 1]) k.beam([0, 0.1, bz + s * (bw / 2 + 0.08)], [len, 0.1, bz + s * (bw / 2 + 0.08)], 0.05, 0.12);
@@ -173,8 +173,23 @@ const scaffold = prefab({
     }
     // Facade braces, alternating
     k.metal('#a3a9ab', w); for (let l = 0; l < lv; l++) for (let i = l % 2; i < n; i += 4) tube([X(i), l * H + 0.35, Z(nr) + 0.06], [X(i + 1), (l + 1) * H - 0.05, Z(nr) + 0.06]);
-    // Dust netting, sagging between the ties
-    for (let i = 0; i < n; i++) for (let l = 0; l < lv; l++) if (k.chance(net)) { const phase = k.r(0, 9), torn = k.chance(0.25) ? k.r(0.3, 0.7) : 1; k.hit(null, () => k.use(k.s.net, 0.95).grid(12, 5, (u, v) => [X(i) + u * B, (l + 1) * H + 1 - (1 - v) * H * (torn < 1 ? torn + 0.2 * Math.sin(u * 7 + phase) : 1), Z(nr) + 0.14 + 0.1 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * Math.sin(phase + u * 5) + 0.03 * Math.sin(u * 17 + phase) + (torn < 1 ? (1 - v) * 0.15 : 0)], { back: true })); if (torn === 1) k.cbox(X(i) + B / 2, l * H + 1 + H / 2, Z(nr) + 0.09, B, H, 0.04, 'fabric'); }
+    // Dust netting hangs in full strips from the top lift; some strips end early or were never tied on
+    k.hit(null, () => {
+      for (let i = 0; i < n; i++) {
+        if (!k.chance(Math.min(1, net * 1.35))) continue;
+        const from = net >= 0.95 || k.chance(0.45 + net * 0.4) ? 0 : k.i(1, Math.max(1, lv - 1)), tear = from > 0 || k.chance(0.25) ? k.r(0.3, 1.3) : 0, ph = k.r(0, 9), tone = k.r(0.78, 1.02), fade: P3 = [tone * 1.04, tone, tone * 0.98];
+        const surf = (u: number, v: number): P3 => {
+          const y = lerp(from * H + 1 + (from ? 0 : -0.75) + tear * (0.5 + 0.32 * Math.sin(u * 5 + ph) + 0.18 * Math.sin(u * 13 + ph * 2)), top + 1, v), bay = Math.abs(Math.sin((y - 1) / H * Math.PI)), loose = tear ? Math.max(0, 1 - v * 3) : 0;
+          // Pulled tight at the ties, blown outwards between them; tension folds run away from every tie
+          const belly = Math.sin(u * Math.PI) ** 0.7 * (0.05 + 0.13 * bay) * (0.7 + 0.5 * Math.sin(ph + y * 0.8)), fold = 0.022 * Math.sin(u * 21 + y * 5.5 + ph) * (1 - Math.abs(u * 2 - 1)) + 0.016 * Math.sin(u * 34 - y * 4.1 + ph * 3);
+          return [X(i) + u * B + 0.05 * loose * Math.sin(y * 3 + ph), y, Z(nr) + 0.12 + belly + fold + loose * (0.12 + 0.22 * Math.sin(u * 4 + ph))];
+        };
+        const tall = lv - from, old = k.range;
+        if (!old) k.near(70); k.use(k.s.net, fade).grid(18, tall * 7, surf);
+        if (!old) { k.far(70); k.use(k.s.net, fade).grid(4, tall * 2, surf); k.range = old; }
+        k.cbox(X(i) + B / 2, (from * H + tear + top) / 2 + 0.6, Z(nr) + 0.12, B, top - from * H - tear + 0.6, 0.05, 'fabric');
+      }
+    });
     for (let i = 0; i < n; i++) for (let l = 0; l < Math.min(lv, 4); l++) if ((i + l) % 3 === 0 && net < 0.5) k.opening(X(i) + B / 2, l * H + (l ? 1.0 : 1.12), 0, B - 0.4, l ? 1.6 : 1.5);
     k.opening(X(0), 1.1, 0, nr > 1 ? D * 0.8 : 1.2, 1.5, 90);
   },
@@ -217,7 +232,7 @@ const towerCrane = prefab({
         if (kind === 'beams') { const y = hy - 2.6; k.hit(null, () => { k.steel('#2b2d2f', 0.2); for (const x of [-1.6, 1.6]) for (const z of [-0.24, 0.24]) k.cyl([0, hy, 0], [x, y + 0.2, z], 0.01, 0.01, 4); }); k.at(0, y, 0, () => { for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) k.steel('#8b4a36', 0.45).ibeam([-3, j * 0.26, (i - 1) * 0.2], [3, j * 0.26, (i - 1) * 0.2], 0.24, 0.18); }, k.r(-20, 20)); }
         if (kind === 'bucket') k.at(0, hy - 2, 0, () => { k.steel('#3f6276', 0.35).lathe([[0.16, 0], [0.62, 0.8], [0.62, 1.4], [0.58, 1.4], [0.58, 0.85]], 18); for (const s of [-1, 1]) k.beam([s * 0.6, 1.35, 0], [0, 2, 0], 0.05); });
       });
-      if (p.b('lights')) { k.use(k.s.lamp('#ff2a1a', 7)).hit(null, () => { k.box(0, th + 0.25, 0, 0.18, 0.26, 0.18, { bevel: 0.04 }); k.box(0, P(bays, 2)[1] + 0.2, P(bays, 2)[2], 0.16, 0.22, 0.16, { bevel: 0.04 }); k.box(0, jy + 0.7, cj, 0.16, 0.22, 0.16, { bevel: 0.04 }); }); flood(k, 1, 0.2, -1.3, 0, 60, true, 0.5, COOL, { power: 5, range: H + 20 }); }
+      if (p.b('lights')) { k.use(k.s.lamp('#ff2a1a', 7)).hit(null, () => { k.box(0, th + 0.25, 0, 0.18, 0.26, 0.18, { bevel: 0.04 }); k.box(0, P(bays, 2)[1] + 0.2, P(bays, 2)[2], 0.16, 0.22, 0.16, { bevel: 0.04 }); k.box(0, jy + 0.7, cj, 0.16, 0.22, 0.16, { bevel: 0.04 }); }); flood(k, 1, 0.2, -1.3, 0, 60, true, 0.5, COOL, { power: 120, range: H * 1.6 + 20 }); }
       // Name board on the counter jib
       k.at(0.98, jy + 0.75, cj * 0.55, () => { k.steel('#27343f', 0.1).box(0, 0, 0, 4.6, 1.15, 0.05); k.decal('logo2', 0, 0, 4.2, 0.95, { z: 0.035 }); }, 90); k.at(-0.98, jy + 0.75, cj * 0.55, () => { k.steel('#27343f', 0.1).box(0, 0, 0, 4.6, 1.15, 0.05); k.decal('logo2', 0, 0, 4.2, 0.95, { z: 0.035 }); }, -90);
     }, p.n('angle'));

@@ -38,7 +38,7 @@ const SCENES: Record<string, Scene> = {
   },
   // Building site around a tall skeleton
   site: {
-    ground: 'muddy_tracks', sky: 'overcast', radius: 80,
+    ground: 'dirt_floor', sky: 'overcast', radius: 80,
     items: [
       ['concrete_frame', 0, -12, 0, { floors: 12, bays_x: 4, bays_z: 3, walls: 0.12, broken: 0.05, graffiti: 0, stairs: true }], ['scaffolding', 0, -1, 0, { bays: 9, levels: 9, net: 0.45 }], ['tower_crane', 22, -18, 0, { height: 62, jib: 48, load: 'beams' }],
       ['hoarding', -4, 40, 0, { panels: 18, type: 'ply', graffiti: 0.6 }], ['excavator', -22, 14, 140, { boom: 38 }], ['mixer_truck', 10, 20, -60], ['material_pile', -26, 26, 0, { type: 'gravel' }], ['material_pile', -14, 30, 0, { type: 'sand', radius: 3 }], ['site_cabin', 28, 22, 90, { levels: 2 }],
@@ -51,7 +51,7 @@ const SCENES: Record<string, Scene> = {
     ground: 'gravel_ground_01', sky: 'noon_clouds', radius: 130,
     items: [
       ['rail_track', 0, 0, 0, { length: 150, tracks: 4 }], ['freight_wagon', -20, -6.3, 0, { track: false, type: 'box', count: 3 }, 0.61], ['freight_wagon', 30, -2.1, 0, { track: false, type: 'tank', count: 2, seed: 3 }, 0.61], ['freight_wagon', -34, 2.1, 0, { track: false, type: 'gondola', count: 2, seed: 5, color: '#3f5a6b' }, 0.61], ['freight_wagon', 34, 6.3, 0, { track: false, type: 'flat', count: 2, seed: 7 }, 0.61],
-      ['catenary', 0, 0, 0, { masts: 4, spacing: 45, type: 'portal' }], ['viaduct', 0, 46, 0, { type: 'arch', spans: 6, span: 16, height: 14, graffiti: 0.6 }], ['truss_bridge', 0, -50, 0, { spans: 3 }], ['tunnel_portal', 78, 0, -90, { width: 9 }], ['loading_dock', -40, 26, 180, { doors: 4 }], ['forklift', -34, 18, 200, { load: true, lift: 0.6 }],
+      ['catenary', 0, 0, 0, { masts: 4, spacing: 45, type: 'portal', tracks: 4 }], ['viaduct', 0, 46, 0, { type: 'arch', spans: 6, span: 16, height: 14, graffiti: 0.6 }], ['truss_bridge', 0, -50, 0, { spans: 3 }], ['tunnel_portal', 78, 0, -90, { width: 9 }], ['loading_dock', -40, 26, 180, { doors: 4 }], ['forklift', -34, 18, 200, { load: true, lift: 0.6 }],
       ['tank_farm', 60, 24, 0, { cols: 2, rows: 1 }], ['yard_clutter', -10, 14, 0, { type: 'barrels', count: 10 }], ['chainlink_fence', 20, 14, 0, { panels: 16, barbed: true }],
     ],
     views: { yard: [[-60, 3, 12], [10, 3, -4], 80], arches: [[-30, 5, 66], [10, 6, 30], 80], under: [[-26, 2.6, 4.2], [40, 3, 4.2], 85], truss: [[-56, 14, -50], [40, 12, -50], 80] },

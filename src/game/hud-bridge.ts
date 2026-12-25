@@ -25,6 +25,8 @@ export interface HudFrame {
   prompt: PromptKind | null;
   crash: CrashView['kind'] | null;
   resetIn?: number;
+  /** The automatic reset leads to the last gate, not to the start. */
+  resetAtGate?: boolean;
   boundsLeft: number | null;
   failsafe: number | null;
   speed: number;
@@ -95,7 +97,7 @@ export class HudBridge {
 
     // tenths of a second are enough for the countdown to the reset
     const ck = f.crash ? `${f.crash}${f.resetIn === undefined ? '' : Math.ceil(f.resetIn * 10)}` : '';
-    if (ck !== this.crashKey) { this.crashKey = ck; hud.crash.value = f.crash ? { kind: f.crash, resetIn: f.resetIn } : null; }
+    if (ck !== this.crashKey) { this.crashKey = ck; hud.crash.value = f.crash ? { kind: f.crash, resetIn: f.resetIn, atGate: f.resetAtGate } : null; }
     const bk = f.boundsLeft === null ? -1 : Math.ceil(f.boundsLeft);
     if (bk !== this.boundsKey) { this.boundsKey = bk; hud.bounds.value = f.boundsLeft === null ? null : { seconds: Math.max(0, bk) }; }
     const lost = f.failsafe;

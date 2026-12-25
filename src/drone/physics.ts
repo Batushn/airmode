@@ -41,8 +41,11 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
   ];
   if (l.duct) {
     const h = l.duct.y1 - l.duct.y0, D = 2 * l.duct.rOut, y = (l.duct.y0 + l.duct.y1) / 2, open = l.duct.style === 'carbon' ? 0.45 : 1;
-    // Seen from above only the rim counts, the flow through the disc belongs to the propeller model.
-    parts.push([2 * D * h * 1.45 * open, 2 * D * h * 1.45 * open, 4 * Math.PI * D * (l.duct.rOut - l.duct.rIn) * 1.2, y, 0, whoop ? 0.75 : 0.9]);
+    // Seen from above the rolled lip and the skin of the ring count, the flow through the disc belongs to the propeller model. This limits the top speed:
+    // a ducted craft flies fast with its discs almost across the wind. 65 mm whoops end at 60 to 80 km/h, a strong 3.5 inch cinewhoop at 140 to 150.
+    const rim = l.duct.rOut - l.duct.rIn + LIP[l.duct.style], skin = 8 * Math.PI * D * h * 0.015 * open;
+    const spokes = whoop ? 4 * 3 * 2.2 * l.duct.rIn : 0; // the arms of other frames are above
+    parts.push([2 * D * h * 1.45 * open, 2 * D * h * 1.45 * open, 4 * Math.PI * D * rim * 1.2 + skin + spokes, y, 0, whoop ? 0.75 : 0.9]);
   }
   if (l.hoopRadius) parts.push([4 * l.hoopRadius * 5, 4 * l.hoopRadius * 5, 8 * Math.PI * l.hoopRadius * 4, l.propY - 8, 0, 1.1]);
   let x = 0, y = 0, z = 0, my = 0, mz = 0;
@@ -56,6 +59,8 @@ export function dragAreas(l: Layout): { x: number; y: number; z: number; cy: num
 }
 
 const CHEM = { lipo: 0, lihv: 1, liion: 2 } as const;
+/** How far the lip of a duct stands out over its wall, mm. */
+const LIP = { moulded: 1, tpu: 2.4, pc: 1.6, carbon: 0 } as const;
 const DUCT = { moulded: 0.5, tpu: 0.85, pc: 0.7, carbon: 0.2 } as const;
 
 export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array {
@@ -83,9 +88,9 @@ export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array 
   set('esc.i_max', esc.i_max_a); set('esc.r_on', esc.r_on_ohm); set('esc.pwm_khz', esc.pwm_khz); set('esc.latency_us', esc.latency_us);
 
   const D = prop.diameter_in * 0.0254;
-  set('prop.diameter', D); set('prop.pitch', prop.pitch_in * 0.0254); set('prop.blades', prop.blades); set('prop.chord', prop.chord_mm * mm); set('prop.mass', prop.mass_g * 1e-3);
-  // Radius of gyration of a moulded prop is about a quarter of the diameter; many or short blades leave more of the mass in the hub.
-  const k2 = (prop.diameter_in < 2 ? 0.055 : 0.065) * (prop.design.carbon ? 1.08 : 1);
+  set('prop.diameter', D); set('prop.pitch', prop.aero.pitch_in * 0.0254); set('prop.blades', prop.blades); set('prop.chord', prop.aero.chord_mm * mm); set('prop.mass', prop.mass_g * 1e-3);
+  // J / (m D2): 0.058 for a sawn up 8 inch prop of 7.8 g (arXiv 2610.08177). The hub is a bigger share of small ones.
+  const k2 = prop.diameter_in < 2 ? 0.048 : prop.diameter_in < 4.2 ? 0.053 : 0.058;
   set('prop.j', k2 * prop.mass_g * 1e-3 * D * D);
   set('prop.ct_scale', prop.ct_scale); set('prop.cq_scale', prop.cq_scale); set('prop.stiffness', prop.stiffness);
   set('prop.duct', l.duct ? DUCT[l.duct.style] : l.hoopRadius ? 0.04 : 0);
@@ -116,7 +121,7 @@ export function toSimParams(c: DroneConfig, g?: GameplaySettings): Float32Array 
   set('col.friction', l.duct?.style === 'tpu' ? 0.75 : 0.55);
 
   set('rx.rate_hz', receiver.rate_hz); set('rx.latency_ms', receiver.latency_ms); set('rx.jitter_ms', Math.min(20, 0.06 * 1000 / receiver.rate_hz));
-  set('fc.looptime_khz', fc.looptime_khz);
+  set('fc.looptime_khz', fc.looptime_khz); set('fc.pid_denom', fc.pid_denom);
 
   for (const [k, v] of Object.entries(c.tune)) if (k in P && v !== undefined) set(k as ParamKey, v);
   for (const [k, v] of Object.entries(c.overrides ?? {})) if (k in P && v !== undefined) set(k as ParamKey, v);

@@ -74,6 +74,7 @@ export const TIPS: TipDef[] = [
   { id: 'land_float', goals: ['land'], hold: 2.5, weight: 6, text: L('Ground effect carries you. Take a little more throttle off and let it sit.', 'Yer etkisi seni taşıyor. Biraz daha gaz al, bırak otursun.'), when: (c) => c.f.agl < 0.6 && Math.abs(c.r.vs) < 0.25 && !c.f.contact },
   // Tricks
   { id: 'roll_short', goals: ['trick'], hold: 0, weight: 9, text: L('You let go too early. Hold the stick until the horizon comes back, then centre it.', "Stick'i erken bıraktın. Ufuk geri gelene kadar tut, sonra ortala."), when: (c) => c.near?.reason === 'short' },
+  { id: 'roll_over', goals: ['trick'], hold: 0, weight: 9, text: L('You held the stick too long and turned past level. Centre it just before the horizon is straight.', "Stick'i fazla tuttun, düz konumu geçtin. Ufuk düzelmeden hemen önce ortala."), when: (c) => c.near?.reason === 'over' },
   { id: 'loop_flat', goals: ['trick'], hold: 0, weight: 9, text: L('That was a flip, not a loop. Come in faster, punch first, then pull the nose back slowly.', 'Bu loop değil flip oldu. Daha hızlı gir, önce gaza bas, sonra burnu yavaşça geri çek.'), when: (c) => c.near?.id === 'power_loop' },
   { id: 'split_flat', goals: ['trick'], hold: 0, weight: 9, text: L('The pull was too quick. After the half roll, pull back smoothly and let it fall through.', "Çekiş fazla hızlıydı. Yarım roll'dan sonra stick'i yumuşak çek, bırak drone düşerek dönsün."), when: (c) => c.near?.id === 'split_s' },
   { id: 'inverted_thr', goals: ['trick', 'hold'], hold: 0.35, weight: 10, text: L('Upside down the throttle pushes you into the ground. Idle until you are upright again.', 'Tersken gaz seni yere iter. Düzelene kadar gazı kapalı tut.'), when: (c) => c.f.uy < -0.4 && c.f.throttle > 0.35 && c.f.vy < -2 },
@@ -93,7 +94,7 @@ export const FAIL_TIPS: Partial<Record<FailId, L10n>> = {
   drop: L('A short punch before the trick buys the height you lose while upside down.', 'Hareketten önce kısa bir gaz, tersken kaybedeceğin irtifayı kazandırır.'),
   landed: L('Bring the drone to a stop above the pad first, then go down.', "Önce drone'u pistin üstünde durdur, sonra alçal."),
   too_slow: L('Carry the speed through the gate: brake before, never in it.', 'Hızı kapının içinden taşı: freni önce yap, kapının içinde değil.'),
-  time: L('Watch the ghost once, then copy its rhythm.', "Önce ghost'u bir kez izle, sonra ritmini kopyala."),
+  time: L('Watch it once with “Show me”, then copy the rhythm.', 'Önce “Göster” ile bir kez izle, sonra ritmini kopyala.'),
   bounds: L('Turn back when the field gets small. Yaw towards the runway.', 'Saha küçülünce geri dön. Burnu piste çevir.'),
   lost_target: L('Stay on the inside of its turns, that way is shorter.', 'Virajlarının iç tarafında kal, orası daha kısa yol.'),
   ceiling: L('Less throttle: look at the height in the corner of the OSD.', "Gazı azalt: OSD'nin köşesindeki irtifaya bak."),

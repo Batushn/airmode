@@ -315,3 +315,64 @@ fn water_stops_everything() {
     assert!(v.vel().len() < 1.5 && st[s::RPM0] < 1000.0);
     assert_eq!(e.iter().filter(|r| r[0] as u32 == ev::WATER).count(), 1);
 }
+
+/// Floor and wall that meet in a corner.
+struct Corner;
+impl CollisionWorld for Corner {
+    fn sphere_contacts(&self, c: Vec3, r: f64, out: &mut Vec<Contact>) {
+        for (n, x) in [(Vec3::Y, c.y), (Vec3::Z, c.z)] {
+            if x < r {
+                out.push(Contact { point: c - n * x, normal: n, depth: r - x, material: CONCRETE, velocity: Vec3::ZERO });
+            }
+        }
+    }
+    fn raycast(&self, o: Vec3, d: Vec3, max_t: f64) -> Option<RayHit> {
+        let hit = |n: Vec3, x: f64, v: f64| (v < -1e-9 && x >= 0.0 && -x / v <= max_t).then_some(RayHit { t: -x / v, normal: n, material: CONCRETE });
+        match (hit(Vec3::Y, o.y, d.y), hit(Vec3::Z, o.z, d.z)) {
+            (Some(a), Some(b)) => Some(if a.t < b.t { a } else { b }),
+            (a, b) => a.or(b),
+        }
+    }
+    fn near_anything(&self, c: Vec3, r: f64) -> bool {
+        c.y < r || c.z < r
+    }
+}
+
+#[test]
+fn impacts_never_add_energy() {
+    // motors off, still air: whatever happens in the corner, the craft may never have more energy than it was thrown with
+    let q = reference();
+    let i = vec3(q[p::VEH_I_PITCH] as f64, q[p::VEH_I_YAW] as f64, q[p::VEH_I_ROLL] as f64);
+    let mass = q[p::VEH_MASS] as f64;
+    let energy = |v: &Vehicle| 0.5 * mass * v.vel().len2() + 0.5 * v.rate().dot(v.rate().mul(i)) + mass * 9.80665 * v.pos().y;
+    let mut rng = Rng::new(8, 1);
+    for speed in [2.0, 8.0, 20.0, 40.0] {
+        let (mut most, mut left) = (0.0f64, 0.0);
+        for _ in 0..60 {
+            let mut any = || vec3(rng.normal(), rng.normal(), rng.normal()).normalized();
+            let (axis, spin, side) = (any(), any() * 40.0, any());
+            let mut v = Vehicle::new(&q);
+            v.teleport(vec3(0.0, 0.5, 0.5), Quat::from_axis_angle(axis, side.x * 3.0), vec3(0.7 * side.x, -1.0, -1.0).normalized() * speed);
+            v.hold_rate(spin);
+            let start = energy(&v);
+            coast(&mut v, &Corner, 0.6, |v| most = most.max(energy(v) / start));
+            left += energy(&v) / start / 60.0;
+        }
+        println!("thrown into a corner at {speed} m/s: never above {:.2} % of the energy, {:.0} % left after 0.6 s", most * 100.0, left * 100.0);
+        assert!(most < 1.001 && left < 0.5);
+    }
+}
+
+#[test]
+fn a_crash_reports_its_whole_speed_once() {
+    let q = reference();
+    for speed in [6.0, 12.0, 25.0] {
+        let mut v = drop_from(&q, CONCRETE, speed, Quat::IDENTITY, 0.0);
+        let crashes: Vec<_> = events(&mut v).into_iter().filter(|e| e[0] as u32 == ev::CRASH).collect();
+        println!("flat onto concrete at {speed} m/s: {:?} m/s", crashes.iter().map(|e| e[9]).collect::<Vec<_>>());
+        let first = crashes[0];
+        // the change of speed is the speed itself plus the rebound
+        assert!(first[9] as f64 > 0.95 * speed && (first[9] as f64) < 1.9 * speed);
+        assert!((first[7] / first[9] - q[p::VEH_MASS]).abs() < 1e-3, "impulse is mass times speed change");
+    }
+}

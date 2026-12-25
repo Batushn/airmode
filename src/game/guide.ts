@@ -63,8 +63,8 @@ function shape(p: number[], index: number[]): BufferGeometry {
 }
 /** Arrow head in the XZ plane, 1 m wide, points to -Z. */
 const chevron = (): BufferGeometry => shape([-0.5, 0, 0.3, 0, 0, -0.18, 0.5, 0, 0.3, 0.5, 0, 0.52, 0, 0, 0.06, -0.5, 0, 0.52], [0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4]);
-/** Corner bracket in the XY plane, inner corner at the origin, legs along -X and -Y, 1 m long. */
-const bracket = (): BufferGeometry => { const w = 0.11; return shape([w, w, 0, -1, w, 0, -1, 0, 0, 0, 0, 0, 0, -1, 0, w, -1, 0], [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]); };
+/** Corner bracket in the XY plane, outer corner at the origin, legs along -X and -Y, 1 m long. It lies inside the opening: the frame would hide it. */
+const bracket = (): BufferGeometry => { const w = -0.11; return shape([0, 0, 0, -1, 0, 0, -1, w, 0, w, w, 0, w, -1, 0, 0, -1, 0], [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]); };
 
 const m = new Matrix4();
 const m2 = new Matrix4();
@@ -79,6 +79,8 @@ export const NEXT = new Color(0.16, 1.0, 0.62);
 export const AFTER = new Color(0.85, 0.92, 1.0);
 export const MISS = new Color(1.0, 0.36, 0.12);
 const LINE = new Color(0.55, 0.9, 1.0);
+/** The arrows stand up towards the pilot. Flat ones would be seen edge on from the height of the line. */
+const RAISE = (52 * Math.PI) / 180;
 
 export class RaceGuide {
   readonly root = new Group();
@@ -157,10 +159,11 @@ export class RaceGuide {
       if (r.lengthSq() < 0.02) r.set(1, 0, 0);
       r.normalize();
       u.crossVectors(r, t);
-      m.makeBasis(r, u, t.negate());
+      p.addScaledVector(u, -0.55 * scale);
+      const back = t.negate().multiplyScalar(Math.cos(RAISE)).addScaledVector(u, -Math.sin(RAISE));
+      m.makeBasis(r, u.crossVectors(back, r), back);
       q.setFromRotationMatrix(m);
-      p.addScaledVector(u, -0.42 * scale);
-      this.arrows.mesh.setMatrixAt(i, m.compose(p, q, s.setScalar(0.62 * scale)));
+      this.arrows.mesh.setMatrixAt(i, m.compose(p, q, s.setScalar(0.7 * scale)));
     }
     this.arrows.dirty();
   }

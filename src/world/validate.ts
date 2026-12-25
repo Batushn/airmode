@@ -53,11 +53,13 @@ function readEnv(v: unknown): EnvDef {
   const fog = isObj(o.fog) ? o.fog : undefined;
   const grade = isObj(o.grade) ? o.grade : undefined;
   const weather = isObj(o.weather) ? o.weather : undefined;
+  const flood = isObj(o.floodlight) ? o.floodlight : undefined;
   const wind = isObj(o.wind) ? o.wind : undefined;
   const ambience = ['meadow', 'forest', 'wind', 'sea', 'city', 'industrial', 'indoor', 'night', 'rain', 'crowd', 'river'] as const;
   return whole<EnvDef>({
     sky: ident(o.sky) ?? 'noon_clouds',
     sky_rotation: optNum(o.sky_rotation, -360, 360), exposure: optNum(o.exposure, -6, 6), sun_intensity: optNum(o.sun_intensity, 0, 5), ambient_intensity: optNum(o.ambient_intensity, 0, 5),
+    floodlight: flood && compact({ elevation: num(flood.elevation, 45, 5, 90), lux: num(flood.lux, 30, 0, 1e6), radius: num(flood.radius, 100, 5, 4000), color: color(flood.color) }),
     fog: fog && compact({ density: num(fog.density, 0.0005, 0, 0.2), height_falloff: optNum(fog.height_falloff, 0, 1), base_y: optNum(fog.base_y, -500, 2000), color: color(fog.color), max_opacity: optNum(fog.max_opacity, 0, 1) }),
     grade: grade && compact({ contrast: optNum(grade.contrast, 0.5, 2), saturation: optNum(grade.saturation, 0, 2), temperature: optNum(grade.temperature, -1, 1), tint: optNum(grade.tint, -1, 1), lift: optNum(grade.lift, -0.5, 0.5), gain: optNum(grade.gain, 0.2, 3) }),
     bloom: optNum(o.bloom, 0, 3), wetness: optNum(o.wetness, 0, 1),
@@ -101,7 +103,7 @@ function readTerrain(v: unknown): TerrainDef | undefined {
     return whole<TerrainLayer>({
       texture: ident(o.texture) ?? 'leafy_grass', scale: optNum(o.scale, 0.1, 200), slope: range4(o.slope, -90, 180), height: range4(o.height, -2000, 5000),
       mask: o.mask === undefined ? undefined : oneOf(o.mask, ['flow', 'sediment', 'rock', 'paint0', 'paint1', 'paint2', 'paint3', 'noise', 'path'] as const, 'noise'),
-      noise: optNum(o.noise, 0, 1), tint: color(o.tint), roughness: optNum(o.roughness, 0, 3),
+      noise: optNum(o.noise, 0, 1), tint: color(o.tint), albedo: color(o.albedo), roughness: optNum(o.roughness, 0, 3),
       material: typeof o.material === 'string' && Object.hasOwn(MATERIAL_ID, o.material) ? (o.material as SurfaceMaterial) : undefined, grass: optNum(o.grass, 0, 1),
       cover: o.cover === undefined ? undefined : oneOf(o.cover, ['meadow', 'lawn', 'dry', 'forest', 'heath', 'dune', 'wheat', 'sunflowers', 'reeds', 'snow', 'none'] as const, 'meadow'),
     });

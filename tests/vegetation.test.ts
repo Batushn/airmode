@@ -24,8 +24,8 @@ describe('trees', () => {
         const wood = woodGeometry(plant, { minRadius: def > 3.5 ? 0.0032 : 0.0024, repeat: s.repeat, sway: s.sway, canopy, flare: s.flare, sides: (r) => (r > 0.16 ? 14 : r > 0.09 ? 10 : r > 0.045 ? 7 : r > 0.02 ? 5 : 3) });
         const leaves = leafGeometry(plant, { cells, canopy, sway: s.sway, keep: 1, grow: 1, segments: s.leaf.segments, droop: s.leaf.droop, fold: s.leaf.fold });
         const mid = leafGeometry(plant, { cells, canopy, sway: s.sway, keep: s.mid, grow: 1, segments: 1, droop: 0 });
-        const midWood = woodGeometry(plant, { minRadius: def > 3.5 ? 0.013 : 0.007, repeat: s.repeat, sway: s.sway, canopy, skip: 2, sides: (r) => (r > 0.1 ? 7 : r > 0.04 ? 4 : 3) });
-        const solid = woodCollider(plant, 0.035, 1.5).reduce((n, c) => n + (c.shape === 'mesh' ? tris(c.geometry) : 0), 0);
+        const midWood = woodGeometry(plant, { minRadius: def > 3.5 ? s.midWood ?? 0.013 : 0.007, repeat: s.repeat, sway: s.sway, canopy, skip: 2, sides: (r) => (r > 0.1 ? 7 : r > 0.04 ? 4 : 3) });
+        const solid = woodCollider(plant, 0.035, 0.035).reduce((n, c) => n + (c.shape === 'mesh' ? tris(c.geometry) : 0), 0);
         expect(finite(wood) && finite(leaves)).toBe(true);
         expect(Math.abs(plant.height / def - 1)).toBeLessThan(0.35);
         expect(tris(wood) + tris(leaves)).toBeLessThan(16000);
@@ -33,7 +33,7 @@ describe('trees', () => {
         rows.push(`${s.id} v${v}: ${plant.height.toFixed(1)} m, near ${tris(wood)} + ${tris(leaves)}, mid ${tris(midWood)} + ${tris(mid)}, solid ${solid}, ${plant.cards.length} cards, ${(performance.now() - t).toFixed(0)} ms`);
       }
       if (process.env.VEG) console.log(rows.join('\n'));
-    });
+    }, 60_000);
   }
 });
 

@@ -145,9 +145,10 @@ impl Craft {
         (f, m)
     }
 
-    /// Blade element loads of rotor `i`. `omega` is signed (negative while reversed), `hub` is the velocity of the hub through the air.
+    /// Blade element loads of rotor `i`. `omega` is signed (negative while reversed), `hub` is the velocity of the hub through the air,
+    /// `gust` the speed of small eddies against the thrust direction of the mount.
     #[allow(clippy::too_many_arguments)]
-    pub fn rotor_wrench(&self, i: usize, r: &mut Rotor, omega: f64, hub: Vec3, w: Vec3, boost: f64, health: f64, dt: f64) -> Wrench {
+    pub fn rotor_wrench(&self, i: usize, r: &mut Rotor, omega: f64, hub: Vec3, gust: f64, w: Vec3, boost: f64, health: f64, dt: f64) -> Wrench {
         let m = &self.mounts[i];
         let sign = if omega < 0.0 { -1.0 } else { 1.0 };
         let a = m.axis * sign;
@@ -162,6 +163,7 @@ impl Craft {
             omega: omega.abs() as f32,
             vc: vc as f32,
             vt: vt as f32,
+            gust: (-gust * sign) as f32,
             dc: (w.cross(e1).dot(a) * self.radius) as f32,
             ds: (w.cross(e2).dot(a) * self.radius) as f32,
             boost: boost as f32,

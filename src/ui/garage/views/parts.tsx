@@ -7,6 +7,7 @@ import { units } from '../../../core/store';
 import { Icon, List, Specs, Tag, Toggle } from '../../kit';
 import { int, weight } from '../../lib/format';
 import { issueKey } from '../lib/fix';
+import { num } from '../lib/num';
 import { edit, forgetPulls, pullOf } from '../state';
 import { Delta, money } from './stats';
 
@@ -16,7 +17,7 @@ export const KINDS: { id: Kind; label: L10n; one: L10n }[] = [
   { id: 'esc', label: L('ESC', 'ESC'), one: L('ESC', 'ESC') }, { id: 'fc', label: L('Flight controller', 'Uçuş kontrolcüsü'), one: L('FC', 'FC') }, { id: 'camera', label: L('Camera', 'Kamera'), one: L('Camera', 'Kamera') }, { id: 'vtx', label: L('Video transmitter', 'Görüntü vericisi'), one: L('VTX', 'VTX') },
   { id: 'antenna', label: L('Antenna', 'Anten'), one: L('Antenna', 'Anten') }, { id: 'receiver', label: L('Receiver', 'Alıcı'), one: L('Receiver', 'Alıcı') }, { id: 'extra', label: L('Extras', 'Ekstralar'), one: L('Extras', 'Ekstralar') },
 ];
-const nf = (v: number, d = 0) => (d ? v.toFixed(d).replace('.', lang.value === 'tr' ? ',' : '.') : int(v));
+const nf = (v: number, d = 0) => (d ? num(v, d) : int(v));
 const SYSTEM: Record<string, L10n> = { analog: L('Analog', 'Analog'), digital: L('Digital HD', 'Dijital HD'), digital_pro: L('Digital Pro', 'Dijital Pro') };
 const LAYOUT: Record<string, L10n> = { truex: L('True X', 'True X'), deadcat: L('Deadcat', 'Deadcat'), squashedx: L('Squashed X', 'Squashed X'), stretchedx: L('Stretched X', 'Stretched X'), hx: L('Hybrid X', 'Hybrid X'), whoop: L('Whoop', 'Whoop'), cinewhoop: L('Cinewhoop', 'Cinewhoop'), boxprop: L('Box', 'Kutu') };
 const inch = (v: number) => (v < 2 ? `${Math.round(v * 25.4)} mm` : `${nf(+v.toFixed(1), v % 1 ? 1 : 0)}"`);
@@ -27,7 +28,7 @@ const CHEM = { lipo: 'LiPo', lihv: 'LiHV', liion: 'Li-ion' };
 export function facts(p: PartSpec): string[] {
   switch (p.kind) {
     case 'frame': return [inch(p.prop_max_in), t(LAYOUT[p.layout] ?? L(p.layout, p.layout)), `${Math.round(p.wheelbase_mm)} mm`];
-    case 'motor': return [p.stator, `${int(p.kv)} KV`, cells(p.cells)];
+    case 'motor': return [p.stator, `${p.kv} KV`, cells(p.cells)];
     case 'prop': return [`${inch(p.diameter_in)} x ${nf(p.pitch_in, 1)}`, t(L('{n} blades', '{n} kanat'), { n: p.blades })];
     case 'battery': return [`${p.cells}S`, `${int(p.capacity_mah)} mAh`, p.chem === 'liion' ? CHEM.liion : `${p.c_rating}C${p.chem === 'lihv' ? ' HV' : ''}`];
     case 'esc': return [`${p.i_max_a} A`, cells(p.cells), `${p.stack_mm} mm`, `${p.pwm_khz} kHz`];

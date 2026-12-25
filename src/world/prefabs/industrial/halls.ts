@@ -1,7 +1,7 @@
 // Buildings with a big interior: factory hall, brick warehouse, hangar, power station, site cabin.
 import { archRect, clamp, DEG, lerp, rect, type Kit, type P2, type P3 } from './kit';
 import { bool, broken, color, num, prefab, seed, select, wear } from './define';
-import { brick, catwalk, conc, concFloor, concSlab, corr, corrRust, footing, glazing, graffiti, highbay, jagged, ladder, lattice, pipe, planeTruss, plan, plank, precast, puddle, railing, redBrick, roofing, rubble, sheets, sides, sign, slab, steelStair, streaks, SODIUM, TEX, WARM } from './parts';
+import { brick, catwalk, conc, concFloor, corr, corrRust, footing, glazing, graffiti, highbay, jagged, ladder, pipe, planeTruss, plan, plank, puddle, railing, redBrick, roofing, rubble, sheets, sides, sign, slab, steelStair, streaks, SODIUM, TEX, WARM } from './parts';
 
 const PITCH = (a: number) => -(90 - a);
 
@@ -34,15 +34,15 @@ const hall = prefab({
   params: [
     num('bays', 'Bays (6 m)', 'Aks sayısı (6 m)', 8, 3, 20), num('width', 'Width (m)', 'Genişlik (m)', 22, 12, 40), num('height', 'Eaves height (m)', 'Saçak yüksekliği (m)', 8.5, 5, 16, 0.5),
     select('roof', 'Roof', 'Çatı', 'gable', [['gable', 'Gable', 'Beşik'], ['saw', 'Saw-tooth', 'Şed (testere dişi)']]),
-    select('wall', 'Walls', 'Duvarlar', 'corrugated', [['corrugated', 'Corrugated iron', 'Oluklu sac'], ['rusty', 'Rusty iron', 'Paslı sac'], ['brick', 'Brick', 'Tuğla']]),
+    select('wall', 'Walls', 'Duvarlar', 'corrugated', [['corrugated', 'Corrugated iron', 'Oluklu sac'], ['rusty', 'Rusty iron', 'Paslı sac'], ['brick', 'Brick', 'Tuğla'], ['red', 'Red brick', 'Kırmızı tuğla']]),
     bool('skylights', 'Skylights', 'Çatı ışıklıkları', true), bool('crane', 'Overhead crane', 'Tavan vinci', true), broken(0.45), num('graffiti', 'Graffiti', 'Grafiti', 0.5, 0, 1, 0.1), bool('lights', 'Lights', 'Işıklar', false),
     color('steel', 'Steel colour', 'Çelik rengi', '#5f7268'), seed(1),
   ],
-  tex: (p) => [...TEX.floor, ...TEX.conc, ...TEX.brick, ...TEX.gravel, ...TEX.red, ...(p.s('wall') === 'rusty' ? TEX.corrRust : TEX.corr)],
+  tex: (p) => [...TEX.floor, ...TEX.conc, ...(p.s('wall') === 'red' ? [] : TEX.brick), ...TEX.gravel, ...TEX.red, ...(p.s('wall') === 'rusty' ? TEX.corrRust : TEX.corr)],
   models: ['Barrel_01', 'barrel_03', 'power_box_01', 'old_tyre', 'wooden_crate_01'],
   build(k, p) {
     const n = p.n('bays'), W = p.n('width'), E = p.n('height'), dmg = p.n('broken'), gr = p.n('graffiti'), on = p.b('lights'), saw = p.s('roof') === 'saw', css = p.s('steel');
-    const B = 6, L = n * B, G = 0.12, brickWall = p.s('wall') === 'brick', rusty = p.s('wall') === 'rusty';
+    const B = 6, L = n * B, G = 0.12, red = p.s('wall') === 'red', brickWall = red || p.s('wall') === 'brick', masonry = red ? redBrick : brick, rusty = p.s('wall') === 'rusty';
     const sheet = (q: Kit) => (rusty ? corrRust : corr)(q, q.r(0.82, 1));
     const Zf = (i: number) => -L / 2 + i * B, x1 = W / 2, sw = 0.45 + dmg * 0.4;
     k.solid = 'concrete';
@@ -58,7 +58,7 @@ const hall = prefab({
       const lit = (x: number) => light && Math.abs((((x + w / 2) / B) % 1) - 0.5) < 0.11;
       sheets(k, -w / 2, -0.35, w, h + 0.4, { sh: 3.6, missing: 0.015 + dmg * 0.05, loose: dmg * 0.12, surface: sheet, skip: (x, y) => cut(x, y) || lit(x) });
       if (light) {
-        k.hit(null, () => { k.use(k.s.glass, [0.95, 1, 0.9]); for (let i = 0; i < Math.round(w / B); i++) for (let j = 0; j < Math.ceil(h / 2); j++) { const x = -w / 2 + (i + 0.5) * B, y = j * 2; if (cut(x, y + 1) || k.chance(dmg * 0.4)) continue; const t = Math.min(h, y + 2); k.quad([x - 0.62, y, 0.01], [x + 0.62, y, 0.01], [x + 0.62, t, 0.01], [x - 0.62, t, 0.01], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); } });
+        k.hit('glass', () => { k.use(k.s.glass, [0.95, 1, 0.9]); for (let i = 0; i < Math.round(w / B); i++) for (let j = 0; j < Math.ceil(h / 2); j++) { const x = -w / 2 + (i + 0.5) * B, y = j * 2; if (cut(x, y + 1) || k.chance(dmg * 0.4)) continue; const t = Math.min(h, y + 2); k.quad([x - 0.62, y, 0.01], [x + 0.62, y, 0.01], [x + 0.62, t, 0.01], [x - 0.62, t, 0.01], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }); } });
       }
       const m: P3[] = hs.map((q) => k.world(q.x, q.y, 0));
       for (const q of m) puddles.push([q[0], q[2]]);
@@ -117,14 +117,14 @@ const hall = prefab({
         const w0 = winTop - winH;
         if (brickWall) {
           k.hit('brick', () => {
-            brick(k, k.r(0.9, 1));
+            masonry(k, k.r(0.9, 1));
             const holes: P2[][] = [door ? rect(c - 2, G, c + 2, 4.3) : archRect(c - 1.7, w0, c + 1.7, winTop - 0.4, 0.4)];
             if (!door && k.chance(dmg * 0.35)) holes.push(jagged(k, c + k.r(-1, 1), w0 * 0.5, 1.1, Math.min(0.9, w0 * 0.42), 14, 0.35));
             k.poly(rect(c - B / 2, 0, c + B / 2, E + 0.1), holes, 0.38);
             k.shade(0.95).box(c - B / 2, E / 2, 0.24, 0.8, E, 0.14, { align: true, skip: '-y-z' });
           });
           k.hit('concrete', () => { conc(k, 0.9).box(c, E + 0.16, 0.05, B, 0.16, 0.66, { bevel: 0.02 }); if (!door) k.box(c, w0 - 0.05, 0.12, 3.7, 0.1, 0.42, { bevel: 0.01 }); });
-        } else if (!door) k.hit('brick', () => { brick(k, k.r(0.85, 1)).box(c, plinth / 2, 0, B, plinth, 0.3, { align: true }); conc(k, 0.9).box(c, plinth + 0.03, 0.02, B, 0.07, 0.4, { bevel: 0.01 }); });
+        } else if (!door) k.hit('brick', () => { masonry(k, k.r(0.85, 1)).box(c, plinth / 2, 0, B, plinth, 0.3, { align: true }); conc(k, 0.9).box(c, plinth + 0.03, 0.02, B, 0.07, 0.4, { bevel: 0.01 }); });
         if (door) {
           k.steel('#6d6a4b', sw); for (const q of [-1, 1]) k.hit('metal', () => k.post(c + q * 2.05, G, 0.05, 0.12, 4.35, 0.3)); k.hit('metal', () => k.box(c, 4.4, 0.05, 4.3, 0.18, 0.3));
           k.opening(c, 2.25, 0, 4, 4.2);
@@ -154,7 +154,7 @@ const hall = prefab({
     for (const s of [1, -1] as const) k.at(0, 0, s * L / 2, () => {
       const top = (x: number) => (saw ? E + (s < 0 ? ridge : 0.15) : E + ridge * (1 - Math.abs(x) / x1));
       if (brickWall) k.hit('brick', () => {
-        brick(k);
+        masonry(k);
         const o: P2[] = saw ? rect(-x1, 0, x1, top(0)) : [[-x1, 0], [x1, 0], [x1, E], [0, E + ridge + 0.3], [-x1, E]];
         const hs: P2[][] = [rect(-dw / 2, G, dw / 2, dh)];
         if (!saw && W > 14) hs.push(archRect(-1.6, E - 0.6, 1.6, E + 0.8, 0.5));
@@ -362,7 +362,7 @@ const hangar = prefab({
     const G = 0.12, stem = 1.6, x1 = W / 2, rise = W * 0.36, R = (x1 * x1 + rise * rise) / (2 * rise), cy = stem + rise - R, A = Math.asin(clamp(x1 / R, -1, 1)), a1 = rise > x1 ? Math.PI - A : A;
     const pt = (t: number, r = R): P2 => { const a = lerp(-a1, a1, t); return [Math.sin(a) * r, cy + Math.cos(a) * r]; };
     k.solid = 'concrete';
-    slab(k, plan(-x1 - 0.7, -L / 2 - 2.5, x1 + 0.7, L / 2 + 2.5), [], G, 0.4, (q) => concFloor(q, 0.92), (q) => conc(q, 0.85));
+    slab(k, plan(-x1 - 0.7, -L / 2 - 2.5, x1 + 0.7, L / 2 + 2.5), [], G, 0.4, (q) => concFloor(q, 0.92, 0), (q) => conc(q, 0.85));
     for (const s of [-1, 1]) { conc(k, 0.92).box(s * (x1 + 0.05), stem / 2, 0, 0.4, stem, L, { bevel: 0.03, align: true }); k.at(s * (x1 + 0.25), 0, 0, () => { footing(k, -L / 2, L / 2, 0, 0.7); streaks(k, -L / 2, L / 2, stem, 1.2, { density: 0.7 }); }, s * 90); }
     const N = Math.max(12, Math.round((2 * a1 * R) / 2.2)), nb = Math.max(3, Math.round(L / 5));
     // Latticed ribs: two chords and a zigzag

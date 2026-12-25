@@ -162,7 +162,7 @@ export class Terrain {
     this.edge.build(this.heights, (x, z) => this.wide.height(x, z));
     this.packed = new Uint16Array(n * n * 4);
 
-    const V4 = () => new THREE.Vector4();
+    const V4 = () => new THREE.Vector4(0, 0, 0, 0);
     this.uniforms = {
       terGeo: { value: new THREE.Vector4(this.field.cell, def.size, n, def.size / 2) },
       terWide: { value: new THREE.Vector4(horizon.size, wn, this.wide.blend, this.wide.canopy) },
@@ -194,6 +194,8 @@ export class Terrain {
     this.material.customProgramCacheKey = () => `terrain|${JSON.stringify(this.material.defines)}`;
     engine.materials.patch(this.material);
     lateFunctions(this.material, TERRAIN_FUNCTIONS);
+    // Slopes that turn away from the sun cast the shadow. If the lit side did, a low sun would light it triangle by triangle.
+    this.material.shadowSide = THREE.BackSide;
     this.depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
     this.depth.defines = { ...(this.wide.forest ? { TER_FOREST: 1 } : {}) };
     this.depth.onBeforeCompile = (s) => injectDepth(s, u);
@@ -419,7 +421,7 @@ export class Terrain {
       u.terLay.value[i].set(1 / scale, l.roughness ?? 1, Math.min(0.09, 0.022 * Math.min(scale, 4)) * (snow ? 0.6 : 1), snow);
       const name = `${l.texture} ${l.material ?? ''}`;
       u.terSoak.value[i] = /asphalt|concrete|tile|pav|brick/.test(name) ? 0 : /grass|leaves|moss|forr?est|sand_0|wood_chip/.test(name) ? 1 : /gravel|pebble|rocks|stones/.test(name) ? 0.6 : 0.2;
-      const want = l.tint ? undefined : NATURAL[l.texture];
+      const want = l.albedo ? lin(l.albedo).toArray() : l.tint ? undefined : NATURAL[l.texture];
       if (want) u.terTint.value[i].set(want[0] / info.avg[0], want[1] / info.avg[1], want[2] / info.avg[2]); else u.terTint.value[i].copy(lin(l.tint));
       u.terAvg.value[i].set(...info.avg, info.rough);
     });

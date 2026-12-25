@@ -31,5 +31,5 @@ export const SUPPORTS = [{ d: 100, ground: 558, height: 38 }, { d: 325, ground: 
 export const SUMMIT: XZ = [-213, -473];
 export const HUT: XZ = [140, -20];
 /** Footbridge over the hut couloir: west end, east end. */
-export const BRIDGE: [XZ, XZ] = [[42, 22], [127, 12]];
+export const BRIDGE: [XZ, XZ] = [[50.5, 21], [122.5, 12]];
 export const BRIDGE_Y = [427, 422.5] as const;

@@ -14,6 +14,7 @@ import { PARAMS, TABS, type TabId } from '../lib/params';
 import { rateAt } from '../lib/rates';
 import { applySliders, handOf, NEUTRAL, pidsOf, slidersFor, type Hand, type SliderId } from '../lib/sliders';
 import { applyStyle, STYLES, type Style } from '../lib/styles';
+import { presentable } from '../lib/fix';
 import { changedKeys, draft, edit, flush, live, open, setTune, undo, valueIn } from '../state';
 import { CliDialog, ProfilesDialog, sameTune } from './cli';
 import { ChangedList, SearchResults, TabEditor } from './editor';
@@ -27,8 +28,12 @@ type Expert = TabId | 'changed';
 const KEY = 'airmode.tune-mode', stored = (): Mode => { try { return localStorage.getItem(KEY) === 'expert' ? 'expert' : 'simple'; } catch { return 'simple'; } };
 const mode = signal<Mode>(stored()), simpleTab = signal<Simple>('style'), expertTab = signal<Expert>('pid'), query = signal('');
 const setMode = (m: Mode) => { mode.value = m; try { localStorage.setItem(KEY, m); } catch { /* private window */ } };
-/** For links from other screens and for tests: `showTune('expert', 'filters')`. */
-export function showTune(m: Mode, tab?: Simple | Expert, search = ''): void { setMode(m); query.value = search; if (tab) { if (m === 'simple') simpleTab.value = tab as Simple; else expertTab.value = tab as Expert; } }
+const SIMPLE: readonly string[] = ['style', 'sliders', 'rates'];
+/** For links from other screens and for tests: `showTune('expert', 'filters')`. A tab that does not exist is left out. */
+export function showTune(m: Mode, tab?: string, search = ''): void {
+  setMode(m); query.value = search;
+  if (m === 'simple') { if (tab && SIMPLE.includes(tab)) simpleTab.value = tab as Simple; } else if (tab === 'changed' || TABS.some((x) => x.id === tab)) expertTab.value = tab as Expert;
+}
 
 // ───────────────────────── styles
 
@@ -148,7 +153,7 @@ function Tools({ drone }: { drone: DroneConfig }) {
 export function Tune() {
   const ready = contentReady.value, arg = route.value.arg, d = draft.value;
   useEffect(() => { if (ready) open(arg ?? settings.peek().drone_id); return flush; }, [ready, arg]);
-  useEffect(() => { if (d) app.showroom(d, 'tune'); }, [d]);
+  useEffect(() => { if (d) app.showroom(presentable(d), 'tune'); }, [d]);
   const id = d?.id;
   useEffect(() => { if (id && settings.peek().drone_id !== id) setSetting('drone_id', id); }, [id]);
   useUndoKeys();

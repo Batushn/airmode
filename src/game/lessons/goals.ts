@@ -3,6 +3,7 @@ import type { L10n, Sticks, Vec3 } from '../../core/types';
 import { L } from '../../core/i18n';
 import type { TrickEvent } from '../tricks';
 import { clamp, compass, headingDir, wrap180, type Flight } from './flight';
+import type { Offset } from './diagnose';
 import { measureSnap, meanResult, samplesFromLog, type AxisSamples, type LabResult } from './lab';
 import { makeTrack, type GroundFn, type Track } from './track';
 import type { Bands, GateSpec, Goal, MetricId, Range, Zone } from './types';
@@ -78,6 +79,9 @@ export interface GoalState {
   /** Moving target of the tracking drill. */
   mover?: Vec3;
   lab?: LabResult;
+  /** Where a missed opening was passed, and how the drone stands to an opening it is touching. For the advice after a fail. */
+  beside?: Offset;
+  near?(): Offset | null;
 }
 
 const U_M = 'm', U_MS = 'm/s', U_DEG = '°';
@@ -155,22 +159,32 @@ class AckGoal extends Base {
 }
 
 class SticksGoal extends Base {
-  private hold = 0;
+  private hold = 0; private half = 0;
   constructor(private readonly moves: { axis: keyof Sticks; to: number; text: L10n }[]) { super(); this.count = moves.length; this.note = moves[0]?.text ?? null; }
   update(e: GoalEnv, dt: number): void {
     const m = this.moves[this.index];
     if (!m) { this.done = true; return; }
-    const v = e.f[m.axis], ok = m.to === 0 ? Math.abs(v) < 0.06 : v * Math.sign(m.to) >= Math.abs(m.to) * 0.9;
+    const v = e.f[m.axis], out = v * Math.sign(m.to), ok = m.to === 0 ? Math.abs(v) < 0.06 : out >= Math.abs(m.to) * 0.9;
     this.hold = ok ? this.hold + dt : 0;
-    if (this.hold > 0.25) { this.index++; this.hold = 0; e.tick(); this.note = this.moves[this.index]?.text ?? null; }
+    // A key moves the stick only part of the way without the modifier: holding it there counts as well
+    this.half = m.to !== 0 && out > 0.45 ? this.half + dt : 0;
+    if (this.hold > 0.25 || this.half > 0.55) { this.index++; this.hold = this.half = 0; e.tick(); this.note = this.moves[this.index]?.text ?? null; }
     this.progress = this.index / this.moves.length;
     this.done = this.index >= this.moves.length;
   }
 }
 
 class ArmGoal extends Base {
+  /** Armed already when the step began, e.g. with the switch still on: then the pilot has to do it once by hand. */
+  private already: boolean | null = null; private age = 0;
   constructor(private readonly armed: boolean) { super(); }
-  update(e: GoalEnv, dt: number): void { this.held = e.f.armed === this.armed ? this.held + dt : 0; this.done = this.held > 0.4; this.progress = this.done ? 1 : 0; }
+  update(e: GoalEnv, dt: number): void {
+    this.age += dt;
+    this.already ??= this.armed && e.f.armed;
+    if (this.already && !e.f.armed) { this.already = false; this.note = null; }
+    if (this.already) { if (this.age > 0.4) this.note = L('Armed already. Switch it off, then on again.', 'Zaten arm durumda. Kapat, sonra tekrar aç.'); return; }
+    this.held = e.f.armed === this.armed ? this.held + dt : 0; this.done = this.held > 0.4; this.progress = this.done ? 1 : 0;
+  }
 }
 
 class HoldGoal extends Base {
@@ -255,8 +269,10 @@ export class GatesGoal extends Base {
   readonly laps: number[] = [];
   /** Centring per gate: offsets of the last pass, for tips and the coach. */
   readonly offsets: { u: number; v: number; speed: number }[] = [];
+  beside?: Offset;
   private t = 0; private lapStart = 0; private px = 0; private py = 0; private pz = 0; private primed = false;
   private minSpeed = Infinity;
+  private way = 1;
   constructor(gates: GateSpec[], private readonly lapsWanted: number) {
     super();
     this.frames = gates.map(gateFrame);
@@ -265,6 +281,17 @@ export class GatesGoal extends Base {
     this.gauges = [gauge('speed', G.speed, U_MS, [0, Infinity])];
   }
   get current(): GateFrame { return this.frames[this.index % this.frames.length]; }
+  /** In the frame of the gate that is next, or of the one just passed? */
+  near(): Offset | null {
+    for (const i of [this.index, this.index - 1]) {
+      const g = i >= 0 ? this.frames[i % this.frames.length] : undefined;
+      if (!g || g.spec.shape === 'flag') continue;
+      const c = g.spec.at, x = this.px - c[0], y = this.py - c[1], z = this.pz - c[2], w = g.spec.size[0] / 2, h = g.spec.size[1] / 2;
+      const right = (x * g.right[0] + y * g.right[1] + z * g.right[2]) * this.way, up = x * g.up[0] + y * g.up[1] + z * g.up[2];
+      if (Math.abs(x * g.dir[0] + y * g.dir[1] + z * g.dir[2]) < 1 && Math.abs(right) < w + 0.9 && Math.abs(up) < h + 0.9 && Math.max(Math.abs(right) / w, Math.abs(up) / h) > 0.45) return { right, up, w, h };
+    }
+    return null;
+  }
   update(e: GoalEnv, dt: number): void {
     const f = e.f;
     if (!this.frames.length) { this.done = true; return; }
@@ -297,8 +324,9 @@ export class GatesGoal extends Base {
           } else this.target = this.current.spec.at;
         }
       } else if (r.hit) { this.violation = 'wrong_way'; this.fail = 'wrong_way'; }
-      else if (r.dir === 1 && r.near) this.fail = 'missed_gate';
+      else if (r.dir === 1 && r.near) { this.fail = 'missed_gate'; const w = g.spec.size[0] / 2, h = g.spec.size[1] / 2; this.beside = { right: r.u * w, up: r.v * h, w, h }; }
     }
+    this.way = f.vx * g.dir[0] + f.vy * g.dir[1] + f.vz * g.dir[2] < 0 ? -1 : 1;
     this.px = f.x; this.py = f.y; this.pz = f.z;
     this.progress = this.index / this.count;
   }

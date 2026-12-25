@@ -1,15 +1,20 @@
 // Pieces that only the alps have: cable car (line, supports, stations), avalanche fences and gallery, footbridge, summit cross, frozen waterfall, snow groomer.
 import * as THREE from 'three';
-import type { PrefabDef } from '../../core/types';
+import type { PrefabDef, PrefabPart } from '../../core/types';
 import { registerPrefabs } from '../../world/prefabs/registry';
 import { bool, color, num, prefab, seed } from '../../world/prefabs/industrial/define';
 import { clamp, DEG, lerp, rect, smooth, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
+import { capped, toned } from '../../world/vegetation/cap';
+import { noise3, Rng } from '../../world/vegetation/rand';
+import { addTube, StoneMesh } from '../../world/vegetation/rockform';
 import { conc, concFloor, glazing, ladder, lattice, planeTruss, railing, steelStair, streaks } from '../../world/prefabs/industrial/parts';
 
 const CONC = ['concrete_wall_008', 'damaged_concrete_floor'] as const;
 const larch = (k: Kit, s = 1): Kit => k.tex('raw_plank_wall', { variation: 0.4 }, [0.78 * s, 0.68 * s, 0.6 * s]);
 const boards = (k: Kit, s = 1): Kit => k.tex('weathered_planks', { variation: 0.4 }, [0.86 * s, 0.8 * s, 0.76 * s]);
-const snow = (k: Kit): Kit => k.tex('snow_02', { variation: 0.3 });
+/** The scan is grey; the terrain brings it up to the albedo of real snow, objects have to do the same or they look dirty next to it. */
+const SNOW = { variation: 0.31, triplanar: false, vertexColors: true } as const;
+function snow(k: Kit): Kit { k.ctx.material('snow_02', SNOW).color.setRGB(2, 2.08, 2.13); return k.tex('snow_02', SNOW); }
 
 /** Snow lying on a rectangle: rounded rim, wind waves on top. `y` is the surface below it. */
 function snowOn(k: Kit, x0: number, x1: number, z0: number, z1: number, y: (x: number, z: number) => number, thick: number, o: { over?: number; nx?: number; nz?: number } = {}): void {
@@ -178,6 +183,8 @@ const station = prefab({
     concFloor(k, 0.85); slab(-X, X, 3.6, Z); slab(-2.9, 2.9, -Z, 3.6); slab(-X, -6.25, -Z, 3.6); slab(6.25, X, -Z, 3.6);
     k.hit(null, () => { for (const s of [-1, 1]) { k.floor('hazard', s * 2.72, F, -3, 13, 0.24, 90); k.floor('hazard', s * LANE, F, 3.76, 3.2, 0.26, 0); } });
     // Snow drifted against the walls
+    k.solid = null; for (const [a, b, c, d, h] of [[-X - 1.7, -X + 0.1, -Z + 0.5, Z - 0.5, 1.1], [-X + 0.5, X - 0.2, -Z - 1.9, -Z + 0.1, 0.8]] as const) snowOn(k, a, b, c, d, () => -0.15, h, { over: 0.3 });
+    conc(k, 0.7); for (const y of [0.35, 1.6]) for (let i = 0; i < 6; i++) k.box(-6.3 + i * 2.52, y, -Z - 0.004, 2.46, 1.18, 0.05, { align: true, bevel: 0.02 });
     // Doors, windows and stains of the ground floor
     k.solid = null;
     k.at(0, 0, Z, () => {
@@ -245,14 +252,16 @@ const station = prefab({
       const x0 = X, x1 = 20, z0 = -8.5, z1 = 7;
       k.solid = 'concrete'; conc(k, 0.9).box((x0 + x1) / 2, (F - 0.35 - deep) / 2, (z0 + z1) / 2, x1 - x0, F - 0.35 + deep, z1 - z0, { align: true });
       k.solid = 'wood'; boards(k).box((x0 + x1) / 2 + 0.15, F - 0.17, (z0 + z1) / 2, x1 - x0 + 0.3, 0.34, z1 - z0 + 0.5, { align: true });
-      railing(k, [[x0 + 0.1, F, z0 - 0.1], [x1, F, z0 - 0.1], [x1, F, z1 + 0.1], [x0 + 4.2, F, z1 + 0.1]], { css: '#8c9599', wear: 0.12, toe: false, every: 1.9 });
+      // The valley corner stays open: that is where one takes off
+      for (const l of [[[x0 + 0.1, F, z0 - 0.1], [x1 - 5, F, z0 - 0.1]], [[x1, F, z0 + 5], [x1, F, z1 + 0.1], [x0 + 4.2, F, z1 + 0.1]]] as P3[][]) railing(k, l, { css: '#8c9599', wear: 0.12, toe: false, every: 1.9 });
+      k.solid = null; snowOn(k, x0 - 0.2, x1 - 0.4, z0 - 1.8, z0 + 0.1, () => -0.15, 1.2, { over: 0.4 }); snowOn(k, x1 - 0.1, x1 + 2.1, z0 + 0.4, z1 - 0.4, () => -0.15, 1.5, { over: 0.4 }); k.solid = 'wood';
       // Swept snow along the rail, a drift in the corner
-      snowOn(k, x1 - 1.1, x1 - 0.15, z0 + 0.1, z1, () => F, 0.34, { over: 0 }); snowOn(k, x0 + 5, x1 - 1, z1 - 0.95, z1 - 0.05, () => F, 0.4, { over: 0 });
+      snowOn(k, x1 - 1.1, x1 - 0.15, z0 + 5.4, z1, () => F, 0.34, { over: 0 }); snowOn(k, x0 + 5, x1 - 1, z1 - 0.95, z1 - 0.05, () => F, 0.4, { over: 0 });
       snowOn(k, x0 + 0.1, x0 + 1.4, 3.4, z1 - 0.05, () => F, 0.75, { over: 0 });
       steelStair(k, [x0 + 2.4, 0, z1 + 6.6], [x0 + 2.4, F, z1 + 0.2], 1.8, { css: frame, railCss: '#8c9599' });
       // Telescope and a panorama board at the edge
       k.detail(80, () => {
-        k.at(x1 - 1.5, F, z0 + 1, () => { k.steel('#4a6a78', 0.1).cyl([0, 0, 0], [0, 1.25, 0], 0.07, 0.05, 10); k.along([0.05, 1.3, 0.1], [0.3, 1.42, -0.42], () => { k.cyl([0, 0, 0], [0, 0.6, 0], 0.09, 0.11, 12, { caps: true }); }); });
+        k.at(x1 - 6.2, F, z0 + 0.9, () => { k.steel('#4a6a78', 0.1).cyl([0, 0, 0], [0, 1.25, 0], 0.07, 0.05, 10); k.along([0.05, 1.3, 0.1], [0.3, 1.42, -0.42], () => { k.cyl([0, 0, 0], [0, 0.6, 0], 0.09, 0.11, 12, { caps: true }); }); });
         k.at(x1 - 1.2, F, 0, () => { k.steel(frame, 0.1).post(0, 0, -0.7, 0.07, 1, 0.07); k.post(0, 0, 0.7, 0.07, 1, 0.07); k.beam([-0.25, 1.0, 0], [0.25, 1.2, 0], 1.9, 0.05, { up: [0, 1, 0] }); k.steel('#dfe8ea', 0.03).beam([-0.22, 1.045, 0], [0.22, 1.22, 0], 1.75, 0.03, { up: [0, 1, 0] }); });
       }, true, 'metal');
     }
@@ -283,7 +292,7 @@ const snowFence = prefab({
 
 /** Concrete roof over a mountain road. The road runs along Z, the mountain is on the -X side, open bays on the +X side. */
 const gallery = prefab({
-  id: 'avalanche_gallery', en: 'Avalanche gallery', tr: 'Çığ tüneli (galeri)', cat: 'structure', tags: ['mountain', 'gap'], tex: [...CONC, 'snow_02', 'gravel_floor', 'asphalt_02'],
+  id: 'avalanche_gallery', en: 'Avalanche gallery', tr: 'Çığ tüneli (galeri)', cat: 'structure', tags: ['mountain', 'gap'], tex: [...CONC, 'snow_02', 'asphalt_02'],
   params: [num('bays', 'Bays', 'Açıklık sayısı', 10, 2, 24), num('bay', 'Bay length', 'Açıklık boyu', 6, 4, 10, 0.5), num('snow', 'Snow', 'Kar', 0.9, 0.05, 2, 0.05), bool('lights', 'Lamps on', 'Lambalar açık', false), seed()],
   build(k, p) {
     const n = Math.round(p.n('bays')), B = p.n('bay'), L = n * B, W = 4.1, H = 5.1, roof = (x: number) => H + 0.35 - x * 0.09;
@@ -362,9 +371,10 @@ const cross = prefab({
 /** Frozen waterfall that leans against a wall. Origin at its foot, the wall is behind (-Z). */
 const icefall = prefab({
   id: 'icefall', en: 'Frozen waterfall', tr: 'Donmuş şelale', cat: 'nature', tags: ['mountain', 'ice'], tex: ['snow_02'],
-  params: [num('width', 'Width', 'Genişlik', 14, 3, 50), num('height', 'Height', 'Yükseklik', 26, 4, 90), num('lean', 'Lean', 'Yatıklık', 20, 0, 55), num('deep', 'Reaches into the wall', 'Duvara giriş', 3, 0, 12, 0.5), seed()],
+  params: [num('width', 'Width', 'Genişlik', 14, 3, 50), num('height', 'Height', 'Yükseklik', 26, 4, 90), num('lean', 'Lean', 'Yatıklık', 20, 0, 55), num('bulge', 'Bulge', 'Göbek', 0, 0, 8, 0.1), num('deep', 'Reaches into the wall', 'Duvara giriş', 3, 0, 12, 0.5), seed()],
   build(k, p) {
-    const W = p.n('width'), H = p.n('height'), g = Math.tan(p.n('lean') * DEG), deep = p.n('deep'), cols = Math.round(W * 1.5);
+    const bulge = p.n('bulge'), wall = (v: number) => -v * p.n('height') * Math.tan(p.n('lean') * DEG) + bulge * Math.sin(Math.PI * v * v);
+    const W = p.n('width'), H = p.n('height'), deep = p.n('deep'), cols = Math.round(W * 1.5);
     const c = Array.from({ length: cols }, (_, i) => ({ x: (i + k.r(0.2, 0.8)) / cols, r: k.r(0.35, 1.25), a: k.rnd() < 0.55 ? 0 : k.r(0, 0.55), b: k.rnd() < 0.5 ? 1 : k.r(0.5, 1), q: k.r(0, 6.28) }));
     const ns = Math.max(2, Math.round(H / 7)), steps = Array.from({ length: ns }, (_, i) => (i + k.r(0.25, 0.75)) / ns);
     const nu = clamp(Math.round(W * 3.4), 24, 110), nv = clamp(Math.round(H * 1.1), 14, 70), half = (v: number) => 0.5 * (0.62 + 0.38 * (1 - v) ** 1.4 + 0.05 * Math.sin(v * 9 + 1));
@@ -372,18 +382,18 @@ const icefall = prefab({
       let d = 0; const x = u * W;
       for (const q of c) { const fade = smooth(q.a - 0.08, q.a + 0.05, 1 - v) * smooth(0, 0.1, q.b - (1 - v) + 0.1), r = q.r * (0.75 + 0.45 * (1 - v)) * fade, dx = x - q.x * W - 0.25 * Math.sin(v * 7 + q.q); if (r > 0.02 && Math.abs(dx) < r) d = Math.max(d, Math.sqrt(r * r - dx * dx) * 1.15); }
       // Bulges where the water hit a ledge, a skirt of frozen spray at the foot
-      for (const s of steps) d += 0.75 * Math.exp(-(((v - s) * H) ** 2) / 1.4) * (0.6 + 0.4 * Math.sin(u * 11 + s * 30));
+      const inner = smooth(0.03, 0.3, Math.min(u, 1 - u)) * smooth(0.97, 0.8, v);
+      for (const s of steps) d += 0.75 * inner * Math.exp(-(((v - s) * H) ** 2) / 1.4) * (0.6 + 0.4 * Math.sin(u * 11 + s * 30));
       return d + 2.2 * Math.max(0, 1 - v * H / 4.5) ** 2 * (0.7 + 0.3 * Math.sin(u * 9));
     };
-        const edge = (u: number) => smooth(0, 0.09, u) * smooth(1, 0.91, u);
-    k.use(ice(k), [0.72, 0.92, 1]);
-    const pos = (u: number, v: number): P3 => { const e = edge(u); return [(u - 0.5) * 2 * half(v) * W, v * H - (v === 0 ? 1.2 : 0), -v * H * g + lerp(-deep, depth(u, v), e)]; };
+    const edge = (u: number) => smooth(0, 0.09, u) * smooth(1, 0.91, u);
+    k.use(ice(k), [0.86, 0.96, 1]);
+    const pos = (u: number, v: number): P3 => { const e = edge(u), ragged = 1 + Math.abs(2 * u - 1) ** 1.5 * (0.13 * Math.sin(v * 15 + (u < 0.5 ? 0 : 2.4)) + 0.07 * Math.sin(v * 37 + (u < 0.5 ? 1 : 4))); return [(u - 0.5) * 2 * half(v) * W * ragged, v * H - (v === 0 ? 1.2 : 0), wall(v) + lerp(-deep, depth(u, v), e)]; };
     k.grid(nu, nv, pos, { shade: (u, v) => clamp(0.42 + 0.34 * depth(u, v) + 0.16 * Math.sin(u * 37 + v * 6) * Math.sin(v * 23), 0.3, 1.08), solid: false });
     // Coarse shape for the physics
     k.hit('concrete', () => { const mu = 14, mv = 12, pp: P3[] = [], tri: number[] = []; for (let j = 0; j <= mv; j++) for (let i = 0; i <= mu; i++) pp.push(pos(i / mu, j / mv)); for (let j = 0; j < mv; j++) for (let i = 0; i < mu; i++) { const a = j * (mu + 1) + i; tri.push(a, a + 1, a + mu + 2, a, a + mu + 2, a + mu + 1); } k.collide(pp, tri); });
     k.solid = null;
     k.detail(150, () => { for (let i = 0; i < cols * 3; i++) { const u = k.r(0.08, 0.92), v = k.pick(steps) - 0.2 / H, q = pos(u, v), l = 0.4 + k.rnd() ** 2 * 2.4; k.use(ice(k), [0.78, 0.94, 1]).cyl([q[0], q[1], q[2] + 0.1], [q[0] + k.r(-0.05, 0.05), q[1] - l, q[2] + 0.12], 0.05 + l * 0.05, 0.006, 6); } }, true);
-    for (const s of steps) { const w = half(s) * W * 1.5, z = -s * H * g; snowOn(k, -w / 2 * k.r(0.5, 1), w / 2 * k.r(0.5, 1), z - 0.6, z + 0.75, () => s * H + 0.15, 0.28, { over: 0.1, nz: 6 }); }
   },
 });
 
@@ -406,6 +416,50 @@ const pistePole = prefab({
   build(k, p) {
     const H = p.n('height'); k.solid = 'plastic'; k.steel(p.s('color'), 0.03).cyl([0, -0.6, 0], [0, H, 0], 0.022, 0.018, 7, { caps: true }); k.solid = null;
     k.steel('#f07b1a', 0.03).cyl([0, H - 0.5, 0], [0, H - 0.05, 0], 0.03, 0.03, 7); k.steel(p.s('color'), 0.03).cyl([0, H * 0.72, -0.012], [0, H * 0.72, 0.012], 0.17, 0.17, 18, { caps: true });
+  },
+});
+
+/** Weathered hay barn with both doors open, wide enough to fly through along X. */
+const hayBarn = prefab({
+  id: 'hay_barn', en: 'Hay barn in the snow', tr: 'Karlı samanlık', cat: 'structure', tags: ['mountain', 'gap', 'freestyle'], tex: ['weathered_planks', 'raw_plank_wall', 'snow_02', ...CONC],
+  params: [num('length', 'Length', 'Uzunluk', 13, 8, 24, 0.5), num('snow', 'Snow on the roof', 'Çatıdaki kar', 0.45, 0.1, 1.2, 0.05), seed()],
+  build(k, p) {
+    const X = p.n('length') / 2, Z = 4.1, H = 3.9, R = 7.1, over = 0.75, run = Z + over, g = (R - H) / Z, dw = 1.9, dh = 3.45, n = Math.max(3, Math.round(X * 2 / 3.4));
+    // Stones under the sill, trodden floor
+    k.solid = 'concrete'; conc(k, 0.8); for (const s of [-1, 1]) k.box(0, 0.02, s * Z, X * 2 + 0.2, 0.5, 0.4, { align: true });
+    k.solid = null; boards(k, 0.62).box(0, 0.05, 0, X * 2 - 0.1, 0.1, Z * 2 - 0.3, { align: true });
+    k.solid = 'wood';
+    // Frames: posts, tie beam, rafters, braces
+    larch(k, 0.62);
+    for (let i = 0; i <= n; i++) {
+      const x = lerp(-X + 0.12, X - 0.12, i / n);
+      for (const s of [-1, 1]) { k.beam([x, 0.25, s * (Z - 0.16)], [x, H, s * (Z - 0.16)], 0.2); k.beam([x, H - 0.05, s * (Z - 0.1)], [x, R - 0.08, 0], 0.16, 0.2); k.hit(null, () => k.beam([x, H - 1.1, s * (Z - 0.2)], [x, H - 0.05, s * (Z - 1.25)], 0.12)); }
+      k.beam([x, H + 0.02, -Z + 0.1], [x, H + 0.02, Z - 0.1], 0.2, 0.22);
+    }
+    for (const s of [-1, 1]) { k.beam([-X, H, s * (Z - 0.12)], [X, H, s * (Z - 0.12)], 0.18, 0.2); k.beam([-X, 0.32, s * (Z - 0.1)], [X, 0.32, s * (Z - 0.1)], 0.22, 0.2); }
+    // Walls of upright boards with a gap for air below the eave; every board has its own tone and a slightly different foot
+    for (const s of [-1, 1]) {
+      k.cbox(0, 1.85, s * Z, X * 2, 3.1, 0.06, 'wood');
+      k.hit(null, () => { for (let x = -X; x < X - 0.05; x += 0.24) boards(k, 0.6 + 0.28 * k.rnd()).box(x + 0.12, 1.9 + k.r(-0.03, 0.03), s * Z, 0.225, 3.1, 0.03, { align: true }); });
+    }
+    for (const s of [-1, 1]) k.at(s * X, 0, 0, () => {
+      const half: P2[] = [[dw, 0.1], [Z + 0.02, 0.1], [Z + 0.02, H], [dw, H]];
+      k.hit(null, () => { for (let z = -Z; z < Z - 0.05; z += 0.24) { const m = z + 0.12, top = R - Math.abs(m) * g - 0.05, foot = Math.abs(m) < dw ? dh : 0.15 + k.r(0, 0.05); boards(k, 0.58 + 0.3 * k.rnd()).box(m, (top + foot) / 2, 0, 0.225, top - foot, 0.03, { align: true }); } });
+      for (const e of [-1, 1]) k.cbox(e * (half[0]![0] + half[1]![0]) / 2, H / 2, 0, half[1]![0] - dw, H, 0.06, 'wood');
+      k.cbox(0, (dh + H) / 2, 0, dw * 2, H - dh, 0.06, 'wood'); k.collide([[-Z, H, 0], [Z, H, 0], [0, R, 0]], [0, 1, 2, 0, 2, 1], 'wood');
+      larch(k, 0.7); for (const e of [-1, 1]) k.beam([e * (dw + 0.06), 0.1, 0.03], [e * (dw + 0.06), dh + 0.1, 0.03], 0.14, 0.12); k.beam([-dw - 0.2, dh + 0.06, 0.03], [dw + 0.2, dh + 0.06, 0.03], 0.16, 0.14);
+      // Leaves of the door, folded back against the wall
+      for (const e of [-1, 1]) k.at(e * (dw + 0.05), 0, 0.1, () => { k.cbox(e * dw / 2, dh / 2 + 0.05, 0.03, dw, dh - 0.1, 0.06, 'wood'); k.hit(null, () => { for (let q = 0.02; q < dw - 0.1; q += 0.235) boards(k, 0.6 + 0.3 * k.rnd()).box(e * (q + 0.11), dh / 2 + 0.05, 0.02, 0.22, dh - 0.12, 0.028, { align: true }); larch(k, 0.65); k.beam([e * 0.06, 0.5, 0.05], [e * (dw - 0.08), dh - 0.4, 0.05], 0.13, 0.03); for (const y of [0.45, dh - 0.35]) k.beam([0, y, 0.05], [e * dw, y, 0.05], 0.13, 0.03); }); }, e * -7);
+    }, s * 90);
+    // Roof boards on both slopes, thick snow over the ridge
+    const a = Math.atan(g) / DEG, sl = Math.hypot(run, run * g);
+    for (const s of [-1, 1]) k.at(0, R + 0.09, 0, () => boards(k, 0.62).box(0, 0, s * sl / 2, X * 2 + 1.3, 0.06, sl, { align: true }), 0, s * a);
+    k.solid = null;
+    snowOn(k, -X - 0.6, X + 0.6, -run, run, (_x, z) => R + 0.12 - Math.max(0, Math.sqrt(z * z + 0.04) - 0.2) * g, p.n('snow'), { over: 0.1, nx: 26, nz: 32 });
+    for (const s of [-1, 1]) icicles(k, -X - 0.4, X + 0.4, R + 0.05 - run * g, s * (run + 0.02), 2.4);
+    // Hay on both sides of the lane
+    k.solid = 'foliage'; for (const s of [-1, 1]) for (let i = 0; i < Math.floor(X * 1.5); i++) for (let y = 0; y < (i % 4 === 3 ? 1 : 2 + (i % 2)); y++) k.at(-X + 1 + i * 1.12 + k.r(-0.05, 0.05), 0.34 + y * 0.45, s * (Z - 0.95 + k.r(-0.06, 0.06)), () => k.matte(k.pick(['#a98f52', '#b79c5c', '#9c8449']), 0.5).box(0, 0, 0, 1.05, 0.44, 0.62, { bevel: 0.06 }), k.r(-5, 5));
+    k.solid = null; for (const s of [-1, 1]) k.opening(s * X, dh / 2 + 0.1, 0, dw * 2 - 0.1, dh - 0.1, 90);
   },
 });
 
@@ -456,5 +510,40 @@ const snowBank = prefab({
   },
 });
 
-export const ALPINE: PrefabDef[] = [snowBank, cableway, pylonAlp, station, snowFence, gallery, footbridge, cross, icefall, trailSign, pistePole, groomer];
+/** Aiguilles: two or three splintered spires grown together, snow on every ledge. Made like the generated rocks of the library. */
+const needle: PrefabDef = {
+  id: 'alpine_needle', name: { en: 'Rock needle', tr: 'Kaya iğnesi' }, category: 'rock', tags: ['mountain', 'slalom'],
+  params: [num('height', 'Height', 'Yükseklik', 22, 4, 60), num('width', 'Width', 'Genişlik', 9, 2, 30, 0.5), num('deep', 'Below ground', 'Yer altı', 6, 0, 20), seed()],
+  needs: () => ({ textures: ['rock_face_03'] }),
+  build(ctx, p) {
+    const H = Number(p.height ?? 22), W = Number(p.width ?? 9), deep = Number(p.deep ?? 6), rng = new Rng(Number(p.seed ?? 1) * 733 + 11), cell = clamp(W * 0.3, 0.8, 3.4), down = new THREE.Matrix4().makeTranslation(0, -deep, 0);
+    // Same albedo as the rock of the terrain
+    const material = capped(toned(ctx.material('rock_face_03', { variation: 0.5, scale: clamp(W * 0.7, 3, 8) }), [0.61, 1.0, 1.85]), 'snow');
+    const turn = rng.range(0, 6.28), spires = [0, 1, 2].map((i) => {
+      const a = turn + i * 2.3 + rng.spread(0.4), k = i ? rng.range(0.42, 0.72) - i * 0.08 : 1, out = i ? W * rng.range(0.24, 0.34) : 0;
+      return { h: H * k, w: W * (i ? rng.range(0.5, 0.62) : 0.82), x: Math.cos(a) * out, z: Math.sin(a) * out, lx: rng.spread(0.1) - Math.cos(a) * out / H * 0.5, lz: rng.spread(0.1) - Math.sin(a) * out / H * 0.5, seed: 1 + rng.int(9999), flat: rng.range(0.6, 0.85), q: rng.range(0, 6.28) };
+    });
+    const make = (lod: number): StoneMesh => {
+      const m = new StoneMesh(), [ku, kv] = ([[1, 1], [0.55, 0.5], [0.32, 0.26]] as const)[lod]!;
+      for (const s of lod === 2 ? spires.slice(0, 2) : spires) {
+        const L = s.h + deep, rows = Math.max(7, Math.round(clamp(L / (cell * 0.2), 18, 70) * kv)), around = Math.max(9, Math.round(clamp(s.w * 3.1 / (cell * 0.2), 22, 46) * ku));
+        const line = Array.from({ length: rows + 1 }, (_, i): P3 => { const y = (i / rows) * L, u = Math.max(0, y - deep); return [s.x + s.lx * u + Math.sin(u * 0.21 + s.q) * s.w * 0.05, y, s.z + s.lz * u + Math.cos(u * 0.17 + s.q) * s.w * 0.05]; });
+        // Broad foot, shoulders on the way up, a blade for a top
+        const radius = (t: number, a: number): number => {
+          const u = Math.max(0, (t * L - deep) / s.h), c = Math.cos(a - s.q), n = Math.sin(a - s.q), oval = s.flat / Math.sqrt((s.flat * c) ** 2 + n ** 2);
+          const shoulder = 0.11 * (smooth(0.36, 0.3, u) + smooth(0.68, 0.61, u) - 1);
+          return s.w / 2 * oval * clamp((0.95 - 0.66 * u ** 1.05 + shoulder) * Math.sqrt(clamp((1 - u) / 0.13, 0, 1)) + 0.3 * Math.exp(-t * L / (s.w * 0.5)) + 0.26 * (noise3(Math.cos(a) * 1.4 + 4, t * L / s.w * 0.9, Math.sin(a) * 1.4 + 4, s.seed) - 0.5) * 2 * (1 - u * 0.75), 0.03, 2) + 0.03;
+        };
+        addTube(m, line, radius, around, { seed: s.seed, rough: 0.95, cell, close: true, strata: 0.5 });
+      }
+      return m;
+    };
+    const range: [number, number][] = [[0, 26 + W * 2], [26 + W * 2, 70 + W * 7], [70 + W * 7, Infinity]], parts: PrefabPart[] = [], bounds = new THREE.Box3(); let far = new StoneMesh();
+    for (let i = 0; i < 3; i++) { far = make(i); const geometry = far.geometry(); if (geometry.boundingBox) bounds.union(geometry.boundingBox); parts.push({ geometry, material, matrix: down, castShadow: true, receiveShadow: true, range: range[i]! }); }
+    bounds.translate(new THREE.Vector3(0, -deep, 0)); bounds.min.y = 0;
+    return { parts, colliders: [{ shape: 'mesh', geometry: make(1).collider(), matrix: down, material: 'rock' }], bounds };
+  },
+};
+
+export const ALPINE: PrefabDef[] = [snowBank, needle, cableway, pylonAlp, station, snowFence, gallery, footbridge, cross, icefall, trailSign, pistePole, hayBarn, groomer];
 registerPrefabs(ALPINE);

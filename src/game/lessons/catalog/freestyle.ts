@@ -100,7 +100,7 @@ export const FREESTYLE: LessonDef[] = [
       { id: 'far', title: L('Two metres away', 'İki metre uzaktan'), text: L('Fly along the wall at a distance of about two metres.', 'Duvar boyunca yaklaşık iki metre mesafeden uç.'), sticks: ANIM.forward, goal: { type: 'path', path: { kind: 'points', points: [[WALL.x - WALL.thick / 2 - 2, 3.4, WALL.from + 12], [WALL.x - WALL.thick / 2 - 2, 3.6, WALL.from], [WALL.x - WALL.thick / 2 - 2, 3.8, WALL.to], [WALL.x - WALL.thick / 2 - 2, 3.8, WALL.to - 8]] }, radius: 1.4, speed: [3, 16] }, markers: [{ kind: 'path', path: { kind: 'points', points: [[WALL.x - WALL.thick / 2 - 2, 3.4, WALL.from + 12], [WALL.x - WALL.thick / 2 - 2, 3.8, WALL.to - 8]] } }] },
       { id: 'near', title: L('Wall ride', 'Wall ride'), text: L('Again, at least twenty metres along the wall within one and a half metres.', 'Bir daha, duvarın en az yirmi metresini bir buçuk metreden yakın geç.'), start: { at: [WALL.x - WALL.thick / 2 - 2.4, 3.4, WALL.from + 22], heading: 0, air: true }, sticks: ANIM.forward, goal: { type: 'trick', any: ['wall_ride'], count: 1, min_height: 20 }, demo: [{ do: 'fly', path: ride, speed: 9 }, { do: 'level', s: 1.5 }] },
     ],
-    two: [{ m: 'path_error', max: 0.8 }, { m: 'resets', max: 3 }], three: [{ m: 'path_error', max: 0.45 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'path_error', max: 1 }, { m: 'resets', max: 3 }], three: [{ m: 'path_error', max: 0.6 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'dive-recovery', category: 'freestyle', minutes: 5, level: 4, gameplay: { ...wind, propwash: 1.2 }, after: ['throttle-cut', 'split-s'],

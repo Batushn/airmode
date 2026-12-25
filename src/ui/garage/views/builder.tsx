@@ -9,7 +9,7 @@ import { hasPart, part, type PartSpec } from '../../../drone';
 import { Button, clickSound, hoverSound, Icon, IconButton, SegmentedControl, toast } from '../../kit';
 import { UndoButtons, useUndoKeys } from './undo';
 import { Screen } from '../../shell';
-import { findFixes, issueKey, type Fix, type Issue } from '../lib/fix';
+import { findFixes, issueKey, presentable, type Fix, type Issue } from '../lib/fix';
 import { canUndo, draft, edit, issuesOf, opened, previous, revert, undo } from '../state';
 import { KINDS, PartList, type Kind } from './parts';
 import { BatterySetup, bellColorOf, CameraSetup, DirectionSetup, ExpertSetup, LookSetup } from './setup';
@@ -28,6 +28,9 @@ const VIEW: Record<Row, ShowroomView> = { frame: 'frame', motor: 'motor', prop: 
 /** Row of the build sheet, kept while switching to the tuning screen and back. */
 export const row = signal<Row>('motor');
 const standOpen = signal(false), against = signal<'previous' | 'opened'>('previous');
+
+/** On a phone the stand and the shelf take turns. */
+const narrow = () => matchMedia('(max-height: 520px)').matches;
 
 const Swatches = ({ d }: { d: DroneConfig }) => <span class="g-dabs">{[d.appearance.frame_color, d.appearance.prop_color, bellColorOf(d), d.appearance.strap_color].map((c, i) => <i key={i} style={{ background: c }} />)}</span>;
 
@@ -50,13 +53,13 @@ function Problems({ issues, fixes }: { issues: Issue[]; fixes: ReadonlyMap<strin
 export function Builder({ onDone }: { onDone: () => void }) {
   const d = draft.value, r = row.value, kind = KINDS.find((k) => k.id === r), setup = SETUP.find((s) => s.id === r);
   const [sheet, setSheet] = useState(true);
-  useEffect(() => { if (d) app.showroom(d, VIEW[r], 0); }, [d, r]);
+  useEffect(() => { if (d) app.showroom(presentable(d), VIEW[r], 0); }, [d, r]);
   useUndoKeys();
   const issues = useMemo(() => issuesOf(d), [d]), fixes = useFixes(d, issues);
   if (!d) return null;
-  const was = against.value === 'previous' ? previous.value ?? opened.value : opened.value, blamed = blame(issues, fixes), bench = !['view', 'spin', 'look', 'pack'].includes(r), stand = standOpen.value && bench;
+  const whole = presentable(d), was = against.value === 'previous' ? previous.value ?? opened.value : opened.value, blamed = blame(issues, fixes), bench = !['view', 'spin', 'look', 'pack'].includes(r), stand = standOpen.value && bench;
   const line = (id: Row, label: string, value: string, end?: preact.ComponentChildren) => (
-    <button key={id} type="button" role="tab" id={`g-tab-${id}`} aria-controls="g-shelf" aria-selected={id === r} class="g-line" onPointerEnter={hoverSound} onClick={() => { clickSound(); row.value = id; setSheet(true); }}>
+    <button key={id} type="button" role="tab" id={`g-tab-${id}`} aria-controls="g-shelf" aria-selected={id === r} class="g-line" onPointerEnter={hoverSound} onClick={() => { clickSound(); row.value = id; setSheet(true); if (narrow()) standOpen.value = false; }}>
       <small>{label}</small><b>{value}</b>{end}{blamed.has(id) && <Icon name="warning" size={1.05} class={blamed.get(id)} />}
     </button>
   );
@@ -79,7 +82,7 @@ export function Builder({ onDone }: { onDone: () => void }) {
         {issues.length > 0 && <Problems issues={issues} fixes={fixes} />}
         <div class="g-panel g-numbers" data-hit>
           {bench && <div class="g-numbers-top">
-            <button type="button" class="g-fold" aria-expanded={stand} onClick={() => { clickSound(); standOpen.value = !standOpen.value; }}><Icon name="down" size={1} class={stand ? '' : 'up'} />{t(L('Thrust stand', 'İtki standı'))}</button>
+            <button type="button" class="g-fold" aria-expanded={stand} onClick={() => { clickSound(); if (narrow()) setSheet(stand); standOpen.value = !stand; }}><Icon name="down" size={1} class={stand ? '' : 'up'} />{t(L('Thrust stand', 'İtki standı'))}</button>
             <SegmentedControl hideLabel size="s" label={t(L('Compare with', 'Karşılaştır'))} value={against.value} onChange={(v) => { against.value = v; }} options={[{ value: 'previous', label: t(L('Last change', 'Son değişiklik')) }, { value: 'opened', label: t(L('As it was', 'İlk hali')) }]} />
           </div>}
           {stand && <ThrustStand drone={d} against={was && was !== d ? was : null} />}
@@ -89,7 +92,7 @@ export function Builder({ onDone }: { onDone: () => void }) {
       <div class="g-panel g-shelf" id="g-shelf" role="tabpanel" aria-labelledby={`g-tab-${r}`} data-hit>
         <header><h2 class="t-head">{t((kind ?? setup)!.label)}</h2><IconButton icon="close" class="g-shelf-close" label={t(L('Close', 'Kapat'))} size="s" onClick={() => setSheet(false)} /></header>
         <div class="g-scroll" key={r}>
-          {kind ? <PartList drone={d} kind={kind.id} /> : r === 'pack' ? <BatterySetup drone={d} /> : r === 'view' ? <CameraSetup drone={d} /> : r === 'spin' ? <DirectionSetup drone={d} /> : r === 'look' ? <LookSetup drone={d} /> : <ExpertSetup drone={d} />}
+          {kind ? <PartList drone={d} kind={kind.id} /> : r === 'pack' ? <BatterySetup drone={whole} /> : r === 'view' ? <CameraSetup drone={whole} /> : r === 'spin' ? <DirectionSetup drone={d} /> : r === 'look' ? <LookSetup drone={whole} /> : <ExpertSetup drone={whole} />}
         </div>
       </div>
     </Screen>

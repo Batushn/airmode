@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { ColliderDef, L10n, MaterialOpts, ModelId, ParamSpec, PrefabContext, PrefabDef, PrefabParams, PrefabPart, PrefabResult, TextureId } from '../../core/types';
 import type { SurfaceMaterial } from '../../sim/gen';
-import { type Cap, capped } from './cap';
+import { type Cap, capped, grained, toned } from './cap';
 import { StoneMesh, addBoulder, addTube, boulderShape, type BoulderShape } from './rockform';
 import { Rng, clamp, lerp, noise3 } from './rand';
 import type { V3 } from './skeleton';
@@ -27,7 +27,10 @@ interface Scan {
   material?: SurfaceMaterial;
   /** Moss and snow make sense. */
   cap?: boolean;
+  /** Metres per repeat of a second stone texture for scans that get blurred up close. */
+  grain?: number;
 }
+const GRAIN: TextureId = 'rock_face_03';
 function scanned(s: Scan): PrefabDef {
   const params: ParamSpec[] = [];
   if (s.models.length > 1) params.push(variantSpec(s.models.length));
@@ -35,7 +38,7 @@ function scanned(s: Scan): PrefabDef {
   const pick = (p: PrefabParams): ModelId => s.models[clamp(Math.round(Number(p.variant ?? 1)) - 1, 0, s.models.length - 1)]!;
   return {
     id: s.id, name: s.name, category: s.category, tags: [...(s.models.length > 1 ? ['variants'] : []), ...s.tags], params,
-    needs: (p) => ({ models: [pick(p)] }),
+    needs: (p) => ({ models: [pick(p)], ...(s.grain ? { textures: [GRAIN] } : {}) }),
     build: (ctx, p) => buildScan(ctx, s, pick(p), capOf(p)),
   };
 }
@@ -49,7 +52,7 @@ function buildScan(ctx: PrefabContext, s: Scan, id: ModelId, cap: Cap): PrefabRe
   const end = reach < 0.6 ? Math.max(40, reach * 260) : Infinity;
   const lods = m.lods.filter((l) => l.distance < end);
   const parts: PrefabPart[] = lods.flatMap((l, i) => l.parts.map((q): PrefabPart => ({
-    geometry: q.geometry, material: capped(q.material, cap), matrix: new THREE.Matrix4().multiplyMatrices(down, q.matrix),
+    geometry: q.geometry, material: capped(s.grain ? grained(ctx, q.material, GRAIN, s.grain) : q.material, cap), matrix: new THREE.Matrix4().multiplyMatrices(down, q.matrix),
     castShadow: reach > 0.12 || i === 0, receiveShadow: true, range: [l.distance, lods[i + 1]?.distance ?? end],
   })));
   const colliders: ColliderDef[] = m.collider ? [{ shape: 'mesh', geometry: m.collider, matrix: down, material: s.material ?? 'rock' }] : [];
@@ -61,15 +64,15 @@ function buildScan(ctx: PrefabContext, s: Scan, id: ModelId, cap: Cap): PrefabRe
 // ───────────────────────────── Generated stone
 
 type Kind = 'granite' | 'limestone' | 'basalt' | 'red';
-const STONE: Record<Kind, { name: L10n; texture: TextureId; opts: MaterialOpts }> = {
-  granite: { name: N('Granite', 'Granit'), texture: 'rock_face_03', opts: { tint: '#c4ccd6', variation: 0.5 } },
-  limestone: { name: N('Limestone', 'Kireç taşı'), texture: 'rock_face_03', opts: { tint: '#fff4e2', variation: 0.4 } },
-  basalt: { name: N('Dark basalt', 'Koyu bazalt'), texture: 'rock_wall_10', opts: { tint: '#c9d2e0', variation: 0.5 } },
-  red: { name: N('Red rock', 'Kızıl kaya'), texture: 'cliff_side', opts: { tint: '#f4e6dc', variation: 0.5 } },
+const STONE: Record<Kind, { name: L10n; texture: TextureId; opts: MaterialOpts; /** Gain per channel that takes the brown out of the photograph. */ tone: [number, number, number] }> = {
+  granite: { name: N('Granite', 'Granit'), texture: 'rock_face_03', opts: { variation: 0.5 }, tone: [0.6, 0.88, 1.38] },
+  limestone: { name: N('Limestone', 'Kireç taşı'), texture: 'rock_face_03', opts: { variation: 0.4 }, tone: [1.3, 1.78, 2.35] },
+  basalt: { name: N('Dark basalt', 'Koyu bazalt'), texture: 'rock_wall_10', opts: { variation: 0.5 }, tone: [0.74, 1.24, 2.4] },
+  red: { name: N('Red rock', 'Kızıl kaya'), texture: 'cliff_side', opts: { variation: 0.5 }, tone: [0.95, 0.98, 1.1] },
 };
 const KIND: ParamSpec = { key: 'kind', label: N('Stone', 'Taş'), type: 'select', default: 'granite', options: (Object.keys(STONE) as Kind[]).map((k) => ({ value: k, label: STONE[k].name })) };
 const kindOf = (p: PrefabParams): Kind => ((p.kind as string) in STONE ? (p.kind as Kind) : 'granite');
-const stone = (ctx: PrefabContext, p: PrefabParams, scale: number): THREE.Material => { const s = STONE[kindOf(p)]; return capped(ctx.material(s.texture, { ...s.opts, scale }), capOf(p)); };
+const stone = (ctx: PrefabContext, p: PrefabParams, scale: number): THREE.Material => { const s = STONE[kindOf(p)]; return capped(toned(ctx.material(s.texture, { ...s.opts, scale }), s.tone), capOf(p)); };
 const needs = (p: PrefabParams): { textures: TextureId[] } => ({ textures: [STONE[kindOf(p)].texture] });
 
 /** Levels of detail of one mesh recipe. `lod` is 0 (near) .. 2 (far). */
@@ -197,11 +200,11 @@ export const ROCK_PREFABS: PrefabDef[] = [
   scanned({ id: 'rock_boulder_c', name: N('Round boulder', 'Yuvarlak kaya'), category: 'rock', tags: ['desert', ...G], models: ['namaqualand_boulder_05'], embed: 0.12, cap: true }),
   scanned({ id: 'rock_mossy', name: N('Mossy rock', 'Yosunlu kaya'), category: 'rock', tags: FOREST, models: ['rock_moss_set_01/rock01', 'rock_moss_set_01/rock02', 'rock_moss_set_01/rock03', 'rock_moss_set_01/rock04', 'rock_moss_set_01/rock05', 'rock_moss_set_01/rock06'], embed: 0.1, cap: true }),
   scanned({ id: 'rock_stone', name: N('Stone', 'Taş'), category: 'rock', tags: G, models: ['rock_07', 'rock_09', 'stone_01'], embed: 0.15, cap: true }),
-  scanned({ id: 'cliff_a', name: N('Desert cliff', 'Çöl kayalığı'), category: 'rock', tags: ['cliff', 'desert', ...G], models: ['namaqualand_cliff_02'], embed: 0.04, cap: true }),
+  scanned({ id: 'cliff_a', name: N('Desert cliff', 'Çöl kayalığı'), category: 'rock', tags: ['cliff', 'desert', ...G], models: ['namaqualand_cliff_02'], grain: 1.6, embed: 0.04, cap: true }),
   scanned({ id: 'cliff_b', name: N('Rock face', 'Kaya yüzü'), category: 'rock', tags: ['cliff', ...G], models: ['rock_face_01', 'rock_face_02'], embed: 0.04, cap: true }),
-  scanned({ id: 'cliff_coast', name: N('Coastal cliff', 'Kıyı kayalığı'), category: 'rock', tags: ['cliff', 'coast', ...G], models: ['coastal_cliff_01'], embed: 0.03, cap: true }),
+  scanned({ id: 'cliff_coast', name: N('Coastal cliff', 'Kıyı kayalığı'), category: 'rock', tags: ['cliff', 'coast', ...G], models: ['coastal_cliff_01'], grain: 2.6, embed: 0.03, cap: true }),
   scanned({ id: 'cliff_mountain', name: N('Mountain side', 'Dağ yamacı'), category: 'rock', tags: ['cliff', 'mountain', ...G], models: ['mountainside'], embed: 0.03, cap: true }),
-  scanned({ id: 'rocks_coast_a', name: N('Coastal rocks', 'Kıyı kayaları'), category: 'rock', tags: ['coast', ...G], models: ['coast_rocks_01'], embed: 0.05, cap: true }),
+  scanned({ id: 'rocks_coast_a', name: N('Coastal rocks', 'Kıyı kayaları'), category: 'rock', tags: ['coast', ...G], models: ['coast_rocks_01'], grain: 1.4, embed: 0.05, cap: true }),
   scanned({ id: 'rocks_coast_b', name: N('Rocky ground', 'Kayalık zemin'), category: 'rock', tags: ['coast', ...G], models: ['coast_land_rocks_02'], embed: 0.05, cap: true }),
 ];
 export const WOOD_PREFABS: PrefabDef[] = [

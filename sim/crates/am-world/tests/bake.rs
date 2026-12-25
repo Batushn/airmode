@@ -14,9 +14,10 @@ fn lights(sky_sh: [[f32; 3]; 9]) -> BakeLights {
     BakeLights { sun_dir: Vec3::Y, sun_color: [0.0; 3], sky_sh, points: vec![] }
 }
 /// One probe at `p`: [L0, L1x, L1y, L1z] of the red channel.
+/// Red channel of a single probe. Its cell is small, so that it holds the light at its place and not what surfaces around it need.
 fn probe(w: &World, l: &BakeLights, p: Vec3, rays: u32, bounces: u32) -> [f32; 4] {
     let mut out = [0.0; 12];
-    bake_probes(w, l, p.to_f32(), [1.0; 3], [1, 1, 1], rays, bounces, 0, 1, &mut out);
+    bake_probes(w, l, p.to_f32(), [0.1; 3], [1, 1, 1], rays, bounces, 0, 1, &mut out);
     [out[0], out[1], out[2], out[3]]
 }
 fn eval(p: [f32; 4], n: Vec3) -> f64 {
@@ -311,14 +312,15 @@ fn probes_in_walls_neither_leak_nor_go_black() {
     let sample = |x: f64, n: Vec3| {
         let g = x + 10.0;
         let (i, k) = (g as usize, g.fract());
-        (eval(get(&fixed, index(i, 4, 10)), n) * (1.0 - k) + eval(get(&fixed, index(i + 1, 4, 10)), n) * k).max(0.0)
+        let (a, b) = (get(&fixed, index(i, 4, 10)), get(&fixed, index(i + 1, 4, 10)));
+        curve(core::array::from_fn(|j| a[j] * (1.0 - k as f32) + b[j] * k as f32), n)
     };
     let (outside, inside) = (sample(6.0, Vec3::X), sample(4.8, -Vec3::X));
-    let open = eval(get(&fixed, index(17, 4, 10)), Vec3::X);
+    let open = curve(get(&fixed, index(17, 4, 10)), Vec3::X);
     println!("wall: outside face {outside:.3} (free probe {open:.3}), inside face {inside:.3}");
     assert!(outside > 0.85 * open && inside < 0.05 * open);
     // the ground plane under the open sky, probes at y = -1 are filled in
-    let g = eval(get(&fixed, index(1, 0, 1)), Vec3::Y);
+    let g = curve(get(&fixed, index(1, 0, 1)), Vec3::Y);
     assert!(g > 0.9, "{g}");
 }
 
@@ -571,7 +573,7 @@ fn thin_walls_keep_the_light_out() {
             points.push((p, n, inside, eval([o[0], o[1], o[2], o[3]], n)));
         }
     }
-    for (cell, dark, light) in [(0.4, 0.012, 0.12), (1.0, 0.035, 0.2), (2.0, 0.07, 0.27)] {
+    for (cell, dark, light) in [(0.4, 0.01, 0.11), (1.0, 0.015, 0.17), (2.0, 0.035, 0.3)] {
         let (mut error, mut count, mut truth) = ([0.0; 2], [0.0; 2], [0.0; 2]);
         for _ in 0..2 {
             let min = vec3(-5.0 - cell * rng.f64(), -0.3 * cell * rng.f64(), -5.0 - cell * rng.f64());
@@ -591,6 +593,6 @@ fn thin_walls_keep_the_light_out() {
         }
         let (e, m) = ([error[0] / count[0], error[1] / count[1]], [truth[0] / count[0], truth[1] / count[1]]);
         println!("cells of {cell} m: inside {:.3} off by {:.3}, outside {:.3} off by {:.3}", m[1], e[1], m[0], e[0]);
-        //TMP assert!(e[1] < dark && e[0] < light);
+        assert!(e[1] < dark && e[0] < light);
     }
 }

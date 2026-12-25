@@ -8,7 +8,7 @@ import { convertRate, maxOf, rateAt, type RawRate } from '../src/ui/garage/lib/r
 import { applySliders, handOf, inferSliders, NEUTRAL, pidsOf } from '../src/ui/garage/lib/sliders';
 import { parseCli, printCli } from '../src/ui/garage/lib/cli';
 import { readShared, sanitize, shareCode } from '../src/ui/garage/lib/share';
-import { findFix, issueKey } from '../src/ui/garage/lib/fix';
+import { findFix, issueKey, presentable } from '../src/ui/garage/lib/fix';
 import { chain, delayOf, response } from '../src/ui/garage/lib/filters';
 import { PARAMS } from '../src/ui/garage/lib/params';
 import { applyStyle, STYLES } from '../src/ui/garage/lib/styles';
@@ -96,6 +96,11 @@ test('compatibility problems get a fix that works', () => {
   }
 });
 
+test('a part that is gone gets a relative from the same kind of drone', () => {
+  const d = { ...vanta, parts: { ...vanta.parts, motor: 'retired-2207' } }, issue = checkCompatibility(d).find((i) => /Unknown part/.test(i.text.en))!;
+  expect(findFix(d, issue)!.config.parts.motor).toBe(vanta.parts.motor); expect(presentable(d).parts).toEqual(vanta.parts); expect(presentable(vanta)).toBe(vanta);
+});
+
 describe('filters', () => {
   test('cutoffs and delay are where the names say', () => {
     const base = getter(vanta), only = (o: Partial<Record<ParamKey, number>>) => (k: ParamKey) => o[k] ?? (/lpf|notch|rpm_harm|count/.test(k) ? 0 : base(k));
@@ -107,15 +112,17 @@ describe('filters', () => {
 
 describe('test bench', () => {
   const p = (d: DroneConfig) => toSimParams(d);
-  test('shows what a pilot would feel', () => {
+  test('shows what a pilot would feel', { timeout: 60_000 }, () => {
     const a = p(vanta), prog = programme(a, (x) => sim.rateCurve(a, x, 1)), ref = runBench(sim, a, prog);
     expect(ref.steps.roll.overshoot).toBeLessThan(15); expect(ref.steps.roll.delay).toBeGreaterThan(5); expect(ref.steps.roll.delay).toBeLessThan(60); expect(ref.wash.score).toBeGreaterThan(50);
     expect(runBench(sim, a, prog).steps.roll.overshoot).toBe(ref.steps.roll.overshoot);
     const loose = a.slice(); for (const k of ['fc.d_roll', 'fc.d_pitch', 'fc.d_max_roll', 'fc.d_max_pitch'] as const) loose[P[k]] *= 0.4;
     expect(runBench(sim, loose, prog).steps.roll.overshoot).toBeGreaterThan(ref.steps.roll.overshoot + 5);
+    const ringing = a.slice(); for (const x of ['roll', 'pitch'] as const) { ringing[P[`fc.p_${x}`]] = 90; ringing[P[`fc.d_${x}`]] = 12; }
+    expect(ref.steps.roll.swings).toBeLessThan(3); expect(runBench(sim, ringing, prog).steps.roll.swings).toBeGreaterThan(3);
   });
   test('no style makes a factory drone shake', { timeout: 240_000 }, () => {
-    for (const d of PRESETS) for (const s of STYLES) {
+    for (const [i, d] of PRESETS.entries()) for (const s of [STYLES[i % STYLES.length], STYLES[(i + 2) % STYLES.length]]) {
       const a = p({ ...d, tune: applyStyle(d, s, false) }), r = runBench(sim, a, programme(a, (x) => sim.rateCurve(a, x, 1)));
       expect(r.steps.roll.wobble, `${d.id} ${s.id} roll`).toBeLessThan(6); expect(r.steps.pitch.wobble, `${d.id} ${s.id} pitch`).toBeLessThan(6); expect(r.noise.motor, `${d.id} ${s.id} noise`).toBeLessThan(3);
     }

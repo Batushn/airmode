@@ -64,6 +64,8 @@ interface Node {
   /** Free range of the crossing point inside the opening. */
   w: number; h: number;
   gate: boolean; fixed: boolean;
+  /** Radius around the centre of a gate that the line must not cross backwards. */
+  frame: number;
   /** yaw, pitch of the tangent, tangent lengths before and after, offset in the opening */
   x: Float64Array;
   p: Vector3; t: Vector3;
@@ -85,7 +87,7 @@ function node(base: Vector3, dir: Vector3, gate: ResolvedGate | null, margin: nu
     up.crossVectors(right, d);
   }
   const n: Node = {
-    base: base.clone(), dir: d, right, up, gate: !!gate, fixed,
+    base: base.clone(), dir: d, right, up, gate: !!gate, fixed, frame: gate ? Math.max(gate.size[0], gate.size[1]) / 2 + 2 * margin : 0,
     w: gate ? Math.max(0, gate.size[0] / 2 - margin) * cut : 0, h: gate ? Math.max(0, gate.size[1] / 2 - margin) * cut : 0,
     x: new Float64Array([0, 0, 1, 1, 0, 0]), p: new Vector3(), t: new Vector3(),
   };
@@ -125,6 +127,17 @@ function cornerSpeed2(kx: number, ky: number, kz: number, ty: number, l: CraftLi
   return Math.min(l.vmax * l.vmax, (Math.sqrt(Math.max(0, b * b + a * Math.max(0.01, c))) - b) / Math.max(a, 1e-9));
 }
 
+/** Price of flying from `from` to `to` through the frame of gate `n` against its direction, as a hairpin right at the gate would do. */
+function backwards(n: Node, from: Vector3, to: Vector3): number {
+  const a = side0.copy(from).sub(n.base).dot(n.dir);
+  const b = side1.copy(to).sub(n.base).dot(n.dir);
+  if (a <= 0 || b > 0) return 0;
+  const off = side0.lerp(side1, a / (a - b)).length() / n.frame;
+  return off < 1 ? 3 - 2 * off : 0;
+}
+const side0 = new Vector3();
+const side1 = new Vector3();
+
 const STEPS = 20;
 /** Rough flight time of one segment: corner speeds plus the price of braking and accelerating. */
 function cost(a: Node, b: Node, l: CraftLimits, clear?: LineSpec['clear']): number {
@@ -140,7 +153,12 @@ function cost(a: Node, b: Node, l: CraftLimits, clear?: LineSpec['clear']): numb
     time += (len / STEPS / Math.max(0.3, v)) * (i === 0 || i === STEPS ? 0.5 : 1);
     if (last >= 0) time += (Math.abs(v - last) * 0.5) / l.thrust;
     last = v;
-    if (clear && i > 0) { if (!clear(tmp2, tmp)) time += 3; tmp2.copy(tmp); }
+    if (i > 0) {
+      if (clear && !clear(tmp2, tmp)) time += 3;
+      if (a.gate && i > 1) time += backwards(a, tmp2, tmp);
+      if (b.gate && i < STEPS) time += backwards(b, tmp2, tmp);
+      tmp2.copy(tmp);
+    }
   }
   return time;
 }
@@ -179,24 +197,46 @@ function optimise(nodes: Node[], closed: boolean, l: CraftLimits, clear?: LineSp
   }
 }
 
-/** Puts the points of a hand made line between the gates they belong to. */
-function assignVia(gates: Vector3[], via: Vec3[], circuit: boolean, near: number): Vector3[][] {
-  const out: Vector3[][] = gates.map(() => []);
-  const pts = via.map((v) => new Vector3(...v));
-  let g = 0;
-  // The line starts anywhere; begin at the point closest to the first gate.
-  let first = 0;
-  pts.forEach((p, i) => { if (p.distanceTo(gates[0]) < pts[first].distanceTo(gates[0])) first = i; });
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[(first + i) % pts.length];
-    if (!circuit && first + i >= pts.length) break;
-    // Move on to the next gate when the line has come closest to it.
-    while (g + 1 < gates.length) {
-      const ahead = i + 1 < pts.length ? pts[(first + i + 1) % pts.length] : undefined;
-      const d = p.distanceTo(gates[g + 1]);
-      if (d < near || (ahead && d < ahead.distanceTo(gates[g + 1]) && d < p.distanceTo(gates[g]) && d < near * 4)) g++; else break;
+/**
+ * Puts the points of a hand made line between the gates they belong to. Of all ways to merge the two sequences the shortest path is the one that
+ * was drawn. A line of a circuit may begin anywhere on the lap, points in front of the first gate of a sprint belong to the way from the start.
+ */
+function assignVia(gates: Vector3[], via: Vec3[], circuit: boolean, near: number, start?: Vector3): Vector3[][] {
+  const pts = via.map((v) => new Vector3(...v)).filter((p) => gates.every((q) => q.distanceTo(p) > near));
+  const n = gates.length;
+  const m = pts.length;
+  let best = Infinity;
+  let out: Vector3[][] = gates.map(() => []);
+  for (let first = 0; first < (circuit ? Math.max(1, m) : m + 1); first++) {
+    const p = circuit ? [...pts.slice(first), ...pts.slice(0, first)] : pts.slice(first);
+    let lead = 0;
+    if (!circuit) for (let i = 0; i <= first; i++) { const from = i ? pts[i - 1] : start; if (from) lead += from.distanceTo(i < first ? pts[i] : gates[0]); }
+    // Shortest way over the gates 0..g and the first i points that ends at the gate (0) or at the point (1), and which of the two came before
+    const W = p.length + 1;
+    const len = [new Float64Array(n * W).fill(Infinity), new Float64Array(n * W).fill(Infinity)];
+    const from = [new Uint8Array(n * W), new Uint8Array(n * W)];
+    len[0][0] = lead;
+    for (let g = 0; g < n; g++) for (let i = 0; i < W; i++) for (const end of [0, 1]) {
+      const [pg, pi] = end ? [g, i - 1] : [g - 1, i];
+      if (pg < 0 || pi < 0) continue;
+      const at = end ? p[i - 1] : gates[g];
+      for (const e of [0, 1]) {
+        if (e && pi < 1) continue;
+        const l = len[e][pg * W + pi] + at.distanceTo(e ? p[pi - 1] : gates[pg]);
+        if (l < len[end][g * W + i]) { len[end][g * W + i] = l; from[end][g * W + i] = e; }
+      }
     }
-    if (gates.every((q) => q.distanceTo(p) > near)) out[g].push(p);
+    for (let end = 0; end < (p.length ? 2 : 1); end++) {
+      const total = len[end][n * W - 1] + (circuit ? (end ? p[p.length - 1] : gates[n - 1]).distanceTo(gates[0]) : 0);
+      if (total >= best) continue;
+      best = total;
+      out = gates.map(() => []);
+      for (let g = n - 1, i = p.length, e = end; g > 0 || i > 0;) {
+        const before = from[e][g * W + i];
+        if (e) out[g].unshift(p[--i]); else g--;
+        e = before;
+      }
+    }
   }
   return out;
 }
@@ -230,7 +270,7 @@ export function planLine(spec: LineSpec): LinePath {
   const pos = gates.map((g) => new Vector3().setFromMatrixPosition(g.matrix));
   const span = (i: number): number => pos[i].distanceTo(pos[(i + 1) % pos.length]) || 1;
   const near = Math.max(0.3, Math.min(3, 0.2 * span(0)));
-  const vias = spec.via && spec.via.length > 1 ? assignVia(pos, spec.via, circuit, near) : gates.map(() => [] as Vector3[]);
+  const vias = spec.via && spec.via.length > 1 ? assignVia(pos, spec.via, circuit, near, spec.start?.pos) : gates.map(() => [] as Vector3[]);
 
   // One lap (or the whole sprint) as nodes
   const loop: Node[] = [];
@@ -309,17 +349,24 @@ export function planLine(spec: LineSpec): LinePath {
   // Unroll the laps between start and finish
   const chain: Node[] = [];
   const marks: number[] = []; // index in chain of every gate pass
+  let first: Node | undefined;
   if (spec.start) {
-    const s = node(spec.start.pos, tmp.copy(spec.start.dir).setY(0.45), null, 0, 0, true);
-    s.x[3] = 0.6;
+    const s = node(spec.start.pos, tmp.copy(spec.start.dir).setY(0.55), null, 0, 0, true);
+    s.x[3] = clamp(7 / Math.max(1, spec.start.pos.distanceTo(pos[0])), 0.25, 0.6);
     chain.push(s);
+    // The flying laps come from another side than the start block: the first pass of the first gate gets a direction of its own.
+    const g = loop[gateNode[0]];
+    first = { ...g, x: new Float64Array([0, 0, 1, 1, 0, 0]), p: new Vector3(), t: new Vector3() };
+    place(first);
+    const next = loop[(gateNode[0] + 1) % loop.length];
+    if (next !== g) optimise([s, first, { ...next, fixed: true }], false, limits, spec.clear);
   }
   for (let pass = 0; pass < spec.passes; pass++) {
     const g = pass % gates.length;
     const a = gateNode[g];
     const b = g + 1 < gates.length ? gateNode[g + 1] : loop.length;
     marks.push(chain.length);
-    for (let i = a; i < b; i++) { if (pass === spec.passes - 1 && i > a) break; chain.push(loop[i]); }
+    for (let i = a; i < b; i++) { if (pass === spec.passes - 1 && i > a) break; chain.push(pass === 0 && i === a && first ? first : loop[i]); }
   }
   // Run-out behind the finish
   if (circuit) chain.push(loop[(gateNode[(spec.passes - 1) % gates.length] + 1) % loop.length]);

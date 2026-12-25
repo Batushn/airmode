@@ -1,5 +1,15 @@
 # The 20 maps
 
+<!-- pace: removed before the release -->
+## Before you start: claim and pace (read this first, it overrides the brief you got)
+
+- **Claim.** Look at `.cache/maps/<id>.claim`. No file: write `in progress` into it and build the map. `in progress`: another designer is on it, do nothing and return the word `taken` at once. `done`: it is built; act as a fresh pair of eyes for at most 15 minutes: one load with 6 views, one bot flight, fix the two or three worst things, return a short report. When your own map is finished write `done` into the claim.
+- **Pace.** The release is this morning, all maps must exist by 07:00. Finish a map in about 40 minutes: plan well on paper, at most 6 page loads, pictures at 1280x720 with 6 to 8 views each, `--quality 80`. Every load costs a minute of the whole machine, so check geometry, courses and budgets in node or vitest first. Working and good looking beats perfect; no long parameter studies.
+- **Fly it without a browser first**: the headless bot (see `src/game/bot-flight.ts`, how `tests/game-autopilot.test.ts` and other maps use it) finds broken courses in seconds.
+- Download: up to 45 MB is fine for now. Another engineer brings all maps down at once (smaller mips, shared textures), so do not spend time on it.
+- Do not regenerate or re-encode assets, use what `public/assets/manifest.json` has.
+- Default drones of race courses: `race-5`, freestyle `vanta-5-freestyle`, whoop maps `whoop-65` or `whoop-75`. Their thrust is being corrected (about 10 to 15 % less for 5 inch), so leave some margin and write the bot call you used into your report; medals are recalculated for all maps at the end.
+
 One file per map: `src/maps/<id>.ts`, default export `MapDef`. `src/maps/index.ts` lists them in this order (metadata eagerly, the map itself with a dynamic import).
 Every map needs: a strong first view from the spawn, one clear landmark visible from everywhere, a reason to fly low AND high, 1-3 courses with a calibrated author time (autopilot, then checked by hand), 4-8 named spots, bounds that feel natural, ambience, wind that fits, a thumbnail camera, and its own light and colour mood. No two maps may be confused in a thumbnail.
 

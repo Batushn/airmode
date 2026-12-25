@@ -24,6 +24,7 @@ Needs the `ktx` tool of KTX-Software 4.4 (`KTX=/path/to/ktx`, or on the `PATH`).
 | `tools/assets/model-specs.mjs` | triangle budgets, texture sizes, modules and special cases of the models |
 | `tools/assets/textures.mjs`, `skies.mjs`, `studio.mjs`, `models.mjs`, `mesh.mjs` | the pipelines |
 | `dev/assets.html` | contact sheets: `?view=textures\|skies\|sky\|models\|lods`, see the head of `dev/assets.ts` |
+| `dev/assets.yard.html` | models and textures in the real engine, see the head of `dev/assets.yard.ts` |
 
 Adding an asset: put its Poly Haven slug into the catalog, run the build, look at it in `dev/assets.html`, refresh the tables.
 
@@ -53,13 +54,14 @@ Three KTX2 files per set. All repeat.
 | map | content |
 |---|---|
 | `albedo` | sRGB colour, height 0..1 in alpha (stretched to the full range, 0.5 is roughly the middle) |
-| `normal` | tangent space, `xyz * 2 - 1`, OpenGL convention |
-| `arm` | ambient occlusion, roughness, metalness; half the resolution of the albedo |
+| `normal` | tangent space, `xyz * 2 - 1`, OpenGL convention, 1024 px also with the 2k sets |
+| `arm` | ambient occlusion, roughness, metalness, 512 px (256 px with the fine fabrics) |
 
 - `size_m` is the real size of one repeat: `uv = metres / size_m`.
 - The pictures are stored so that `v` points up in the picture and green points along `+v`. With `T = dP/du`, `B = dP/dv` no sign has to be flipped.
 - Roughness of the smaller mip levels contains the slopes that the normal map loses there, so distant surfaces neither sparkle nor turn glossy.
 - `avg` is the mean linear albedo, for bounce light and far LODs. `rough` is the mean roughness.
+- `res` is the resolution of the albedo: 2048 for the grounds of the terrain, 1024 otherwise, 512 for fabrics and leather that repeat every 10 to 40 cm. The layers of a `textureArray` all get the size of the smallest one, so keep the fabrics out of the terrain.
 - Codecs: normals and arm are UASTC. Albedo is ETC1S where that is as close to the original as UASTC (busy surfaces, all 2k grounds) and UASTC on calm surfaces, where ETC1S leaves blotches.
 
 <!-- textures -->
@@ -92,6 +94,7 @@ One glb per catalog id: KTX2 textures, meshopt compression, sizes in metres, fro
 - `parts[].matrix` has to be applied, vertex positions are quantised.
 - Foliage has alpha tested leaves and needs wind and translucency (`materials.adopt`).
 - Wire mesh is blended, with an alpha tested `userData.depthMaterial` for its shadow. Clear glass is blended, window panes are dark opaque mirrors.
+- Brand names and logos of the sources are painted over (`erase` in `model-specs.mjs`).
 - Lamps have an emissive texture: set `emissiveIntensity` to 0 to switch them off.
 - Normal maps of rocks, trunks and other scans are baked again for LOD0, so 5 000 triangles look like the 100 000 of the source.
 
@@ -111,9 +114,11 @@ A kit is one glb with many modules, `kit/module`. Loading one module loads the f
 
 **Fence** (`modular_chainlink_fence`): `panel_2m` and `panel_1m` go between posts that stand every 2 m or 1 m; `gate` is a complete 2 m field with its door.
 
-**Fire escape** (`modular_fire_escape`): `storey`, `bottom`, `landing` and `ladder` keep the origin of the kit; one storey is 4 m high.
+**Fire escape** (`modular_fire_escape`): `storey` is a flight of stairs with the platform above it. Its origin is on the walking surface below, at the wall (z = 0, the platform reaches 1.4 m towards +Z). Stack storeys every 4.0 m, turned or mirrored as you like, on one `bottom`, which has the same origin. `ladder` hangs below the lowest platform, origin at the bottom of its back.
 
-**Pier** (`modular_wooden_pier`): sections keep the origin of the kit, the piles reach below 0.
+**Pier** (`modular_wooden_pier`): origin of the sections and of `planks` in the middle on the walking surface, not at the bottom; the piles reach 3.5 m below. Sections follow each other every 2.93 m along Z. `section_01` and `section_04` are the ends with a broken deck, `section_02` and `section_03` go in between, `section_05` is a gate that stands on the deck, `poles` is a row of loose piles (origin bottom centre).
+
+**Bench** (`modular_street_seating`): `bench` with back and arm rests, `bench_plain` without.
 
 <!-- kits -->
 <!-- /kits -->

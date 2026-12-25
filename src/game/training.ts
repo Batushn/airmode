@@ -2,18 +2,17 @@
 import { Quaternion, Vector3 } from 'three';
 import { L, lang } from '../core/i18n';
 import { go, progress } from '../core/store';
-import type { GameplaySettings, InputFrame, L10n, Recording, ResolvedGate, Vec3 } from '../core/types';
-import { buildDroneModel, toSimParams } from '../drone/index';
-import { hud, note, type LessonGoalView } from '../ui/hud-state';
+import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Vec3 } from '../core/types';
+import { I, S } from '../sim/gen';
+import { demoSticks, hud, note, type LessonGoalView } from '../ui/hud-state';
 import { gateAt } from './gate-math';
-import { Ghost } from './ghost';
 import { LessonMarkers } from './lesson-markers';
 import { LessonCues } from './lessons/cues';
 import { GatesGoal, type Gauge } from './lessons/goals';
-import { flyLesson, GHOST_HZ, GHOST_STRIDE, type StepGhost } from './lessons/ghost';
+import { flyLesson, GHOST_STRIDE, sampleGhost, type StepGhost } from './lessons/ghost';
 import { lessonById, lessonHud, LESSONS, LessonRunner, nextLesson, type LessonHost, type LessonHud } from './lessons/index';
 import type { GateSpec, LessonDef } from './lessons/types';
-import type { ExtensionFactory, Session, SessionExtension } from './session';
+import type { ExtensionFactory, Guest, Session, SessionExtension } from './session';
 
 const p = new Vector3();
 const q = new Quaternion();
@@ -29,6 +28,12 @@ const resolved = (g: GateSpec): ResolvedGate => gateAt(g.at, -g.heading, [g.size
 
 function gaugeText(g: Gauge): string { const v = `${Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? Math.round(g.value) : g.value.toFixed(1)}${g.unit === '°' || g.unit === '%' ? '' : ' '}${g.unit}`; return lang.peek() === 'tr' ? v.replace('.', ',') : v; }
 
+/** A demonstration under way: first from outside, short ones a second time through the goggles. */
+interface Show { ghost: StepGhost; t: number; round: 0 | 1; rounds: 1 | 2; speed: number; guest: Guest }
+const row = new Float32Array(GHOST_STRIDE), later = new Float32Array(GHOST_STRIDE);
+/** Moves that are over in a second are shown at half speed. */
+const QUICK = ['trick', 'recover', 'freefall', 'snaps', 'propwash', 'punch'];
+
 export class Training implements SessionExtension {
   readonly ownsReset = true;
   readonly gameplay: Partial<GameplaySettings>;
@@ -39,9 +44,8 @@ export class Training implements SessionExtension {
   private gates: ResolvedGate[] = [];
   private epoch = -1;
   private ghosts: StepGhost[] | null = null;
-  private ghost: Ghost | null = null;
-  private ghostT = 0;
-  private ghostStep = -1;
+  private show: Show | null = null;
+  private eased = 0;
   private message = '';
   private low = false;
   private cardT = 0;
@@ -60,7 +64,7 @@ export class Training implements SessionExtension {
         raycast: (o, d, m) => sim.raycast(o, d, m),
       },
       ground: this.ground,
-      setMode: (m) => s.setMode(m), setSlowmo: (k) => s.setSlowmo(k), setTune: (t) => s.setTune(t),
+      setMode: (m) => s.setMode(m), setSlowmo: (k) => s.setSlowmo(k), disarm: () => { if (sim.state[S.armed] > 0.5) s.deps.input.trigger('arm_toggle'); }, setTune: (t) => s.setTune(t),
       courses: this.courses, spots: this.spots, spawns: this.spawns,
     };
     this.runner = new LessonRunner(def, host);
@@ -78,42 +82,69 @@ export class Training implements SessionExtension {
     const { runner } = this;
     const goals: LessonGoalView[] = h.gauges.map((g) => ({ label: g.label, done: g.ok, value: gaugeText(g) }));
     if (h.count > 1) goals.unshift({ label: h.phase === 'fly' && runner.step.goal.type === 'sticks' ? L('Moves', 'Hareketler') : L('Done', 'Tamamlanan'), done: h.index >= h.count, value: `${h.index} / ${h.count}`, progress: h.index / h.count });
-    const reading = h.phase === 'card';
+    const reading = h.phase === 'card', { show } = this;
+    if (show) return {
+      id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, goals: [], progress: h.progress, anim: h.sticks, showing: { slow: show.speed < 1, onboard: show.guest.camera === 'fpv' }, stop: this.stop,
+      text: show.guest.camera === 'fpv' ? L('Once more through the goggles. Watch the sticks and the horizon together.', 'Bir kez daha, gözlükten. Stick’leri ve ufku birlikte izle.') : L('This is how the step is flown. Watch which stick moves, and when.', 'Adım böyle uçulur. Hangi stick’in ne zaman oynadığını izle.'),
+    };
     const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en} ${h.tip.en}`, tr: `${h.message.tr} ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
     return {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: h.text, focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
-      waiting: h.confirm, tip, timeLeft: h.timeLeft,
+      waiting: h.confirm, tip, again: h.again, attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft,
       next: h.confirm ? this.next : undefined, skip: h.phase === 'fly' || h.phase === 'fail' || h.phase === 'ready' ? this.skip : undefined, demo: this.hasDemo ? this.demo : undefined,
     };
   }
   private readonly next = (): void => this.runner.next();
-  private readonly skip = (): void => { this.hideGhost(); this.runner.skip(); };
+  private readonly skip = (): void => this.runner.skip();
   private get hasDemo(): boolean { const t = this.runner.step?.goal.type; return t !== 'ack' && t !== 'sticks' && t !== 'arm' && this.runner.step?.demo !== false; }
 
-  /** The bot has flown the lesson ahead of time, its drone shows the step now. */
+  /** The bot has flown the lesson ahead of time. Its flight takes the place of the own drone, with its sticks on the card. */
   private readonly demo = (): void => {
+    const { runner, s } = this;
     this.ghosts ??= flyLesson(this.def, { ground: this.ground, courses: this.courses, spots: this.spots, spawns: this.spawns, record: true }).ghosts;
-    const step = this.runner.index;
-    const g = this.ghosts.find((x) => x.step === step);
-    if (!g) { note(L('No demonstration for this step', 'Bu adımın gösterimi yok')); return; }
-    this.hideGhost();
-    const data = new Float32Array(g.n * 12);
-    for (let i = 0; i < g.n; i++) { data[i * 12] = i / GHOST_HZ; data.set(g.data.subarray(i * GHOST_STRIDE, (i + 1) * GHOST_STRIDE), i * 12 + 1); }
-    const rec: Recording = { version: 1, hz: GHOST_HZ, stride: 12, data, drone: this.s.drone, map: this.s.req.map.id, date: '' };
-    const { engine } = this.s.deps;
-    this.ghostStep = step;
-    void Ghost.create(rec, 'author', { model: (d) => buildDroneModel(d, engine), params: (d) => toSimParams(d), patch: (m) => engine.materials.patch(m) }).then((x) => {
-      if (this.s.disposed || this.ghostStep !== this.runner.index) { x.dispose(); return; }
-      this.ghost = x;
-      this.ghostT = 0;
-      engine.scene.add(x.root);
-    });
+    const ghost = this.ghosts.find((x) => x.step === runner.index);
+    if (!ghost) { note(L('No demonstration for this step', 'Bu adımın gösterimi yok')); return; }
+    const speed = QUICK.includes(runner.step.goal.type) ? 0.5 : 1, los = this.def.camera === 'los';
+    const guest: Guest = { subject: { pos: new Vector3(), quat: new Quaternion(), vel: new Vector3(), vibration: 0, rotorHz: 0, radius: s.subject.radius }, throttle: 0, camera: los ? 'los' : 'chase' };
+    this.show = { ghost, t: -0.6, round: 0, rounds: los || ghost.duration / speed > 16 ? 1 : 2, speed, guest };
+    this.pose(this.show);
+    s.setGuest(guest);
+    this.refresh();
   };
-  private hideGhost(): void { this.ghost?.dispose(); this.ghost = null; this.ghostStep = -1; }
+  /** Back to the own drone. A try that was under way begins again, reading goes on where it was. */
+  private readonly stop = (): void => {
+    if (!this.show) return;
+    this.show = null;
+    this.s.setGuest(null);
+    this.runner.again();
+    this.refresh();
+  };
+  private refresh(): void { const h = lessonHud.peek(); if (h) hud.lesson.value = this.view(h); }
+  private pose(x: Show): void {
+    const { subject } = x.guest, { ghost } = x, t = Math.max(0, x.t);
+    sampleGhost(ghost, t, row); sampleGhost(ghost, t + 0.05, later);
+    subject.pos.set(row[0], row[1], row[2]);
+    subject.quat.set(row[3], row[4], row[5], row[6]);
+    subject.vel.set(later[0] - row[0], later[1] - row[1], later[2] - row[2]).multiplyScalar(20);
+    demoSticks.roll = row[7]; demoSticks.pitch = row[8]; demoSticks.yaw = row[9]; demoSticks.throttle = x.guest.throttle = row[10];
+  }
+  private play(x: Show, dt: number): void {
+    x.t += dt * x.speed;
+    if (x.t > x.ghost.duration + 0.4) {
+      if (x.round + 1 >= x.rounds) { this.stop(); return; }
+      x.round = 1; x.t = -0.6;
+      this.pose(x);
+      this.s.setCamera('fpv', true);
+      this.refresh();
+    }
+    this.pose(x);
+  }
 
   update(dt: number, input: InputFrame): void {
     const { runner } = this;
     if (runner.phase === 'done') return;
+    // The own drone and the lesson wait while something is shown
+    if (this.show) { this.s.deps.sim.input[I.frozen] = 1; this.play(this.show, dt); return; }
     if (runner.phase === 'card') {
       // Pilots with a radio in their hands confirm the card by pushing the throttle.
       this.cardT += dt;
@@ -139,31 +170,24 @@ export class Training implements SessionExtension {
     this.markers.show(runner.markers, this.ground);
     this.gates = runner.goal instanceof GatesGoal ? runner.goal.frames.map((f) => resolved(f.spec)) : [];
     if (!this.gates.length) this.s.guide.setGates(undefined, undefined, false);
-    if (this.ghostStep >= 0 && this.ghostStep !== runner.index) this.hideGhost();
-    this.ghostT = 0;
+    if (runner.assist > this.eased) note(L('The limits are a little wider now. Take your time.', 'Sınırlar biraz genişledi. Acele etme.'));
+    this.eased = runner.assist;
   }
 
-  draw(dt: number, camera: Vector3): void {
+  draw(dt: number): void {
     const { engine } = this.s.deps;
     this.markers.update(dt, engine.exposure);
     this.s.guide.root.visible = this.gates.length > 0 && !this.s.replay && !this.s.photo;
     this.markers.root.visible = !this.s.replay && !this.s.photo && this.runner.phase !== 'done';
-    this.cues.root.visible = this.markers.root.visible;
+    this.cues.root.visible = this.markers.root.visible && !this.show;
     if (this.cues.root.visible) this.cues.update(dt, this.runner, engine.camera, engine.exposure, this.ground);
     if (this.s.guide.root.visible) this.s.guide.update(dt, this.s.subject.pos, this.s.subject.vel.length(), engine.exposure, false);
-    if (this.ghost) {
-      const d = this.ghost.recording.data, end = d[d.length - 12];
-      this.ghostT += dt;
-      if (this.ghostT > end + 1) this.ghostT = 0;
-      this.ghost.update(Math.min(this.ghostT, end - 0.01), camera, !this.s.replay);
-    }
   }
 
   private done(): void {
     const { s, def } = this;
     const r = this.runner.result;
     if (!r) return;
-    this.hideGhost();
     const next = nextLesson(progress.value, def.id);
     const other = next && next.id !== def.id ? next : undefined;
     const lessonNote: L10n | undefined = r.tips[0] ?? (r.stars === 3 ? undefined : def.brief);
@@ -183,11 +207,13 @@ export class Training implements SessionExtension {
     });
   }
 
-  reset(again: boolean): void { if (again) this.runner.retry(); else { this.epoch = -1; this.runner.start(); } }
+  reset(again: boolean): void {
+    if (this.show) { this.stop(); return; }
+    if (again) this.runner.retry(); else { this.epoch = -1; this.eased = 0; this.runner.start(); }
+  }
   dispose(): void {
     this.off();
     this.runner.dispose();
-    this.hideGhost();
     this.markers.dispose();
     this.cues.dispose();
     hud.lesson.value = null;

@@ -4,13 +4,13 @@ import { arcPts, pick, rounded, type Build, type P2, type P3, type Surf } from '
 import type { AtlasDraw } from '../../urban/lib/atlas';
 import { mulberry } from '../../urban/lib/palette';
 import { cotton } from './cloth';
-import { black, books, oak, steel, walnut, white } from './small';
+import { black, books, curve, oak, steel, walnut, white } from './small';
 
 // ── fabrics
 export const FABRIC: Record<string, { tex: string; tint: string; name: [string, string] }> = {
-  grey: { tex: 'hessian_230', tint: '#a4a6a6', name: ['Grey weave', 'Gri dokuma'] }, sand: { tex: 'wool_boucle', tint: '#e2d6c2', name: ['Cream bouclé', 'Krem buklet'] }, teal: { tex: 'poly_wool_herringbone', tint: '#4f8a8c', name: ['Teal herringbone', 'Petrol balıksırtı'] }, rust: { tex: 'poly_wool_herringbone', tint: '#c46a3c', name: ['Rust herringbone', 'Kiremit balıksırtı'] }, denim: { tex: 'denim_fabric', tint: '#ffffff', name: ['Denim', 'Kot'] }, leather: { tex: 'brown_leather', tint: '#ffffff', name: ['Brown leather', 'Kahverengi deri'] },
+  grey: { tex: 'hessian_230', tint: '#a4a6a6', name: ['Grey weave', 'Gri dokuma'] }, sand: { tex: 'hessian_230', tint: '#f3e6cf', name: ['Cream weave', 'Krem dokuma'] }, teal: { tex: 'poly_wool_herringbone', tint: '#4f8a8c', name: ['Teal herringbone', 'Petrol balıksırtı'] }, rust: { tex: 'poly_wool_herringbone', tint: '#c46a3c', name: ['Rust herringbone', 'Kiremit balıksırtı'] }, denim: { tex: 'cotton', tint: '#43607f', name: ['Denim', 'Kot'] }, plaid: { tex: 'wool_boucle', tint: '#ffffff', name: ['Tartan', 'Ekose'] }, leather: { tex: 'brown_leather', tint: '#ffffff', name: ['Brown leather', 'Kahverengi deri'] },
 };
-export const fabric = (b: Build, k: string): Surf => { const f = FABRIC[k] ?? FABRIC.grey!; return b.tuv(f.tex, { tint: f.tint }); };
+export const fabric = (b: Build, k: string): Surf => { const f = FABRIC[k] ?? FABRIC.grey!; return f.tex === 'cotton' ? cotton(b, f.tint) : b.tuv(f.tex, { tint: f.tint }); };
 
 // ── seating
 export function sofa(b: Build, seats: number, f: Surf, o: { chaise?: boolean; throw?: boolean } = {}): number {
@@ -20,7 +20,7 @@ export function sofa(b: Build, seats: number, f: Surf, o: { chaise?: boolean; th
   for (let i = 0; i < seats; i++) { const x = -((seats - 1) * s) / 2 + i * s, r = (): number => (b.rng() - 0.5) * 2; b.cushion(f, [s - 0.006, 0.17, D - 0.24], [x, 0.41, z + 0.09], { puff: 0.2, round: 0.3, n: 10, sag: 0.012, seam: f, rot: [0, r() * 0.5, 0], c: 'fabric' }); b.cushion(f, [s - 0.02, 0.4, 0.17], [x, 0.67, 0.27], { puff: 0.38, round: 0.42, n: 10, seam: f, rot: [-11 + r(), r(), r() * 0.8], c: 'fabric' }); }
   if (o.chaise) { b.box(f, [s + 0.05, 0.2, 0.62], [W / 2 - arm - s / 2, 0.23, D + 0.27], { bevel: 0.03, c: 'fabric' }); b.cushion(f, [s - 0.006, 0.17, 0.68], [W / 2 - arm - s / 2, 0.41, D + 0.27], { puff: 0.14, round: 0.3, c: 'fabric' }); }
   pillow(b, [-W / 2 + arm + 0.2, 0.69, 0.42], 0.42, ['#c7603a', '#e4d8bf'][Math.floor(b.rng() * 2)]!, [-24, 18, 8]); if (seats > 1) pillow(b, [W / 2 - arm - 0.22, 0.68, 0.43], 0.4, '#3f5f63', [-26, -14, -6]);
-  if (o.throw !== false && seats > 1) { const t = b.tuv('poly_wool_herringbone', { tint: '#d9b15e' }), x0 = W * 0.12; b.grid(t, 8, 22, (u, v) => { const x = x0 + (u - 0.5) * 0.5 + 0.02 * Math.sin(v * 5), L = v * 1.25, k = 0.012 * Math.sin(u * 19) * Math.min(1, L * 3); return L < 0.28 ? [x, 0.63 + L * 0.98 - 0.22 + k, 0.0 - 0.006 - 0.004] : L < 0.42 ? [x, 0.755 + 0.02 * Math.sin(((L - 0.28) / 0.14) * Math.PI) + 0.135 + k * 0.3, -0.006 + (L - 0.28) * 2.4] : [x, 0.885 - (L - 0.42) * 0.82 + k * 0.3, 0.335 + (L - 0.42) * 0.12 + 0.03 * Math.sin((L - 0.42) * 4)] as P3; }, { double: true }); }
+  if (o.throw !== false && seats > 1) { const t = b.tuv('wool_boucle'), x0 = W * 0.12; b.grid(t, 8, 22, (u, v) => { const x = x0 + (u - 0.5) * 0.5 + 0.02 * Math.sin(v * 5), L = v * 1.25, k = 0.012 * Math.sin(u * 19) * Math.min(1, L * 3); return L < 0.28 ? [x, 0.63 + L * 0.98 - 0.22 + k, 0.0 - 0.006 - 0.004] : L < 0.42 ? [x, 0.755 + 0.02 * Math.sin(((L - 0.28) / 0.14) * Math.PI) + 0.135 + k * 0.3, -0.006 + (L - 0.28) * 2.4] : [x, 0.885 - (L - 0.42) * 0.82 + k * 0.3, 0.335 + (L - 0.42) * 0.12 + 0.03 * Math.sin((L - 0.42) * 4)] as P3; }, { double: true }); }
   return W;
 }
 /** Filled cover with pinched corners and creases that run to them; lies in the xy plane, puffed along z. */
@@ -48,7 +48,21 @@ export function officeChair(b: Build, yaw = 0, pos: P3 = [0, 0, 0], c = '#25282d
     b.cushion(f, [0.45, 0.56, 0.075], [0, 0.82, -0.235], { rot: [-7, 0, 0], puff: 0.16, round: 0.4, c: 'fabric' }); for (const g of [-1, 1]) { b.tube(k, rounded([[g * 0.16, 0.37, 0], [g * 0.285, 0.38, 0], [g * 0.29, 0.62, 0]], 0.05), 0.012, { seg: 8 }); b.box(k, [0.075, 0.025, 0.24], [g * 0.29, 0.635, 0.02], { bevel: 0.011, c: 'plastic' }); } b.ccyl('metal', 0.06, 0.34, [0, 0.2, 0]); b.cbox('plastic', [0.52, 0.04, 0.52], [0, 0.06, 0]);
   }, [0, yaw, 0]);
 }
-export function beanbag(b: Build, pos: P3, c: string): void { const f = cotton(b, c); b.at(pos, () => { b.grid(f, 26, 16, (u, v) => { const a = u * 6.2832, ph = v * Math.PI, R = 0.44 * Math.sin(ph) ** 0.72 * (1 + 0.04 * Math.sin(a * 6 + v * 4)), y = 0.33 * (1 - Math.cos(ph)) * 1.0, dent = Math.exp(-(((Math.cos(a) * R - 0.12) / 0.26) ** 2 + ((Math.sin(a) * R) / 0.28) ** 2)) * (v > 0.55 ? (v - 0.55) * 0.6 : 0); return [Math.sin(a) * R, Math.max(0, y - dent - (v < 0.2 ? 0.02 : 0)), Math.cos(a) * R + 0.08 * v * -1]; }, { closedU: true }); b.ccyl('fabric', 0.42, 0.5, [0, 0.25, 0]); }); }
+/** Six panels sewn to a pear: slumped to the floor, pinched at the top, with a hollow where somebody sat (towards +z). */
+export function beanbag(b: Build, pos: P3, c: string, yaw = 0): void {
+  const f = cotton(b, c), k = b.rng() * 9, P = curve([[0.06, 0], [0.33, 0.006], [0.45, 0.07], [0.475, 0.17], [0.44, 0.29], [0.35, 0.42], [0.23, 0.55], [0.12, 0.64], [0.06, 0.675], [0.045, 0.7], [0.0, 0.71]], 3), n = P.length - 1;
+  b.at(pos, () => {
+    b.grid(f, 60, n, (u, v) => {
+      const a = u * Math.PI * 2, [r0, y0] = P[Math.round(v * n)]!, t = y0 / 0.71, seam = Math.abs(Math.sin(a * 3)), ca = Math.cos(a), sa = Math.sin(a), free = Math.min(1, y0 / 0.05);
+      // cloth hangs in between the seams and creases above the slump
+      let r = r0 * (1 - 0.05 * free * Math.exp(-((seam / 0.1) ** 2)) + 0.018 * free * Math.sin(a * 2 + k)) + free * 0.007 * Math.sin(a * 13 + y0 * 26 + k) * Math.exp(-(((t - 0.45) / 0.22) ** 2)), y = y0;
+      const z = ca * r, x = sa * r, seat = Math.exp(-(((z - 0.2) / 0.2) ** 2) - (x / 0.24) ** 2) * Math.min(1, Math.max(0, t - 0.2) * 3); y -= 0.15 * seat; r *= 1 + 0.07 * seat;
+      return [sa * r, Math.max(0.002, y), ca * r - 0.13 * t * t + 0.02 * free];
+    }, { closedU: true });
+    b.tube(f, rounded([[-0.03, 0.6, -0.105], [-0.036, 0.698, -0.125], [0.036, 0.698, -0.13], [0.03, 0.6, -0.105]], 0.034, 5), 0.0075, { seg: 8 }); // carrying loop
+    b.ccyl('fabric', 0.44, 0.34, [0, 0.17, 0]); b.ccyl('fabric', 0.24, 0.3, [0, 0.49, -0.1]);
+  }, [0, yaw, 0]);
+}
 
 // ── tables
 export function table(b: Build, w: number, d: number, h: number, kind: 'oak' | 'walnut' | 'white' | 'industrial' | 'round' = 'oak'): void { // centred
@@ -101,7 +115,7 @@ export function bed(b: Build, w = 1.6, L = 2.0, o: { head?: Surf; cover?: string
   const z0 = 0.62, hw = w / 2 + 0.012, zEnd = L + 0.1, loft = (d: number): number => 0.062 * (1 - Math.exp(-Math.max(0, d) * 16));
   const cloth = (X: number, Z: number, up: number): P3 => { const ox = Math.max(0, Math.abs(X) - hw), oz = Math.max(0, Z - zEnd), drop = ox + oz, sx = Math.sign(X), t = Math.min(1, drop * 5), hem = drop > 0 ? 0.026 * Math.sin((ox > 0 ? Z : X) * 13 + p0 + 1.3 * Math.sin((ox > 0 ? Z : X) * 3.3)) * t : 0, out = drop > 0 ? 0.03 * Math.sin(Math.min(1, drop / 0.2) * Math.PI * 0.62) + 0.016 : 0;
     return [sx * (Math.min(Math.abs(X), hw) + (ox > 0 ? out + hem : 0)), 0.532 + up + (drop > 0 ? 0 : loft(Math.min(hw - Math.abs(X), zEnd - Z)) + fold(X, Z)) - Math.max(0, drop - 0.02) * 0.97, Math.min(Z, zEnd) + (oz > 0 ? out + hem : 0)]; };
-  b.grid(cov, 58, 48, (u, v) => cloth((u - 0.5) * (w + 0.56), z0 + v * (L - 0.36), 0), { uv: (u, v) => [u * (w + 0.56), v * (L - 0.36)] });
+  b.grid(cov, 58, 48, (u, v) => cloth((0.5 - u) * (w + 0.56), z0 + v * (L - 0.36), 0), { uv: (u, v) => [u * (w + 0.56), v * (L - 0.36)] });
   // head end folded back: the pale inside shows
   b.grid(sheet, 44, 12, (u, v) => { const X = (u - 0.5) * (w + 0.55), a = Math.min(1, v * 2.6) * Math.PI, c = cloth(X * 1.004, z0 + 0.012 + v * 0.34, 0.012); return [c[0] * 1.006, c[1] + (v < 0.385 ? 0.012 * Math.sin(a) - 0.05 * (1 - v / 0.385) : 0), c[2] - 0.035 * Math.sin(a)]; }, { double: true, uv: (u, v) => [u * (w + 0.55), v * 0.4] });
   const n = w > 1.2 ? 2 : 1, pw = Math.min(0.72, w / n - 0.05); for (let i = 0; i < n; i++) { const x = n === 1 ? 0 : (i - 0.5) * (w / 2 + 0.02), j = (): number => (r() - 0.5) * 6; pad(b, sheet, pw, 0.46, 0.17, [x + j() * 0.004, 0.6, 0.35], [-80, j(), j() * 0.6]); pad(b, cov, pw - 0.02, 0.46, 0.18, [x + j() * 0.004, 0.755, 0.225], [-34, j(), j()]); }

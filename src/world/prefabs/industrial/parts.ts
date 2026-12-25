@@ -12,7 +12,8 @@ export const TEX = {
 /** The scanned wall is khaki; the tone brings it back to cement grey. */
 export const conc = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.3, scale: 3.1 } }, [0.75 * s, 0.82 * s, 1.0 * s]);
 /** Old slab, dusty. */
-export const concFloor = (k: Kit, s = 0.9): Kit => k.tex('garage_floor', { variation: 0.6, overlay: { texture: 'damaged_concrete_floor', amount: 0.28, scale: 3.7 } }, [0.86 * s, 1.0 * s, 1.15 * s]);
+/** `wetness` is the share of the rain on the map that reaches the floor, less than 1 under a roof. */
+export const concFloor = (k: Kit, s = 0.9, wetness = 1): Kit => k.tex('garage_floor', { variation: 0.6, wetness, overlay: { texture: 'damaged_concrete_floor', amount: 0.14, scale: 3.7 } }, [0.86 * s, 1.0 * s, 1.15 * s]);
 export const render = (k: Kit, s = 1): Kit => k.tex('white_plaster_02', { variation: 0.5, scale: 2.4 }, [0.86 * s, 0.93 * s, s]);
 export const concSlab = (k: Kit, shade = 0.95): Kit => k.tex('concrete_slab_wall', { variation: 0.4 }, shade);
 export const precast = (k: Kit, shade = 0.9): Kit => k.tex('concrete_wall_001', { variation: 0.5 }, shade);
@@ -25,7 +26,7 @@ export const corrRust = (k: Kit, shade = 1): Kit => k.tex('rusty_corrugated_iron
 /** Crushed stone: the scanned set is tan, quarries and railways are grey. */
 export const grit = (k: Kit, s = 1): Kit => k.tex('gravel_floor', { variation: 0.4 }, [0.46 * s, 0.63 * s, 0.96 * s]);
 export const plank = (k: Kit, shade = 1): Kit => k.tex('wood_planks_grey', { variation: 0.3 }, shade);
-export const ply = (k: Kit, shade = 0.9): Kit => k.tex('plywood', { variation: 0.3 }, shade);
+export const ply = (k: Kit, shade = 0.9, wetness = 1): Kit => k.tex('plywood', { variation: 0.3, wetness }, shade);
 export const osb = (k: Kit, shade = 0.9): Kit => k.tex('oriented_strand_board', { variation: 0.3 }, shade);
 export const asphalt = (k: Kit, shade = 1): Kit => k.tex('asphalt_02', { variation: 0.5 }, shade);
 /** Broken stone of 4 to 6 cm, a little brown from the brake dust. */
@@ -231,11 +232,16 @@ export function rubble(k: Kit, x: number, y: number, z: number, r: number, h: nu
       k.grid(30, 6, (u, v) => { const a = -u * Math.PI * 2, R = mound(-a) * (1 + 0.05 * Math.sin(a * 13 + a0) + 0.03 * Math.sin(a * 23 + a1)) * Math.max(0.01, 1 - v), s = 1 - (1 - v) ** 2; return [Math.cos(a) * R, h * s * (0.82 + 0.16 * Math.sin(a * 3 + a1) * (1 - v)) - 0.02, Math.sin(a) * R]; }, { solid: false });
     });
   });
-  if (o.collide !== false) k.hit('concrete', () => k.at(x, y, z, () => { const pts: P3[] = [[0, h * 0.85, 0]], tri: number[] = []; for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; pts.push([Math.cos(a) * mound(a) * 0.95, 0, Math.sin(a) * mound(a) * 0.95]); tri.push(0, 1 + ((i + 1) % 9), 1 + i); } k.collide(pts, tri); }));
+  if (o.collide !== false) k.hit('concrete', () => k.at(x, y, z, () => {
+    const m = 12, pts: P3[] = [], tri: number[] = [];
+    for (const q of [0.02, 0.4, 0.72, 1]) for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI * 2, R = mound(a) * q; pts.push([Math.cos(a) * R, h * (1 - q * q) * (0.82 + 0.16 * Math.sin(-a * 3 + a1) * q), Math.sin(a) * R]); }
+    for (let j = 0; j < 3; j++) for (let i = 0; i < m; i++) { const c = j * m + i, d = j * m + (i + 1) % m; tri.push(c, d, d + m, c, d + m, c + m); }
+    k.collide(pts, tri);
+  }));
   const place = (s: number, far: number, f: (px: number, py: number, pz: number) => void) => { const old = k.range; if (!old) k.near(far); const a = k.r(0, 6.283), t = Math.sqrt(k.rnd()) * s, R = mound(a) * t; f(x + Math.cos(a) * R, y + h * (1 - t * t) * 0.85 * (t < 1 ? 1 : 0), z + Math.sin(a) * R); k.range = old; };
   k.hit(null, () => {
     conc(k, 0.92);
-    for (let i = 0; i < n; i++) { const big = i < n * 0.2; place(big ? 0.75 : 1.08, big ? 200 : 90, (px, py, pz) => { const s = big ? k.r(0.35, 0.95) * Math.min(1, r * 0.4) : k.r(0.09, 0.34); k.chunk(px, py + s * 0.12, pz, s, s * k.r(0.25, 0.6), s * k.r(0.5, 1), 0.4); }); }
+    for (let i = 0; i < n; i++) { const big = i < n * 0.2; place(big ? 0.75 : 1.08, big ? 200 : 90, (px, py, pz) => { const s = big ? k.r(0.35, 0.95) * Math.min(1, r * 0.4) : k.r(0.09, 0.34); k.chunk(px, py + s * 0.12, pz, s, s * k.r(0.25, 0.6), s * k.r(0.5, 1), 0.4); if (big && o.collide !== false) k.cbox(px, py + s * 0.12, pz, s * 0.72, s * 0.36, s * 0.6, 'concrete'); }); }
     if (o.bricks !== false) { redBrick(k, 0.85); for (let i = 0; i < n * 0.8; i++) place(1.25, 60, (px, py, pz) => k.chunk(px, py + 0.03, pz, 0.24, 0.07, 0.115, 0.12)); }
   });
   rebar(k, [x, y + h * 0.7, z], [0.3, 0.8, 0.2], 0.9, 4, [r * 0.8, 0, r * 0.3], 0.8);
@@ -332,7 +338,7 @@ export function highbay(k: Kit, x: number, y: number, z: number, drop: number, o
       k.cyl([0, -0.335, 0], [0, -0.33, 0], 0.235, 0.235, 14, { capA: true });
     });
     k.ccyl([0, -0.36, 0], [0, 0, 0], 0.25, 0.1, 6, 'metal');
-    if (on) k.light({ type: 'spot', pos: [0, -0.4, 0], dir: [0, -1, 0], color: css, intensity: 2.2 * power, range: 18, angle: 68, bake: true });
+    if (on) k.light({ type: 'spot', pos: [0, -0.4, 0], dir: [0, -1, 0], color: css, intensity: 9 * power, range: 24, angle: 100, bake: true });
   });
 }
 /** Twin tube batten under a ceiling, long axis x. */
@@ -341,21 +347,22 @@ export function batten(k: Kit, x: number, y: number, z: number, on: boolean, len
     k.hit(null, () => {
       k.steel('#c9ccc8', 0.18).box(0, -0.04, 0, len, 0.07, 0.17, { bevel: 0.012 });
       if (on) k.use(k.s.lamp(css, 9 * power)); else k.matte('#d9d9d2', 0.1);
+      k.cbox(0, -0.058, 0, len, 0.107, 0.17, 'metal');
       for (const s of [-0.045, 0.045]) k.cyl([-len / 2 + 0.04, -0.095, s], [len / 2 - 0.04, -0.095, s], 0.016, 0.016, 6);
     });
-    if (on) k.light({ type: 'point', pos: [0, -0.2, 0], color: css, intensity: 1.1 * power * (len / 1.5), range: 11, bake: true });
+    if (on) k.light({ type: 'point', pos: [0, -0.2, 0], color: css, intensity: 2.8 * power * (len / 1.5), range: 13, bake: true });
   }, yaw);
 }
 /** Flood light head looking along local -Z, tilted down. */
-export function flood(k: Kit, x: number, y: number, z: number, yaw: number, tilt: number, on: boolean, s = 0.5, css = COOL, o: { light?: boolean; range?: number; power?: number; realtime?: boolean } = {}): void {
+export function flood(k: Kit, x: number, y: number, z: number, yaw: number, tilt: number, on: boolean, s = 0.5, css = COOL, o: { light?: boolean; range?: number; power?: number; angle?: number; realtime?: boolean } = {}): void {
   k.at(x, y, z, () => {
     k.hit(null, () => {
       k.steel('#4a4f52', 0.2).box(0, 0, 0, s, s * 0.72, s * 0.3, { bevel: 0.015 });
-      k.box(0, 0, s * 0.2, s * 0.8, s * 0.5, s * 0.14);
-      if (on) k.use(k.s.lamp(css, 26)); else k.use(k.s.glass);
+      k.box(0, 0, s * 0.2, s * 0.8, s * 0.5, s * 0.14); k.cbox(0, 0, s * 0.06, s, s * 0.72, s * 0.42, 'metal');
+      if (on) k.use(k.s.lamp(css, 14)); else k.use(k.s.glass);
       k.quad([s * 0.44, -s * 0.31, -s * 0.153], [-s * 0.44, -s * 0.31, -s * 0.153], [-s * 0.44, s * 0.31, -s * 0.153], [s * 0.44, s * 0.31, -s * 0.153], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] });
     });
-    if (on && o.light !== false) k.light({ type: 'spot', pos: [0, 0, -s * 0.3], dir: [0, 0, -1], color: css, intensity: o.power ?? 6, range: o.range ?? 45, angle: 48, bake: true, realtime: o.realtime });
+    if (on && o.light !== false) k.light({ type: 'spot', pos: [0, 0, -s * 0.3], dir: [0, 0, -1], color: css, intensity: o.power ?? 6, range: o.range ?? 45, angle: o.angle ?? 74, bake: true, realtime: o.realtime });
   }, yaw, -tilt);
 }
 /** Steel walkway: grating on two channels, optional railings. a and b on the centre line at walking level. */

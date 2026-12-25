@@ -7,6 +7,7 @@ import { setProgress } from '../../core/store';
 import { I } from '../../sim/gen';
 import { simProbe, TrickDetector, type TrickEvent } from '../tricks';
 import { clamp, Flight, StickMeter } from './flight';
+import { diagnose, Diary } from './diagnose';
 import { FAILS, GatesGoal, makeGoal, Metrics, VIOLATIONS, type FailId, type GoalEnv, type GoalState } from './goals';
 import type { LabResult } from './lab';
 import { attitudeQuat, headingQuat } from './model';
@@ -28,6 +29,8 @@ export interface LessonHost {
   /** Flight mode for the coming step (INPUT.mode). */
   setMode(mode: number): void;
   setSlowmo?(k: number): void;
+  /** Motors off, so that the pilot arms by hand. */
+  disarm?(): void;
   /** Values on top of the tune of the drone, null restores it. */
   setTune?(t: TuneParams | null): void;
   /** Gates of the courses of the map, for goals of type `course`. */
@@ -62,6 +65,8 @@ export interface LessonHud {
   level: 'info' | 'warn' | 'fail' | 'good';
   tip: L10n | null;
   attempt: number; assist: 0 | 1 | 2;
+  /** The advice is about the last try and stays while the next one begins. */
+  again: boolean;
   time: number; timeLeft?: number;
   lab: LabEntry[];
   result?: LessonResult;
@@ -102,6 +107,10 @@ export class LessonRunner {
   private readonly meter = new StickMeter();
   private readonly tips = new Tipster();
   private readonly tipCtx: TipContext;
+  private readonly diary = new Diary();
+  /** What went wrong in the last try, in the words of an instructor. */
+  why: L10n | null = null;
+  private airHere = 0;
   private saved = '';
   private stepT = 0; private phaseT = 0; private violated = 0; private hudT = 0;
   private failsHere = 0;
@@ -130,7 +139,7 @@ export class LessonRunner {
     this.enter();
   }
   /** Confirms the card. */
-  next(): void { if (this.phase === 'card') this.setPhase(this.placed && this.airStart ? 'ready' : 'fly'); else if (this.phase === 'fly' && this.step.goal.type === 'ack') this.complete(); }
+  next(): void { if (this.phase === 'card') this.setPhase((this.placed && this.airStart) || this.rest ? 'ready' : 'fly'); else if (this.phase === 'fly' && this.step.goal.type === 'ack') this.complete(); }
   /** The pilot wants to try again (reset button). */
   retry(): void {
     if (this.phase === 'done') return;
@@ -145,26 +154,32 @@ export class LessonRunner {
 
   private enter(): void {
     const s = this.step;
-    this.failsHere = 0; this.attempt = 1;
+    this.failsHere = 0; this.attempt = 1; this.why = null;
     this.host.setMode(this.mode);
     this.host.setSlowmo?.(s.slowmo ?? this.def.slowmo ?? 1);
     if (this.host.setTune) this.host.setTune(s.tune ?? null);
     this.saved = this.metrics.snapshot();
     this.fresh();
+    if (s.goal.type === 'arm' && s.goal.armed && !this.opts.autoNext) this.host.disarm?.();
+    // Beginners cannot read and fly at the same time. Later lessons flow on without a pause.
+    const f = this.flight;
+    this.rest = !this.opts.autoNext && this.def.level <= 2 && this.index > 0 && !this.placed && !s.tune && f.armed && !f.contact && f.agl > 0.5;
+    if (this.rest) { this.host.sim.teleport([f.x, f.y, f.z], headingQuat(f.heading), [0, 0, 0]); this.host.onPlace?.(); }
     // The first card and cards that move the drone wait for the pilot, also when the step before was skipped without flying; the others fly on
-    this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.placed || s.start || s.tune ? 'card' : 'fly');
+    this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.placed || this.rest || s.start || s.tune ? 'card' : 'fly');
     if (!this.opts.silent) bus.emit('lesson:step', { index: this.index, done: false });
   }
   private fresh(): void {
     this.env.slack = [1, 1.3, 1.6][this.assist];
     this.goal = makeGoal(this.step.goal, this.env);
-    this.stepT = 0; this.violated = 0; this.fail = null; this.offMotor = 0;
+    this.stepT = 0; this.violated = 0; this.fail = null; this.offMotor = 0; this.airHere = 0; this.diary.reset();
     this.tricks.reset(); this.tips.reset();
     this.tipCtx.goal = this.goal; this.tipCtx.type = this.step.goal.type; this.tipCtx.mode = this.mode; this.tipCtx.near = null; this.tipCtx.passes = 0;
     this.epoch++;
   }
   private setPhase(p: LessonPhase): void { this.phase = p; this.phaseT = 0; this.hudT = 0; }
   private place(q: StartPose): void {
+    this.rest = false;
     const sp = q.spawn !== undefined ? this.host.spawns?.[q.spawn] ?? this.host.spawns?.[0] : undefined;
     const p: StartPose = sp ? { ...q, at: [sp.at[0], sp.at[1] + (q.air ? 3 : 0), sp.at[2]], heading: sp.heading } : q;
     const g = this.host.ground ? this.host.ground(p.at[0], p.at[2]) : 0;
@@ -174,6 +189,8 @@ export class LessonRunner {
     this.tricks.reset(); this.rolling.reset();
     this.placed = true;
   }
+  /** The same step from its beginning without counting a try, e.g. after a demonstration. */
+  again(): void { if (this.phase === 'fly' || this.phase === 'fail') this.restart(); }
   private restart(): void {
     this.metrics.restore(this.saved);
     if (this.failsHere >= 3 && this.assist < 1) { this.assist = 1; } else if (this.failsHere >= 6) this.assist = 2;
@@ -188,6 +205,8 @@ export class LessonRunner {
     this.setPhase(s.air ? 'ready' : 'fly');
   }
   private retryPose: StartPose | null = null;
+  /** The drone hangs in the air where the last step ended, so that the next task can be read in peace. */
+  private rest = false;
 
   /** Call after the simulator has stepped. Returns the phase. */
   update(k: Sticks, dt: number): LessonPhase {
@@ -195,7 +214,7 @@ export class LessonRunner {
     f.update(this.host.sim.state, k, dt);
     this.phaseT += dt;
     const hold = this.phase === 'card' || this.phase === 'ready';
-    const air = (this.retryPose ?? this.step?.start ?? this.def.start).air ?? false;
+    const air = this.rest || ((this.retryPose ?? this.step?.start ?? this.def.start).air ?? false);
     // The stick tour holds the drone down: somebody will push the throttle while it is armed
     inp[I.frozen] = (hold && air) || this.step?.goal.type === 'sticks' ? 1 : 0;
     switch (this.phase) {
@@ -214,6 +233,7 @@ export class LessonRunner {
     return this.phase;
   }
   private launch(): void {
+    if (this.rest) { this.rest = false; return; }
     const p = this.retryPose ?? this.step.start ?? this.def.start;
     this.retryPose = null;
     if (p.speed) { const a = (p.heading * Math.PI) / 180; this.host.sim.teleport(p.at, headingQuat(p.heading), [Math.sin(a) * p.speed, 0, -Math.cos(a) * p.speed]); }
@@ -224,7 +244,7 @@ export class LessonRunner {
     this.placed = false;
     this.stepT += dt;
     const flying = f.armed && f.agl > 0.2;
-    if (flying) { this.rolling.update(f, dt); this.meter.update(k, dt); this.airT += dt; }
+    if (flying) { this.rolling.update(f, dt); this.meter.update(k, dt); this.airT += dt; this.airHere += dt; this.diary.add(f, this.goal.violation, dt); }
     this.tricks.update(f);
     if (this.tricks.near && this.tricks.near.t > f.t - 0.05) this.tipCtx.near = this.tricks.near; else if (this.tipCtx.near && f.t - this.tipCtx.near.t > 2) this.tipCtx.near = null;
     g.update(this.env, dt);
@@ -251,6 +271,7 @@ export class LessonRunner {
   }
   private failed(id: FailId): void {
     this.fail = id; this.resets++; this.failsHere++;
+    this.why = diagnose(id, this.step.goal.type, this.mode, this.diary, this.goal) ?? FAIL_TIPS[id] ?? null;
     this.setPhase('fail');
   }
   private complete(): void {
@@ -292,6 +313,8 @@ export class LessonRunner {
   hud(): LessonHud {
     const s = this.step, g = this.goal, f = this.flight;
     let message: L10n | null = null, level: LessonHud['level'] = 'info';
+    // Nobody can read while things go wrong: the reason stays on the card until the next try is under way
+    const keep = !!this.why && (this.phase === 'ready' || (this.phase === 'fly' && this.airHere < 2.5));
     if (this.phase === 'fail' && this.fail) { message = FAILS[this.fail]; level = 'fail'; }
     else if (this.phase === 'praise') { message = PRAISES[(this.index + this.resets) % PRAISES.length]; level = 'good'; }
     // Arming is explained by the prompt of the game, in the words of the controller that is used
@@ -302,7 +325,7 @@ export class LessonRunner {
     return {
       id: this.def.id, title: this.def.title, phase: this.phase, step: this.index, steps: this.def.steps.length, stepTitle: s.title, text: s.text, focus: s.focus, sticks: s.sticks,
       confirm: this.phase === 'card' || s.goal.type === 'ack', progress: g.progress, gauges: g.gauges.map((x) => ({ ...x })), count: g.count, index: g.index, message, level,
-      tip: this.phase === 'fail' && this.fail ? FAIL_TIPS[this.fail] ?? null : this.tips.current, attempt: this.attempt, assist: this.assist, time: this.time + this.stepT,
+      tip: this.phase === 'fail' || keep ? this.why : this.tips.current, again: keep, attempt: this.attempt, assist: this.assist, time: this.time + this.stepT,
       ...(s.time_limit ? { timeLeft: Math.max(0, s.time_limit * this.env.slack - this.stepT) } : {}), lab: this.lab.slice(), ...(this.result ? { result: this.result } : {}),
     };
   }

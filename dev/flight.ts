@@ -5,7 +5,28 @@ import { boot, frames } from '../src/game/boot';
 import { launch, mapInfo } from '../src/ui/content';
 import { PRESETS } from '../src/drone/index';
 import { S } from '../src/sim/gen';
+import { BufferGeometry, Texture } from 'three';
 import { FIELD, YARD } from './flight.map';
+
+// The renderer listens to `dispose` of everything it has uploaded, which makes a list of what lives in the memory of the graphics card.
+const live = new Map<object, string>();
+const describe = (o: BufferGeometry | Texture): string => (o instanceof BufferGeometry
+  ? `geometry ${o.type} ${o.name} ${Object.entries(o.attributes).map(([k, v]) => `${k}:${v.count}`).join(' ')}`
+  : `texture ${o.constructor.name} ${o.name} ${(o.image as { width?: number } | undefined)?.width ?? '?'} ${((o.source.data as { src?: string } | null)?.src ?? '').slice(-60)}`);
+type Listen = (this: object, name: string, ...a: unknown[]) => void;
+for (const { prototype: p } of [BufferGeometry, Texture] as unknown as { prototype: { addEventListener: Listen; removeEventListener: Listen } }[]) {
+  const { addEventListener: add, removeEventListener: remove } = p;
+  p.addEventListener = function (name, ...a) { if (name === 'dispose') live.set(this, describe(this as Texture)); add.call(this, name, ...a); };
+  p.removeEventListener = function (name, ...a) { if (name === 'dispose') live.delete(this); remove.call(this, name, ...a); };
+}
+// three.js only says that some geometry has broken positions, here it says which one and who made it.
+for (const name of ['computeBoundingSphere', 'computeBoundingBox'] as const) {
+  const make = BufferGeometry.prototype[name];
+  BufferGeometry.prototype[name] = function (this: BufferGeometry) {
+    make.call(this);
+    if (Number.isNaN(name === 'computeBoundingBox' ? this.boundingBox?.min.x : this.boundingSphere?.radius)) console.warn(`broken ${describe(this)}`, new Error().stack?.split('\n').slice(2, 7).join(' < '));
+  };
+}
 
 const app = await boot({ maps: [FIELD, YARD] });
 if (app) {
@@ -23,7 +44,9 @@ if (app) {
     /** Opens and closes maps in turn and reports what is left behind. */
     async switches(n: number) {
       const out: unknown[] = [];
+      let known = new Set<object>();
       for (let i = 0; i < n; i++) {
+        if (i === 2) known = new Set(live.keys()); // both maps have been here once, from now on nothing may stay
         const info = mapInfo(i % 2 ? 'dev-yard' : 'dev-field');
         if (!info) break;
         const t0 = performance.now();
@@ -35,7 +58,9 @@ if (app) {
         await wait(0.3);
         out.push({ map: info.id, load: Math.round(load), flying, after: gpu() });
       }
-      return out;
+      const left: Record<string, number> = {};
+      for (const [k, what] of live) if (!known.has(k)) left[what] = (left[what] ?? 0) + 1;
+      return [...out, { left }];
     },
     /** Author times and medals of every course of a map, flown by the bot with the drone of the course. */
     async calibrate(id: string) {

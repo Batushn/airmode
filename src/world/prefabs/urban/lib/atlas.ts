@@ -40,13 +40,13 @@ export function atlasSlot(key: string, w: number, h: number, draw: AtlasDraw): S
 }
 
 const mats = new WeakMap<PrefabContext, Map<string, THREE.MeshStandardMaterial>>();
-export function atlasMaterial(ctx: PrefabContext, page: number, kind: 'print' | 'glow' | 'gloss'): THREE.MeshStandardMaterial {
+export function atlasMaterial(ctx: PrefabContext, page: number, kind: 'print' | 'glow' | 'gloss' | 'lens'): THREE.MeshStandardMaterial {
   let m = mats.get(ctx); if (!m) { m = new Map(); mats.set(ctx, m); }
   const key = `${page}:${kind}`; let r = m.get(key);
   if (r) return r;
   const t = pages[page].tex;
   r = kind === 'glow' ? new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 2.2, roughness: 0.12 })
-    : new THREE.MeshStandardMaterial({ map: t, roughness: kind === 'gloss' ? 0.18 : 0.62 });
+    : new THREE.MeshStandardMaterial({ map: t, roughness: kind === 'lens' ? 0.05 : kind === 'gloss' ? 0.18 : 0.62 });
   r.name = `print-${key}`;
   if (ctx.patch) r = ctx.patch(r, { triplanar: false });
   m.set(key, r); return r;

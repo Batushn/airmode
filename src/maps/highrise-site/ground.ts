@@ -71,8 +71,8 @@ export function paint(plots: readonly (readonly [x0: number, z0: number, x1: num
   for (let j = 0; j < PAINT; j++) for (let i = 0; i < PAINT; i++) {
     const x = (i / (PAINT - 1) - 0.5) * SIZE, z = (j / (PAINT - 1) - 0.5) * SIZE, q = (j * PAINT + i) * 4, n = fbm(x * 0.35, z * 0.35), in0 = inRect(x, z, PLOT[0], PLOT[1], PLOT[2], PLOT[3]);
     // Weeds are left along the fence
-    d[q] = 255 * clamp((in0 - 0.4 - 1.6 * noise(x * 0.12, z * 0.12)) / 1.2 + 0.25);
-    if (in0 > -14) d[q + 1] = 255 * clamp(haul(x, z) * (0.55 + n * 0.9));
+    d[q] = 255 * clamp((in0 - 0.4 - 7 * noise(x * 0.12, z * 0.12) ** 2) / 1.8 + 0.25);
+    if (in0 > -14) d[q + 1] = 255 * clamp(haul(x, z) * (0.15 + 1.35 * fbm(x * 0.7, z * 0.7)));
     let p = 0;
     for (const r of plots) p = Math.max(p, clamp(inRect(x, z, r[0], r[1], r[2], r[3]) / 0.8 + 0.5));
     d[q + 2] = 255 * p;

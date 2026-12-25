@@ -248,6 +248,8 @@ export class TrickDetector {
     }
     const ang = Math.abs(a.ang);
     if (a.axis !== Y && a.um < -0.2 && ang > 190 && ang < 300) this.miss(a.axis === R ? 'roll' : a.sign > 0 ? 'front_flip' : 'back_flip', 'short', 360 - ang, f.t);
+    // Too far for one turn and far too short for one and a half
+    if (a.axis !== Y && a.um < -0.6 && ang > 420 && ang < 480) this.miss(a.axis === R ? 'roll' : a.sign > 0 ? 'front_flip' : 'back_flip', 'over', ang - 360, f.t);
     return 1;
   }
   /** Full turns about the pitch axis: a flip on the spot, or a loop whose path went around as well. */

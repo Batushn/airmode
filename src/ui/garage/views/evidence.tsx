@@ -10,9 +10,9 @@ import { fly, keyOf, known } from '../bench/client';
 import { AXES, programme, PUNCH_MS, WASH_MS, type Axis, type BenchResult } from '../bench/run';
 import { chain, delayOf, DELAY_HZ, response } from '../lib/filters';
 import { maxOf } from '../lib/rates';
+import { num } from '../lib/num';
 import { curveOf, opened, paramsOf, performanceOf, valueIn } from '../state';
 
-const n1 = (v: number, d = 1) => { const s = v.toFixed(d); return lang.value === 'tr' ? s.replace('.', ',') : s; };
 const AXIS: Record<Axis, L10n> = { roll: L('Roll', 'Roll'), pitch: L('Pitch', 'Pitch'), yaw: L('Yaw', 'Yaw') };
 
 // ───────────────────────── test flight
@@ -36,6 +36,7 @@ function useFlight(slot: string, params: Float32Array | null, prog: ReturnType<t
 /** One sentence a pilot can act on, for the state of the tune itself. */
 export function verdict(r: BenchResult): { tone: 'good' | 'fair' | 'bad'; text: L10n } {
   const s = r.steps, rp = [s.roll, s.pitch], wob = Math.max(s.roll.wobble, s.pitch.wobble), over = Math.max(...rp.map((x) => Math.max(x.overshoot, x.bounce * 0.8))), worst: Axis = Math.max(s.roll.overshoot, s.roll.bounce * 0.8) >= Math.max(s.pitch.overshoot, s.pitch.bounce * 0.8) ? 'roll' : 'pitch', late = Math.max(s.roll.rise / 75, s.pitch.rise / 75, s.roll.delay / 46, s.pitch.delay / 46);
+  if (r.hover > 0.8) return { tone: 'bad', text: L('This build can barely lift itself, no tune will save it. Sort out motor, prop and battery in the garage first.', 'Bu kurulum kendini zor kaldırıyor, tune onu kurtarmaz. Önce garajda motor, pervane ve bataryayı düzelt.') };
   if (wob > 7 || r.noise.gyro > 8) return { tone: 'bad', text: L('It shakes and does not settle. Bring the master down, or D up if D is low.', 'Titriyor ve oturmuyor. Master\'ı düşür, D düşükse D\'yi yükselt.') };
   if (r.noise.motor > 2.5) return { tone: 'bad', text: L('The motors get a rough signal and will run hot. Lower D or filter more.', 'Motorlara giden sinyal pürüzlü, ısınırlar. D\'yi düşür veya filtreyi artır.') };
   if (over > 24) return { tone: 'bad', text: L(`Bounces hard at the end of a ${worst}. It needs more D, or less P and feedforward.`, `${worst === 'roll' ? 'Roll' : 'Pitch'} sonunda sertçe sekiyor. Daha çok D ya da daha az P ve feedforward ister.`) };
@@ -52,7 +53,7 @@ const READ: Reading[] = [
   { label: L('Overshoot', 'Hedefi aşma'), hint: L('How far it turns past the target.', 'Hedefi ne kadar geçtiği.'), get: (r, a) => r.steps[a].overshoot, format: (v) => `${Math.round(v)} %`, better: -1, eps: 1 },
   { label: L('Delay', 'Gecikme'), hint: L('How far the drone is behind your thumb in the middle of a quick move, radio included.', 'Hızlı bir hareketin ortasında drone\'un parmağının ne kadar gerisinde olduğu, kumanda dahil.'), get: (r, a) => r.steps[a].delay, format: (v) => `${Math.round(v)} ms`, better: -1, eps: 0.8 },
   { label: L('Rise time', 'Yükselme'), hint: L('From 10 to 90 % of the turn speed.', 'Dönüş hızının %10\'undan %90\'ına.'), get: (r, a) => r.steps[a].rise, format: (v) => `${Math.round(v)} ms`, better: -1, eps: 1 },
-  { label: L('Motor noise', 'Motor gürültüsü'), hint: L('Fast shaking of the motor signal in percent of full throttle. Above 2 the motors get hot.', 'Motor sinyalindeki hızlı titreşim, tam gazın yüzdesi. 2\'nin üstünde motorlar ısınır.'), get: (r) => r.noise.motor, format: (v) => `${n1(v, v < 1 ? 2 : 1)} %`, better: -1, eps: 0.05 },
+  { label: L('Motor noise', 'Motor gürültüsü'), hint: L('Fast shaking of the motor signal in percent of full throttle. Above 2 the motors get hot.', 'Motor sinyalindeki hızlı titreşim, tam gazın yüzdesi. 2\'nin üstünde motorlar ısınır.'), get: (r) => r.noise.motor, format: (v) => `${num(v, v < 1 ? 2 : 1)} %`, better: -1, eps: 0.05 },
   { label: L('Propwash', 'Propwash'), hint: L('Score of three drops into its own downwash. 100 means you feel nothing.', 'Kendi pervane rüzgârına üç düşüşün puanı. 100 hiçbir şey hissetmezsin demek.'), get: (r) => r.wash.score, format: (v) => `${Math.round(v)}`, better: 1, eps: 1.5 },
 ];
 type Plot = Axis | 'punch' | 'drop';
@@ -78,6 +79,7 @@ export function TestFlight({ drone, compact }: { drone: DroneConfig; compact?: b
     const series: GraphSeries[] = [{ name: t(L('Stick', 'Stik')), color: '--g6', y: s.sp, width: 1.25, dash: [2, 3] }, ...(q ? [{ name: oldName, color: '--g5', y: q.gyro, width: 1.75, dash: [6, 4] }] : []), { name: nowName, color: `--axis-${axis}`, y: s.gyro, width: 2.5 }];
     return { series, x: { min: 0, max: s.gyro.length, unit: 'ms' }, y: { min: Math.min(-s.target * 0.12, Math.max(lo, -s.target) * 1.1), max: top, unit: '°/s' } };
   }, [r, o, plot, lang.value]);
+  if (!now) return <div class="g-flight"><p class="g-verdict bad">{t(L('A part of this drone is gone from the shop. Fit another one in the garage, then the bench can fly it.', 'Bu drone\'un bir parçası artık dükkânda yok. Garajda yenisini tak, sonra test uçuşu yapılır.'))}</p></div>;
   if (cur.failed && !r) return <div class="g-flight"><p class="g-verdict bad">{t(L('The test drone did not take off with this tune.', 'Test drone\'u bu tune ile havalanmadı.'))}</p></div>;
   const v = r && verdict(r);
   return (
@@ -118,11 +120,11 @@ export function FilterView({ drone }: { drone: DroneConfig }) {
     { name: t(L('Gyro to P', 'Jirodan P\'ye')), color: '--axis-pitch', x: FREQ, y: y.gyro, width: 2.25 }, { name: t(L('Gyro to D', 'Jirodan D\'ye')), color: '--orange', x: FREQ, y: y.d, width: 2.25 },
   ];
   const g = delayOf(now.gyro), d = delayOf(all), go = was ? delayOf(was.gyro) : g, dz = was ? delayOf([...was.gyro, ...was.dterm]) : d, notches = delayOf(now.gyro.filter((s) => /rpm|notch|dyn/.test(s.id)));
-  const read = (label: L10n, v: number, old: number, hint: L10n) => <div title={t(hint)}><dt>{t(label)}</dt><dd>{n1(v, 2)} ms</dd>{Math.abs(v - old) >= 0.02 && <span class={`g-delta ${v < old ? 'good' : 'bad'}`}>{t(L('was {v}', 'önce {v}'), { v: `${n1(old, 2)} ms` })}</span>}</div>;
+  const read = (label: L10n, v: number, old: number, hint: L10n) => <div title={t(hint)}><dt>{t(label)}</dt><dd>{num(v, 2)} ms</dd>{Math.abs(v - old) >= 0.02 && <span class={`g-delta ${v < old ? 'good' : 'bad'}`}>{t(L('was {v}', 'önce {v}'), { v: `${num(old, 2)} ms` })}</span>}</div>;
   return (
     <section class="g-flight" aria-label={t(L('Filter response', 'Filtre tepkisi'))}>
-      <p class="g-verdict">{g < 0.05 ? t(L('Nothing is filtered. Every shake of the motors goes straight into the loop.', 'Hiçbir şey filtrelenmiyor. Motorların her titreşimi doğrudan döngüye giriyor.')) : t(L('P works on a gyro signal that is {g} ms old, D on one that is {d} ms old.', 'P, {g} ms eski bir jiro sinyaliyle çalışıyor, D ise {d} ms eskisiyle.'), { g: n1(g), d: n1(d) })}</p>
-      <div class="g-plot tall"><Graph label={t(L('What the filters let through at every frequency', 'Filtrelerin her frekansta ne kadarını geçirdiği'))} series={series} x={{ min: 10, max: FMAX, unit: 'Hz', log: true, ticks: [10, 20, 50, 100, 200, 500, 1000] }} y={{ min: -60, max: 5, unit: 'dB', ticks: [-60, -45, -30, -15, 0] }} bands={[{ from: 10, to: 80, color: '--blue', label: t(L('control', 'kontrol')) }]} markers={[1, 2, 3].map((h) => ({ x: hz * h, color: '--g4', ...(hz * h < FMAX ? { label: h === 1 ? t(L('motors', 'motorlar')) : `x${h}` } : {}) })).filter((m) => m.x < FMAX)} /></div>
+      <p class="g-verdict">{g < 0.05 ? t(L('Nothing is filtered. Every shake of the motors goes straight into the loop.', 'Hiçbir şey filtrelenmiyor. Motorların her titreşimi doğrudan döngüye giriyor.')) : t(L('P works on a gyro signal that is {g}\u00a0ms old, D on one that is {d}\u00a0ms old.', 'P, {g}\u00a0ms eski bir jiro sinyaliyle çalışıyor, D ise {d}\u00a0ms eskisiyle.'), { g: num(g), d: num(d) })}</p>
+      <div class="g-plot tall"><Graph label={t(L('What the filters let through at every frequency', 'Filtrelerin her frekansta ne kadarını geçirdiği'))} series={series} x={{ min: 10, max: FMAX, unit: 'Hz', log: true, ticks: [10, 20, 50, 100, 200, 500, 1000] }} y={{ min: -60, max: 9, unit: 'dB', ticks: [-60, -45, -30, -15, 0] }} bands={[{ from: 10, to: 80, color: '--blue', label: t(L('control', 'kontrol')) }]} markers={[1, 2, 3].map((h) => ({ x: hz * h, color: '--g4', ...(hz * h < FMAX * (h > 1 ? 0.85 : 1) ? { label: h === 1 ? t(L('motors', 'motorlar')) : `x${h}` } : {}) })).filter((m) => m.x < FMAX)} /></div>
       <Slider compact label={t(L('At throttle', 'Gaz'))} value={throttle.value} min={0} max={100} step={1} unit="%" color="--axis-throttle" onChange={(v) => { throttle.value = v; }} />
       <dl class="g-readings three">
         {read(L('Delay to P', 'P\'ye gecikme'), g, go, L(`Phase delay at ${DELAY_HZ} Hz, the speed of quick corrections.`, `${DELAY_HZ} Hz\'te faz gecikmesi, hızlı düzeltmelerin hızı.`))}
@@ -211,7 +213,7 @@ export function LinkView({ drone }: { drone: DroneConfig }) {
     <section class="g-flight" aria-label={t(L('Way of a stick move', 'Bir stik hareketinin yolu'))}>
       <p class="g-verdict">{t(L('A move of your thumb reaches the props after about {n} ms.', 'Parmağının hareketi yaklaşık {n} ms sonra pervaneye ulaşır.'), { n: Math.round(sum) })}</p>
       <div class="g-way" aria-hidden="true">{parts.map((p) => <i key={p.name.en} style={{ flexGrow: Math.max(0.001, p.ms), background: `var(${p.color})` }} />)}</div>
-      <dl class="g-way-list">{parts.map((p) => <div key={p.name.en}><dt><i style={{ background: `var(${p.color})` }} />{t(p.name)}</dt><dd>{n1(p.ms)} ms</dd></div>)}</dl>
+      <dl class="g-way-list">{parts.map((p) => <div key={p.name.en}><dt><i style={{ background: `var(${p.color})` }} />{t(p.name)}</dt><dd>{num(p.ms)} ms</dd></div>)}</dl>
       <p class="g-caption">{t(L('Your real radio and screen add their own delay on top of this.', 'Gerçek kumandan ve ekranın bunun üstüne kendi gecikmelerini ekler.'))}</p>
     </section>
   );

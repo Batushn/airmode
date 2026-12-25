@@ -156,7 +156,7 @@ ${FOG_GLSL}
   ${SHADOW_GLSL}
   ${PROBE_GLSL}
   uniform vec4 amMatA; // 1 / repeat size, normal strength, variation, wetness factor
-  uniform vec4 amMatB; // overlay: 1 / repeat size, amount, translucency, -
+  uniform vec4 amMatB; // overlay: 1 / repeat size, amount, translucency, keeps to level faces
   float amAmbient = 0.0;
   float amCloud(vec3 wp) {
     if (amSunCol.w <= 0.0) return 1.0;
@@ -265,6 +265,9 @@ ${FOG_GLSL}
     float blot = n1.r * 0.6 + n2.g * 0.4;
     #ifdef AM_OVERLAY
       float m = clamp((n1.g * 0.7 + n2.r * 0.5 - 1.0 + amMatB.y * 1.15) * 3.0 + (0.5 - a.a) * 0.9 + (0.75 - amArmV.r) * 0.8 + vAmWear.x, 0.0, 1.0) * step(0.001, amMatB.y);
+      #ifdef AM_TRIPLANAR
+        m *= mix(1.0, smoothstep(0.6, 0.88, (vAmRot * normalize(vAmN)).y), amMatB.w);
+      #endif
       if (m > 0.004) {
         vec4 a2; vec3 g2; vec3 r2;
         amSample(amAlb2, amNrm2, amArm2, amMatB.x, a2, g2, r2);

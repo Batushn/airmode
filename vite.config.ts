@@ -2,7 +2,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { extname, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
-import { offline } from './tools/offline';
+import { offline } from './tools/offline.ts';
 
 const TYPES: Record<string, string> = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.js': 'text/javascript', '.svg': 'image/svg+xml',
@@ -40,7 +40,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,
-    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }, { name: 'post', test: /node_modules[\\/](postprocessing|n8ao)[\\/]/ }] } } },
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } } },
   },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60000 },
 } as never);

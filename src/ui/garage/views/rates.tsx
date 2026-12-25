@@ -7,6 +7,7 @@ import type { ParamKey } from '../../../sim/gen';
 import { Graph, SegmentedControl, Slider, Toggle, type GraphMarker, type GraphSeries } from '../../kit';
 import { int } from '../../lib/format';
 import { centreOf, convertRate, maxOf, rateAt, RATE_FIELDS, RATE_NOTE, type RawRate } from '../lib/rates';
+import { num, parseNum } from '../lib/num';
 import { paramsOf, setTune, valueIn } from '../state';
 import { ParamRow } from './editor';
 import { PARAMS } from '../lib/params';
@@ -35,7 +36,7 @@ export function RatesEditor({ drone }: { drone: DroneConfig }) {
       <section class="g-axis" key={a}>
         <header><h3><i style={{ background: `var(--axis-${a})` }} />{title}</h3><p>{t(L('{c}°/s around the centre, {m}°/s at the end', 'ortada {c}°/s, uçta {m}°/s'), { c: int(centreOf(type, r)), m: int(real(drone, a, 1)) })}</p></header>
         {(['rc', 'super', 'expo'] as const).map((k) => { const d = f[k], s = d.scale; return (
-          <Slider key={k} compact label={t(d.label)} hint={t(d.hint)} value={Number((r[k] * s).toFixed(d.digits))} min={Number((d.min * s).toFixed(2))} max={Number((d.max * s).toFixed(2))} step={s} default={Number((neutral[k] * s).toFixed(d.digits))} unit={d.unit || undefined} color={`--axis-${a}`}
+          <Slider key={k} compact label={t(d.label)} hint={t(d.hint)} value={Number((r[k] * s).toFixed(d.digits))} min={Number((d.min * s).toFixed(2))} max={Number((d.max * s).toFixed(2))} step={s} default={Number((neutral[k] * s).toFixed(d.digits))} format={(v) => `${num(v, d.digits)}${d.unit ? ` ${d.unit}` : ''}`} parse={parseNum} color={`--axis-${a}`}
             onChange={(v) => setTune(Object.assign({}, ...on.map((x) => patchOf(x, { [k]: Math.round(v / s) }))), { key: `rates-${k}-${a}` })} />); })}
       </section>
     );

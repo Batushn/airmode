@@ -1,5 +1,6 @@
 // Cuts photographed leaves, twigs, blades and flowers out of CC0 Poly Haven plant textures and packs them into two sprite atlases:
-//   node dev/vegetation.atlas.mjs   ->  src/world/vegetation/atlas/{leaf,ground}{,_n}.webp + sprites.ts
+//   node dev/vegetation.atlas.mjs   ->  src/world/vegetation/atlas/{leaf,ground}{,_n}.webp + sprites.ts + credits.json
+//   node dev/vegetation.atlas.mjs credits   ->  only credits.json, in the format of the asset manifest
 // Every sprite is turned upright: stem at the bottom, tip at the top. The twigs of all trees and the tufts of the grass are baked from
 // these sprites at load time, so one small download covers every species.
 import { createRequire } from 'node:module';
@@ -248,6 +249,18 @@ async function atlas(name, spec, W, H) {
   await sharp(rgba, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 88, alphaQuality: 90, effort: 6, exact: true }).toFile(resolve(outDir, `${name}.webp`));
   await sharp(nrm, { raw: { width: W, height: H, channels: 3 } }).resize(W / 2, H / 2).webp({ quality: 82, effort: 6 }).toFile(resolve(outDir, `${name}_n.webp`));
   return Object.fromEntries(list.map((s) => [s.id, [s.x, s.y, s.w, s.h, s.ox, s.oy, s.len]]));
+}
+
+// Who made the plants, for the credits of the game
+{
+  const ids = [...new Set([...Object.values(SRC).map(([asset]) => asset), 'palm_tree_bark'])], list = [];
+  for (const id of ids) {
+    const info = await (await fetch(`https://api.polyhaven.com/info/${id}`, { headers: UA })).json();
+    list.push({ asset: info.name, author: Object.keys(info.authors ?? {}).join(', ') || 'Poly Haven', source: `https://polyhaven.com/a/${id}`, license: 'CC0-1.0' });
+  }
+  list.sort((a, b) => a.asset.localeCompare(b.asset));
+  writeFileSync(resolve(outDir, 'credits.json'), `[\n${list.map((c) => `  ${JSON.stringify(c)}`).join(',\n')}\n]\n`);
+  if (process.argv[2] === 'credits') process.exit();
 }
 
 // Palm bark is the only bark that is not in the shared catalogue.

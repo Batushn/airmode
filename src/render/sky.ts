@@ -131,9 +131,17 @@ export class Sky {
     this.rotation = THREE.MathUtils.degToRad(env.sky_rotation ?? 0);
     const sunDir = new THREE.Vector3(0, 1, 0);
     if (info.sun) sunDir.set(...info.sun.dir).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation);
-    const hasSun = !!info.sun && info.sun.intensity > 0 && sunDir.y > 0.005 && (env.sun_intensity ?? 1) > 0;
+    let hasSun = !!info.sun && info.sun.intensity > 0 && sunDir.y > 0.005 && (env.sun_intensity ?? 1) > 0;
     this.irradiance.setRGB(0, 0, 0);
     if (hasSun) this.irradiance.setRGB(...info.sun!.color).multiplyScalar(info.sun!.intensity * (env.sun_intensity ?? 1));
+    const flood = env.floodlight;
+    if (flood) {
+      const flat = Math.hypot(sunDir.x, sunDir.z), up = THREE.MathUtils.degToRad(flood.elevation), k2 = flat > 1e-4 ? Math.cos(up) / flat : 0;
+      sunDir.set(sunDir.x * k2, Math.sin(up), sunDir.z * k2).normalize();
+      this.irradiance.set(flood.color ?? '#ffffff').multiplyScalar((flood.lux * Math.PI) / (info.lux ?? LUX[k]));
+      hasSun = flood.lux > 0;
+    }
+    f.setAt('prDim', 3, flood ? 1 / flood.radius : 0);
 
     const sh = new THREE.SphericalHarmonics3();
     info.sh.forEach((c, i) => { sh.coefficients[i]?.set(c[0]!, c[1]!, c[2]!); });
@@ -162,7 +170,7 @@ export class Sky {
     f.set('fogB', tint.r, tint.g, tint.b, fog?.color ? 0.65 : 0);
     // Droplets of real fog scatter all colours alike, clean air prefers blue.
     f.set('fogC', 3.2, 0.72, density < 0.0015 ? 1 : 0.25, env.weather?.type === 'rain' ? env.weather.amount : 0);
-    f.set('sun', sunDir.x, sunDir.y, sunDir.z, hasSun ? GLOW[k] : 0);
+    f.set('sun', sunDir.x, sunDir.y, sunDir.z, hasSun && !flood ? GLOW[k] : 0);
     this.sun.position.copy(sunDir).multiplyScalar(100);
     this.sun.updateMatrixWorld();
     f.setAt('misc', 2, sunDir.y);
@@ -192,14 +200,15 @@ export class Sky {
     this.scene.environmentIntensity = e * ambient;
     const u = this.mesh.material.uniforms;
     // Radiance of the disc from its irradiance and solid angle, limited to what the bloom can digest.
-    (u.uDisc!.value as THREE.Color).copy(sun).multiplyScalar(Math.min(e / 6.8e-5, 2500 / Math.max(sun.r, sun.g, sun.b, 1e-6)));
+    (u.uDisc!.value as THREE.Color).copy(sun).multiplyScalar(this.env?.floodlight ? 0 : Math.min(e / 6.8e-5, 2500 / Math.max(sun.r, sun.g, sun.b, 1e-6)));
     (u.uGround!.value as THREE.Color).copy(this.groundRadiance()).multiplyScalar(e);
   }
 
   /** World space SH of the sky light, rotated with the sky. */
   get sh(): number[][] { return rotateSh(this.state?.info.sh ?? [], this.rotation, this.env?.ambient_intensity ?? 1); }
   private groundRadiance(): THREE.Color {
-    const s = this.state!, sun = this.irradiance, sin = Math.max(s.sunDir.y, 0) / Math.PI;
+    // Floodlights reach only a small part of the ground that this stands for.
+    const s = this.state!, sun = this.irradiance, sin = this.env?.floodlight ? 0 : Math.max(s.sunDir.y, 0) / Math.PI;
     // Not all of the ground is in the sun.
     return this.fromBelow.setRGB((s.skyUp.r + sun.r * sin * 0.75) * this.ground.r, (s.skyUp.g + sun.g * sin * 0.75) * this.ground.g, (s.skyUp.b + sun.b * sin * 0.75) * this.ground.b);
   }

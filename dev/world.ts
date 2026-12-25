@@ -166,7 +166,8 @@ async function map(id: string): Promise<object> {
   const r = readMap(raw);
   if (!r) throw new Error(`no map ${id}`);
   floor(r.map.terrain ? 'none' : q.get('ground') ?? 'asphalt_track');
-  await load(r.map);
+  // The game takes our own maps as they are (shipped bounce light included), only foreign ones go through the reader
+  await load(DEMOS[id] || isUrl ? r.map : raw as MapDef);
   for (const p of [...r.problems, ...world!.problems()]) console.log(`[dev] ${p.level}: ${p.text.en} ${p.object ?? ''}`);
   const s = world!.spawns[0];
   box.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(60, 10, 60));

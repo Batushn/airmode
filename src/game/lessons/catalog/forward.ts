@@ -21,7 +21,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'slow', title: L('At an easy pace', 'Rahat tempoda'), text: L('Fly the hundred metres at five to ten metres per second. Hold three metres of height.', 'Yüz metreyi saniyede beş ila on metre hızla uç. Üç metre irtifayı koru.'), sticks: ANIM.forward, goal: { type: 'path', path: strip(3), radius: 3, speed: [4, 11], alt: [1.8, 4.4] }, markers: [{ kind: 'path', path: strip(3) }] },
       { id: 'fast', title: L('Faster', 'Daha hızlı'), text: L('Again with twelve to twenty metres per second. Lean once, hold it, and trim the height with the throttle.', 'Bir daha, bu kez saniyede on iki ila yirmi metre. Bir kez yatır, öyle tut, irtifayı gazla ayarla.'), start: { at: [0, 3, 44], heading: 0, air: true }, sticks: ANIM.forward, demo: [{ do: 'fly', path: { kind: 'points', points: [[0, 3, 44], [0, 3, 0], [0, 3, -35], [0, 3, -74]] }, speed: 15, accel: 7 }, { do: 'level', s: 1 }], goal: { type: 'path', path: strip(3), radius: 3, speed: [9, 21], alt: [1.8, 4.4] }, markers: [{ kind: 'path', path: strip(3) }] },
     ],
-    two: [{ m: 'alt_error', max: 0.7 }, { m: 'accuracy', min: 70 }], three: [{ m: 'alt_error', max: 0.4 }, { m: 'accuracy', min: 88 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'alt_error', max: 0.9 }, { m: 'accuracy', min: 60 }], three: [{ m: 'alt_error', max: 0.45 }, { m: 'accuracy', min: 82 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'braking', category: 'forward', minutes: 3, level: 2, gameplay: calm, after: ['cruise'],
@@ -34,7 +34,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'stop', title: L('Brake', 'Frenle'), text: L('Stop inside the box and stay there for three seconds. Do not climb while you brake.', 'Kutunun içinde dur ve üç saniye kal. Frenlerken tırmanma.'), sticks: ANIM.brake, time_limit: 22, ceiling: 12, goal: { type: 'hold', seconds: 3, zone: { shape: 'box', at: [0, 3, -42], half: [4, 2, 4] }, speed: [0, 2.2] }, markers: [{ kind: 'box', at: [0, 3, -42], size: [8, 4, 8] }] },
       { id: 'short', title: L('Shorter', 'Daha kısa'), text: L('Same start, but the box is closer and smaller.', 'Aynı başlangıç, ama kutu daha yakın ve daha küçük.'), start: { at: [0, 3, 38], heading: 0, air: true }, sticks: ANIM.brake, time_limit: 14, ceiling: 10, demo: [{ do: 'fly', path: { kind: 'points', points: [[0, 3, 38], [0, 3, 10], [0, 3, -13], [0, 3, -15]] }, speed: 13, accel: 6, stop: true }, { do: 'hover', at: [0, 3, -15], heading: 0, s: 3 }], goal: { type: 'hold', seconds: 2, zone: { shape: 'box', at: [0, 3, -15], half: [3, 1.8, 3] }, speed: [0, 2] }, markers: [{ kind: 'box', at: [0, 3, -15], size: [6, 3.6, 6] }] },
     ],
-    two: [{ m: 'time', max: 26 }, { m: 'box_error', max: 2 }], three: [{ m: 'time', max: 20 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 30 }, { m: 'box_error', max: 2.3 }], three: [{ m: 'time', max: 24 }, { m: 'box_error', max: 1.5 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'coordinated-turn', category: 'forward', minutes: 5, level: 2, gameplay: calm, after: ['cruise', 'slow-circle'],
@@ -58,7 +58,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'right', title: L('Two laps right', 'Sağa iki tur'), text: L('Stay between three and five metres at eight metres per second or more.', 'Üç ile beş metre arasında kal, hız en az saniyede sekiz metre.'), sticks: ANIM.turn, goal: { type: 'path', path: circle(4, 13, 2), radius: 3.5, speed: [7, 16], alt: [3, 5] }, markers: [{ kind: 'path', path: circle(4, 13, 2) }], demo: [{ do: 'fly', path: circle(4, 13, 2.05), speed: 9.5, accel: 6 }, { do: 'level', s: 1 }] },
       { id: 'left', title: L('Two laps left', 'Sola iki tur'), text: L('And to the left. Ease the throttle before you level the wings.', 'Şimdi sola. Düzeltmeden önce gazı azalt.'), start: { at: [cx, 4, cz + 13], heading: 90, air: true }, sticks: ANIM.turn, goal: { type: 'path', path: circle(4, 13, -2), radius: 3.5, speed: [7, 16], alt: [3, 5] }, markers: [{ kind: 'path', path: circle(4, 13, -2) }], demo: [{ do: 'fly', path: circle(4, 13, -2.05), speed: 9.5, accel: 6 }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'alt_error', max: 0.65 }, { m: 'accuracy', min: 60 }], three: [{ m: 'alt_error', max: 0.4 }, { m: 'accuracy', min: 80 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'alt_error', max: 0.8 }, { m: 'accuracy', min: 55 }], three: [{ m: 'alt_error', max: 0.5 }, { m: 'accuracy', min: 78 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'slalom', category: 'forward', minutes: 4, level: 3, gameplay: calm, after: ['coordinated-turn'],
@@ -70,7 +70,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'learn', title: L('Find the rhythm', 'Ritmi bul'), text: L('Follow the line between the poles. Slow is fine, flowing matters.', 'Direklerin arasındaki çizgiyi takip et. Yavaş olabilir, akıcı olması önemli.'), sticks: ANIM.weave, goal: { type: 'path', path: slalom(2.5), radius: 2.8, speed: [2, 14] }, markers: [{ kind: 'path', path: slalom(2.5) }] },
       { id: 'pace', title: L('With pace', 'Tempolu'), text: L('Again, not slower than six metres per second.', 'Bir daha, saniyede altı metrenin altına düşmeden.'), start: { at: [-28, 2.5, 42], heading: 0, air: true }, sticks: ANIM.weave, time_limit: 24, goal: { type: 'path', path: slalom(2.5), radius: 2.8, speed: [5.5, 18] }, markers: [{ kind: 'path', path: slalom(2.5) }], demo: [{ do: 'fly', path: slalom(2.5), speed: 8.5, accel: 6 }, { do: 'level', s: 1 }] },
     ],
-    two: [{ m: 'time', max: 36 }, { m: 'path_error', max: 1.5 }], three: [{ m: 'time', max: 27 }, { m: 'path_error', max: 1 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 42 }, { m: 'path_error', max: 1.8 }], three: [{ m: 'time', max: 32 }, { m: 'path_error', max: 1.2 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'figure-eight', category: 'forward', minutes: 5, level: 3, gameplay: calm, after: ['slalom', 'level-turns'],
@@ -82,7 +82,7 @@ export const FORWARD: LessonDef[] = [
       { id: 'one', title: L('One eight', 'Bir sekiz'), text: L('Around both pylons, once. Follow the line.', 'İki direğin etrafında bir kez. Çizgiyi takip et.'), sticks: ANIM.weave, goal: { type: 'path', path: eight(3, 1), radius: 3.2, speed: [3, 14] }, markers: [{ kind: 'path', path: eight(3, 1) }] },
       { id: 'three', title: L('Three in a row', 'Arka arkaya üç'), text: L('Three without a break, height between two and four metres.', 'Ara vermeden üç tane, irtifa iki ile dört metre arasında.'), sticks: ANIM.weave, goal: { type: 'path', path: eight(3, 3), radius: 3.2, speed: [4.5, 16], alt: [1.9, 4.1] }, markers: [{ kind: 'path', path: eight(3, 3) }] },
     ],
-    two: [{ m: 'path_error', max: 1.7 }, { m: 'alt_error', max: 0.65 }], three: [{ m: 'path_error', max: 1.1 }, { m: 'alt_error', max: 0.4 }, { m: 'accuracy', min: 82 }],
+    two: [{ m: 'path_error', max: 2 }, { m: 'alt_error', max: 0.9 }], three: [{ m: 'path_error', max: 1.4 }, { m: 'alt_error', max: 0.55 }, { m: 'accuracy', min: 78 }],
   },
 ];
 

@@ -144,7 +144,7 @@ export class Stage {
     if (this.envBusy) return;
     this.envBusy = true;
     void (async () => {
-      while (this.envNext && !this.dead) { const e = this.envNext; this.envNext = null; await this.engine.setEnvironment(e).catch((x: unknown) => console.error('environment', x)); }
+      while (this.envNext && !this.dead) { const e = this.envNext; this.envNext = null; await this.world.setEnvironment(e).catch((x: unknown) => console.error('environment', x)); }
       this.envBusy = false;
     })();
   }

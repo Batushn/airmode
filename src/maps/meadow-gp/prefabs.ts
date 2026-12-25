@@ -1,4 +1,4 @@
-// Pieces only this meadow has: the tethered hot air balloon that marks the field from everywhere, the truss table for the dive, bunting, a scarecrow.
+// Pieces only this meadow has: the tethered hot air balloon that marks the field from everywhere, the truss table for the dive, bunting, a grain bin, a scarecrow.
 import * as THREE from 'three';
 import type { PrefabContext, PrefabDef, Vec3 } from '../../core/types';
 import { truss } from '../../world/prefabs/race/field';
@@ -169,7 +169,7 @@ function balloon(k: Kit, R: number, up: number, name: string): void {
 
 /** Truss table with a printed collar around a square hole. Openings: 0 dive down, 1 up through the hole, 2..5 out below to the front, right, back, left. */
 function diveTable(k: Kit, size: number, y: number, col: string, accent: string, by: string): void {
-  const TR = 0.29, o = size / 2 + TR / 2, W = size + 2 * TR + 0.06, h = 0.95, b = brand(by), key = `dive ${col} ${accent} ${by} ${W}`;
+  const TR = 0.29, o = size / 2 + TR / 2, W = size + 2 * TR + 0.06, h = 0.85, b = brand(by), key = `dive ${col} ${accent} ${by} ${W}`;
   const print = clothMaterial(k.ctx, key, canvasTexture(key, 1024, 320, W, h, (c) => {
     c.fillStyle = col; c.fillRect(0, 0, W, h);
     hazard(c, 0, h * 0.8, W, h * 0.2, 0.22, accent, col);
@@ -195,13 +195,13 @@ function diveTable(k: Kit, size: number, y: number, col: string, accent: string,
       // the arrows hang on the outer faces of the front and back legs
       k.at([x * o, y * 0.52, z * (o + TR / 2 + 0.012)], z > 0 ? 0 : 180, () => k.cloth(arrow, 4, 8, (u, v) => [lerp(-0.17, 0.17, u), lerp(-0.42, 0.42, v), 0.004 * Math.sin(v * 9)], { wind: () => [0, 0.05] }));
     }
-    for (let i = 0; i < 4; i++) k.at([0, y - 0.32, 0], i * 90, () => k.cloth(print, 24, 6, (u, v) => {
+    for (let i = 0; i < 4; i++) k.at([0, y - 0.27, 0], i * 90, () => k.cloth(print, 24, 6, (u, v) => {
       const sag = 0.02 * Math.sin(u * Math.PI * 6) * (1 - v);
       return [lerp(-W / 2, W / 2, u), lerp(-h / 2, h / 2, v), W / 2 + 0.005 + sag];
     }, { wind: (_u, v) => [0, 0.16 * (1 - v)], phase: i * 0.27 }));
   }, 26, 80);
-  for (let i = 0; i < 4; i++) k.at([0, y - 0.32, 0], i * 90, () => k.solidBox('fabric', [W, h, 0.03], [0, 0, W / 2]));
-  const clear = y - 0.8;
+  for (let i = 0; i < 4; i++) k.at([0, y - 0.27, 0], i * 90, () => k.solidBox('fabric', [W, h, 0.03], [0, 0, W / 2]));
+  const clear = y - 0.7;
   k.opening([0, y, 0], [size, size], [-90, 0, 0]);
   k.opening([0, y, 0], [size, size], [90, 0, 0]);
   for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; k.opening([Math.sin(a) * o, clear / 2, -Math.cos(a) * o], [size, clear - 0.1], [0, -i * 90, 0]); }
@@ -252,6 +252,69 @@ function scarecrow(k: Kit): void {
   k.solidRod('fabric', [0, 1.45, 0], [0, 2.9, 0], 0.22);
 }
 
+// ───────────────────────────── Grain bin
+
+/** Round bin of corrugated sheets with a cone roof. The auger that fills it leans on the roof and points along +X. */
+function grainBin(k: Kit, R: number, H: number): void {
+  const rise = R * 0.52, W = Math.PI * 2 * R, rows = Math.round(H / 1.12), key = `bin ${R} ${H}`;
+  const sheet = custom(k.ctx, key, () => {
+    const map = canvasTexture(key, 1024, 1024, W, H, (c) => {
+      const n = 10, w = W / n, h = H / rows, r = (i: number): number => { const q = Math.sin(i * 127.1 + 3.7) * 43758.5; return q - Math.floor(q); };
+      for (let j = 0; j < rows; j++) for (let i = -1; i <= n; i++) {
+        // the courses are laid like bricks, no two sheets have dulled the same way
+        const x = (i + (j % 2) * 0.5) * w, y = j * h, a = 172 + r(((i + n) % n) * 3 + j * 17) * 26;
+        c.fillStyle = `rgb(${a},${a + 3},${a + 4})`; c.fillRect(x, y, w + 0.01, h + 0.01);
+        c.fillStyle = 'rgba(40,42,44,0.45)'; c.fillRect(x, y, 0.02, h); c.fillRect(x, y, w, 0.018);
+        c.fillStyle = 'rgba(52,48,44,0.6)'; for (let q = 0; q < 8; q++) { c.fillRect(x + 0.05, y + (q + 0.4) * h / 8, 0.022, 0.022); c.fillRect(x + (q + 0.4) * w / 8, y + 0.045, 0.022, 0.022); }
+      }
+      for (let i = 0; i < 70; i++) {
+        const x = r(i + 40) * W, y = Math.floor(r(i + 140) * rows) * (H / rows), l = 0.3 + r(i + 240) * 1.7, g = c.createLinearGradient(0, y, 0, y + l);
+        g.addColorStop(0, i % 3 ? 'rgba(66,62,58,0.3)' : 'rgba(128,72,34,0.55)'); g.addColorStop(1, 'rgba(90,70,50,0)');
+        c.fillStyle = g; c.fillRect(x, y, 0.03 + r(i + 340) * 0.1, l);
+      }
+      const foot = c.createLinearGradient(0, H, 0, H - 1.1); foot.addColorStop(0, 'rgba(88,72,50,0.6)'); foot.addColorStop(1, 'rgba(88,72,50,0)');
+      c.fillStyle = foot; c.fillRect(0, H - 1.1, W, 1.1);
+    }, { repeat: true });
+    const waves = normalTexture('bin waves', 64, (_x, y) => Math.sin(y * Math.PI * 8), 0.022).clone();
+    waves.repeat.set(1, H / 0.42);
+    return new THREE.MeshStandardMaterial({ map, normalMap: waves, roughness: 0.5, metalness: 0.55 });
+  });
+  const zinc = steel(k.ctx), pad = coat(k.ctx, '#a7a39a', { rough: 0.95 }), red = coat(k.ctx, '#a3352a', { rough: 0.55 }), tyre = coat(k.ctx, '#1c1c1d', { rough: 0.9 });
+  // steep enough to pass over the eave, the spout ends above a hatch in the roof
+  const to: Vec3 = [R * 0.8, H + 1.3, 0], from: Vec3 = [to[0] + (H + 0.55) / 1.3, 0.75, 0], hub = lerp(from[0], to[0], 0.5), on = (t: number): Vec3 => [lerp(from[0], to[0], t), lerp(from[1], to[1], t), 0];
+  k.lods(() => {
+    k.lathe(pad, [[0, -0.5], [R + 0.5, -0.5], [R + 0.5, 0.16], [R + 0.44, 0.2], [0, 0.2]], 40);
+    k.lathe(sheet, [[R, 0.2], [R, H]], 56, { uv: H - 0.2 });
+    k.lathe(zinc, [[R + 0.02, H - 0.08], [R + 0.16, H - 0.07], [R + 0.16, H - 0.03], [0.42, H + rise], [0.42, H + rise + 0.28], [0.5, H + rise + 0.3], [0, H + rise + 0.5]], 56);
+    const ribs = k.detail < 2 ? 20 : 10;
+    for (let i = 0; i < ribs; i++) {
+      const a = (i / ribs) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a);
+      k.rod(zinc, [c * (R + 0.14), H - 0.02, d * (R + 0.14)], [c * 0.42, H + rise + 0.01, d * 0.42], 0.03, 5, { caps: false });
+      if (k.detail < 2) k.box(zinc, [0.07, H - 0.3, 0.05], [c * (R + 0.02), H / 2 + 0.1, d * (R + 0.02)], 0.004, [0, (-a * 180) / Math.PI, 0]);
+    }
+    // ladder and door face north
+    for (const x of [-0.2, 0.2]) k.rod(zinc, [x, 0.4, -R - 0.17], [x, H + 0.6, -R - 0.17], 0.02, 6);
+    if (k.detail < 2) for (let i = 0; i < H / 0.32; i++) k.rod(zinc, [-0.2, 0.55 + i * 0.32, -R - 0.17], [0.2, 0.55 + i * 0.32, -R - 0.17], 0.012, 5, { caps: false });
+    k.at([-R * Math.sin(0.55), 1.25, -R * Math.cos(0.55)], [0, 31.5, 0], () => { k.box(zinc, [0.95, 1.7, 0.1], [0, 0, -0.01], 0.02); k.box(red, [0.8, 0.72, 0.05], [0, 0.4, -0.08], 0.02); k.box(red, [0.8, 0.72, 0.05], [0, -0.4, -0.08], 0.02); });
+    // auger: tube, hopper, motor, a pair of wheels on a scissor frame
+    k.rod(red, on(0), on(1), 0.12, 14);
+    k.rod(zinc, on(0.995), [to[0], H + rise * 0.24, 0], 0.13, 12);
+    k.box(red, [0.9, 0.42, 1.1], [from[0] + 0.1, 0.45, 0], 0.04);
+    k.box(coat(k.ctx, '#2c3a45', { rough: 0.5 }), [0.5, 0.32, 0.32], [on(0.1)[0], on(0.1)[1] + 0.32, 0], 0.03);
+    for (const s of [-1, 1]) {
+      k.rod(red, [hub, 0.38, s * 1.05], on(0.68), 0.04, 8); k.rod(red, [hub, 0.38, s * 1.05], on(0.22), 0.04, 8);
+      k.at([hub, 0.38, s * 1.15], null, () => { k.torus(tyre, 0.29, 0.09, 26, 10); k.rod(zinc, [0, 0, -0.05], [0, 0, 0.05], 0.2, 16); });
+    }
+    k.rod(red, [hub, 0.38, -1.1], [hub, 0.38, 1.1], 0.045, 8);
+  }, 30, 110);
+  const wall = new THREE.CylinderGeometry(R, R, H, 24), roof = new THREE.CylinderGeometry(0.42, R + 0.16, rise, 24);
+  k.colliders.push({ shape: 'mesh', geometry: wall.translate(0, H / 2, 0), material: 'metal' }, { shape: 'mesh', geometry: roof.translate(0, H + rise / 2, 0), material: 'metal' });
+  k.solidRod('metal', on(0), on(1), 0.13);
+  k.solidBox('metal', [0.9, 0.62, 1.1], [from[0] + 0.1, 0.35, 0]);
+  k.solidBox('metal', [0.45, H, 0.06], [0, H / 2 + 0.4, -R - 0.17]);
+  for (const s of [-1, 1]) { k.solidRod('metal', [hub, 0.38, s * 1.05], on(0.68), 0.045); k.solidRod('metal', [hub, 0.38, s * 1.05], on(0.22), 0.045); k.solidBox('rubber', [0.76, 0.76, 0.2], [hub, 0.38, s * 1.15]); }
+}
+
 const build = (draw: (k: Kit) => void) => (ctx: PrefabContext) => { const k = new Kit(ctx); draw(k); return k.finish(); };
 
 const DEFS: PrefabDef[] = [
@@ -262,13 +325,18 @@ const DEFS: PrefabDef[] = [
   },
   {
     id: 'dive_table', name: { en: 'Dive table', tr: 'Dalış masası' }, category: 'gate', tags: ['gate', 'race', 'dive', 'truss'],
-    params: [num('size', 'Opening', 'Açıklık', 2.6, 1.5, 5), num('height', 'Height', 'Yükseklik', 6.2, 3, 14), color('color', 'Colour', 'Renk', '#12459c'), color('accent', 'Accent', 'Vurgu', '#f2f1ec'), sponsor('nordprop')],
+    params: [num('size', 'Opening', 'Açıklık', 2.6, 1.5, 5), num('height', 'Height', 'Yükseklik', 7, 3, 14), color('color', 'Colour', 'Renk', '#12459c'), color('accent', 'Accent', 'Vurgu', '#f2f1ec'), sponsor('nordprop')],
     build: (ctx, p) => build((k) => diveTable(k, N(p, 'size'), N(p, 'height'), S(p, 'color'), S(p, 'accent'), S(p, 'sponsor')))(ctx),
   },
   {
     id: 'bunting', name: { en: 'Bunting', tr: 'Flama dizisi' }, category: 'race', tags: ['flag', 'decoration'],
     params: [num('length', 'Length', 'Uzunluk', 10, 3, 30), num('height', 'Height', 'Yükseklik', 3.4, 1.5, 8)],
     build: (ctx, p) => build((k) => bunting(k, N(p, 'length'), N(p, 'height')))(ctx),
+  },
+  {
+    id: 'grain_bin', name: { en: 'Grain bin with auger', tr: 'Helezonlu tahıl silosu' }, category: 'industrial', tags: ['farm', 'tower'],
+    params: [num('radius', 'Radius', 'Yarıçap', 2.6, 1.8, 5, 0.1), num('height', 'Height', 'Yükseklik', 9, 4, 14, 0.5)],
+    build: (ctx, p) => build((k) => grainBin(k, N(p, 'radius'), N(p, 'height')))(ctx),
   },
   { id: 'scarecrow', name: { en: 'Scarecrow', tr: 'Korkuluk' }, category: 'prop', tags: ['farm', 'field'], params: [], build: build(scarecrow) },
 ];

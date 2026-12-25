@@ -169,6 +169,9 @@ export interface EnvDef {
   exposure?: number;
   sun_intensity?: number; // multiplier
   ambient_intensity?: number; // multiplier
+  /** Floodlights of a stadium in place of the sun or moon: one shadowed key light from `elevation` degrees above the horizon, in the compass direction the sun of
+   *  the sky has, `lux` strong on a surface facing it (white paper in the light of the sky alone has the `lux` of the sky), inside `radius` metres around the origin. */
+  floodlight?: { elevation: number; lux: number; radius: number; color?: string };
   fog?: { density: number; height_falloff?: number; base_y?: number; color?: string; max_opacity?: number };
   grade?: { contrast?: number; saturation?: number; temperature?: number; tint?: number; lift?: number; gain?: number };
   bloom?: number;
@@ -220,6 +223,8 @@ export interface TerrainLayer {
   mask?: 'flow' | 'sediment' | 'rock' | 'paint0' | 'paint1' | 'paint2' | 'paint3' | 'noise' | 'path';
   noise?: number; // 0..1 edge breakup
   tint?: string;
+  /** Mean colour the layer gets whatever the scan looks like, in place of `tint`. */
+  albedo?: string;
   roughness?: number; // multiplier
   material?: SurfaceMaterial;
   grass?: number; // 0..1 density of grass blades growing on this layer
@@ -329,7 +334,11 @@ export interface MapDef {
   /** Soft limit in metres from the origin. Beyond it the pilot gets a warning and then a reset. */
   bounds: { radius: number; ceiling: number };
   /** Volume for baked bounce light. Defaults to the bounds of the objects. */
-  probe?: { min: Vec3; max: Vec3; cell?: number };
+  probe?: {
+    min: Vec3; max: Vec3; cell?: number;
+    /** Light baked offline (src/world/baked.ts), used as long as the map is the one it was baked for. Saves the live bake while loading. */
+    baked?: string;
+  };
   /** Drone suggestion (preset id). */
   drone?: string;
   /** Camera of the thumbnail. */
@@ -427,8 +436,8 @@ export interface MaterialOpts {
   roughness?: number;
   metalness?: number;
   normalScale?: number;
-  /** Second texture set mixed in by noise and by dirt in the cavities. */
-  overlay?: { texture: TextureId; amount: number; scale?: number };
+  /** Second texture set mixed in by noise and by dirt in the cavities. `level` 0 to 1: how much it keeps to faces that look up (sand, dust, snow). */
+  overlay?: { texture: TextureId; amount: number; scale?: number; level?: number };
   /** Break up tiling with large scale variation 0..1. */
   variation?: number;
   doubleSide?: boolean;
@@ -442,6 +451,8 @@ export interface MaterialOpts {
 
 /** What the world builder returns for a MapDef. */
 export interface BuiltWorld {
+  /** Rain and snow; `lens` 0..1 is the water on the lens of the camera. */
+  readonly weather?: { readonly lens: number } | null;
   def: MapDef;
   root: THREE.Group;
   gates: ResolvedGate[][]; // per course

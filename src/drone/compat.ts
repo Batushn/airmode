@@ -10,28 +10,25 @@ const FULL = { lipo: 4.19, lihv: 4.34, liion: 4.17 };
 
 /**
  * Rough static thrust of one motor in grams and its bus current at full throttle, from the motor equation and momentum theory.
- * Good to about 15 percent, enough to warn about a bad combination without running the simulator.
+ * Good to about 12 percent, enough to warn about a bad combination without running the simulator.
  */
 export function estimateThrust(l: Layout): { thrust_g: number; current_a: number; rpm: number } {
-  const D = l.prop.diameter_in * 0.0254, rho = 1.225;
-  const pd = Math.min(1.25, l.prop.pitch_in / l.prop.diameter_in);
-  const solidity = l.prop.blades * l.prop.chord_mm * 1e-3 / (Math.PI * D / 2);
-  // Power laws fitted to the blade element model of am-vehicle over every prop near the size of every preset (5 % rms).
-  const ct = 0.218 * (pd / 0.7) ** 0.6 * (solidity / 0.2) ** 0.69 * l.prop.ct_scale * (l.duct ? 1.128 : 1);
-  const cp = 0.121 * (pd / 0.7) ** 1.144 * (solidity / 0.2) ** 0.931 * l.prop.cq_scale * (l.duct ? 0.937 : 1);
-  const kt = 60 / (2 * Math.PI * l.motor.kv), rPack = l.battery.r_cell_ohm * l.battery.cells;
-  const v0 = FULL[l.battery.chem] * l.battery.cells;
-  // Warm copper, the FETs and the commutation reactance that grows with speed.
-  const warm = l.motor.r_ohm * 1.2 + l.esc.r_on_ohm, react = l.motor.r_ohm * 0.45e-4 * (l.motor.mass_g / 33) ** 0.14 * l.motor.poles * 2 * Math.PI;
-  let lo = 0, hi = l.motor.kv * v0 / 60;
-  let i = 0;
+  const { motor, prop, battery } = l, D = prop.diameter_in * 0.0254, rho = 1.225, size = D / 0.127;
+  const pitch = Math.min(1.25, prop.aero.pitch_in / prop.diameter_in) / 0.7;
+  const solidity = prop.blades * prop.aero.chord_mm * 1e-3 / (Math.PI * D / 2) / 0.15;
+  // Power laws fitted to the blade element model of am-vehicle over every prop near the size of every preset (3.5 % rms).
+  const ct = 0.195 * pitch ** 0.906 * solidity ** 0.633 * size ** 0.076 * prop.ct_scale * (l.duct ? 1.1 : 1);
+  const cp = 0.0953 * pitch ** 1.361 * solidity ** 0.91 * size ** -0.06 * prop.cq_scale * (l.duct ? 0.943 : 1);
+  const kt = 60 / (2 * Math.PI * motor.kv), rPack = battery.r_cell_ohm * battery.cells, v0 = FULL[battery.chem] * battery.cells;
+  // Hot copper, the FETs and the commutation reactance that grows with speed, as in motor.rs.
+  const warm = motor.r_ohm * 1.5 + l.esc.r_on_ohm, react = motor.r_ohm * 0.63e-4 * Math.max(1, motor.mass_g / 33) ** 0.54 * motor.poles * Math.PI;
+  let lo = 0, hi = motor.kv * v0 / 60, i = 0;
   // Find the speed where motor torque equals prop torque; four motors share the pack.
-  for (let k = 0; k < 40; k++) {
-    const n = (lo + hi) / 2, q = cp * rho * n * n * D ** 5 / (2 * Math.PI);
-    i = q / kt + l.motor.i0_a;
-    i *= 1 + (i / (4 * l.motor.i_max_a)) ** 2;
-    const v = v0 - 4 * i * rPack - i * (warm + react * n);
-    if (v > n * 60 / l.motor.kv) lo = n; else hi = n;
+  for (let k = 0; k < 34; k++) {
+    const n = (lo + hi) / 2;
+    i = cp * rho * n * n * D ** 5 / (2 * Math.PI) / kt + motor.i0_a * (0.25 + 0.75 * n * 60 / motor.kv / motor.i0_v);
+    i *= 1 + (i / (4 * motor.i_max_a)) ** 2;
+    if (v0 - 4 * i * rPack - i * (warm + react * n) > n * 60 / motor.kv) lo = n; else hi = n;
   }
   const n = (lo + hi) / 2;
   return { thrust_g: ct * rho * n * n * D ** 4 / 9.80665 * 1000, current_a: i, rpm: n * 60 };

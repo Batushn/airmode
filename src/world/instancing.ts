@@ -337,7 +337,8 @@ export class InstanceSystem {
   private protos: (Proto | null)[] = [];
   private freeProtos: number[] = [];
   private readonly shadowMaterials = {
-    single: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+    // Both faces: with the back faces alone the sun shines through the joints of walls and ceilings
+    single: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide }),
     double: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }),
   };
 

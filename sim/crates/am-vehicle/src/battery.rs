@@ -62,7 +62,7 @@ pub struct Battery {
 }
 
 /// Fast pair (charge transfer) and slow pair (diffusion): share of the DC resistance and time constant in s.
-const RC: [(f64, f64); 2] = [(0.30, 0.35), (0.40, 25.0)];
+const RC: [(f64, f64); 2] = [(0.36, 0.35), (0.50, 25.0)];
 const OHMIC: f64 = 0.70;
 
 impl Battery {

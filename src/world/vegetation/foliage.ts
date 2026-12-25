@@ -34,10 +34,11 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
   // Leaves point everywhere: a crown never ends in a sharp terminator
   float front = saturate((nl + 0.28) / 1.28);
   reflectedLight.directDiffuse += front * light * BRDF_Lambert(material.diffuseContribution);
-  reflectedLight.directSpecular += 0.5 * saturate(nl) * light * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
   float back = saturate((0.45 - nl) / 1.45);
   float toward = saturate(dot(-geometryViewDir, directLight.direction));
-  reflectedLight.directDiffuse += light * RECIPROCAL_PI * leafThrough * (back * 0.75 + 0.9 * toward * toward * toward * toward);
+  // Against the sun the mirror of a rounded crown would turn every leaf white; real leaves glow there in their own colour
+  reflectedLight.directSpecular += 0.5 * (1.0 - 0.9 * toward) * saturate(nl) * light * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
+  reflectedLight.directDiffuse += light * RECIPROCAL_PI * leafThrough * (back * 0.7 + 0.6 * toward * toward * toward * toward);
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
@@ -101,7 +102,28 @@ float leafAlpha(float a, vec2 uv, vec2 size) {
 }
 `;
 
-/** Needles and far leaves are thinner than a pixel: with multisampling they cover it in part instead of melting into plates. Needs `leafRaw` (unscaled alpha) and `leafFine` (0 big .. 1 thinner than a pixel). */
+/**
+ * Threshold between 0 and 1 in cells of one pixel that stick to the surface (hashed alpha testing, Wyman and McGuire 2017). Without multisampling
+ * needles and blades that are thinner than a pixel become a fine grain with the right coverage. `p` counts texels, `along` stretches the cells along v.
+ */
+export const GRAIN = /* glsl */ `
+// one sample per pixel has to take the structure from the picture itself
+#ifdef ALPHA_TO_COVERAGE
+  #define LEAF_BIAS -0.6
+#else
+  #define LEAF_BIAS -1.2
+#endif
+float grainHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float grainCut(vec2 p, float along) {
+  vec2 x = dFdx(p), y = dFdy(p);
+  float s = -0.5 * log2(max(max(dot(x, x), dot(y, y)), 1e-6)), f = fract(s);
+  p.y *= along;
+  float a = mix(grainHash(floor(p * exp2(floor(s)))), grainHash(floor(p * exp2(floor(s) + 1.0)) + 71.0), f), m = max(min(f, 1.0 - f), 1e-3);
+  float t = a < m ? a * a / (2.0 * m * (1.0 - m)) : a < 1.0 - m ? (a - 0.5 * m) / (1.0 - m) : 1.0 - (1.0 - a) * (1.0 - a) / (2.0 * m * (1.0 - m));
+  return mix(0.42, clamp(t, 0.0, 1.0), 0.86);
+}
+`;
+/** Needles and far leaves are thinner than a pixel: they cover it in part instead of melting into plates. Needs `leafRaw` (unscaled alpha), `leafFine` (0 big .. 1 thinner than a pixel) and `leafCell` (texels). */
 export const SOFT_EDGE = /* glsl */ `
 #ifdef ALPHA_TO_COVERAGE
   {
@@ -110,7 +132,7 @@ export const SOFT_EDGE = /* glsl */ `
     if (diffuseColor.a < 0.1) discard;
   }
 #else
-  if (diffuseColor.a < alphaTest) discard;
+  if (mix(diffuseColor.a, min(leafRaw * 1.3, 1.0), leafFine) < mix(alphaTest, grainCut(leafCell, 0.55), leafFine)) discard;
 #endif
 `;
 export const softUniform = (): THREE.IUniform<number> => SOFT;
@@ -134,13 +156,14 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
     f = swap(f, '#include <common>', `#include <common>
       varying vec4 vLeaf; varying float vTree;
       uniform sampler2D leafData; uniform vec2 leafSize; uniform float leafSoft; uniform vec3 leafThroughK; uniform vec4 leafK;
-      ${CUTOUT}${SMOOTH_TAP}`);
+      ${CUTOUT}${SMOOTH_TAP}${GRAIN}`);
     f = swap(f, '#include <map_fragment>', /* glsl */ `
-      vec4 leafTex = smoothTap(map, vMapUv, leafSize, -0.5);
+      vec4 leafTex = smoothTap(map, vMapUv, leafSize, LEAF_BIAS);
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       vec3 cardV = normalize(vViewPosition);
       if (dot(cardN, cardV) < 0.0) cardN = -cardN;
       float leafEdge = smoothstep(0.03, 0.26, dot(cardN, cardV)), leafRaw = leafTex.a * leafEdge, leafFine = smoothstep(0.0, 1.2, leafLod(vMapUv, leafSize));
+      vec2 leafCell = vMapUv * leafSize + floor(vLeaf.y * 255.0 + 0.5) * 7.0;
       leafTex.a = leafAlpha(leafTex.a, vMapUv, leafSize) * leafEdge;
       // every twig and every tree has its own green
       float hue = vLeaf.y - 0.5, tree = vTree - 0.5;
@@ -167,12 +190,14 @@ export function leafMaterial(ctx: PrefabContext, atlas: THREE.WebGLRenderTarget,
       #ifdef LEAF_SNOW
       {
         // clumps lie on what faces up, from below only the laden rims show, and needles stick out everywhere
-        float up = dot(cardN, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        vec3 skyN = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        float up = max(smoothstep(-0.5, 0.6, dot(cardN, skyN)), (0.62 + 0.14 * vLeaf.w) * smoothstep(-0.35, 0.55, dot(volumeN, skyN)));
         vec4 grain = texture2D(amNoise, vMapUv * 0.55 + vec2(vLeaf.y * 7.3, vTree * 3.1)), fine = texture2D(amNoise, vMapUv * 2.7 + vLeaf.y);
-        float snow = smoothstep(0.4, 0.62, leafK.z * smoothstep(-0.5, 0.6, up) * (0.42 + 0.42 * leafSky) + (grain.r - 0.5) * 1.1 + (fine.g - 0.5) * 0.7);
+        float snow = smoothstep(0.4, 0.62, leafK.z * up * (0.42 + 0.42 * leafSky) + (grain.r - 0.5) * 1.1 + (fine.g - 0.5) * 0.7);
         snow *= 0.93 - 0.4 * smoothstep(0.55, 0.75, fine.r);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.8, 0.86) * (0.86 + 0.2 * fine.b), snow);
-        leafC *= 1.0 - snow;
+        // frozen needles are darker and duller than those of a summer tree
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.76, 1.0), vec3(0.76, 0.8, 0.86) * (0.86 + 0.2 * fine.b), snow);
+        leafC *= 0.6 * (1.0 - snow);
       }
       #endif
       leafThrough = pow(max(leafC, vec3(0.0)), vec3(0.88)) * leafThroughK * leafD.a;`);

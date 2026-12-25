@@ -46,9 +46,17 @@ export interface LessonView {
   waiting?: boolean;
   /** Advice after a failed try. */
   tip?: L10n | null;
+  /** The tip is about the try before this one. */
+  again?: boolean;
+  /** Tries of this step so far, 1 = first. After a few the demonstration is offered more clearly. */
+  attempt?: number;
+  /** The limits have been widened after several fails. */
+  eased?: boolean;
+  /** The step is being demonstrated: `demoSticks` moves, `stop` gives the drone back. */
+  showing?: { slow: boolean; onboard: boolean };
   timeLeft?: number;
   /** Continue after reading, skip the step, show the ghost of the autopilot. Buttons appear for the ones that exist. */
-  next?: () => void; skip?: () => void; demo?: () => void;
+  next?: () => void; skip?: () => void; demo?: () => void; stop?: () => void;
 }
 
 export interface FreestyleView { score: number; /** Points of the running combo, not banked yet */ combo: number; multiplier: number; /** 0..1 time left to continue the combo */ hold: number; /** Seconds left in a timed run */ timeLeft?: number; /** Challenges of this run, at most three. */ tasks?: { label: L10n; done: boolean; /** e.g. "2 / 4" */ value?: string }[]; /** The tasks are the challenge of the day. */ daily?: boolean }
@@ -58,6 +66,8 @@ export interface CrashView {
   kind: 'crash' | 'stuck' | 'water' | 'flipped';
   /** Seconds until the automatic reset, undefined without one. */
   resetIn?: number;
+  /** It leads to the last gate of the race instead of the start. */
+  atGate?: boolean;
 }
 export interface BatteryView { level: 'low' | 'critical'; cell: number; /** 0..100 */ percent: number }
 export interface StatsView { fps: number; frameMs: number; gpuMs: number; simMs: number; calls: number; triangles: number; /** Render scale 0..1.5 */ scale: number; inputMs?: number; inputHz?: number }
@@ -96,6 +106,8 @@ export interface ResultView {
 
 /** Live stick positions for the overlay, written every frame. A plain object, the overlay reads it in its own frame callback. */
 export const sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+/** The same for a demonstration of the lesson. */
+export const demoSticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 
 export const hud = {
   /** H hides the whole layer, photo mode and replays switch it off. */

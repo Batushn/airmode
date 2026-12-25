@@ -1,11 +1,26 @@
 // Finds the smallest change that makes a compatibility problem go away without making a new one.
-import { checkCompatibility, computeLayout, hasPart, part, SPECS, type PartSpec } from '../../../drone';
+import { checkCompatibility, computeLayout, hasPart, part, PRESETS, SPECS, type PartSpec } from '../../../drone';
 import { L } from '../../../core/i18n';
 import type { DroneConfig, DroneStats, L10n } from '../../../core/types';
 
 export type Issue = DroneStats['issues'][number];
 export type SingleKind = Exclude<keyof DroneConfig['parts'], 'extras'>;
 export interface Fix { config: DroneConfig; /** What the button does, e.g. "Fit Nodewerk 4in1 50". */ label: L10n; /** Where the change happens, for highlighting. */ kinds: string[] }
+
+/** Every part is in the catalogue. Drones of an older version may carry one that is gone. */
+export const complete = (d: DroneConfig): boolean => [d.parts.frame, d.parts.motor, d.parts.prop, d.parts.battery, d.parts.esc, d.parts.fc, d.parts.camera, d.parts.vtx, d.parts.antenna, d.parts.receiver, ...d.parts.extras].every(hasPart);
+/** The factory drone that shares the most parts with this one, the frame counts most. */
+function relative(d: DroneConfig): DroneConfig {
+  const alike = (p: DroneConfig) => (Object.keys(p.parts) as (keyof DroneConfig['parts'])[]).reduce((n, k) => n + (p.parts[k] === d.parts[k] ? (k === 'frame' ? 4 : 1) : 0), 0);
+  return PRESETS.reduce((a, b) => (alike(b) > alike(a) ? b : a));
+}
+/** The same drone with a stand-in for every part that is gone, for pictures and measures. */
+export function presentable(d: DroneConfig): DroneConfig {
+  if (complete(d)) return d;
+  const p = { ...d.parts, extras: d.parts.extras.filter(hasPart) }, from = relative(d).parts;
+  for (const k of Object.keys(from) as (keyof typeof p)[]) if (k !== 'extras' && !hasPart(p[k])) p[k] = from[k];
+  return { ...d, parts: p };
+}
 
 /** Numbers change with the build, the sentence stays: that identifies a problem. */
 export const issueKey = (i: Issue): string => i.text.en.replace(/[\d.]+/g, '#');
@@ -59,16 +74,19 @@ export function findFix(c: DroneConfig, issue: Issue): Fix | null {
     for (const id of c.parts.extras) offer({ ...c, parts: { ...c.parts, extras: c.parts.extras.filter((x) => x !== id) } }, 0.5, () => { const p = part(id); return L(`Remove ${p.name}`, `${p.name} parçasını çıkar`); }, ['extra']);
   }
   const wanted = KINDS.find(([re]) => re.test(key))?.[1] ?? (Object.keys(EFFORT) as SingleKind[]);
-  const now = (k: SingleKind) => (hasPart(c.parts[k]) ? part<PartSpec>(c.parts[k]) : undefined);
+  const like = presentable(c).parts, now = (k: SingleKind) => part<PartSpec>(like[k]);
   const name = (p: PartSpec) => `${p.brand} ${p.name}`;
+  // A pack is judged by the drone it has to feed, not by the one that is on it by mistake: about half of the weight without it.
+  const items = computeLayout(presentable(c)).items, idealPack = items.reduce((a, i) => (i.kind === 'battery' ? a : a + i.mass), 0) * 0.5;
+  const distance = (cur: PartSpec, p: PartSpec) => (p.kind === 'battery' ? 1.2 * near(p.mass_g, idealPack) + 0.3 * apart(cur, p) : apart(cur, p));
   const single = (kinds: SingleKind[]) => {
-    for (const k of kinds) { const cur = now(k); for (const p of SPECS) if (p.kind === k && p.id !== c.parts[k]) offer(fits(c, p.id, k), EFFORT[k] * (0.4 + (cur ? apart(cur, p) : 1)), () => L(`Fit ${name(p)}`, `${name(p)} tak`), [k]); }
+    for (const k of kinds) { const cur = now(k); for (const p of SPECS) if (p.kind === k && p.id !== c.parts[k]) offer(fits(c, p.id, k), EFFORT[k] * (0.4 + distance(cur, p)), () => L(`Fit ${name(p)}`, `${name(p)} tak`), [k]); }
   };
   if (/Unknown part/.test(issue.text.en)) single((Object.keys(EFFORT) as SingleKind[]).filter((k) => !hasPart(c.parts[k]))); else single(wanted);
   // Boards of one stack often have to change together.
   if (!best && wanted.includes('fc') && wanted.includes('esc')) {
     const fc = now('fc'), esc = now('esc');
-    for (const f of SPECS) if (f.kind === 'fc') for (const e of SPECS) if (e.kind === 'esc' && f.stack_mm === e.stack_mm) offer(fits(fits(c, f.id, 'fc'), e.id, 'esc'), 4 + (fc ? apart(fc, f) : 1) + (esc ? apart(esc, e) : 1), () => L(`Fit ${f.name} with ${e.name}`, `${f.name} ile ${e.name} tak`), ['fc', 'esc']);
+    for (const f of SPECS) if (f.kind === 'fc') for (const e of SPECS) if (e.kind === 'esc' && f.stack_mm === e.stack_mm) offer(fits(fits(c, f.id, 'fc'), e.id, 'esc'), 4 + apart(fc, f) + apart(esc, e), () => L(`Fit ${f.name} with ${e.name}`, `${f.name} ile ${e.name} tak`), ['fc', 'esc']);
   }
   if (!best) single((Object.keys(EFFORT) as SingleKind[]).filter((k) => !wanted.includes(k)));
   return best;

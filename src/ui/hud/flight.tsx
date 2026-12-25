@@ -3,11 +3,13 @@ import type { ComponentChildren } from 'preact';
 import { useComputed } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { L, t } from '../../core/i18n';
-import { settings } from '../../core/store';
-import type { L10n } from '../../core/types';
-import { hud, sticks, touching, type PromptKind } from '../hud-state';
+import { paused, settings } from '../../core/store';
+import type { L10n, Sticks } from '../../core/types';
+import { STICK_MODES } from '../../input/index';
+import { demoSticks, flying, hud, sticks, touching, type PromptKind } from '../hud-state';
 import { Button, Icon, type IconName } from '../kit';
 import { delta, int, pct, time } from '../lib/format';
+import { keyName } from '../lib/commands';
 import { StickView, type StickSource } from '../lib/sticks';
 import { ActionHint } from './action-hint';
 import type { StickAnim } from '../../game/lessons/types';
@@ -99,7 +101,7 @@ export function Crash() {
   return (
     <div class="crash" role="status">
       <b class="t-wide">{t(title)}</b>
-      {c.resetIn !== undefined ? <span class="t-num">{t(L('Back at the start in {s}', '{s} sn sonra baştan'), { s: Math.max(0, c.resetIn).toFixed(1) })}</span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
+      {c.resetIn !== undefined ? <span class="t-num">{t(c.atGate ? L('Back at the last gate in {s}', '{s} sn sonra son kapıdan') : L('Back at the start in {s}', '{s} sn sonra baştan'), { s: Math.max(0, c.resetIn).toFixed(1) })}</span> : <span class="crash-keys">{c.kind === 'flipped' && <ActionHint action="turtle">{t(L('Turtle mode', 'Turtle modu'))}</ActionHint>}<ActionHint action="reset">{t(L('Start over', 'Baştan'))}</ActionHint>{hud.race.value && <ActionHint action="reset_checkpoint">{t(L('Last gate', 'Son kapı'))}</ActionHint>}</span>}
     </div>
   );
 }
@@ -135,12 +137,36 @@ export function sampleAnim(a: StickAnim, s: number): StickSource {
   return out;
 }
 
+const AXES: Record<keyof Sticks, { name: L10n; keys: [string, string]; upright: boolean }> = {
+  throttle: { name: L('Throttle', 'Gaz'), keys: ['throttle_up', 'throttle_down'], upright: true }, yaw: { name: L('Yaw', 'Yaw'), keys: ['yaw_left', 'yaw_right'], upright: false },
+  pitch: { name: L('Pitch', 'Pitch'), keys: ['pitch_forward', 'pitch_back'], upright: true }, roll: { name: L('Roll', 'Roll'), keys: ['roll_left', 'roll_right'], upright: false },
+};
+const keyOf = (command: string): string | null => { const code = Object.entries(settings.value.controls.keyboard).find(([, c]) => c === command)?.[0]; return code ? t(keyName(code)) : null; };
+/** Which hand does what, below the two sticks: with a radio or a pad the axes, on the keyboard the keys. */
+function StickLegend({ anim }: { anim: StickAnim }) {
+  const src = hud.source.value, keyboard = src !== 'radio' && src !== 'gamepad', order = STICK_MODES[settings.value.osd.sticks_mode];
+  const row = (a: keyof Sticks) => {
+    const x = AXES[a], on = !anim.focus || anim.focus.includes(a), keys = keyboard ? x.keys.map(keyOf) : [];
+    return <span key={a} class={on ? 'on' : ''}>{keys[0] && keys[1] ? <><kbd>{keys[0]}</kbd><kbd>{keys[1]}</kbd></> : <i>{x.upright ? '↕' : '↔'}</i>}{t(x.name)}</span>;
+  };
+  const full = keyboard && anim.keys.some((k) => Math.max(Math.abs(k.roll ?? 0), Math.abs(k.pitch ?? 0), Math.abs(k.yaw ?? 0)) >= .8);
+  return <div class="lesson-legend">{[[order[1], order[0]], [order[3], order[2]]].map((pair, i) => <div key={i}>{pair.map((a) => row(a as keyof Sticks))}</div>)}{full && <p><kbd>Shift</kbd>{t(L('held down gives full stick', 'basılıyken stick sonuna kadar gider'))}</p>}</div>;
+}
+
 export function LessonPanel() {
-  const l = hud.lesson.value, [open, setOpen] = useState(false), small = touching.value;
+  const l = hud.lesson.value, [open, setOpen] = useState(false), small = touching.value, go = l?.showing ? l.stop : l?.waiting ? l.next : undefined, isFlying = flying.value && !paused.value;
   useEffect(() => setOpen(false), [l?.id, l?.step]);
+  // Both hands are on the keys: the card closes with Enter, the mouse is not needed
+  useEffect(() => {
+    if (!go || !isFlying) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); go(); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [go, isFlying]);
   if (!l) return null;
+  const { showing } = l, src = hud.source.value, pad = src === 'radio' || src === 'gamepad', enter = !small && !pad && <kbd>{t(L('Enter', 'Enter'))}</kbd>;
   // Between two thumbs there is only room for the goals. The text comes back with a tap.
-  const brief = small && !l.waiting && !open;
+  const brief = small && !l.waiting && !showing && !open;
   return (
     <section class={`lesson ${small ? 'lesson-touch' : ''}`} data-brief={brief || undefined} data-hit aria-label={t(l.title)} onClick={small ? () => setOpen(!open) : undefined}>
       <div class="lesson-steps" role="img" aria-label={t(L('Step {n} of {m}', 'Adım {n} / {m}'), { n: l.step + 1, m: l.steps })}>{Array.from({ length: l.steps }, (_, i) => <i key={i} class={i < l.step ? 'done' : ''}>{i === l.step && <u style={{ transform: `scaleX(${l.progress ?? 0})` }} />}</i>)}</div>
@@ -148,13 +174,23 @@ export function LessonPanel() {
       <p>{t(l.text)}</p>
       {l.focus && <p class="lesson-focus"><Icon name="eye" size={1.1} />{t(l.focus)}</p>}
       {l.goals.length > 0 && <ul>{l.goals.map((g, i) => <li key={i} class={g.done ? 'done' : ''}><span class="tick">{g.done ? <Icon name="check" size={.9} /> : g.progress !== undefined && <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" pathLength="1" stroke-dasharray={`${g.progress} 1`} /></svg>}</span><span>{t(g.label)}</span>{g.value && <b class="t-num">{g.value}</b>}</li>)}</ul>}
-      {l.anim && <StickView class="lesson-sticks" read={() => sticks} target={() => sampleAnim(l.anim!, performance.now() / 1000)} focus={l.anim.focus} trail={false} mode={settings.value.osd.sticks_mode} label={t(L('How to move the sticks', 'Stickler nasıl oynatılır'))} />}
-      {l.tip && <p class="lesson-tip" role="status">{t(l.tip)}</p>}
-      {(l.next || l.skip || l.demo || l.timeLeft !== undefined) && <footer>
-        {l.waiting && l.next && <Button size="s" variant="primary" onClick={l.next}>{t(L('Got it', 'Anladım'))}</Button>}
-        {l.demo && <Button size="s" icon="ghost" onClick={l.demo}>{t(L('Show me', 'Göster'))}</Button>}
+      {(l.anim || showing) && <>
+        {showing
+          ? <StickView key="show" class="lesson-sticks lesson-demo" read={() => demoSticks} focus={l.anim?.focus} mode={settings.value.osd.sticks_mode} label={t(L('Sticks of the demonstration', 'Gösterimin stickleri'))} />
+          : <StickView key="own" class="lesson-sticks" read={() => sticks} target={() => sampleAnim(l.anim!, performance.now() / 1000)} focus={l.anim!.focus} trail={false} mode={settings.value.osd.sticks_mode} label={t(L('How to move the sticks', 'Stickler nasıl oynatılır'))} />}
+        {l.anim && <StickLegend anim={l.anim} />}
+      </>}
+      {l.tip && <p class="lesson-tip" role="status">{l.again && <b>{t(L('Last try', 'Son deneme'))}</b>}{t(l.tip)}</p>}
+      {showing && <footer>
+        <Button size="s" variant="primary" onClick={l.stop}>{t(L('My turn', 'Sıra bende'))}{enter}</Button>
+        <span class="lesson-time">{showing.slow ? t(L('Half speed', 'Yarı hızda')) : ''}</span>
+      </footer>}
+      {!showing && (l.next || l.skip || l.demo || l.timeLeft !== undefined) && <footer>
+        {l.waiting && l.next && <Button size="s" variant="primary" onClick={l.next}>{t(L('Got it', 'Anladım'))}{enter}</Button>}
+        {l.demo && <Button size="s" icon="ghost" variant={!l.waiting && (l.attempt ?? 1) > 2 ? 'primary' : undefined} onClick={l.demo}>{t(L('Show me', 'Göster'))}</Button>}
         {l.skip && <Button size="s" variant="ghost" onClick={l.skip}>{t(L('Skip', 'Atla'))}</Button>}
         {l.timeLeft !== undefined && <span class="t-num lesson-time">{time(l.timeLeft, 1)}</span>}
+        {l.waiting && pad && <small>{t(L('or close the throttle and open it again', 'ya da gazı kapatıp yeniden aç'))}</small>}
       </footer>}
     </section>
   );
@@ -189,7 +225,7 @@ export function FreeTasks() {
 // ───────────────────────── instruments
 
 export function StickOverlay() {
-  if (!hud.showSticks.value || touching.value || hud.lesson.value?.anim) return null;
+  if (!hud.showSticks.value || touching.value || hud.lesson.value?.anim || hud.lesson.value?.showing) return null;
   return <StickView class="hud-sticks" read={() => sticks} mode={settings.value.osd.sticks_mode} label={t(L('Stick positions', 'Stick konumları'))} />;
 }
 

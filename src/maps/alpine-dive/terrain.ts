@@ -31,6 +31,8 @@ export const terrain: TerrainDef = {
     // Hanging bowl
     level(-150, -220, 520, 10, 210), level(-60, -140, 470, 20, 210), level(50, -70, 430, 40, 180),
     { op: 'ridged', amp: 20, freq: 0.011, octaves: 7, gain: 0.5, sharpness: 1.2, seed: 21, warp: 0.4 },
+    // Ribs and ledges on the faces. The couloirs are cut later, so that their beds stay smooth.
+    { op: 'ridged', amp: 8, freq: 0.045, octaves: 4, gain: 0.55, sharpness: 1.2, seed: 51, warp: 0.5 },
     couloir([[262, -410], [240, -300], [190, -205], [120, -125], [60, -70]], 80, 24, 0.5, 22),
     couloir([[62, -50], [92, 10], [74, 80], [40, 140], [10, 220]], 74, 40, 0.8, 18),
     couloir([[-60, -90], [-96, 10], [-84, 100], [-40, 200]], 62, 34, 0.8, 14),
@@ -40,22 +42,25 @@ export const terrain: TerrainDef = {
     { op: 'ridged', amp: 17, freq: 0.014, octaves: 7, gain: 0.52, sharpness: 1.1, seed: 33, warp: 0.5 },
     level(-30, 800, 126, 110, 270), level(-20, 690, 146, 110, 250), level(-15, 580, 170, 120, 250), level(-20, 470, 193, 130, 250), level(-20, 345, 204, 150, 235),
     { op: 'fbm', amp: 3.2, freq: 0.018, octaves: 4, seed: 11, warp: 0.3 },
+    // A step in the hut couloir: the bed ends on a ledge, the frozen waterfall hangs over the edge
+    level(51, 119, 277, 8, 23), level(24, 160, 212, 13, 29),
     // Tarn basin
     level(-30, 335, 194, 62, 104), level(48, 292, 194, 34, 84), level(-86, 372, 194, 26, 72), level(20, 380, 194, 20, 66),
     // Road from the car park to the avalanche gallery and on to the closed end below the headwall
     { op: 'path', points: ROAD, width: 7.5, falloff: 16, smooth: 90 },
-    // Building ground: mountain station, hut, valley station, car park, gallery; a trodden step on the summit
+    // Building ground: mountain station, hut, valley station, car park, gallery; a trodden step on the summit, the hay barn
     level(392, -198, 596, 19, 58), level(140, -20, 440, 15, 52), level(-150, 565, 187, 27, 80), level(-141, 634, 178, 21, 60),
     { op: 'mask_rect', x: -178, z: 345, hx: 7, hz: 36, falloff: 15, target: 205 },
-    level(-210, -468, 849, 4, 12),
+    level(-209, -467, 854, 5, 17), level(-20, 585, 194.2, 12, 26),
     // Benches for the supports of the cable car
     level(338.5, -112.9, 559, 9, 26), level(207, 69.7, 432.5, 10, 28),
   ],
   layers: [
     { texture: 'snow_02' },
-    { texture: 'withered_grass', height: [-1000, -999, 175, 215], mask: 'noise', noise: 0.4 },
-    { texture: 'gravel_ground_01', mask: 'path', noise: 0.75, tint: '#8f9aa8', height: [-1000, -999, 240, 260], material: 'asphalt' },
-    { texture: 'gravel_ground_01', slope: [45, 51, 90, 91], noise: 0.9, tint: '#c4dcff' },
-    { texture: 'rock_face_03', slope: [51, 58, 90, 91], noise: 0.7, scale: 8 },
+    { texture: 'asphalt_02', mask: 'path', noise: 0.75, albedo: '#46484b', height: [-1000, -999, 240, 260], material: 'asphalt' },
+    { texture: 'rock_face_03', slope: [52, 57, 90, 91], noise: 0.5, scale: 3, albedo: '#5a5c60' },
+    { texture: 'rock_face_03', slope: [54, 60, 90, 91], noise: 0.4, scale: 8, albedo: '#696b6e' },
+    // Gullies and ledges hold the snow, ribs are blown bare
+    { texture: 'snow_02', mask: 'flow', slope: [-2, -1, 60, 70], noise: 0.5 },
   ],
 };

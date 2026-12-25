@@ -51,6 +51,8 @@ export interface AutoPilotOptions {
   thrust?: (a: number) => number;
   /** INPUT.mode */
   mode?: number; angle_limit?: number; ground?: GroundFn;
+  /** Firmness of the hands, 1 = machine. Around 0.4 it corrects as softly as a person has to who sees everything a quarter of a second late. */
+  firm?: number;
 }
 
 export class AutoPilot {
@@ -63,6 +65,7 @@ export class AutoPilot {
   private hover = 0.3;
   private rates: RateInverse = defaultRateInverse;
   private limit = 60;
+  private firm = 1;
   private readonly ground: GroundFn;
   private lift: (a: number) => number = (a) => this.hover * Math.pow(a / G, 1 / 1.6);
   // op state
@@ -94,6 +97,7 @@ export class AutoPilot {
     if (o.hover) this.hover = o.hover;
     if (o.thrust) this.lift = o.thrust;
     if (o.angle_limit) this.limit = o.angle_limit;
+    if (o.firm) this.firm = o.firm;
   }
   get hoverThrottle(): number { return this.hover; }
   get done(): boolean { return this.index >= this.ops.length; }
@@ -226,11 +230,11 @@ export class AutoPilot {
   private station(f: Flight, at: Vec3, heading: number, dt: number, vy = 0): void {
     const ex = at[0] - f.x, ez = at[2] - f.z, d = Math.hypot(ex, ez);
     // Far away: as fast as it can still stop; close: proportional
-    const k = d > 0.01 ? Math.min(d * 1.15, Math.sqrt(d * 6), this.mode === 1 ? 5 : 7) / d : 0;
-    this.vint = clamp(this.vint + (at[1] - f.y + (vy - f.vy) * 0.3) * dt * 1.2, -3, 3);
-    this.a[0] = clamp((ex * k - f.vx) * 2.6, -9, 9);
-    this.a[2] = clamp((ez * k - f.vz) * 2.6, -9, 9);
-    this.a[1] = G + clamp((at[1] - f.y) * 4, -5, 7) + (vy - f.vy) * 3.2 + this.vint;
+    const w = this.firm, k = d > 0.01 ? Math.min(d * 1.15 * w, Math.sqrt(d * 6 * w), this.mode === 1 ? 5 : 7) / d : 0;
+    this.vint = clamp(this.vint + (at[1] - f.y + (vy - f.vy) * 0.3) * dt * 1.2 * w, -3, 3);
+    this.a[0] = clamp((ex * k - f.vx) * 2.6 * w, -9, 9);
+    this.a[2] = clamp((ez * k - f.vz) * 2.6 * w, -9, 9);
+    this.a[1] = G + (clamp((at[1] - f.y) * 4, -5, 7) + (vy - f.vy) * 3.2) * w + this.vint;
     this.attitude(f, this.a, heading);
   }
 
@@ -252,11 +256,11 @@ export class AutoPilot {
     const kx1 = u1[0], ky1 = u1[1], kz1 = u1[2];
     const u0 = t.tangent(ahead - h, this.tan2);
     const v = f.speed, k = (v * v) / (2 * h), along = clamp(((v1 * v1 - v0 * v0) / 1.6), -8, 8);
-    const c = 0.25 + 0.0106 * v;
+    const c = 0.25 + 0.0106 * v, w = this.firm;
     this.vint = clamp(this.vint + (at[1] - f.y) * dt * 1.5, -3, 3);
-    this.a[0] = (kx1 - u0[0]) * k + (tn[0] * v0 - f.vx) * 2.6 + clamp(at[0] - f.x, -2, 2) * 3 + tn[0] * along + f.vx * c;
-    this.a[1] = (ky1 - u0[1]) * k + (tn[1] * v0 - f.vy) * 3.2 + clamp(at[1] - f.y, -2, 2) * 5 + tn[1] * along + f.vy * c + G + this.vint;
-    this.a[2] = (kz1 - u0[2]) * k + (tn[2] * v0 - f.vz) * 2.6 + clamp(at[2] - f.z, -2, 2) * 3 + tn[2] * along + f.vz * c;
+    this.a[0] = (kx1 - u0[0]) * k + ((tn[0] * v0 - f.vx) * 2.6 + clamp(at[0] - f.x, -2, 2) * 3) * w + tn[0] * along + f.vx * c;
+    this.a[1] = (ky1 - u0[1]) * k + ((tn[1] * v0 - f.vy) * 3.2 + clamp(at[1] - f.y, -2, 2) * 5) * w + tn[1] * along + f.vy * c + G + this.vint;
+    this.a[2] = (kz1 - u0[2]) * k + ((tn[2] * v0 - f.vz) * 2.6 + clamp(at[2] - f.z, -2, 2) * 3) * w + tn[2] * along + f.vz * c;
     // Never push downwards harder than free fall here, that would flip the craft
     if (this.a[1] < 1.2) this.a[1] = 1.2;
     let head = this.heading;
@@ -376,9 +380,10 @@ export class AutoPilot {
     const er = (ex * f.rx + ey * f.ry + ez * f.rz) * k, eu = (ex * f.ux + ey * f.uy + ez * f.uz) * k, ef = (ex * f.fx + ey * f.fy + ez * f.fz) * k;
     // Rotation about right + = nose up, about up + = yaw left, about forward + = roll right
     // The turn itself is fed forward on all three axes: a banked quad turns with pitch and yaw together
-    o.roll = this.rates(0, clamp(ef * 7.5 - yawRate * f.fy, -620, 620));
-    o.pitch = this.rates(1, clamp(-er * 7.5 + yawRate * f.ry, -620, 620));
-    o.yaw = this.rates(2, clamp(-eu * 5 + yawRate * f.uy, -380, 380));
+    const w = this.firm;
+    o.roll = this.rates(0, clamp(ef * 7.5 * w - yawRate * f.fy, -620, 620));
+    o.pitch = this.rates(1, clamp(-er * 7.5 * w + yawRate * f.ry, -620, 620));
+    o.yaw = this.rates(2, clamp(-eu * 5 * w + yawRate * f.uy, -380, 380));
   }
   private thrust(a: number): void {
     this.want = a;

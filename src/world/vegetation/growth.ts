@@ -33,7 +33,7 @@ function pine(rng: Rng, h: number): Plant {
     p.branch(trunk, t, { dir: azimuth(rng.range(0, 6.28), rng.range(-0.35, 0.15)), length: rng.range(0.3, 1.5), r0: rng.range(0.008, 0.02), r1: 0.003, segments: 3, gnarl: 0.25 });
   }
   for (let y = crown * h; y < h * 0.955; y += rng.range(0.5, 0.95) * (0.75 + h / 60)) {
-    const c = (y / h - crown) / (1 - crown);
+    const c = Math.max(0, (y / h - crown) / (1 - crown));
     const n = c < 0.15 ? 2 + rng.int(3) : 3 + rng.int(3);
     turn += 1.1;
     for (let i = 0; i < n; i++) {
@@ -74,7 +74,7 @@ function spruce(rng: Rng, h: number): Plant {
   let turn = rng.range(0, 6.28);
   const gap = clamp(h * 0.027, 0.22, 0.52);
   for (let y = crown * h; y < h * 0.975;) {
-    const c = (y / h - crown) / (1 - crown);
+    const c = Math.max(0, (y / h - crown) / (1 - crown));
     const n = c > 0.9 ? 4 : 5 + rng.int(3);
     turn += 0.7 + rng.next() * 0.5;
     for (let i = 0; i < n; i++) {

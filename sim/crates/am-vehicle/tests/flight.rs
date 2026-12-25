@@ -17,22 +17,24 @@ fn hover_equilibrium() {
     let mut v = Vehicle::new(&q);
     let mut fc = Rate::new(1.0);
     v.teleport(vec3(0.0, 50.0, 0.0), Quat::IDENTITY, Vec3::ZERO);
-    let mut sum = 0.0;
+    let (mut sum, mut amps) = (0.0, 0.0);
     for k in 0..40000 {
         let duty = perf.hover_throttle as f64 - 0.05 * v.vel().y - 0.02 * (v.pos().y - 50.0);
         let c = fc.mix(&v, [0.0; 3], stick(duty));
         v.step(DT, &c, &[false; 4], false, &Void);
         if k >= 32000 {
             sum += c.iter().map(|x| *x as f64).sum::<f64>() / 4.0 / 8000.0;
+            // the controller works against gyro noise, so one sample of the current says little
+            amps += v.ibat() as f64 / 8000.0;
         }
     }
     let st = state(&v);
     let thrust: f32 = (0..4).map(|i| st[s::THRUST0 + i]).sum();
-    println!("hover duty {sum:.3} (trim {:.3}), {:.2} A (trim {:.2}), rpm {:.0}, thrust {thrust:.2} N", perf.hover_throttle, st[s::IBAT], perf.hover_current_a, v.rpm()[0]);
+    println!("hover duty {sum:.3} (trim {:.3}), {amps:.2} A (trim {:.2}), rpm {:.0}, thrust {thrust:.2} N", perf.hover_throttle, perf.hover_current_a, v.rpm()[0]);
     assert!(v.vel().len() < 0.15 && (v.pos().y - 50.0).abs() < 0.5);
     assert!((thrust as f64 / (0.68 * 9.80665) - 1.0).abs() < 0.05);
     assert!((sum / perf.hover_throttle as f64 - 1.0).abs() < 0.05);
-    assert!((st[s::IBAT] / perf.hover_current_a - 1.0).abs() < 0.08);
+    assert!((amps / perf.hover_current_a as f64 - 1.0).abs() < 0.08);
 }
 
 #[test]
@@ -277,6 +279,25 @@ fn wind_carries_and_shakes() {
     let sd = (m2 / n - (m / n).powi(2)).sqrt();
     println!("turbulence 1: mean {:.2}, sd {sd:.2} m/s", m / n);
     assert!((m / n - 8.0).abs() < 1.2 && sd > 1.2 && sd < 3.2);
+}
+
+#[test]
+fn battery_holds_the_voltage_pilots_see() {
+    // 6S 1300 mAh 100C, half full, 120 A: logs of fresh packs show 3.0 to 3.4 V per cell
+    let mut q = reference();
+    q[p::OPT_BATTERY] = 2.0;
+    q[p::BATT_SOC] = 0.5;
+    let mut v = Vehicle::new(&q);
+    let mut duty = 0.8f32;
+    for n in 1..=(5.0 / DT) as usize {
+        v.step(DT, &[duty; 4], &[false; 4], true, &Void);
+        duty = (duty + (120.0 - v.ibat()) * 2e-6).clamp(0.3, 1.0);
+        if n % 8000 == 0 {
+            println!("{} s at {:.0} A: {:.2} V per cell", n / 8000, v.ibat(), v.vbat() / 6.0);
+            let per_cell = v.vbat() / 6.0;
+            assert!(per_cell > 3.2 && per_cell < 3.5);
+        }
+    }
 }
 
 #[test]

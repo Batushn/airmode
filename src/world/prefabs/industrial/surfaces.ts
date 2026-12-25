@@ -106,8 +106,8 @@ const WEAR_GLSL = /* glsl */ `
 	iPaint = mix( iPaint, vec3( iPl ), 0.06 + 0.24 * iWear ) * ( 0.80 + 0.34 * iw2.a );
 	iPaint = mix( iPaint, iPaint * vec3( 0.52, 0.44, 0.38 ) + vec3( 0.010, 0.005, 0.002 ), clamp( iHalo * WEAR_HALO + iw1.b * iw2.b * iWear * 1.5 * ( 1.0 - abs( iUp.y ) ), 0.0, 0.85 ) );
 	iPaint *= 1.0 - 0.22 * iw1.g * iw2.g;
-	vec3 iOxide = mix( vec3( 0.050, 0.021, 0.012 ), vec3( 0.165, 0.066, 0.026 ), iw1.g * 0.65 + iw2.a * 0.35 );
-	iOxide = mix( iOxide, vec3( 0.21, 0.098, 0.045 ), smoothstep( 0.72, 1.0, iw1.b ) * 0.4 );
+	vec3 iOxide = mix( vec3( 0.050, 0.021, 0.012 ), vec3( 0.118, 0.054, 0.027 ), iw1.g * 0.65 + iw2.a * 0.35 );
+	iOxide = mix( iOxide, vec3( 0.155, 0.080, 0.043 ), smoothstep( 0.72, 1.0, iw1.b ) * 0.4 );
 	vec3 iCol = mix( iPaint, iOxide, iRust * WEAR_RUST );
 	// Dust settles on whatever faces the sky
 	float iDust = smoothstep( 0.55, 0.95, iUp.y ) * ( 0.12 + 0.34 * iw2.g ) * ( 0.35 + iWear );
@@ -165,15 +165,15 @@ export function surfaces(ctx: PrefabContext): Surfaces {
   const overlay = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const;
   const netTex = () => {
     const n = 128, cv = document.createElement('canvas'), g = (cv.width = cv.height = n, cv.getContext('2d')!), f = field(7, 16);
-    g.fillStyle = 'rgba(66,92,66,0.55)'; g.fillRect(0, 0, n, n);
-    for (let i = 0; i < n; i += 4) { g.fillStyle = `rgba(92,122,88,${0.45 + 0.4 * f(i / n, 0.3)})`; g.fillRect(i, 0, 2, n); g.fillRect(0, i, n, 2); }
+    g.fillStyle = 'rgba(58,76,60,0.5)'; g.fillRect(0, 0, n, n);
+    for (let i = 0; i < n; i += 4) { g.fillStyle = `rgba(84,104,82,${0.3 + 0.35 * f(i / n, 0.3)})`; g.fillRect(i, 0, 2, n); g.fillRect(0, i, n, 2); }
     return cv;
   };
   const lamps = new Map<string, THREE.Material>();
   const s: Surfaces = {
-    steel: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.5 }),
-    ribbed: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.5, rib: true }),
-    galv: wearMaterial(patch, wear, { rough: 0.52, rustRough: 0.9, metal: 0.72, rust: 1, normal: 0.35 }),
+    steel: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.13 }),
+    ribbed: wearMaterial(patch, wear, { rough: 0.5, rustRough: 0.93, metal: 0.0, rust: 1, normal: 0.13, rib: true }),
+    galv: wearMaterial(patch, wear, { rough: 0.52, rustRough: 0.9, metal: 0.72, rust: 1, normal: 0.12 }),
     matte: wearMaterial(patch, wear, { rough: 0.82, rustRough: 0.95, metal: 0, rust: 0.12, normal: 0.4 }),
     decals: std({ map: canvasTexture(drawAtlas), roughness: 0.9, metalness: 0, ...overlay }),
     glass: std({ map: canvasTexture(drawGlass, true), color: '#c8cfc6', roughness: 0.16, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide }, { glass: true } as MaterialOpts),

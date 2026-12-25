@@ -5,7 +5,9 @@ import type { DroneConfig } from '../../../core/types';
 import type { ParamKey } from '../../../sim/gen';
 import { Icon, SegmentedControl, Select, Slider, Toggle } from '../../kit';
 import { CLI_NAME } from '../lib/cli';
+import { RATE_FIELDS } from '../lib/rates';
 import { groupsOf, PARAMS, TABS, type ParamInfo, type TabId } from '../lib/params';
+import { num, parseNum } from '../lib/num';
 import { changedKeys, hardwareDefault, opened, setTune, valueIn } from '../state';
 
 const digits = (s: number) => (String(s).split('.')[1]?.length ?? 0);
@@ -30,12 +32,14 @@ function asleep(d: DroneConfig, k: ParamKey): boolean {
 const REACH: Partial<Record<ParamKey, number>> = { 'fc.f_roll': 300, 'fc.f_pitch': 300, 'fc.f_yaw': 300, 'fc.d_roll': 120, 'fc.d_pitch': 120, 'fc.d_yaw': 120, 'fc.d_max_roll': 120, 'fc.d_max_pitch': 120, 'fc.d_max_yaw': 120, 'fc.p_roll': 150, 'fc.p_pitch': 150, 'fc.p_yaw': 150, 'fc.dterm_lpf1_dyn_min': 300, 'fc.dterm_lpf1_dyn_max': 500, 'fc.dterm_lpf1_static_hz': 300, 'fc.dterm_lpf2_hz': 400, 'fc.horizon_delay_ms': 2000, 'fc.dyn_idle_min_rpm': 100 };
 
 export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: ParamInfo; /** Tab name, in search results */ where?: string; /** The group already explains it */ terse?: boolean }) {
-  const v = valueIn(drone, p.key), def = hardwareDefault(drone, p.key), was = opened.value ? valueIn(opened.value, p.key) : v, changed = changedKeys.value.has(p.key), off = asleep(drone, p.key), d = digits(p.step);
+  const v = valueIn(drone, p.key), def = hardwareDefault(drone, p.key), was = opened.value ? valueIn(opened.value, p.key) : v, changed = changedKeys.value.has(p.key), off = asleep(drone, p.key);
+  // The three numbers of a rate curve mean something else in every rate system.
+  const m = /^rates\.(rc|super|expo)_/.exec(p.key), rate = m && RATE_FIELDS[Math.round(valueIn(drone, 'rates.type'))]?.[m[1] as 'rc' | 'super' | 'expo'];
   // The idle speed is stored in hundreds of rpm, like in Betaflight, nobody has to know that.
-  const by = p.unit === 'x100 rpm' ? 100 : 1, unit = by > 1 ? 'rpm' : p.unit === 'us' ? 'µs' : p.unit;
-  const show = (x: number) => (p.options ? t(p.options[Math.round(x)] ?? p.options[0]) : p.toggle ? t(x ? L('on', 'açık') : L('off', 'kapalı')) : p.off && x === 0 ? t(p.off) : `${(x * by).toFixed(d)}${unit && unit !== 'enum' && unit !== 'bool' ? `${unit === 'deg' ? '°' : unit === 'deg/s' ? '°/s' : ` ${unit}`}` : ''}`);
+  const rpm = p.unit === 'x100 rpm', by = rate ? rate.scale : rpm ? 100 : 1, unit = rate ? rate.unit : rpm ? 'rpm' : p.unit === 'us' ? 'µs' : p.unit, d = rate ? rate.digits : digits(p.step);
+  const show = (x: number) => (p.options ? t(p.options[Math.round(x)] ?? p.options[0]) : p.toggle ? t(x ? L('on', 'açık') : L('off', 'kapalı')) : p.off && x === 0 ? t(p.off) : `${num(x * by, d)}${unit && unit !== 'enum' && unit !== 'bool' ? `${unit === 'deg' ? '°' : unit === 'deg/s' ? '°/s' : ` ${unit}`}` : ''}`);
   const set = (x: number) => setTune({ [p.key]: Math.abs(x - def) < 1e-9 ? null : x }, { key: p.key });
-  const label = where && p.axis ? `${t(p.group).split(',')[0]} ${t(p.label).toLocaleLowerCase(lang.value)}` : t(p.label), reset = Math.abs(v - def) > 1e-9;
+  const label = where && p.axis ? `${rate ? t(rate.label) : t(p.group).split(',')[0]} ${t(p.label).toLocaleLowerCase(lang.value)}` : t(p.label), reset = Math.abs(v - def) > 1e-9;
   const max = Math.max(REACH[p.key] ?? p.max, v, def), cli = CLI_NAME.get(p.key);
   // The scale has its own way back to the default, switches and lists need one beside them.
   const plain = p.toggle || p.options, back = plain && <button type="button" class={`k-reset ${reset ? '' : 'k-hidden'}`} tabIndex={reset ? 0 : -1} aria-hidden={!reset} title={t(L('Default: {v}', 'Varsayılan: {v}'), { v: show(def) })} aria-label={`${label}: ${t(L('Default: {v}', 'Varsayılan: {v}'), { v: show(def) })}`} onClick={() => setTune({ [p.key]: null })}><Icon name="reset" size={0.95} /></button>;
@@ -44,9 +48,9 @@ export function ParamRow({ drone, p, where, terse }: { drone: DroneConfig; p: Pa
       <div class="g-tune-name"><span>{p.axis && <i style={{ background: `var(--axis-${p.axis})` }} />}{label}</span>{where ? <small>{where}</small> : cli && <small>{cli}</small>}{changed && <b>{t(L('was {v}', 'önce {v}'), { v: show(was) })}</b>}</div>
       {p.toggle ? <Toggle class="g-bare" label={label} value={v > 0.5} onChange={(x) => set(x ? 1 : 0)} />
         : p.options ? (p.options.length <= 4 ? <SegmentedControl hideLabel size="s" label={label} value={Math.round(v)} onChange={set} options={p.options.map((o, value) => ({ value, label: t(o) }))} /> : <Select hideLabel label={label} value={Math.round(v)} onChange={set} options={p.options.map((o, value) => ({ value, label: t(o) }))} />)
-          : <Slider compact hideLabel label={label} value={v} min={p.min} max={max} step={p.step} default={def} color={p.axis ? `--axis-${p.axis}` : undefined} format={(x) => (p.off && x === 0 ? t(p.off) : show(x))} parse={(s) => (p.off && s.trim().toLocaleLowerCase(lang.value) === t(p.off) ? 0 : parseFloat(s.replace(',', '.')) / by)} onChange={set} class="g-tune-slider" />}
+          : <Slider compact hideLabel label={label} value={v} min={p.min} max={max} step={p.step} default={def} color={p.axis ? `--axis-${p.axis}` : undefined} format={(x) => (p.off && x === 0 ? t(p.off) : show(x))} parse={(s) => (p.off && s.trim().toLocaleLowerCase(lang.value) === t(p.off) ? 0 : parseNum(s) / by)} onChange={set} class="g-tune-slider" />}
       {back}
-      {(!terse || off) && <p class="g-tune-help">{off ? t(L('No effect right now, another setting switches this off.', 'Şu an etkisi yok, başka bir ayar bunu devre dışı bırakıyor.')) : t(p.help)}</p>}
+      {(!terse || off) && <p class="g-tune-help">{off ? t(L('No effect right now, another setting switches this off.', 'Şu an etkisi yok, başka bir ayar bunu devre dışı bırakıyor.')) : t(rate ? rate.hint : p.help)}</p>}
     </div>
   );
 }

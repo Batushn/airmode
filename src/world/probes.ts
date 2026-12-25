@@ -5,7 +5,8 @@ import type { BuiltWorld, MapDef, Vec3 } from '../core/types';
 import { db } from '../core/db';
 import type { Engine } from '../render/engine';
 import type { BakeRequest, CollisionGeometry, ISimTools, ProbeVolumeData } from '../sim/api';
-import { simTools } from '../sim/tools';
+import { simTools, toHalf } from '../sim/tools';
+import { probeStamp, unpackProbes } from './baked';
 import type { WorldLight } from './build';
 
 export type ProbeQuality = 'low' | 'medium' | 'high';
@@ -28,24 +29,38 @@ export interface ProbeOptions {
 export interface ProbeGrid { min: Vec3; cell: Vec3; dims: Vec3 }
 
 /** Raise when the baker or the choice of the grid changes, so that old results are not used any more. */
-const VERSION = 2;
+const VERSION = 3;
 const HARD_LIMIT = 60000;
-/** Probes aimed for, rays spent on the whole volume, bounces. A volume bakes in about 0.3 s per million rays on four desktop cores. */
-const QUALITY: Record<ProbeQuality, { probes: number; rays: number; bounces: number }> = {
-  low: { probes: 12000, rays: 1.5e6, bounces: 2 },
-  medium: { probes: 28000, rays: 4e6, bounces: 2 },
-  high: { probes: 56000, rays: 10e6, bounces: 3 },
+/**
+ * Probes aimed for, rays spent on the whole volume, most rays for one probe, bounces. A hall lit through a window is 12 % too dark in its
+ * darkest corner with two bounces, 7 % with three and 5 % with four; the time goes up by about a quarter per bounce.
+ */
+const QUALITY: Record<ProbeQuality, { probes: number; rays: number; most: number; bounces: number }> = {
+  low: { probes: 12000, rays: 1.5e6, most: 128, bounces: 2 },
+  medium: { probes: 28000, rays: 4e6, most: 256, bounces: 3 },
+  high: { probes: 56000, rays: 10e6, most: 384, bounces: 4 },
 };
-/** Smallest useful cell and largest volume per map scale. Beyond it light comes from the sky alone, which is right for open ground. */
-const SCALE: Record<MapDef['scale'], { cell: number; size: Vec3 }> = {
-  whoop: { cell: 0.4, size: [44, 12, 44] },
-  normal: { cell: 1, size: [170, 32, 170] },
-  large: { cell: 1.5, size: [280, 56, 280] },
+/**
+ * Smallest useful cell, largest volume and space around the objects per map scale. Beyond the volume light comes from the sky alone, which is
+ * right for open ground. The space is what the outer walls and the roof need to be lit too; a room has nobody outside and gets the probes inside.
+ */
+const SCALE: Record<MapDef['scale'], { cell: number; size: Vec3; margin: number }> = {
+  whoop: { cell: 0.25, size: [44, 12, 44], margin: 0.6 },
+  normal: { cell: 0.8, size: [170, 32, 170], margin: 3 },
+  large: { cell: 1.5, size: [280, 56, 280], margin: 4 },
 };
-const MARGIN = 4;
 const MAX_LIGHTS = 256;
 
-const median = (v: number[], fallback: number): number => (v.length ? v.sort((a, b) => a - b)[v.length >> 1]! : fallback);
+/** Part of `lo..hi` that a volume of at most `size` should cover: where nearly all the `spots` are, small if they are close together. */
+function part(lo: number, hi: number, size: number, margin: number, spots: number[]): [number, number] {
+  if (hi - lo <= size) return [lo, hi];
+  const v = spots.filter((s) => s >= lo && s <= hi).sort((a, b) => a - b), last = v.length - 1;
+  if (last < 0) return [(lo + hi - size) / 2, (lo + hi + size) / 2];
+  const a = v[Math.floor(last * 0.05)]!, b = v[Math.ceil(last * 0.95)]!, spread = b - a + 2 * margin;
+  const take = Math.min(size, Math.max(size / 2, spread)), from = (spread > size ? v[last >> 1]! : (a + b) / 2) - take / 2;
+  const start = Math.min(hi - take, Math.max(lo, from));
+  return [start, start + take];
+}
 
 function meshBounds(g: CollisionGeometry): { min: Vec3; max: Vec3 } | null {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -57,14 +72,14 @@ function meshBounds(g: CollisionGeometry): { min: Vec3; max: Vec3 } | null {
   return min[0] <= max[0] ? { min, max } : null;
 }
 
-/** Lowest point of the terrain inside a rectangle, null without a terrain there. */
-function lowestGround(g: CollisionGeometry, min: Vec3, max: Vec3): number | null {
+/** Lowest point of the terrain inside a rectangle, null without a terrain. */
+function lowestGround(g: CollisionGeometry, min: readonly number[], max: readonly number[]): number | null {
   const h = g.heightfield;
   if (!h) return null;
   const col = (x: number) => Math.min(h.nx - 1, Math.max(0, Math.round(((x - h.x0) / h.sx) * (h.nx - 1))));
   const row = (z: number) => Math.min(h.nz - 1, Math.max(0, Math.round(((z - h.z0) / h.sz) * (h.nz - 1))));
   let low = Infinity;
-  for (let z = row(min[2]); z <= row(max[2]); z++) for (let x = col(min[0]); x <= col(max[0]); x++) low = Math.min(low, h.heights[z * h.nx + x]!);
+  for (let z = row(min[2]!); z <= row(max[2]!); z++) for (let x = col(min[0]!); x <= col(max[0]!); x++) low = Math.min(low, h.heights[z * h.nx + x]!);
   return Number.isFinite(low) ? low : null;
 }
 
@@ -79,20 +94,27 @@ export function probeGrid(def: MapDef, geometry: CollisionGeometry, quality: Pro
     const b = geometry.meshes.some((m) => m.indices.length) ? bounds ?? meshBounds(geometry) : null;
     if (!b) return null;
     // Where things happen: decides which part of a map that is too big for the volume gets it.
-    const spots: Vec3[] = [...def.objects.map((o) => o.pos), ...def.spawns.map((s) => s.pos), ...def.courses.flatMap((c) => c.gates.flatMap((g) => (g.pos ? [g.pos] : [])))];
-    const reach = def.bounds.radius + MARGIN;
+    const at = (pos: Vec3, snap?: boolean): Vec3 => [pos[0], pos[1] + (snap ? lowestGround(geometry, pos, pos) ?? 0 : 0), pos[2]];
+    const spots = [
+      ...def.objects.map((o) => at(o.pos, o.snap)), ...def.spawns.map((s) => at(s.pos, s.snap)),
+      ...def.courses.flatMap((c) => c.gates.flatMap((g) => (g.pos ? [at(g.pos)] : []))),
+    ];
+    const { margin } = scale, reach = def.bounds.radius + margin;
     min = [0, 0, 0]; max = [0, 0, 0];
     for (const k of [0, 2] as const) {
-      let lo = Math.max(b.min[k] - MARGIN, -reach), hi = Math.min(b.max[k] + MARGIN, reach);
-      if (hi <= lo) { lo = b.min[k] - MARGIN; hi = b.max[k] + MARGIN; }
-      const size = Math.min(hi - lo, scale.size[k]);
-      const from = Math.min(hi - size, Math.max(lo, median(spots.map((s) => s[k]), (lo + hi) / 2) - size / 2));
-      min[k] = from; max[k] = from + size;
+      let lo = Math.max(b.min[k] - margin, -reach), hi = Math.min(b.max[k] + margin, reach);
+      if (hi <= lo) { lo = b.min[k] - margin; hi = b.max[k] + margin; }
+      [min[k], max[k]] = part(lo, hi, scale.size[k], margin, spots.map((s) => s[k]));
     }
     const ground = lowestGround(geometry, min, max);
-    min[1] = ground === null ? b.min[1] : Math.max(ground, b.min[1] - MARGIN);
-    max[1] = Math.min(Math.max(b.max[1], min[1]) + MARGIN, min[1] + scale.size[1]);
-    if (def.bounds.ceiling > 0) max[1] = Math.max(min[1] + 2, Math.min(max[1], def.bounds.ceiling + MARGIN));
+    const lo = ground === null ? b.min[1] : Math.max(ground, b.min[1] - margin);
+    let hi = Math.max(b.max[1], lo) + margin;
+    if (def.bounds.ceiling > 0) hi = Math.max(lo + 2, Math.min(hi, def.bounds.ceiling + margin));
+    // On a mountain the lowest ground can be far below everything. The light is at the foot of things, so the volume goes up from there.
+    const feet = spots.filter((s) => s[0] >= min[0] && s[0] <= max[0] && s[2] >= min[2] && s[2] <= max[2]).map((s) => s[1]).sort((p, q) => p - q);
+    const foot = feet[Math.floor((feet.length - 1) * 0.05)] ?? lo;
+    min[1] = Math.max(lo, Math.min(foot - margin, hi - scale.size[1]));
+    max[1] = Math.min(hi, min[1] + scale.size[1]);
   }
   const size = [0, 1, 2].map((k) => Math.max(max[k]! - min[k]!, 0.5));
   if (!size.every(Number.isFinite)) return null;
@@ -161,7 +183,7 @@ export function bakeKey(g: CollisionGeometry, r: BakeRequest): string {
 
 const INDEX = 'probes-index';
 const KEEP = 32;
-/** Probes inside walls are marked with a negative L0 until `fixInvalid` has filled them. A wasm file without that pass leaves the marks in. */
+/** Probes deep inside solids are marked with a negative L0 until `fixInvalid` has filled them. A wasm file without that pass leaves the marks in. */
 const finished = (d: ProbeVolumeData): boolean => {
   // halves above 0x8000 are negative, 0x8000 itself is -0
   for (let i = 0; i < d.r.length; i += 4) if (d.r[i]! > 0x8000) return false;
@@ -183,12 +205,16 @@ async function store(key: string, data: ProbeVolumeData): Promise<void> {
 
 /** Bakes the bounce light of a map, or takes it from the cache. Null: nothing to bake, the plain sky light is right. */
 export async function computeProbes(world: BuiltWorld, geometry: CollisionGeometry, env: ProbeEnv, tools: ISimTools, opts: ProbeOptions = {}): Promise<ProbeVolumeData | null> {
+  if (world.def.probe?.baked) {
+    const shipped = unpackProbes(world.def.probe.baked, toHalf);
+    if (shipped?.stamp === probeStamp(world.def)) { opts.onProgress?.(1); return shipped.data; }
+  }
   const quality = opts.quality ?? 'high';
   const grid = probeGrid(world.def, geometry, quality, opts.bounds);
   if (!grid) return null;
   const q = QUALITY[quality];
   const lights = (world as Partial<{ lights: readonly WorldLight[] }>).lights ?? [];
-  const rays = Math.round(Math.min(512, Math.max(64, q.rays / (grid.dims[0] * grid.dims[1] * grid.dims[2]))) / 16) * 16;
+  const rays = Math.round(Math.min(q.most, Math.max(64, q.rays / (grid.dims[0] * grid.dims[1] * grid.dims[2]))) / 16) * 16;
   const request: BakeRequest = {
     ...grid, rays, bounces: q.bounces,
     sunDir: [...env.sunDir], sunColor: [...env.sunColor],

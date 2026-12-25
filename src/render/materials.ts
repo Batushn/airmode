@@ -62,7 +62,7 @@ export class Materials {
       const own: Record<string, THREE.IUniform> = {
         amAlb: base.slots.a, amNrm: base.slots.n, amArm: base.slots.r,
         amMatA: VEC(1 / (opts.scale ?? base.info.size_m), opts.normalScale ?? 1, opts.variation ?? (pattern ? 0.3 : 0.5), opts.wetness ?? 1),
-        amMatB: VEC(over ? 1 / (opts.overlay!.scale ?? over.info.size_m) : 1, opts.overlay?.amount ?? 0, opts.translucency ?? 0, 0),
+        amMatB: VEC(over ? 1 / (opts.overlay!.scale ?? over.info.size_m) : 1, opts.overlay?.amount ?? 0, opts.translucency ?? 0, opts.overlay?.level ?? 0),
       };
       if (over) { own.amAlb2 = over.slots.a; own.amNrm2 = over.slots.n; own.amArm2 = over.slots.r; }
       return this.apply(m, {

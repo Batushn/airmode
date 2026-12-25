@@ -14,8 +14,8 @@ export function applyEnvironment(p: Float32Array, env: EnvDef | null, water: Wat
   p[P['env.wind_z']] = (w?.z ?? 0) * windScale;
   p[P['env.turbulence']] = (w?.turbulence ?? 0) * windScale;
   p[P['env.gust']] = (w?.gust ?? 0) * windScale;
-  // A pool or a pond does not cover the whole map. The vehicle only knows a level, the session switches it on over the water.
-  p[P['env.water_y']] = water && !water.bounds ? water.y : -1000;
+  // A pool or a pond does not cover the whole map. The vehicle only knows a level, the session switches it on over the water. Ice is ground, not water.
+  p[P['env.water_y']] = water && !water.bounds && !water.frozen ? water.y : -1000;
   return p;
 }
 export function withTune(block: Float32Array, tune: TuneParams | null): Float32Array {

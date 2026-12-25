@@ -28,7 +28,7 @@ export const BASICS: LessonDef[] = [
       { id: 'down', title: L('Back down', 'Geri in'), text: L('Reduce the throttle a little and let it sink. On the ground: throttle to zero, then disarm.', 'Gazı biraz kıs, bırak insin. Yere değince gazı sıfırla ve disarm et.'), sticks: ANIM.land,
         goal: { type: 'land', at: LAUNCH, r: 9, max_touch: 2.4, disarm: true }, markers: [{ kind: 'pad', at: LAUNCH, size: [18, 0, 18] }] },
     ],
-    two: [{ m: 'touch', max: 1.8 }], three: [{ m: 'touch', max: 1 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'touch', max: 2.2 }], three: [{ m: 'touch', max: 1.4 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'throttle-control', category: 'basics', minutes: 4, level: 1, mode: 1, gameplay: easy, after: ['first-arm'],
@@ -42,7 +42,7 @@ export const BASICS: LessonDef[] = [
       { id: 'mid', title: L('Down to three', 'Üç metreye in'), text: L('Sink to three metres and catch it. Descend with a little throttle, never with the throttle closed.', 'Üç metreye in ve yakala. Alçalırken gazı tamamen kapatma, biraz açık kalsın.'), sticks: ANIM.altitude, ceiling: 16, goal: { type: 'hold', seconds: 6, alt: [2.3, 3.7] }, markers: [{ kind: 'box', at: [hx, 3, hz], size: [5, 1.4, 5] }] },
       { id: 'fine', title: L('Half a metre of room', 'Yarım metre pay'), text: L('Now stay between 1.5 and 2.5 metres for ten seconds. Tiny movements.', 'Şimdi on saniye boyunca 1,5 ile 2,5 metre arasında kal. Çok küçük hareketler.'), sticks: ANIM.altitude, ceiling: 14, goal: { type: 'hold', seconds: 10, alt: [1.5, 2.5] }, markers: [{ kind: 'box', at: [hx, 2, hz], size: [5, 1, 5] }] },
     ],
-    two: [{ m: 'alt_error', max: 0.45 }], three: [{ m: 'alt_error', max: 0.28 }, { m: 'smooth', min: 55 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'alt_error', max: 0.5 }], three: [{ m: 'alt_error', max: 0.34 }, { m: 'smooth', min: 45 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'hover-angle', category: 'basics', minutes: 4, level: 1, mode: 1, gameplay: easy, after: ['throttle-control'],
@@ -55,7 +55,7 @@ export const BASICS: LessonDef[] = [
       { id: 'small', title: L('Smaller', 'Daha küçük'), text: L('Same thing in a smaller box. Correct early and small.', 'Aynısı, daha küçük kutuda. Erken ve küçük düzelt.'), sticks: ANIM.hover, goal: { type: 'hold', seconds: 10, zone: box(hx, 2.3, hz, 2.5, 1.4) }, markers: [{ kind: 'box', at: [hx, 2.3, hz], size: [5, 2.8, 5] }] },
       { id: 'nose', title: L('Nose to the runway', 'Burun piste'), text: L('Keep the nose on the runway as well. Yaw does that.', 'Burnu da pistin üzerinde tut. Bunu yaw yapar.'), sticks: ANIM.hover, goal: { type: 'hold', seconds: 12, zone: box(hx, 2.3, hz, 2, 1.2), heading: { deg: 0, tol: 14 } }, markers: [{ kind: 'box', at: [hx, 2.3, hz], size: [4, 2.4, 4] }, { kind: 'arrow', at: [hx, 0.1, hz - 5], heading: 0 }] },
     ],
-    two: [{ m: 'box_error', max: 1.5 }, { m: 'resets', max: 2 }], three: [{ m: 'box_error', max: 0.9 }, { m: 'smooth', min: 55 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'box_error', max: 1.5 }, { m: 'resets', max: 2 }], three: [{ m: 'box_error', max: 0.95 }, { m: 'smooth', min: 45 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'first-moves', category: 'basics', minutes: 4, level: 1, mode: 1, gameplay: easy, after: ['hover-angle'],
@@ -71,7 +71,7 @@ export const BASICS: LessonDef[] = [
       { id: 'round', title: L('Once around', 'Bir tur'), text: L('West, north, east, south. The same height all the way.', 'Batı, kuzey, doğu, güney. İrtifa hep aynı kalsın.'), sticks: ANIM.strafe,
         goal: { type: 'visit', dwell: 0.8, alt: [1, 3.6], zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.2, h: [0.7, 4.2] })) } },
     ],
-    two: [{ m: 'time', max: 140 }, { m: 'box_error', max: 1.7 }], three: [{ m: 'time', max: 100 }, { m: 'box_error', max: 1.3 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 180 }, { m: 'box_error', max: 2.2 }], three: [{ m: 'time', max: 115 }, { m: 'box_error', max: 1.8 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'landing', category: 'basics', minutes: 3, level: 1, mode: 1, gameplay: easy, after: ['first-moves'],
@@ -84,7 +84,7 @@ export const BASICS: LessonDef[] = [
       { id: 'east', title: L('The east pad', 'Doğu pisti'), text: L('Take off again, fly to the east pad and land there.', 'Tekrar kalk, doğu pistine uç ve oraya in.'), sticks: ANIM.land, goal: { type: 'land', at: PADS.east, r: 1.6, max_touch: 1.4 }, markers: [{ kind: 'pad', at: PADS.east, size: [3.2, 0, 3.2] }] },
       { id: 'home', title: L('Home', 'Eve dönüş'), text: L('And back to the launch pad. Land and disarm.', 'Şimdi kalkış pistine geri dön. İn ve disarm et.'), sticks: ANIM.land, goal: { type: 'land', at: LAUNCH, r: 1.6, max_touch: 1.2, disarm: true }, markers: [{ kind: 'pad', at: LAUNCH, size: [3.2, 0, 3.2] }] },
     ],
-    two: [{ m: 'touch', max: 1.1 }, { m: 'pad', max: 1.2 }], three: [{ m: 'touch', max: 0.8 }, { m: 'pad', max: 0.7 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'touch', max: 1.5 }, { m: 'pad', max: 1.3 }], three: [{ m: 'touch', max: 1 }, { m: 'pad', max: 0.8 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'hover-acro', category: 'basics', minutes: 6, level: 2, mode: 0, gameplay: easy, after: ['hover-angle'],
@@ -97,7 +97,7 @@ export const BASICS: LessonDef[] = [
       { id: 'mid', title: L('Five metre box', 'Beş metrelik kutu'), text: L('Correct the lean as soon as you see it, long before the drone moves.', 'Yatışı gördüğün anda düzelt, drone daha hareket etmeden.'), focus: L('Eyes on the horizon.', 'Gözler ufukta.'), sticks: ANIM.nudge, goal: { type: 'hold', seconds: 10, zone: box(hx, 3.5, hz, 3.2, 2) }, markers: [{ kind: 'box', at: [hx, 3.5, hz], size: [6.4, 4, 6.4] }] },
       { id: 'tight', title: L('Three metre box', 'Üç metrelik kutu'), text: L('Twelve seconds in the small box with the nose to the runway.', 'Burun pistte, küçük kutuda on iki saniye.'), sticks: ANIM.nudge, goal: { type: 'hold', seconds: 12, zone: box(hx, 3, hz, 1.8, 1.4), heading: { deg: 0, tol: 20 } }, markers: [{ kind: 'box', at: [hx, 3, hz], size: [3.6, 2.8, 3.6] }] },
     ],
-    two: [{ m: 'box_error', max: 1.7 }, { m: 'resets', max: 3 }], three: [{ m: 'box_error', max: 1 }, { m: 'smooth', min: 50 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'box_error', max: 1.7 }, { m: 'resets', max: 3 }], three: [{ m: 'box_error', max: 1 }, { m: 'smooth', min: 42 }, { m: 'resets', max: 0 }],
   },
 ];
 
@@ -115,7 +115,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'west', title: L('Face west', 'Batıya bak'), text: L('And on to the cone circle.', 'Şimdi koni çemberine doğru.'), sticks: ANIM.yaw, goal: { type: 'hold', seconds: 4, zone: box(hx, 2.5, hz, 4, 1.8), heading: { deg: 270, tol: 18 } }, markers: [{ kind: 'arrow', at: [hx - 6, 0.1, hz], heading: 270 }, { kind: 'box', at: [hx, 2.5, hz], size: [8, 3.6, 8], color: 'info' }] },
       { id: 'spin', title: L('Steady turn', 'Sabit dönüş'), text: L('Keep turning slowly at an even speed and stay in the box.', 'Sabit hızla yavaşça dönmeye devam et ve kutuda kal.'), sticks: ANIM.yaw, goal: { type: 'hold', seconds: 9, zone: box(hx, 2.5, hz, 5, 2), yaw_rate: [20, 80] }, markers: [{ kind: 'box', at: [hx, 2.5, hz], size: [10, 4, 10] }] },
     ],
-    two: [{ m: 'box_error', max: 2.4 }, { m: 'resets', max: 2 }], three: [{ m: 'box_error', max: 1.5 }, { m: 'smooth', min: 50 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'box_error', max: 2.4 }, { m: 'resets', max: 2 }], three: [{ m: 'box_error', max: 1.5 }, { m: 'smooth', min: 45 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'side-in', category: 'orientation', minutes: 4, level: 2, mode: 1, camera: 'los', gameplay: easy, after: ['turn-in-place'],
@@ -129,7 +129,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'left', title: L('Nose to the left', 'Burun solda'), text: L('Now half a turn, nose to the left. Hold it.', 'Şimdi yarım tur, burun sola. Tut.'), sticks: ANIM.yaw, goal: { type: 'hold', seconds: 7, zone: los(3.5), heading: { deg: 270, tol: 25 } }, markers: [{ kind: 'box', at: [hx, 2.6, hz], size: [7, 3.2, 7] }, { kind: 'arrow', at: [hx - 5, 0.1, hz], heading: 270 }] },
       { id: 'land', title: L('Land by eye', 'Gözle in'), text: L('Turn the tail towards you and land on the painted square.', 'Kuyruğu kendine çevir ve boyalı kareye in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2.4, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [4.8, 0, 4.8] }] },
     ],
-    two: [{ m: 'box_error', max: 2 }, { m: 'resets', max: 2 }], three: [{ m: 'box_error', max: 1.3 }, { m: 'touch', max: 1.1 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'box_error', max: 2 }, { m: 'resets', max: 3 }], three: [{ m: 'box_error', max: 1.3 }, { m: 'touch', max: 1.3 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'nose-in', category: 'orientation', minutes: 5, level: 2, mode: 1, camera: 'los', gameplay: easy, after: ['side-in'],
@@ -142,7 +142,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'pads', title: L('Pad to pad, nose-in', 'Burun sana dönük, pistten piste'), text: L('Visit the west pad and the east pad while the drone keeps looking at you.', 'Drone sana bakmaya devam ederken batı ve doğu pistlerine git.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 1, heading: { deg: 180, tol: 40 }, zones: [PADS.west, PADS.east, HOVER].map((p): Zone => ({ shape: 'cylinder', at: p, r: 3, h: [0.6, 6] })) } },
       { id: 'land', title: L('Land nose-in', 'Burun sana dönük in'), text: L('Stay nose-in and land in the middle.', 'Drone sana bakarken ortaya in.'), sticks: ANIM.land, goal: { type: 'land', at: HOVER, r: 2.6, max_touch: 1.6 }, markers: [{ kind: 'pad', at: HOVER, size: [5.2, 0, 5.2] }] },
     ],
-    two: [{ m: 'time', max: 75 }, { m: 'resets', max: 2 }], three: [{ m: 'time', max: 55 }, { m: 'touch', max: 1.1 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 95 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 65 }, { m: 'touch', max: 1.3 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'square', category: 'orientation', minutes: 4, level: 2, mode: 0, gameplay: easy, after: ['hover-acro'],
@@ -154,7 +154,7 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'cw', title: L('Clockwise', 'Saat yönünde'), text: L('West, north, east, south. Stop for a moment above each pad.', 'Batı, kuzey, doğu, güney. Her pistin üstünde kısa süre dur.'), sticks: ANIM.strafe, goal: { type: 'visit', dwell: 0.6, heading: { deg: 0, tol: 25 }, zones: [PADS.west, PADS.north, PADS.east, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [1, 5.5] })) } },
       { id: 'ccw', title: L('And back', 'Şimdi tersi'), text: L('The other way round, without stopping this time. Same height.', 'Şimdi ters yönde ve durmadan. İrtifa aynı kalsın.'), sticks: ANIM.strafe, goal: { type: 'visit', heading: { deg: 0, tol: 25 }, alt: [1.5, 4.8], zones: [PADS.east, PADS.north, PADS.west, PADS.south].map((p): Zone => ({ shape: 'cylinder', at: p, r: 2.6, h: [1, 5.5] })) } },
     ],
-    two: [{ m: 'time', max: 60 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 38 }, { m: 'smooth', min: 50 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'time', max: 80 }, { m: 'resets', max: 3 }], three: [{ m: 'time', max: 50 }, { m: 'smooth', min: 42 }, { m: 'resets', max: 0 }],
   },
   {
     id: 'slow-circle', category: 'orientation', minutes: 5, level: 2, mode: 0, gameplay: easy, after: ['square'],
@@ -166,6 +166,6 @@ export const ORIENTATION: LessonDef[] = [
       { id: 'right', title: L('Clockwise', 'Saat yönünde'), text: L('One lap to the right along the cones, not faster than you could jog.', 'Koniler boyunca sağa bir tur, hafif koşu temposunu geçme.'), sticks: ANIM.turn, goal: { type: 'path', path: { kind: 'circle', at: [CIRCLE.at[0], 2.5, CIRCLE.at[2]], r: CIRCLE.r, from: 180, turns: 1 }, radius: 3, speed: [1, 7] }, markers: [{ kind: 'path', path: { kind: 'circle', at: [CIRCLE.at[0], 2.5, CIRCLE.at[2]], r: CIRCLE.r, from: 180, turns: 1 } }] },
       { id: 'left', title: L('Counter clockwise', 'Saat yönünün tersine'), text: L('And one lap to the left. Most pilots have a weak side, find yours.', 'Şimdi sola bir tur. Çoğu pilotun zayıf bir tarafı vardır, seninkini bul.'), start: { at: [CIRCLE.at[0], 2.5, CIRCLE.at[2] + CIRCLE.r], heading: 90, air: true }, sticks: ANIM.turn, goal: { type: 'path', path: { kind: 'circle', at: [CIRCLE.at[0], 2.5, CIRCLE.at[2]], r: CIRCLE.r, from: 180, turns: -1 }, radius: 3, speed: [1, 7] }, markers: [{ kind: 'path', path: { kind: 'circle', at: [CIRCLE.at[0], 2.5, CIRCLE.at[2]], r: CIRCLE.r, from: 180, turns: -1 } }] },
     ],
-    two: [{ m: 'path_error', max: 1.8 }, { m: 'accuracy', min: 70 }], three: [{ m: 'path_error', max: 1.1 }, { m: 'accuracy', min: 90 }, { m: 'resets', max: 0 }],
+    two: [{ m: 'path_error', max: 2.1 }, { m: 'accuracy', min: 65 }], three: [{ m: 'path_error', max: 1.1 }, { m: 'accuracy', min: 90 }, { m: 'resets', max: 0 }],
   },
 ];

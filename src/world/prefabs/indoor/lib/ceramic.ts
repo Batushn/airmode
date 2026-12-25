@@ -6,9 +6,10 @@ import type { Build, Surf } from '../../urban/lib/build';
 import { tiltGlsl } from './cloth';
 import { SMUDGE_PARS, SMUDGE_VERT, SMUDGE_VERT_PARS, smudgeTexture } from '../../urban/lib/palette';
 
-export type TileKind = 'square' | 'metro' | 'mosaic';
-/** Width, height and shift of every second row, metres. */
-const SIZE: Record<TileKind, [number, number, number]> = { square: [0.15, 0.15, 0], metro: [0.2, 0.1, 0.1], mosaic: [0.05, 0.05, 0] };
+/** `block` is painted concrete masonry: same grid, no glaze, paint in the joints. */
+export type TileKind = 'square' | 'metro' | 'mosaic' | 'slab' | 'block';
+/** Width, height and shift of every second row, half width of the joint, radius of the edge, roughness; metres. */
+const SIZE: Record<TileKind, [number, number, number, number, number, number]> = { square: [0.15, 0.15, 0, 0.0014, 0.0022, 0.14], metro: [0.2, 0.1, 0.1, 0.0014, 0.0022, 0.14], mosaic: [0.05, 0.05, 0, 0.0012, 0.0018, 0.14], slab: [0.6, 0.3, 0.3, 0.0016, 0.0014, 0.3], block: [0.4, 0.2, 0.2, 0.004, 0.006, 0.62] };
 const cache = new WeakMap<PrefabContext, Map<TileKind, THREE.MeshStandardMaterial>>();
 
 function material(ctx: PrefabContext, kind: TileKind): THREE.MeshStandardMaterial {
@@ -16,8 +17,8 @@ function material(ctx: PrefabContext, kind: TileKind): THREE.MeshStandardMateria
   if (!set) cache.set(ctx, (set = new Map()));
   let m = set.get(kind);
   if (m) return m;
-  const [w, h, shift] = SIZE[kind], joint = kind === 'mosaic' ? 0.0012 : 0.0014;
-  m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.14, vertexColors: true }); m.name = `tiles-${kind}`; m.defines = { ...m.defines, USE_UV: '' };
+  const [w, h, shift, joint, edge, rough] = SIZE[kind], block = kind === 'block';
+  m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: rough, vertexColors: true }); m.name = `tiles-${kind}`; m.defines = { ...m.defines, USE_UV: '' };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uSmudge = { value: smudgeTexture() };
     sh.vertexShader = SMUDGE_VERT_PARS + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + SMUDGE_VERT);
@@ -32,12 +33,12 @@ function material(ctx: PrefabContext, kind: TileKind): THREE.MeshStandardMateria
       vec3 tR = fract(sin(vec3(dot(tId, vec2(127.1, 311.7)), dot(tId, vec2(269.5, 183.3)), dot(tId, vec2(419.2, 371.9)))) * 43758.5453);
       vec3 smA = smudge(0.7), smB = smudge(3.1);
       diffuseColor.rgb *= 0.95 + 0.05 * tR.z + 0.03 * (smA.g - 0.5);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.48, 0.44) * (0.85 + 0.3 * smA.g), tJoint);`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, ${block ? 'diffuseColor.rgb * 0.72' : 'vec3(0.50, 0.48, 0.44) * (0.85 + 0.3 * smA.g)'}, tJoint);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + 0.16 * (smA.g - 0.45) + 0.05 * (smB.r - 0.5), 0.05, 1.0), 0.92, tJoint);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
       {
         // pillowed edge of the glaze, the tilt of the tile and slow waves in it
-        vec2 k = exp(-tD / 0.0022) * sign(tE - 0.5 * TILE), s = -k * 0.34 + (tR.xy - 0.5) * 0.017 + (vec2(smA.g, smudge(0.83).g) - 0.5) * 0.02;
+        vec2 k = exp(-tD / ${edge.toFixed(4)}) * sign(tE - 0.5 * TILE), s = -k * ${block ? '0.7' : '0.34'} + (tR.xy - 0.5) * 0.017 + ${block ? '(vec2(smudge(9.0).r, smudge(7.7).r) - 0.5) * 0.35' : '(vec2(smA.g, smudge(0.83).g) - 0.5) * 0.02'};
         s *= tNear * (1.0 - tJoint);
         ${tiltGlsl('vUv', '-s')}
       }`);

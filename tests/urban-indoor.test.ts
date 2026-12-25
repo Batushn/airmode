@@ -1,5 +1,6 @@
 // Every urban and indoor prefab builds with its defaults and with the extremes of every parameter: finite numbers, sane sizes, seeds that
 // repeat. The canvas artwork is drawn into a stub, only the geometry is looked at.
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrefabContext, PrefabDef, PrefabParams, PrefabResult } from '../src/core/types';
@@ -10,7 +11,8 @@ const surface = (): unknown => new Proxy({ measureText: (s: string) => ({ width:
 });
 vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, style: {}, getContext: surface }) });
 
-const { getPrefab, allPrefabs } = await import('../src/world/prefabs/registry');
+const { getPrefab, allPrefabs, resolveParams } = await import('../src/world/prefabs/registry');
+const manifest = JSON.parse(readFileSync('public/assets/manifest.json', 'utf8')) as Record<'textures' | 'models', Record<string, { bytes: number }>>;
 await import('../src/world/prefabs/urban/index');
 await import('../src/world/prefabs/indoor/index');
 
@@ -56,7 +58,10 @@ describe('urban and indoor prefabs', () => {
     const ctx = fakeContext(), base = defaults(def);
     def.build(ctx, base);
     const t = performance.now(), r = def.build(ctx, base), ms = performance.now() - t, s = check(def.id, r);
-    rows.push(`${def.category.padEnd(9)} ${def.id.padEnd(18)} near ${String(Math.round(s.near)).padStart(6)}  far ${String(Math.round(s.far)).padStart(6)}  materials ${String(s.mats).padStart(2)}  colliders ${String(r.colliders.length).padStart(3)}  lights ${String(r.lights?.length ?? 0).padStart(2)}  openings ${String(r.openings?.length ?? 0).padStart(2)}  ${s.size.toArray().map((v) => v.toFixed(1)).join(' x ').padEnd(20)} ${ms.toFixed(0)} ms`);
+    const need = def.needs?.(resolveParams(def, base)), files = new Map([...(need?.textures ?? []).map((k) => [k, manifest.textures[k]] as const), ...(need?.models ?? []).map((k) => [k.split('/')[0]!, manifest.models[k]] as const)]);
+    for (const [k, f] of files) expect(f, `${def.id} asks for ${k}, which the asset manifest does not have`).toBeDefined();
+    const mb = [...files.values()].reduce((n, f) => n + f!.bytes, 0) / 1e6;
+    rows.push(`${def.category.padEnd(9)} ${def.id.padEnd(18)} near ${String(Math.round(s.near)).padStart(6)}  far ${String(Math.round(s.far)).padStart(6)}  materials ${String(s.mats).padStart(2)}  colliders ${String(r.colliders.length).padStart(3)}  lights ${String(r.lights?.length ?? 0).padStart(2)}  openings ${String(r.openings?.length ?? 0).padStart(2)}  ${s.size.toArray().map((v) => v.toFixed(1)).join(' x ').padEnd(20)} ${ms.toFixed(0)} ms  ${mb.toFixed(1)} MB`);
     const again = def.build(ctx, base);
     expect(again.parts.map((p) => tris(p.geometry)), `${def.id} repeats`).toEqual(r.parts.map((p) => tris(p.geometry)));
     for (const spec of def.params ?? []) {

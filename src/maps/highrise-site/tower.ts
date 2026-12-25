@@ -6,7 +6,7 @@ import { BAY, EDGE, FACADE, GX, GZ, HALF_X, HALF_Z, has, HATCH, HATCH_FLOORS, is
 /** Fresh concrete: the scanned formwork panels, clouded, without their yellow age. */
 export const rc = (k: Kit, s = 1): Kit => k.tex('concrete_wall_008', { variation: 0.6, overlay: { texture: 'concrete_slab_wall', amount: 0.36, scale: 5.3 } }, [0.86 * s, 0.93 * s, s]);
 /** Trowelled slab under a film of dust. */
-export const deck = (k: Kit, s = 1): Kit => k.tex('garage_floor', { variation: 0.6, overlay: { texture: 'concrete_slab_wall', amount: 0.42, scale: 6.1 } }, [0.84 * s, 0.92 * s, s]);
+export const deck = (k: Kit, s = 1): Kit => k.tex('garage_floor', { variation: 0.6, overlay: { texture: 'concrete_wall_008', amount: 0.4, scale: 7.3 } }, [0.84 * s, 0.92 * s, s]);
 export const YELLOW = '#d9a520', TIMBER = '#c98f22', ORANGE = '#d4571e';
 
 /** Wall between two plan points with rectangular openings `[x0, y0, x1, y1]`, x measured from the middle. */

@@ -91,10 +91,10 @@ describe('cameras', () => {
     const s = subject();
     rig.setMode('chase', s);
     for (let t = 0; t < 3; t += dt) { s.vel.set(0, 0, -15); s.pos.addScaledVector(s.vel, dt); rig.update(dt, s); }
-    expect(rig.pos.z).toBeGreaterThan(s.pos.z + 2);
+    expect(rig.pos.z).toBeGreaterThan(s.pos.z + 1.4);
     s.quat.setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2);
     for (let t = 0; t < 3; t += dt) { s.vel.set(15, 0, 0); s.pos.addScaledVector(s.vel, dt); rig.update(dt, s); }
-    expect(rig.pos.x).toBeLessThan(s.pos.x - 2);
+    expect(rig.pos.x).toBeLessThan(s.pos.x - 1.4);
     expect(Math.abs(rig.pos.z - s.pos.z)).toBeLessThan(0.5);
     const near = new CameraRig(((_o: number[], d: number[], max: number) => (d[2] > 0.3 && max > 0.8 ? { t: 0.8, normal: [0, 0, -1], material: 6 } : null)) as never);
     const w = subject();

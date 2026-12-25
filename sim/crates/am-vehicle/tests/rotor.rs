@@ -124,5 +124,57 @@ fn shroud_adds_static_thrust() {
     };
     let gain = duct(1.0) / duct(0.0);
     println!("full duct: thrust at equal power x {gain:.2}");
-    assert!(gain > 1.1 && gain < 1.45);
+    assert!(gain > 1.05 && gain < 1.2);
+}
+
+#[test]
+fn air_never_gives_energy_away() {
+    // Shaft power minus the work the rotor does on the craft is what the air receives. It must be positive in climb, descent, windmilling, edgewise
+    // flight and with reversed rotation: anything else is a perpetual motion machine.
+    let t = Tunnel::new(prop());
+    let (mut n, mut least) = (0, f32::MAX);
+    for reversed in [false, true] {
+        for rpm in [1500.0f32, 4000.0, 8000.0, 14000.0, 30000.0] {
+            for vc in (-40..=60).step_by(4) {
+                for vt in [0.0f32, 3.0, 8.0, 15.0, 30.0, 55.0] {
+                    let mut r = Rotor::default();
+                    let f = Flow { omega: rpm * PI / 30.0, vc: vc as f32, vt, boost: 1.0, health: 1.0, reversed, ..Default::default() };
+                    let (mut shaft, mut work) = (0.0, 0.0);
+                    for k in 0..400 {
+                        let l = r.update(&t.blade, &t.table, &t.air, &f, 0.0005);
+                        if k >= 300 {
+                            shaft += l.torque * f.omega / 100.0;
+                            work += (l.thrust * f.vc + l.f1 * f.vt) / 100.0;
+                        }
+                    }
+                    assert!(shaft > work, "reversed {reversed}, {rpm} rpm, climb {vc}, edgewise {vt}: {shaft} W in, {work} W out");
+                    least = least.min((shaft - work) / (shaft.abs() + work.abs()));
+                    n += 1;
+                }
+            }
+        }
+    }
+    println!("{n} states, the air receives at least {:.1} % of the power that is exchanged", least * 100.0);
+}
+
+#[test]
+fn free_rotor_windmills_the_right_way() {
+    // spun by the air alone: forwards when it comes from above, backwards when it comes from below
+    let t = Tunnel::new(prop());
+    let free = |climb: f32, start: f32| {
+        let (mut w, mut r, mut l) = (start, Rotor::default(), Loads::default());
+        for _ in 0..40000 {
+            let sign = w.signum();
+            l = r.update(&t.blade, &t.table, &t.air, &Flow { omega: w.abs(), vc: climb * sign, boost: 1.0, health: 1.0, reversed: w < 0.0, ..Default::default() }, 0.0005);
+            w -= 0.0005 * l.torque * sign / 6e-6;
+        }
+        (w * 30.0 / PI, l.thrust * w.signum())
+    };
+    for (climb, start) in [(20.0, -300.0), (-20.0, 300.0), (-10.0, 800.0)] {
+        let (rpm, force) = free(climb, start);
+        let j = climb / (rpm / 60.0 * t.blade.radius * 2.0);
+        println!("air at {climb} m/s: {rpm:.0} rpm, J {j:.2}, force {force:.2} N");
+        // drag on the craft, and a tip speed that fits the pitch of the blade
+        assert!(rpm * climb > 0.0 && force * climb < 0.0 && j > 0.75 && j < 1.1);
+    }
 }

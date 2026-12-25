@@ -5,7 +5,7 @@ import type { GraphicsSettings, TerrainDef, TerrainLayer } from '../../core/type
 import type { TerrainUniforms } from '../terrain/shader';
 import { useRenderer } from './bake';
 import { COLS, COVERS, COVER_ROWS, FLOOR, KIND_COUNT, MIX_SLOTS, ROWS, SUN_BACK, clampDensity, coverAtlas, coverRow, guessCover, kindTable, mixTexture } from './cover';
-import { LEAF_LIGHT, SMOOTH_TAP, extend, swap } from './foliage';
+import { LEAF_LIGHT, SMOOTH_TAP, extend, swap, GRAIN } from './foliage';
 import { Rng } from './rand';
 
 /** What the grass needs from the terrain; Terrain fits. */
@@ -64,7 +64,7 @@ attribute vec4 aTuft; attribute vec4 aCard; attribute vec2 aCell;
 uniform vec4 terGeo; uniform vec4 terWide; uniform vec4 terLod;
 uniform highp sampler2D terH; uniform highp sampler2D terHO; uniform sampler2D terF; uniform highp sampler2DArray terS; uniform highp sampler2DArray terSO;
 uniform vec3 terTint[6]; uniform vec4 terAvg[6]; uniform vec4 terLay[6];
-uniform vec4 grLayer[6]; // density, first row of the mix table, height factor, row distance
+uniform vec4 grLayer[6]; // density, first row of the mix table, height factor, row distance or -patchiness
 uniform vec4 grKindA[${KIND_COUNT}]; uniform vec4 grKindB[${KIND_COUNT}];
 uniform vec4 grRing; // from, to, cell, -
 uniform vec4 grLook; // height of the map, dryness, width factor, height factor
@@ -132,6 +132,8 @@ do {
   }
   if (layer < 0) break;
   vec4 lay = grLayer[layer];
+  // tufts that stand alone keep their shape, only a closed meadow may be made of wide pictures
+  float broad = mix(grLook.z, min(grLook.z, 1.12), clamp(-lay.w * 2.0, 0.0, 1.0));
   float row = lay.y, tall = lay.z;
   if (lay.w > 0.0) xz.x = (floor(xz.x / lay.w) + 0.5 + (r2 - 0.5) * 0.14) * lay.w;
   if (textureLod(grGap, uv, 0.0).r > 0.5) break;
@@ -141,6 +143,7 @@ do {
   vec2 slope = f.xy * (1.0 - 2.0 * mod(floor(uv), 2.0)) * (1.0 - wide);
   if (r2 < smoothstep(0.62, 1.05, length(slope))) break;
   vec4 n1 = textureLod(amNoise, xz / 61.0, 0.0), n2 = textureLod(amNoise, xz / 9.7, 0.0), n3 = textureLod(amNoise, xz.yx / 430.0, 0.0);
+  if (lay.w < 0.0 && fract(r1 * 53.7 + r2 * 29.3) > mix(1.0, smoothstep(0.4, 0.64, n2.r * 0.55 + n1.g * 0.45), -lay.w)) break;
   float level = terLod.w;
   if (level > -1e5) {
     // the shore belongs to the reeds, deeper water to nobody
@@ -163,14 +166,14 @@ do {
   float show = (grRing.x > 0.0 ? smoothstep(grRing.x * 0.76, grRing.x, dist) : 1.0) * (1.0 - smoothstep(grRing.y - band, grRing.y, dist));
   #ifndef GRASS_BLADES
     // pictures dissolve in front of the lens, where single blades take over
-    if (grRing.x == 0.0) show *= aCard.w < -0.5 ? 1.0 : smoothstep(0.14, 0.42, dist);
+    if (grRing.x == 0.0) show *= smoothstep(0.3, 0.95, dist);
   #endif
   if (show < 0.03) break;
 
   float grow = mix(1.0, grLook.x / 0.27, B.x) * mix(1.0, tall, B.x);
   float size = mix(0.72, 1.28, fract(r2 * 7.9)) * mix(1.0, 0.62 + 0.76 * n2.r, B.x);
   float H = A.y * grow * size * grLook.w * show;
-  float W = A.x * mix(1.0, sqrt(grow), 0.8) * mix(1.0, size, 0.5) * grLook.z * min(1.0, show * 1.6);
+  float W = A.x * mix(1.0, sqrt(grow), 0.8) * mix(1.0, size, 0.5) * broad * min(1.0, show * 1.6);
   float v = aCard.y, u = aCard.x;
   float az = (r2 * 1.7 + r1) * 6.2832 + aCard.z * 6.2832;
   float tilt = (aCard.w - 0.35) * 0.62, off = (aCard.w - 0.5) * 0.24;
@@ -189,7 +192,7 @@ do {
     if (flank) kindF += 1.0;
   } else if (B.w > 0.0) {
     float ci = aCard.z < 0.01 ? 0.0 : aCard.z < 0.3 ? 1.0 : aCard.z < 0.7 ? 2.0 : 3.0;
-    az = (r2 * 1.7 + r1) * 6.2832 + ci * ${((Math.PI * 2) / 3).toFixed(4)}; tilt = B.w * (0.75 + 0.5 * aCard.w); off = 0.03;
+    az = (r2 * 1.7 + r1) * 6.2832 + ci * ${((Math.PI * 2) / 3).toFixed(4)}; tilt = B.w * (0.75 + 0.5 * aCard.w) * (grRing.w > 0.5 ? 0.3 : 1.0); off = 0.03; // one picture alone stands up
   } else if (A.z < 0.01) { tilt *= 0.25; off *= 1.7; }
   vec3 side = vec3(cos(az), 0.0, sin(az)), face = vec3(-side.z, 0.0, side.x);
   // cards never show their edge to the lens in the distance
@@ -207,7 +210,7 @@ do {
     vec3 p = side * (u * W) + face * (off * W + sin(tilt) * H * v);
     p.y -= H * v * (1.0 - cos(tilt));
     if (lies) {
-      float span = A.x * mix(1.0, sqrt(grow), 0.8) * grLook.z * show * 1.9;
+      float span = A.x * mix(1.0, sqrt(grow), 0.8) * broad * show * 1.9;
       p = (side * u + face * (v - 0.5)) * span;
     }
   #endif
@@ -499,7 +502,7 @@ export class Grass {
     if (density < 0.02) return;
     const atlas = coverAtlas(ATLAS_CELL[g.quality]);
     // fewer, larger tufts when the density goes down keeps the ground covered
-    const loose = Math.min(1.5, Math.max(1, 1 / Math.sqrt(Math.max(0.3, density))));
+    const loose = Math.min(1.5, Math.max(1, 1 / Math.sqrt(Math.max(0.3, density / this.maxCover))));
     RINGS[g.quality].forEach((ring) => {
       if (ring.blades && def.height > 0.7) return;
       // tall plants need more joints to bend in a curve
@@ -526,7 +529,7 @@ export class Grass {
       s.vertexShader = swap(s.vertexShader, '#include <project_vertex>', VERTEX);
       let f = s.fragmentShader;
       f = swap(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LEAF_LIGHT}`);
-      f = swap(f, '#include <common>', '#include <common>\nvarying vec4 vGrass; varying vec3 vGrassTint; varying vec3 vGrassSoil; varying float vGrassBack; uniform sampler2D grData; uniform vec2 grAtlas;\n' + SMOOTH_TAP);
+      f = swap(f, '#include <common>', '#include <common>\nvarying vec4 vGrass; varying vec3 vGrassTint; varying vec3 vGrassSoil; varying float vGrassBack; uniform sampler2D grData; uniform vec2 grAtlas;\n' + SMOOTH_TAP + GRAIN);
       f = swap(f, '#include <map_fragment>', /* glsl */ `
         #ifdef GRASS_BLADES
           float grAo = smoothstep(-0.05, 0.6, vGrass.x);
@@ -535,10 +538,17 @@ export class Grass {
           vec4 grT = vec4(1.0);
         #else
         vec2 grUv = vMapUv + (gl_FrontFacing ? vec2(0.0) : vec2(vGrassBack, 0.0));
-        vec4 grT = smoothTap(map, grUv, grAtlas, -0.4);
+        vec4 grT = smoothTap(map, grUv, grAtlas, LEAF_BIAS + 0.15);
         {
           vec2 x = dFdx(vMapUv) * grAtlas, y = dFdy(vMapUv) * grAtlas;
-          grT.a *= 1.0 + clamp(0.5 * log2(max(dot(x, x), dot(y, y))), 0.0, 5.0) * 0.38;
+          float grLod = clamp(0.5 * log2(max(dot(x, x), dot(y, y))), 0.0, 5.0);
+          #ifdef ALPHA_TO_COVERAGE
+            grT.a *= 1.0 + grLod * 0.38;
+          #else
+            // the grain decides, the fixed threshold behind it lets everything through
+            float grFine = smoothstep(0.0, 1.2, grLod);
+            grT.a = mix(grT.a, step(mix(0.36, grainCut(vMapUv * grAtlas, 0.3), grFine), min(grT.a * mix(1.0, 1.35, grFine), 1.0)), grFine);
+          #endif
         }
         float grAo = mix(smoothstep(-0.06, 0.62, vGrass.x), 1.0, vGrass.w);
         // straw keeps its hue, only its brightness follows the ground

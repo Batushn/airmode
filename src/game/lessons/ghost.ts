@@ -5,9 +5,10 @@ import { I, S } from '../../sim/gen';
 import { stepProgram } from './demo';
 import { LessonRunner, type LessonHost } from './engine';
 import { MiniQuad } from './model';
-import { AutoPilot, type AutoPilotOptions } from './pilot';
+import type { Flight } from './flight';
+import { AutoPilot, type AutoPilotOptions, type PilotOut } from './pilot';
 import type { GroundFn } from './track';
-import type { GateSpec, LessonDef } from './types';
+import type { DemoOp, GateSpec, LessonDef } from './types';
 
 /** x y z qx qy qz qw roll pitch yaw throttle, one row every 1/GHOST_HZ seconds */
 export const GHOST_STRIDE = 11, GHOST_HZ = 40;
@@ -31,6 +32,8 @@ export interface DemoOptions {
   max?: number;
   record?: boolean;
   dt?: number;
+  /** Eyes and hands of a person between the flight and the program: what is seen, and what the fingers make of it. */
+  human?: { see(f: Flight, dt: number): Flight; move(want: PilotOut, f: Flight, dt: number, op?: DemoOp): PilotOut };
   /** Called after every step, for diagnostics. */
   watch?(runner: LessonRunner, pilot: AutoPilot): void;
 }
@@ -66,7 +69,7 @@ export function flyLesson(def: LessonDef, o: DemoOptions = {}): DemoFlight {
       const hands = ['arm', 'sticks', 'ack'].includes(runner.step.goal.type);
       pilot.run([...(!air && !hands && !f.armed ? [{ do: 'arm' as const }] : []), ...(!air && !hands && runner.step.demo === undefined ? [{ do: 'climb' as const, to: f.y + 2.2 }] : []), ...stepProgram(runner.step, f, o.courses, o.spots)]);
     }
-    const waiting = runner.phase === 'ready' || runner.phase === 'card', out = waiting ? pilot.out : pilot.update(f, dt);
+    const waiting = runner.phase === 'ready' || runner.phase === 'card', out = waiting ? pilot.out : o.human ? o.human.move(pilot.update(o.human.see(f, dt), dt), f, dt, pilot.op) : pilot.update(f, dt);
     if (pilot.done) { idle += dt; if (idle > 2.5 && runner.phase === 'fly') { idle = 0; pilot.run(stepProgram(runner.step, f, o.courses, o.spots)); } } else idle = 0;
     // Waiting in the air: arm at zero throttle, then take over
     if (waiting) { out.roll = out.pitch = out.yaw = 0; out.arm = st[S.armed] > 0.5 || t % 0.8 > 0.1; out.throttle = st[S.armed] > 0.5 ? pilot.hoverThrottle : 0; }

@@ -12,6 +12,7 @@ import type { DroneConfig } from '../src/core/types';
 import { PRESETS } from '../src/drone/index';
 import { mountUi, loadContent } from '../src/ui';
 import { contentReady } from '../src/ui/content';
+import { complete, presentable } from '../src/ui/garage/lib/fix';
 import { fakeApp, withSim } from './ui.app';
 
 const q = new URLSearchParams(location.search), root = document.getElementById('ui')!;
@@ -26,7 +27,7 @@ if (q.has('3d')) {
   const [{ Engine }, { GRAPHICS_PRESETS }, { Showroom }] = await Promise.all([import('../src/render/engine'), import('../src/core/defaults'), import('../src/drone/index')]);
   const engine = await Engine.create(canvas, { ...GRAPHICS_PRESETS[(q.get('quality') ?? 'medium') as 'medium'], auto_resolution: false, shadows: 0 }), room = new Showroom(engine);
   await room.enter();
-  (app as { showroom: AppApi['showroom'] }).showroom = (d, view = 'home', explode = 0) => { room.setView(view, explode); if (d) void room.setDrone(d); };
+  (app as { showroom: AppApi['showroom'] }).showroom = (d, view = 'home', explode = 0) => { room.setView(view, explode); if (d) void room.setDrone(presentable(d)); };
   let last = performance.now();
   const frame = (now: number) => { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); if (dt < 1 / 40) return; last = now; room.update(dt); engine.render(dt); };
   requestAnimationFrame(frame);
@@ -36,11 +37,13 @@ const own = (id: string, name: string, from: string, change: (d: DroneConfig) =>
 const mine = [
   own('own-a', 'Bando 5', 'vanta-5-freestyle', (d) => { d.appearance = { ...d.appearance, prop_color: '#ff4f9a', frame_color: '#29c4ff' }; d.tune = { ...d.tune, 'fc.d_roll': 38, 'fc.d_pitch': 44 }; d.profiles = [{ name: 'Before the crash', tune: { ...d.tune, 'fc.p_roll': 52, 'fc.f_roll': 90 } }]; }),
   own('own-b', 'Wrong pack', 'vanta-5-freestyle', (d) => { const small = PRESETS.find((p) => p.id.startsWith('whoop')) ?? PRESETS[0]!; d.parts = { ...d.parts, battery: small.parts.battery }; }),
+  // Saved by an older version with a motor that is not sold any more.
+  own('own-c', 'From last year', 'vanta-5-freestyle', (d) => { d.parts = { ...d.parts, motor: 'retired-2207' }; }),
 ];
 mountUi(root);
 void loadContent({
   maps: async () => [],
-  async drones() { const { droneStats, toSimParams } = await import('../src/drone/index'); const s = await sim; return { presets: PRESETS, stats: (d) => droneStats(d, s.performance(toSimParams(d))) }; },
+  async drones() { const { droneStats, toSimParams } = await import('../src/drone/index'); const s = await sim; return { presets: PRESETS, stats: (d) => (complete(d) ? droneStats(d, s.performance(toSimParams(d))) : null) }; },
   lessons: async () => ({ lessons: [], chapters: [] }),
 });
 await new Promise<void>((done) => { const stop = contentReady.subscribe((v) => { if (v) { done(); queueMicrotask(() => stop()); } }); });
@@ -50,7 +53,7 @@ const [state, builder, tune, parts] = await Promise.all([import('../src/ui/garag
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Until the thrust stand and the test flights have answered. */
 async function busy(max = 15000): Promise<void> { const t0 = performance.now(); await wait(350); while (performance.now() - t0 < max && document.querySelector('.busy, .g-dots, .g-wait')) await wait(80); await wait(250); }
-const text = (s: string) => { const e = [...document.querySelectorAll<HTMLElement>('.am button, .am summary, .am [role="tab"]')].find((x) => x.textContent?.trim() === s || x.getAttribute('aria-label') === s || x.title === s) ?? [...document.querySelectorAll<HTMLElement>('.am button, .am summary, .am li')].find((x) => x.textContent?.includes(s)); if (!e) throw new Error(`nothing says "${s}"`); e.click(); };
+const text = (s: string) => { const e = [...document.querySelectorAll<HTMLElement>('.am button, .am summary, .am [role="tab"]')].find((x) => x.textContent?.trim() === s || x.getAttribute('aria-label') === s || x.title === s) ?? ['.am button, .am summary', '.am li'].map((q) => [...document.querySelectorAll<HTMLElement>(q)].find((x) => x.textContent?.includes(s))).find(Boolean); if (!e) throw new Error(`nothing says "${s}"`); e.click(); };
 const type = (sel: string, v: string) => { const e = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(sel); if (!e) throw new Error(`no ${sel}`); e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true })); };
 Object.assign(window, { garage: {
   go: (s: Screen, arg?: string) => go(s, arg), lang: setLang, state, busy, text, type, fake, app, settings,
@@ -58,9 +61,10 @@ Object.assign(window, { garage: {
   fit: (kind: string, id: string) => state.edit((d) => parts.swap(d, kind as never, id)), tune: tune.showTune,
 } });
 if (q.has('panel')) {
-  const { TunePanel } = tune, box = document.createElement('div');
+  // Through the front door like the pause menu, which also brings the style sheet.
+  const { TunePanel } = await import('../src/ui/garage/index'), box = document.createElement('div');
   box.className = 'over pause pause-wide'; box.innerHTML = '<header class="screen-head"><h2 class="t-title">Tune the drone</h2></header><div class="pause-tune"></div>';
-  document.querySelector('.am')!.append(box); render(<TunePanel />, box.querySelector('.pause-tune')!);
+  root.querySelector('.am')!.append(box); box.style.zIndex = '1'; render(<TunePanel />, box.querySelector('.pause-tune')!);
 } else go((q.get('screen') ?? 'garage') as Screen, q.get('arg') ?? undefined);
 await document.fonts.ready;
 await busy(9000);

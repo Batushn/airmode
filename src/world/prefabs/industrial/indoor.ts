@@ -2,20 +2,21 @@
 import type { Cell } from './surfaces';
 import { rect, type Kit } from './kit';
 import { bool, color, num, prefab, seed, select, wear } from './define';
-import { batten, conc, concSlab, COOL, flood, highbay, sign, SODIUM, streaks, TEX, WARM } from './parts';
+import { batten, conc, concSlab, COOL, flood, highbay, pine, sign, SODIUM, streaks, TEX, WARM } from './parts';
 
 /** Light pallet load for racks: few triangles, many copies. */
 function rackLoad(k: Kit, w: number, h: number, d: number): void {
   const kind = k.rnd();
+  let top = 0.14;
   k.hit(null, () => {
-    k.tex('wood_planks_grey', { variation: 0.3 }, k.r(0.8, 1)); for (const x of [-1, 0, 1]) k.box(x * (w / 2 - 0.06), 0.055, 0, 0.1, 0.09, d, { skip: '-y+y' }); k.box(0, 0.12, 0, w, 0.04, d);
+    pine(k, k.r(0.7, 0.95)); for (const x of [-1, 0, 1]) k.box(x * (w / 2 - 0.06), 0.055, 0, 0.1, 0.09, d, { skip: '-y+y' }); k.box(0, 0.12, 0, w, 0.04, d);
     if (kind < 0.12) return;
     const y = 0.142;
-    if (kind < 0.7) { const css = k.pick(['#a77f52', '#b08a5e', '#9b7348', '#b9b4a8', '#8f6c44']), nx = k.i(2, 3), ny = Math.max(1, Math.round(h * k.r(0.55, 1) / 0.36)), bh = 0.34; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (j === ny - 1 && ny > 1 && k.chance(0.2)) continue; k.matte(css, k.r(0.05, 0.3)).box((i + 0.5) * w / nx - w / 2 + k.r(-0.01, 0.01), y + (j + 0.5) * bh, k.r(-0.015, 0.015), w / nx - 0.014, bh - 0.008, d - 0.05, { skip: '-y' }); } k.detail(24, () => { for (const s of [1, -1]) k.at(0, 0, 0, () => { for (let i = 0; i < nx; i++) k.matte('#e6e4dc').box((i + 0.3) * w / nx - w / 2, y + bh * 0.62, d / 2 - 0.022, 0.13, 0.09, 0.003, { skip: '-z-x+x-y+y' }); }, s > 0 ? 0 : 180); }); }
-    else if (kind < 0.86) { k.matte(k.pick(['#d8dbda', '#c9d3d8', '#dcd6c8']), 0.1).box(0, y + h * 0.4, 0, w - 0.06, h * 0.8, d - 0.06, { bevel: 0.05, skip: '-y' }); }
-    else { const css = k.pick(['#2f5f8a', '#8c2f28', '#3f4a50', '#c9b23a']); for (const x of [-0.29, 0.29]) k.steel(css, 0.1).cyl([x, y, 0], [x, y + Math.min(0.88, h), 0], 0.28, 0.28, 14, { capB: true }); }
+    if (kind < 0.7) { const css = k.pick(['#a77f52', '#b08a5e', '#9b7348', '#b9b4a8', '#8f6c44']), nx = k.i(2, 3), ny = Math.max(1, Math.round(h * k.r(0.55, 1) / 0.36)), bh = 0.34; top = y + ny * bh; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (j === ny - 1 && ny > 1 && k.chance(0.2)) continue; k.matte(css, k.r(0.05, 0.3)).box((i + 0.5) * w / nx - w / 2 + k.r(-0.01, 0.01), y + (j + 0.5) * bh, k.r(-0.015, 0.015), w / nx - 0.014, bh - 0.008, d - 0.05, { skip: '-y' }); } k.detail(24, () => { for (const s of [1, -1]) k.at(0, 0, 0, () => { for (let i = 0; i < nx; i++) k.matte('#e6e4dc').box((i + 0.3) * w / nx - w / 2, y + bh * 0.62, d / 2 - 0.022, 0.13, 0.09, 0.003, { skip: '-z-x+x-y+y' }); }, s > 0 ? 0 : 180); }); }
+    else if (kind < 0.86) { top = y + h * 0.8; k.matte(k.pick(['#d8dbda', '#c9d3d8', '#dcd6c8']), 0.1).box(0, y + h * 0.4, 0, w - 0.06, h * 0.8, d - 0.06, { bevel: 0.05, skip: '-y' }); }
+    else { const css = k.pick(['#2f5f8a', '#8c2f28', '#3f4a50', '#c9b23a']); top = y + Math.min(0.88, h); for (const x of [-0.29, 0.29]) k.steel(css, 0.1).cyl([x, y, 0], [x, y + Math.min(0.88, h), 0], 0.28, 0.28, 14, { capB: true }); }
   });
-  k.cbox(0, (h * 0.85 + 0.14) / 2, 0, w, h * 0.85 + 0.14, d, 'foam');
+  k.cbox(0, top / 2, 0, w, top, d - 0.03, 'foam');
 }
 
 const rack = prefab({
@@ -89,7 +90,7 @@ const dock = prefab({
       k.detail(80, () => { for (const s of [-1, 1]) k.at(s * (dw / 2 + 0.22), 0, 0.622, () => k.decal('hazard', 0, 0.9, 1.6, 0.2, { rot: 90 })); }); k.steel('#5b6063', 0.4).box(0, 0.0, -0.9, 2.1, 0.03, 1.9); k.detail(60, () => { for (const s of [-1, 1]) k.floor('hazard', s * 1.0, 0.016, -0.9, 1.9, 0.12, 90, 0.8); });
       k.at(0, dh + 1.05, 0.066, () => { k.steel('#25455c', 0.1).box(0, 0, 0.01, 0.62, 0.62, 0.02); k.detail(160, () => k.decal(`n${1 + (i % 6)}` as Cell, 0, 0, 0.52, 0.52, { z: 0.025, tint: '#f2f1ea' })); });
       k.at(dw / 2 + 0.72, 1.7, 0.1, () => { k.steel('#23272a', 0.1).box(0, 0, 0, 0.16, 0.34, 0.12, { bevel: 0.01 }); for (const [y, c, on] of [[0.075, '#ff2a18', !up], [-0.075, '#23ff66', up]] as const) { if (on && p.b('lights')) k.use(k.s.lamp(c, 4)); else k.matte('#2a2320'); k.hit(null, () => k.cyl([0, y, 0.06], [0, y, 0.075], 0.05, 0.05, 12, { capB: true })); } });
-      if (p.b('lights')) flood(k, 0, Math.min(H - 0.4, dh + 1.65), 0.3, 180, 62, true, 0.3, COOL, { power: 2.4, range: 14 });
+      if (p.b('lights')) flood(k, 0, Math.min(H - 0.4, dh + 1.65), 0.3, 180, 62, true, 0.3, COOL, { power: 8, range: 18 });
     });
     conc(k, 0.8); if (dr > 0.05) k.box(0, y0 - 0.1, 0.0, L, 0.2, 0.5, { align: true });
   },
@@ -104,7 +105,7 @@ const lampDef = prefab({
     if (t === 'highbay') highbay(k, 0, 0, 0, Math.max(0.2, d), on, css, pw);
     else if (t === 'tube' || t === 'row') { const n = t === 'row' ? 4 : 1; for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 1.6; k.hit(null, () => { k.metal('#8d9395', 0.1); if (d > 0.05) for (const s of [-0.5, 0.5]) k.cyl([x + s, -d, 0], [x + s, 0, 0], 0.004, 0.004, 4); }); batten(k, x, -d, 0, on, 1.5, css, pw); } }
     else if (t === 'cage') { k.hit('metal', () => { k.steel('#4a5254', 0.35).box(0, 0, 0.03, 0.18, 0.28, 0.06, { bevel: 0.015 }); }); k.hit(null, () => { if (on) k.use(k.s.lamp(css, 7 * pw)); else k.metal('#cfd3d0', 0); k.at(0, 0, 0.06, () => k.lathe([[0.075, 0], [0.075, 0.09], [0.05, 0.13], [0, 0.14]], 14), 0, 90); k.steel('#8d9395', 0.3); for (const a of [0, 45, 90, 135]) k.at(0, 0, 0.06, () => k.tube([[-0.095, 0, 0], [-0.095, 0, 0.1], [-0.05, 0, 0.16], [0.05, 0, 0.16], [0.095, 0, 0.1], [0.095, 0, 0]] as [number, number, number][], 0.005, 5), 0, 0, a); }); if (on) k.light({ type: 'point', pos: [0, 0, 0.3], color: css, intensity: 0.9 * pw, range: 9, bake: true }); }
-    else { k.hit('metal', () => { k.steel('#4a5254', 0.2); k.tube([[-0.26, 0, 0], [-0.26, 0, 0.3], [0.26, 0, 0.3], [0.26, 0, 0]], 0.016, 6); }); flood(k, 0, 0, 0.32, 180, 25, on, 0.42, css, { power: 5 * pw, range: 32 }); }
+    else { k.hit('metal', () => { k.steel('#4a5254', 0.2); k.tube([[-0.26, 0, 0], [-0.26, 0, 0.3], [0.26, 0, 0.3], [0.26, 0, 0]], 0.016, 6); }); flood(k, 0, 0, 0.32, 180, 25, on, 0.42, css, { power: 20 * pw, range: 40 }); }
   },
 });
 

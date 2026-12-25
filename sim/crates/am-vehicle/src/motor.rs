@@ -7,16 +7,17 @@
 //! back EMF of a spinning motor does. Both disappear at full duty.
 use am_core::*;
 
-/// Electrical time constant L/R of a 33 g motor. Published tables of motors between 9 g and 113 g ask for 60 to 120 us.
-const TAU_ELECTRIC: f64 = 0.9e-4;
+/// Electrical time constant L/R of motors up to 33 g. Larger stators have more iron per copper resistance, it grows with `(mass / 33 g)^TAU_MASS`.
+const TAU_ELECTRIC: f64 = 0.63e-4;
+const TAU_MASS: f64 = 0.54;
 /// Dead time of the half bridge, s.
-const DEAD_TIME: f64 = 4.5e-7;
-/// Eddy current loss of the PWM ripple relative to that of a back EMF with the same RMS voltage. Motors below 10 g lose more, an empirical fit:
+const DEAD_TIME: f64 = 1.5e-7;
+/// Eddy current loss of the PWM ripple relative to that of a back EMF with the same RMS voltage. Tiny motors lose more, an empirical fit:
 /// the factor is `RIPPLE (1 + RIPPLE_MASS / mass)`.
-const RIPPLE: f64 = 1.5;
-const RIPPLE_MASS: f64 = 0.0028;
+const RIPPLE: f64 = 0.8;
+const RIPPLE_MASS: f64 = 0.00144;
 /// Share of the no-load loss that does not depend on speed (hysteresis, bearings); the rest grows linearly (eddy currents).
-const LOSS_CONSTANT: f64 = 0.45;
+const LOSS_CONSTANT: f64 = 0.25;
 const COPPER_ALPHA: f64 = 0.00393;
 /// Specific heat of the wound stator times its share of the motor mass, J/(kg K).
 const HEAT_CAPACITY: f64 = 300.0;
@@ -64,7 +65,7 @@ impl MotorSpec {
             r25,
             r_esc: g(p::ESC_R_ON),
             dead: clamp(DEAD_TIME * 1e3 * g(p::ESC_PWM_KHZ), 0.0, 0.1),
-            x_per_omega: r25 * TAU_ELECTRIC * (mass / 0.033).powf(0.14) * 0.5 * g(p::MOTOR_POLES),
+            x_per_omega: r25 * TAU_ELECTRIC * (mass / 0.033).max(1.0).powf(TAU_MASS) * 0.5 * g(p::MOTOR_POLES),
             ripple: RIPPLE * (1.0 + RIPPLE_MASS / mass) * (1.0 - LOSS_CONSTANT) * i0 / g(p::MOTOR_I0_V).max(0.1),
             loss_c: kt * i0 * LOSS_CONSTANT,
             loss_w: kt * i0 * (1.0 - LOSS_CONSTANT) / w0.max(1.0),

@@ -10,8 +10,6 @@ const SOURCE = 'https://github.com/Batushn/airmode';
 const LICENSE = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const SOFTWARE: [name: string, licence: string, url: string, use: L10n][] = [
   ['three.js', 'MIT', 'https://threejs.org', L('Rendering', 'Görüntüleme')],
-  ['postprocessing', 'Zlib', 'https://github.com/pmndrs/postprocessing', L('Picture effects', 'Görüntü efektleri')],
-  ['n8ao', 'CC0', 'https://github.com/N8python/n8ao', L('Contact shadows', 'Köşe gölgeleri')],
   ['Basis Universal', 'Apache-2.0', 'https://github.com/BinomialLLC/basis_universal', L('Texture compression', 'Doku sıkıştırma')],
   ['meshoptimizer', 'MIT', 'https://github.com/zeux/meshoptimizer', L('Model compression', 'Model sıkıştırma')],
   ['Preact and signals', 'MIT', 'https://preactjs.com', L('Interface', 'Arayüz')],

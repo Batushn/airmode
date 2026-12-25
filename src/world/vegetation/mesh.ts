@@ -246,27 +246,38 @@ export function leafGeometry(plant: Plant, o: LeafOpts): THREE.BufferGeometry {
 
 // ───────────────────────────── Colliders
 
-/** Low poly hull of trunk and strong branches. Fewer triangles than cylinders per segment, which counts with thousands of trees. */
-export function woodCollider(plant: Plant, minRadius: number, step: number): ColliderDef[] {
+/** Low poly hull of trunk and strong branches, never further than `slack` metres (and a fifth of the radius) from the picture. Fewer triangles than cylinders per segment, which counts with thousands of trees. */
+export function woodCollider(plant: Plant, minRadius: number, slack: number): ColliderDef[] {
   const pos: number[] = [], index: number[] = [];
   for (const c of plant.chains) {
     if (c.r[Math.min(1, c.r.length - 1)]! < minRadius) continue;
     const n = c.r[0]! > 0.12 ? 6 : c.r[0]! > 0.05 ? 4 : 3;
-    let last = -1, travelled = step, prev = c.pts[0]!;
-    for (let i = 0; i < c.pts.length; i++) {
-      const p = c.pts[i]!;
-      travelled += len(sub(p, prev)); prev = p;
-      const end = i === c.pts.length - 1 || c.r[i + 1]! < minRadius * 0.7;
-      if (travelled < step && !end) continue;
-      travelled = 0;
-      const d = norm(sub(c.pts[Math.min(i + 1, c.pts.length - 1)]!, c.pts[Math.max(0, i - 1)]!));
-      const s = side(d, 0), t = cross(d, s);
-      const base = pos.length / 3;
+    let end = 1;
+    while (end < c.pts.length - 1 && c.r[end + 1]! >= minRadius * 0.7) end++;
+    const keep = new Set([0, end]);
+    // Douglas and Peucker on the line and on its thickness
+    const split = (a: number, b: number): void => {
+      const A = c.pts[a]!, ab = sub(c.pts[b]!, A), l2 = Math.max(dot(ab, ab), 1e-9);
+      let worst = 1, at = -1;
+      for (let i = a + 1; i < b; i++) {
+        const ap = sub(c.pts[i]!, A), t = Math.min(1, Math.max(0, dot(ap, ab) / l2));
+        const off = len(sub(ap, [ab[0] * t, ab[1] * t, ab[2] * t])) + Math.abs(c.r[a]! + (c.r[b]! - c.r[a]!) * t - c.r[i]!);
+        const e = off / Math.max(slack, c.r[i]! * 0.2);
+        if (e > worst) { worst = e; at = i; }
+      }
+      if (at > 0) { keep.add(at); split(a, at); split(at, b); }
+    };
+    split(0, end);
+    let last = -1, s: V3 | null = null;
+    for (const i of [...keep].sort((x, y) => x - y)) {
+      const p = c.pts[i]!, d = norm(sub(c.pts[Math.min(i + 1, c.pts.length - 1)]!, c.pts[Math.max(0, i - 1)]!));
+      // the ring is carried along the branch without a twist
+      s = s ? norm(add(s, d, -dot(s, d))) : side(d, 0);
+      const t = cross(d, s), base = pos.length / 3;
       const r = c.r[i]! * 1.06, y0 = c.level === 0 && i === 0 ? -0.4 : 0;
       for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r; pos.push(p[0] + s[0] * x + t[0] * y, p[1] + s[1] * x + t[1] * y + y0, p[2] + s[2] * x + t[2] * y); }
       if (last >= 0) for (let j = 0; j < n; j++) { const q = (j + 1) % n; index.push(last + j, last + q, base + j, last + q, base + q, base + j); }
       last = base;
-      if (end) break;
     }
   }
   if (!index.length) return [];

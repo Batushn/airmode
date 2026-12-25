@@ -200,7 +200,7 @@ export class Engine {
     const cell = Math.min(...size.map((s, i) => s / Math.max(1, v.dims[i]! - 1)));
     f.set('prMin', v.min[0], v.min[1], v.min[2], this.settings.probes ? 1 : 0);
     f.set('prInv', 1 / size[0]!, 1 / size[1]!, 1 / size[2]!, cell);
-    f.set('prDim', x, y, z, 0);
+    f.set('prDim', x, y, z, f.get('prDim', 3));
   }
   /** Real-time lamps of the map. The nearest ones light the scene. Replaces the previous list. */
   setLights(list: MapLight[]): void {

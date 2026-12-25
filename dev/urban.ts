@@ -3,7 +3,7 @@
 //   &sky=noon_clouds &rot=0 &ev=0 &quality=high &ground=worn_asphalt|none &bake=1 (baked light, default for the indoor category)
 //   &yaw= &pitch= &fov= &k= or &cam=x,y,z,tx,ty,tz,fov   &lens=120 (FPV lens) &col=1 (colliders) &hud=1 &still=1 &p.param=value
 //   &ui=1 shows the list; drag to orbit, wheel to zoom, right drag to pan
-// window.__app: show('id?floors=6&lit=0.5 , id2'), cam([x,y,z],[tx,ty,tz],fov), fit(yaw,pitch,fov,k), sky(id,ev), info(), ids(), atlas(i), setT(t)
+// window.__app: show('id?floors=6&lit=0.5 , id2'), cam([x,y,z],[tx,ty,tz],fov), fit(yaw,pitch,fov,k), sky(id,ev), info(), ids(), atlas(i), setT(t), col(on) for the next show()
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GRAPHICS_PRESETS } from '../src/core/defaults';
@@ -92,7 +92,7 @@ function frame(): void {
   camera.updateMatrixWorld(); inst.update(t, eye.setFromMatrixPosition(camera.matrixWorld));
   engine.render(dt); requestAnimationFrame(frame);
 }
-Object.assign(window, { __app: { show, cam, fit, sky, engine, THREE, ids: () => allPrefabs().map((d) => `${d.category}:${d.id}`), setT: (v: number) => { t = v; moving = false; },
+Object.assign(window, { __app: { show, cam, fit, sky, engine, THREE, col: (on: boolean) => { if (on) q.set('col', '1'); else q.delete('col'); }, ids: () => allPrefabs().map((d) => `${d.category}:${d.id}`), setT: (v: number) => { t = v; moving = false; },
   lens: (fovDeg?: number) => engine.setLens(fovDeg ? { fovDeg, fisheye: 0.5 } : null),
   atlas: (i = 0) => { const c = atlasCanvas(i); if (c) { c.style.cssText = 'position:fixed;inset:0;height:100vh;width:auto;z-index:9'; document.body.append(c); } return atlasStats(); },
   info: () => ({ ...engine.stats, ...engine.timings }) } });

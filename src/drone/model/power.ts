@@ -124,7 +124,7 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
   for (let i = start; i < g.nv; i++) g.raw.col[i * 4 + 3] = Math.round(255 * (carbon ? 1 : 0.93));
   const nr = q === 0 ? 26 : q === 1 ? 10 : 5, nc = q === 0 ? 11 : q === 1 ? 5 : 2;
   const rand = rng(hash(p.id) + (dmg ? 7 : 0));
-  // Chord distribution, normalised to the mean chord of the data sheet
+  // Chord distribution. `w` makes its widest point the blade width of the part.
   const shape = (t: number): number => {
     const rise = 0.62 + 0.75 * Math.sin(Math.min(1, t * 1.55 + 0.12) * Math.PI * 0.5) - 0.42 * Math.max(0, t - 0.42) ** 1.3;
     const e = 1 - t;
@@ -132,6 +132,7 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
     const cap = tip === 'square' ? Math.min(1, (e / 0.035 + 0.35)) : tip === 'bullnose' ? Math.min(1, e / 0.02 + 0.75) : tip === 'sickle' ? Math.min(1, Math.sqrt(Math.max(0, e / 0.16)) + 0.10) : Math.min(1, Math.sqrt(Math.max(0, e / 0.11)) + 0.08);
     return rise * cap;
   };
+  const w = p.chord_mm / 1.335;
   const sweep = (t: number) => (p.design.tip === 'sickle' ? 0.55 * Math.max(0, t - 0.55) ** 1.6 * 2.2 : 0.12 * t * t);
   for (let k = 0; k < p.blades; k++) {
     const a0 = (k / p.blades) * Math.PI * 2, ca = Math.cos(a0), sa = Math.sin(a0), len = dmg?.len[k % dmg.len.length] ?? 1;
@@ -143,11 +144,11 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
       const f0 = i / nr, f = 0.52 * f0 + 0.48 * (1 - (1 - f0) ** 2.4), root = hubR * 0.72, cs = c / nc;
       const end = len < 1 ? len + jag[c] : 1;
       const t = f * end, r = root + (R - root) * t;
-      const chord = p.chord_mm * shape(t) * (1 + 0.55 * Math.max(0, 0.16 - t) / 0.16 * 0);
+      const chord = w * shape(t);
       const beta = Math.min(0.95, Math.atan2(p.pitch_in * 25.4, 2 * Math.PI * Math.max(r, R * 0.24)) + 0.03);
       // s runs from the trailing (0) to the leading edge (1)
-      const s0 = Math.max(cs, nick[i]), x = (s0 - 0.42) * chord - sweep(t) * p.chord_mm;
-      const thick = p.chord_mm * (carbon ? 0.07 : 0.115) * (1 - 0.55 * t) * Math.min(1, 0.4 + shape(t));
+      const s0 = Math.max(cs, nick[i]), x = (s0 - 0.42) * chord - sweep(t) * w;
+      const thick = w * (carbon ? 0.07 : 0.115) * (1 - 0.55 * t) * Math.min(1, 0.4 + shape(t));
       const prof = Math.sqrt(Math.max(0, 1 - ((s0 - 0.62) / (s0 > 0.62 ? 0.38 : 0.62)) ** 2)) * 0.5, camber = 0.055 * chord * (1 - ((s0 - 0.45) / 0.55) ** 2);
       const y = camber + side * thick * prof * (side > 0 ? 1.15 : 0.7);
       const along = x * Math.cos(beta) - y * Math.sin(beta), up = x * Math.sin(beta) + y * Math.cos(beta);
@@ -168,7 +169,7 @@ export function propGeo(l: Layout, dir: 1 | -1, q: 0 | 1 | 2, dmg?: BladeCut): G
           nx += lean;
           const X = P[0] * ca + P[2] * sa, Z = -P[0] * sa + P[2] * ca;
           row.push(g.vert(X, P[1], Z, nx * ca + nz * sa, ny, -nx * sa + nz * ca, P[0], P[2]));
-          const t0 = i / nr, t = 0.52 * t0 + 0.48 * (1 - (1 - t0) ** 2.4); setA(alphaAt(p.chord_mm * 0.115 * (1 - 0.6 * t) * edge));
+          const t0 = i / nr, t = 0.52 * t0 + 0.48 * (1 - (1 - t0) ** 2.4); setA(alphaAt(w * 0.115 * (1 - 0.6 * t) * edge));
         }
         grid.push(row);
       }
@@ -187,7 +188,7 @@ export function discGeometry(l: Layout, seg = 56): THREE.BufferGeometry {
   for (const side of [1, -1]) {
     const base = pos.length / 3;
     for (let i = 0; i <= rings; i++) {
-      const t = i / rings, r = r0 + (R - r0) * t, beta = Math.min(0.95, Math.atan2(p.pitch_in * 25.4, 2 * Math.PI * Math.max(r, R * 0.24))), c = p.chord_mm * (0.75 + 0.45 * Math.sin(Math.min(1, t * 1.5) * 1.57) - 0.35 * t * t);
+      const t = i / rings, r = r0 + (R - r0) * t, beta = Math.min(0.95, Math.atan2(p.pitch_in * 25.4, 2 * Math.PI * Math.max(r, R * 0.24))), c = (p.chord_mm / 1.045) * (0.75 + 0.45 * Math.sin(Math.min(1, t * 1.5) * 1.57) - 0.35 * t * t);
       const h = side * c * Math.sin(beta) * 0.45;
       for (let k = 0; k <= seg; k++) { const a = (k / seg) * Math.PI * 2; pos.push(Math.sin(a) * r * 0.001, h * 0.001, Math.cos(a) * r * 0.001); nor.push(0, 1, 0); disc.push(r / R, Math.min(1.6, (c * Math.cos(beta)) / r)); }
     }

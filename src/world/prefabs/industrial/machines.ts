@@ -58,7 +58,7 @@ const excavator = prefab({
 const loader = prefab({
   id: 'wheel_loader', en: 'Wheel loader', tr: 'Lastikli yükleyici', cat: 'vehicle', tags: ['construction', 'quarry'],
   params: [num('lift', 'Arm (deg)', 'Kol açısı (derece)', -20, -38, 40), num('tilt', 'Bucket (deg)', 'Kova (derece)', 20, -50, 50), num('steer', 'Articulation (deg)', 'Belden kırma (derece)', 0, -35, 35), bool('load', 'Loaded', 'Dolu', true), num('size', 'Size', 'Boyut', 1, 0.6, 2, 0.05), color('color', 'Colour', 'Renk', '#d18a0c'), wear(0.25), seed(1)],
-  tex: [...TEX.gravel],
+  tex: (p) => (p.b('load') ? [...TEX.gravel] : []),
   build(k, p) {
     const css = p.s('color'), w = p.n('wear'), a = p.n('lift');
     k.solid = 'metal';

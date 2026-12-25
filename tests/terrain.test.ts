@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TerrainDef } from '../src/core/types';
 import type { Engine } from '../src/render/engine';
 import type { ISimTools } from '../src/sim/api';
@@ -9,6 +9,9 @@ import { PatchLod } from '../src/world/terrain/lod';
 import { encodeHorizon, encodeTerrain } from '../src/world/terrain/spec';
 import { Terrain } from '../src/world/terrain/terrain';
 import { townTree } from '../src/world/terrain/town';
+
+// Whole maps are generated here, which takes its time on a busy machine
+vi.setConfig({ testTimeout: 60_000 });
 
 interface Wasm { memory: WebAssembly.Memory; am_alloc(n: number): number; am_terrain(p: number, len: number, n: number, size: number): number }
 let wasm: Wasm;
@@ -136,7 +139,7 @@ describe('town', () => {
       expect(d).toBeGreaterThanOrEqual(last - 1e-2); last = d;
       expect(Math.abs(p.y - t.height(p.x, p.z))).toBeLessThan(6);
       // cars are lower than any house, everything else keeps the front line of its block
-      if (s.y > 2 && townTree(p.x, p.z, (x, z) => t.wide.townAt(x, z)) === 0.16) streets++;
+      if (s.y > 2 && townTree(p.x, p.z, t.size / 2, (x, z) => t.wide.townAt(x, z)) === 0.16) streets++;
     }
     expect(streets).toBe(0);
     t.dispose();

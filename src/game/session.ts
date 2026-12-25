@@ -10,7 +10,7 @@ import type { Input } from '../input/index';
 import type { Osd, OsdExtra } from '../osd/index';
 import type { Engine } from '../render/engine';
 import type { ISim } from '../sim/api';
-import { E, EVENT_TYPE, I, P, S } from '../sim/gen';
+import { E, EVENT_TYPE, I, P, S, STATE_COUNT } from '../sim/gen';
 import { simModule } from '../sim/sim';
 import { hud, note, type CrashView, type PromptKind, type ResultView } from '../ui/hud-state';
 import { buildWorld } from '../world/build';
@@ -29,6 +29,7 @@ import { Race } from './race';
 import { Playback, Recorder, bestKey, loadRecording, makePose, saveRecording } from './recording';
 import { ReplayPlayer, RotorTable } from './replay';
 import { SignalModel, radioOf } from './signal';
+import { StartStand, leanOn, standLean } from './stand';
 
 export interface SessionDeps {
   engine: Engine; sim: ISim; input: Input; audio: GameAudio; osd: Osd; osdCanvas: HTMLCanvasElement;
@@ -57,6 +58,9 @@ type Phase = 'fly' | 'crash' | 'rewind';
 interface Hold { pos: Vector3; quat: Quaternion; vel: Vector3; throttle: number; since: number }
 
 const UPSIDE_DOWN = 0.15;
+const BOT_SLICE = 0.01;
+const NEEDS_SWITCH_OFF = 5;
+const BOT_RESET = 1.5;
 const REWIND = 5;
 const REWIND_SHOW = 0.75;
 const OUT_SECONDS = 5;
@@ -68,6 +72,9 @@ const q = new Quaternion();
 const v3 = (v: Vector3): Vec3 => [v.x, v.y, v.z];
 const q4 = (x: Quaternion): Quat => [x.x, x.y, x.z, x.w];
 const EMPTY: InputFrame = { roll: 0, pitch: 0, yaw: 0, throttle: 0, arm: false, mode: 0, turtle: false, launch: false, actions: [], source: 'none' };
+
+/** A flight that is shown in place of the own one, e.g. how a step of a lesson is done: cameras, model and sound follow it. */
+export interface Guest { readonly subject: Subject; throttle: number; camera: CameraMode }
 
 export class Session {
   world!: BuiltWorld;
@@ -91,6 +98,9 @@ export class Session {
   ghosts: Partial<Record<GhostKind, Ghost>> = {};
   /** Start block: position of the centre of gravity with the drone resting on the ground. */
   readonly start = { pos: new Vector3(), quat: new Quaternion() };
+  /** Where the craft really stands at the start: in a race it leans forward on a stand. */
+  private readonly block = { pos: new Vector3(), quat: new Quaternion() };
+  private stand: StartStand | null = null;
   /** Simulated time in seconds and time of the moving parts of the map. */
   time = 0;
   worldTime = 0;
@@ -114,6 +124,9 @@ export class Session {
   private ramp = 1;
   private lessonSlow = 1;
   private tune: TuneParams | null = null;
+  private guest: Guest | null = null;
+  private readonly guestState = new Float32Array(STATE_COUNT);
+  private topRpm = 0;
   private forcedMode: number | null = null;
   private lastMode = -1;
   private rewindClock = 0;
@@ -129,7 +142,7 @@ export class Session {
   private readonly rpm = new Float32Array(4);
   private readonly health = new Float32Array(4);
   private readonly spin = new Float32Array(4);
-  private readonly feed = { style: 'clean' as 'clean' | 'digital' | 'analog', signal: 1, vignette: 0, grain: 0, sharpen: 0 };
+  private readonly feed = { style: 'clean' as 'clean' | 'digital' | 'analog', signal: 1, vignette: 0, grain: 0, sharpen: 0, drops: 0 };
   private readonly lens: { fovDeg: number; fisheye: number; aspect?: number } = { fovDeg: 150, fisheye: 0.5 };
   private readonly botFrame: InputFrame = { ...EMPTY, actions: [] };
   private osdOn = true;
@@ -184,6 +197,7 @@ export class Session {
     }
     this.findStart();
     if (this.course && this.gates.length && (req.mode === 'race' || req.mode === 'editor_test')) this.setupRace();
+    this.placeStand();
     this.placePilot();
     this.rig.free.ground = (x, z) => world.groundHeight(x, z);
     this.off.push(() => this.rig.free.detach());
@@ -278,6 +292,21 @@ export class Session {
     }
     this.start.quat.copy(s.quat);
     this.start.pos.copy(this.rest(s.pos));
+  }
+  private placeStand(): void {
+    const { block, start } = this;
+    const lean = this.race ? standLean(this.drone.camera_tilt_deg) : 0;
+    const half = this.params[P['col.half_z']];
+    block.pos.copy(start.pos);
+    block.quat.copy(start.quat);
+    leanOn(block.pos, block.quat, lean, half);
+    this.stand?.dispose();
+    this.stand = null;
+    if (!lean) return;
+    this.stand = new StartStand(this.deps.engine, lean, half);
+    this.stand.root.position.copy(start.pos).y += this.params[P['col.body_bottom']] - 0.012;
+    this.stand.root.quaternion.copy(start.quat);
+    this.deps.engine.scene.add(this.stand.root);
   }
   /** Height at which the drone stands on whatever is below `pos`. */
   private rest(pos: Vector3): Vector3 {
@@ -394,6 +423,23 @@ export class Session {
   /** Values on top of the tune, used by the tuning lessons. */
   setTune(t: TuneParams | null): void { this.tune = t; this.compileParams(); this.deps.sim.setParams(this.params); }
   setSlowmo(k: number): void { this.lessonSlow = k; }
+  /** Shows another flight, null goes back to the own drone, which waits meanwhile wherever it is held. */
+  setGuest(g: Guest | null): void {
+    if (g && !this.topRpm) this.topRpm = this.deps.sim.bench(this.params, 1, true).rpm;
+    this.guest = g;
+    this.rig.setMode(g ? g.camera : this.wantedCamera, g ? g.subject : this.subject);
+    this.cut();
+  }
+  /** What the state of the simulator would look like for the guest, as far as eyes and ears notice. */
+  private playGuest(g: Guest, own: Float32Array): Float32Array {
+    const s = this.guestState, { pos, quat, vel } = g.subject;
+    s.set(own);
+    s[S.px] = pos.x; s[S.py] = pos.y; s[S.pz] = pos.z; s[S.vx] = vel.x; s[S.vy] = vel.y; s[S.vz] = vel.z;
+    s[S.qx] = quat.x; s[S.qy] = quat.y; s[S.qz] = quat.z; s[S.qw] = quat.w;
+    for (let i = 0; i < 4; i++) { s[S.rpm0 + i] = this.topRpm * (0.07 + 0.93 * Math.max(0, g.throttle) ** 0.7); s[S.phealth0 + i] = 1; }
+    s[S.fc_throttle] = g.throttle; s[S.armed] = 1; s[S.in_contact] = 0;
+    return s;
+  }
   /** Flight mode asked for by a lesson. The pilot can still switch. */
   setMode(mode: number): void { this.forcedMode = mode; this.lastMode = -1; }
 
@@ -411,6 +457,7 @@ export class Session {
       engine.scene.add(model.root);
     }
     this.setupDrone();
+    this.placeStand();
   }
 
   // ───────────────────────────── Placing the drone
@@ -424,7 +471,7 @@ export class Session {
       if (!this.demo) this.bot = null;
     }
     if (this.extension?.ownsReset) { this.extension.reset(again); return; }
-    this.place(this.start.pos, this.start.quat);
+    this.place(this.block.pos, this.block.quat);
     if (!again) { this.recorder.clear(); this.time = 0; }
     if (this.race) {
       this.race.restart(this.attempts++ > 0);
@@ -472,6 +519,7 @@ export class Session {
 
   /** R: start block, or the last gate in a race that is under way. */
   private userReset(): void {
+    if (this.extension?.ownsReset) { this.extension.reset(true); return; }
     if (this.race && this.race.passed > 0 && this.race.state.phase === 'running' && this.crash) this.respawn(); else this.restart();
   }
   restart(): void { this.reset(); }
@@ -545,6 +593,7 @@ export class Session {
   // ───────────────────────────── Frame
 
   setCamera(mode: CameraMode, quiet = false): void {
+    if (this.guest) { this.guest.camera = mode; this.rig.setMode(mode, this.guest.subject); this.deps.engine.cut(); return; }
     this.wantedCamera = mode;
     this.rig.setMode(mode, this.subject);
     this.deps.engine.cut();
@@ -591,7 +640,7 @@ export class Session {
       else if (!still) {
         this.ramp = Math.min(1, this.ramp + dt * 0.7);
         simDt = dt * this.slow * this.lessonSlow * this.ramp;
-        if (this.bot) input = this.flyBot(simDt);
+        if (this.bot) input = this.botFrame;
         const t1 = performance.now();
         this.simulate(simDt, input);
         simMs = performance.now() - t1;
@@ -610,8 +659,9 @@ export class Session {
   private draw(dt: number, polled: InputFrame, t0: number): void {
     const { sim, engine, audio } = this.deps;
     const { input, simDt, simMs, still } = this.now;
-    const state = this.replay ? this.replay.state : sim.state;
-    const { rig, model, subject } = this;
+    const { rig, model, guest } = this;
+    const state = this.replay ? this.replay.state : guest ? this.playGuest(guest, sim.state) : sim.state;
+    const subject = guest ? guest.subject : this.subject;
     this.pickCamera();
     rig.aspect = engine.camera.aspect || rig.aspect;
     rig.update(still && !this.photo ? 0 : dt, subject, this.replay ? this.replay.time.peek() : 0, polled);
@@ -655,18 +705,26 @@ export class Session {
     if (dt <= 0) return;
     const { sim } = this.deps;
     const { race, sticks0, sticks1 } = this;
+    // The bot decides every 10 ms, whatever the display does. Between the frames of a slow computer it would fly blind.
+    const auto = !!this.bot;
+    const slice = auto ? BOT_SLICE : MAX_SLICE;
+    if (auto) this.flyBot(Math.min(dt, slice));
     sticks1[0] = f.roll; sticks1[1] = f.pitch; sticks1[2] = f.yaw; sticks1[3] = f.throttle;
     const mode = this.forcedMode ?? f.mode;
     let left = dt;
     for (let guard = 0; left > 1e-7 && guard < 64; guard++) {
-      let h = Math.min(left, MAX_SLICE + 1e-6);
+      let h = Math.min(left, slice + 1e-6);
       if (left - h < 0.002) h = left;
       if (race && race.untilGo > 0 && race.untilGo < h) h = Math.max(1e-4, race.untilGo);
       left -= h;
       const k = 1 - left / dt;
       const i = sim.input;
-      for (let n = 0; n < 4; n++) i[n] = sticks0[n] + (sticks1[n] - sticks0[n]) * k;
-      i[I.arm] = f.arm ? 1 : 0;
+      if (auto) {
+        if (guard > 0) this.flyBot(h);
+        i[I.roll] = f.roll; i[I.pitch] = f.pitch; i[I.yaw] = f.yaw; i[I.throttle] = f.throttle;
+      } else for (let n = 0; n < 4; n++) i[n] = sticks0[n] + (sticks1[n] - sticks0[n]) * k;
+      // The flight controller wants to see the switch off after a refused attempt. The input layer and the bot only ask when they mean it.
+      i[I.arm] = f.arm && sim.state[S.arm_block] !== NEEDS_SWITCH_OFF ? 1 : 0;
       i[I.mode] = mode;
       i[I.turtle] = f.turtle ? 1 : 0;
       i[I.launch] = f.launch ? 1 : 0;
@@ -722,7 +780,7 @@ export class Session {
     if (s[S.armed] > 0.5) this.airtime += dt;
 
     const water = map.water;
-    if (water?.bounds) {
+    if (water?.bounds && !water.frozen) {
       const w = water.bounds;
       const inside = Math.abs(s[S.px] - w.x) < w.hx && Math.abs(s[S.pz] - w.z) < w.hz;
       if (inside !== this.inPool) { this.inPool = inside; this.params[P['env.water_y']] = inside ? water.y : -1000; this.deps.sim.setParams(this.params); }
@@ -755,7 +813,7 @@ export class Session {
     if (this.crash) {
       this.crashAge += dt;
       const g = settings.peek().gameplay;
-      const wait = this.bot ? 1.5 : g.reset_delay_s;
+      const wait = this.bot ? BOT_RESET : g.reset_delay_s;
       if ((g.auto_reset || this.bot) && !f.turtle && this.crashAge >= wait) { if (this.race && this.race.passed > 0 && this.race.state.phase === 'running') this.respawn(); else this.reset(true); }
     }
     // The bot does not fly back for a gate, it starts again from the last one.
@@ -781,7 +839,7 @@ export class Session {
         case 'reset_checkpoint': this.respawn(); break;
         case 'restart_race': this.restart(); break;
         case 'rewind': this.rewind(); break;
-        case 'camera': this.setCamera(CAMERAS[(CAMERAS.indexOf(this.wantedCamera) + 1) % CAMERAS.length]); break;
+        case 'camera': this.setCamera(CAMERAS[(CAMERAS.indexOf(this.guest?.camera ?? this.wantedCamera) + 1) % CAMERAS.length]); break;
         case 'look_back': this.rig.fpv.back = !this.rig.fpv.back; break;
         case 'mode': this.forcedMode = null; break;
         case 'slowmo':
@@ -806,7 +864,7 @@ export class Session {
   // ───────────────────────────── Picture and interface
 
   private pickCamera(): void {
-    if (this.photo) return;
+    if (this.photo || this.guest) return;
     if (this.replay) { const m = this.replay.camera.peek(); if (m !== this.rig.mode) { this.rig.setMode(m, this.subject); this.listenFree(); this.deps.engine.cut(); } return; }
     // After a crash that nobody resets the camera looks at the wreck from outside.
     const g = settings.peek().gameplay;
@@ -842,6 +900,7 @@ export class Session {
     feed.vignette = onboard ? cfg.vignette : 0;
     feed.grain = onboard ? cfg.grain : 0;
     feed.sharpen = onboard ? cfg.sharpen : 0.15;
+    feed.drops = onboard ? this.world.weather?.lens ?? 0 : 0;
     engine.setFeed(feed);
     const aspect = onboard && cfg.aspect !== 'fill' ? (cfg.aspect === '4:3' ? 4 / 3 : 16 / 9) : undefined;
     if (Math.abs(lens.fovDeg - rig.lens.fovDeg) > 0.01 || lens.fisheye !== rig.lens.fisheye || lens.aspect !== aspect) {
@@ -850,7 +909,7 @@ export class Session {
     }
   }
   private prompt(s: Float32Array, f: InputFrame): PromptKind | null {
-    if (this.bot || this.replay || this.phase !== 'fly') return null;
+    if (this.bot || this.replay || this.guest || this.phase !== 'fly') return null;
     if (this.crash) return this.crash === 'flipped' ? 'turtle' : null;
     if (f.source === 'none') return 'no_input';
     if (s[S.armed] > 0.5) return this.hold || (this.race?.frozen === false && !this.launched && this.time > 1.5 && this.practice) ? 'throttle_up' : null;
@@ -864,12 +923,13 @@ export class Session {
     const { signal } = this;
     this.hudBridge.update({
       dt, state, input: this.replay ? this.replayInput() : input, prompt: this.prompt(state, input), crash: this.crash,
-      resetIn: this.crash && g.auto_reset ? Math.max(0, g.reset_delay_s - this.crashAge) : undefined,
+      resetIn: this.crash && (g.auto_reset || this.bot) ? Math.max(0, (this.bot ? BOT_RESET : g.reset_delay_s) - this.crashAge) : undefined,
+      resetAtGate: !!this.race?.passed && this.race.state.phase === 'running',
       boundsLeft: this.outside > 0.05 ? OUT_SECONDS - this.outside : null,
       failsafe: g.radio_failsafe && signal.failsafe ? signal.lost : null,
       speed: this.replay ? 1 : this.slow * this.lessonSlow, cells: this.params[P['batt.cells']], realBattery: g.battery === 2 && !this.replay, simMs: this.cost.sim,
     });
-    const osd = onboard && this.osdOn && hud.visible.peek() && !this.photo && !this.replay && !hud.result.peek();
+    const osd = onboard && !this.guest && this.osdOn && hud.visible.peek() && !this.photo && !this.replay && !hud.result.peek();
     if (this.deps.osdCanvas.hidden === osd) this.deps.osdCanvas.hidden = !osd;
     if (osd) this.drawOsd(state, input);
   }
@@ -984,6 +1044,7 @@ export class Session {
     for (const g of Object.values(this.ghosts)) g?.dispose();
     this.ghosts = {};
     this.guide.dispose();
+    this.stand?.dispose();
     if (this.model) { this.model.root.removeFromParent(); this.model.dispose(); }
     // A borrowed world goes back to its owner
     if (this.world !== this.req.world) this.world?.dispose();

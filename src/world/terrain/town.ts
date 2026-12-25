@@ -27,6 +27,9 @@ const blockOf = (density: number, id: number): Block =>
   density > 0.55 ? (id < 0.52 ? Block.Perimeter : id < 0.76 ? Block.Slabs : id < 0.88 ? Block.Halls : Block.Park) : id < 0.86 ? Block.Houses : id < 0.93 ? Block.Halls : Block.Park;
 /** Below this density there is no block. */
 const BUILT = 0.3;
+/** Blocks whose middle is nearer to the square than this have no room for all of their houses and stay green. */
+const GREEN = 75;
+const outside = (x: number, z: number, half: number): number => Math.hypot(Math.max(Math.abs(x) - half, 0), Math.max(Math.abs(z) - half, 0));
 
 const f = (n: number) => n.toFixed(4);
 export const TOWN_GLSL = /* glsl */ `
@@ -44,13 +47,14 @@ void terTown(highp vec3 p, float dist, vec4 n1, vec4 n2, float snow, inout vec4 
   uvec2 k = uvec2(ivec2(cell) + 4096);
   uint h = k.x * 73856093u ^ k.y * 19349663u; h = (h ^ (h >> 13)) * 1274126177u;
   float id = float((h ^ (h >> 16)) & 1023u) / 1023.0;
-  bool dense = density > 0.55, paved = dense ? id < 0.52 || (id >= 0.76 && id < 0.88) : id >= 0.86 && id < 0.93;
+  float od = length(max(abs(centre) - terGeo.w, 0.0));
+  bool green = od < ${f(GREEN)}, dense = density > 0.55, paved = !green && (dense ? id < 0.52 || (id >= 0.76 && id < 0.88) : id >= 0.86 && id < 0.93);
   float b = min(in1.x, in1.y), along = in1.x < in1.y ? in0.y : in0.x, w = max(fwidth(q.x) + fwidth(q.y), 0.02) * 0.5;
   vec3 lawn = mix(vec3(0.052, 0.074, 0.021), vec3(0.098, 0.104, 0.040), clamp(n1.r * 1.3 - 0.2, 0.0, 1.0)) * (0.7 + 0.6 * n2.r);
   vec3 yard = vec3(0.235, 0.225, 0.205) * (0.72 + 0.4 * n2.r) * (0.8 + 0.4 * n1.g);
   // gardens: beds, drives and terraces between the grass
   vec2 lot = floor(q / vec2(8.7, 11.0)); float use = fract(sin(dot(mod(lot, 97.0), vec2(12.9898, 78.233))) * 437.585);
-  vec3 col = paved ? yard : dense ? lawn : use < 0.62 ? lawn : use < 0.82 ? yard : mix(lawn, vec3(0.085, 0.060, 0.040), 0.7);
+  vec3 col = paved ? yard : dense || green ? lawn : use < 0.62 ? lawn : use < 0.82 ? yard : mix(lawn, vec3(0.085, 0.060, 0.040), 0.7);
   // far away the houses are not drawn one by one any more: the blocks keep the colour of their roofs
   float roofs = smoothstep(1300.0, 2300.0, dist) * smoothstep(${f(FRONT - 1)}, ${f(FRONT + 1)}, b) * smoothstep(${f(FRONT + 16)}, ${f(FRONT + 11)}, b);
   col = mix(col, use < 0.5 ? vec3(0.23, 0.115, 0.075) : vec3(0.22, 0.215, 0.205), roofs * (id < 0.88 ? 0.85 : 0.0));
@@ -61,7 +65,7 @@ void terTown(highp vec3 p, float dist, vec4 n1, vec4 n2, float snow, inout vec4 
   // parked cars, good enough from the air
   float slot = along / 6.1, car = fract(sin(dot(mod(cell, 61.0) + floor(slot) * 3.7 + (in1.x < in1.y ? 9.0 : 0.0) + (dot(in0, vec2(1.0)) > 83.0 ? 5.0 : 0.0), vec2(41.3, 17.7))) * 437.585);
   vec2 box = vec2(abs(fract(slot) - 0.5) * 6.1, abs(b - 3.15));
-  float body = smoothstep(2.15 + w, 2.15 - w, box.x) * smoothstep(0.88 + w, 0.88 - w, box.y) * step(car, density * 0.5) * smoothstep(1.5, 0.4, w) * step(190.0, length(max(abs(centre) - terGeo.w, 0.0)));
+  float body = smoothstep(2.15 + w, 2.15 - w, box.x) * smoothstep(0.88 + w, 0.88 - w, box.y) * step(car, density * 0.5) * smoothstep(1.5, 0.4, w) * step(190.0, od);
   vec3 paint = fract(car * 37.0) < 0.3 ? vec3(0.45) : fract(car * 37.0) < 0.55 ? vec3(0.035) : fract(car * 37.0) < 0.8 ? vec3(0.20, 0.21, 0.23) : fract(car * 91.0) < 0.5 ? vec3(0.28, 0.035, 0.025) : vec3(0.04, 0.09, 0.20);
   road = mix(road, mix(paint, vec3(0.02), step(box.y, 0.66) * step(0.75, box.x) * step(box.x, 1.35)), body);
   col = mix(road, col, smoothstep(${f(KERB)} - w, ${f(KERB)} + w, b));
@@ -70,11 +74,11 @@ void terTown(highp vec3 p, float dist, vec4 n1, vec4 n2, float snow, inout vec4 
 }
 `;
 
-/** Where trees may stand in a town: chance at this place, -1 where there is no town. */
-export function townTree(x: number, z: number, density: (x: number, z: number) => number): number {
-  const [u, v] = toGrid(x, z), i = Math.floor(u / U), j = Math.floor(v / V), d = density(...fromGrid((i + 0.5) * U, (j + 0.5) * V));
+/** Where trees may stand in a town around a square of 2 `half` metres: chance at this place, -1 where there is no town. */
+export function townTree(x: number, z: number, half: number, density: (x: number, z: number) => number): number {
+  const [u, v] = toGrid(x, z), i = Math.floor(u / U), j = Math.floor(v / V), centre = fromGrid((i + 0.5) * U, (j + 0.5) * V), d = density(...centre);
   if (d < BUILT) return -1;
-  const kind = blockOf(d, dice(i, j)), b = Math.min(u - i * U, U - u + i * U, v - j * V, V - v + j * V);
+  const kind = outside(...centre, half) < GREEN ? Block.Park : blockOf(d, dice(i, j)), b = Math.min(u - i * U, U - u + i * U, v - j * V, V - v + j * V);
   if (b > PATH - 0.9 && b < FRONT - 1.6) return 0.16;
   if (kind === Block.Park) return b > FRONT ? 0.34 : 0;
   if (kind === Block.Houses) return b > 25 ? 0.22 : 0;
@@ -103,7 +107,7 @@ export class Town {
     const { half, core } = ground, r = rng(4711), blocks: { i: number; j: number; d: number; od: number }[] = [];
     const R = Math.ceil(((half + reach) * 1.45) / V);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
-      const [x, z] = fromGrid((i + 0.5) * U, (j + 0.5) * V), od = Math.hypot(Math.max(Math.abs(x) - half, 0), Math.max(Math.abs(z) - half, 0));
+      const [x, z] = fromGrid((i + 0.5) * U, (j + 0.5) * V), od = outside(x, z, half);
       if (od > reach) continue;
       const d = ground.density(x, z);
       if (d >= BUILT) blocks.push({ i, j, d, od });
@@ -132,7 +136,7 @@ export class Town {
   }
 
   private fill({ i, j, d, od }: { i: number; j: number; d: number; od: number }, r: () => number): void {
-    const u0 = i * U, v0 = j * V, kind = blockOf(d, dice(i, j)), rough = od > 900 ? 2 : 1, uc = u0 + U / 2, vc = v0 + V / 2;
+    const u0 = i * U, v0 = j * V, kind = od < GREEN ? Block.Park : blockOf(d, dice(i, j)), rough = od > 900 ? 2 : 1, uc = u0 + U / 2, vc = v0 + V / 2;
     if (kind === Block.Perimeter) {
       // closed rows along the street, every house of its own height and age
       const deep = 12 + 2 * r(), floors = () => 3.1 * Math.round(3 + 2.4 * d * (0.4 + 0.9 * r()));
@@ -168,7 +172,7 @@ export class Town {
   private put(u: number, v: number, w: number, h: number, l: number, style: Style, roof: number, r: () => number, cross = false): boolean {
     if (this.n >= this.max) return false;
     const { half } = this.ground, [x, z] = fromGrid(u, v), [ax, az] = fromGrid(u + (cross ? 0 : 4), v + (cross ? 4 : 0));
-    const od = Math.hypot(Math.max(Math.abs(x) - half, 0), Math.max(Math.abs(z) - half, 0));
+    const od = outside(x, z, half);
     if (od < 24 + Math.hypot(w, l) / 2) return false;
     // the walls reach far below the floor, so that slopes leave no gap
     const y = Math.max(this.ground.height(x, z), (this.ground.height(ax, az) + this.ground.height(2 * x - ax, 2 * z - az)) / 2) + (style === Style.Car ? 0 : 0.2);

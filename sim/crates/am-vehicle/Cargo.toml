@@ -6,3 +6,7 @@ license.workspace = true
 
 [dependencies]
 am-core = { path = "../am-core" }
+
+[dev-dependencies]
+am-fc = { path = "../am-fc" }
+am-world = { path = "../am-world" }

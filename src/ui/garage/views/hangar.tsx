@@ -8,6 +8,7 @@ import { hasPart, part, type FrameSpec, type PropSpec } from '../../../drone';
 import { presets } from '../../content';
 import { Button, IconButton, Icon, List, Slider } from '../../kit';
 import { Screen } from '../../shell';
+import { complete, presentable } from '../lib/fix';
 import { add, copyOf, draft, issuesOf, open, performanceOf, remove } from '../state';
 import { weight } from '../../lib/format';
 import { ImportDialog, RenameDialog, ShareDialog } from './share';
@@ -44,7 +45,7 @@ function Fleet({ title, drones, value }: { title: string; drones: DroneConfig[];
 export function Hangar({ onBuild }: { onBuild: () => void }) {
   const d = draft.value, own = userDrones.value.filter((x) => !presets.value.some((p) => p.id === x.id)), all = [...presets.value, ...own];
   const [explode, setExplode] = useState(0), [dialog, setDialog] = useState<'share' | 'rename' | 'import' | null>(null);
-  useEffect(() => { if (d) app.showroom(d, 'garage', explode); }, [d, explode]);
+  useEffect(() => { if (d) app.showroom(presentable(d), 'garage', explode); }, [d, explode]);
   if (!d) return <Screen section="garage" scrim="soft"><div class="screen-wait" /></Screen>;
   const issues = issuesOf(d), errors = issues.filter((i) => i.level === 'error').length;
   return (
@@ -64,7 +65,7 @@ export function Hangar({ onBuild }: { onBuild: () => void }) {
           <FleetScales drone={d} fleet={all.filter((x) => x.id !== d.id)} />
         </div>
         <div class="g-actions">
-          <Button variant="primary" size="l" icon="fly" onClick={() => go('maps')}>{t(L('Fly', 'Uç'))}</Button>
+          <Button variant="primary" size="l" icon="fly" disabled={!complete(d)} onClick={() => go('maps')}>{t(L('Fly', 'Uç'))}</Button>
           <Button variant="plate" size="l" icon="garage" onClick={onBuild}>{t(L('Build', 'Topla'))}</Button>
           <Button size="l" icon="settings" onClick={() => go('tune', d.id)}>{t(L('Tune', 'Tune'))}</Button>
         </div>

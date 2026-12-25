@@ -6,13 +6,14 @@ import { Document, Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRMaterialsEmissiveStrength, KHRTextureBasisu } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
 import { MODELS } from './catalog.mjs';
 import { api, credit, download, encodeBasis, halve, hashOf, kb, OUT, pool, readPixels, readState, SRC, srgb8, toLinear, writeState } from './lib.mjs';
-import { bounds, collider, join, mirror, openness, rebakeNormals, repairSeams, simplify, slab, thin, translate, tris, weld } from './mesh.mjs';
+import { bounds, collider, join, mirror, openness, outline, outlineError, rebakeNormals, repairSeams, simplify, slab, thin, translate, tris, weld } from './mesh.mjs';
 import { GROUPS, SPECS } from './model-specs.mjs';
 import { fetchModel } from './source-model.mjs';
 
-const VERSION = 3;
+const VERSION = 4;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
 export const modelJobs = () => Object.entries(MODELS).flatMap(([group, ids]) => ids.map((id) => {
@@ -75,7 +76,12 @@ function pivot(kind, b) {
   return kind === 'top' ? [x, b.max[1], z] : kind === 'wall' ? [x, b.min[1], b.min[2]] : [x, b.min[1], z];
 }
 
-/** Chain of LODs. The error of a level decides from which distance it looks the same (about one pixel with the wide lens in 1080p). */
+const PIXELS = 460; // focal length of the wide lens in 1080p: an object of 1 m is this many pixels large in 1 m distance
+
+/**
+ * Chain of LODs. The error of a level decides from which distance it looks the same (about one pixel), and at that distance the outline must
+ * still be there: a level that lost poles, rungs or bars gets more triangles, or is left out.
+ */
 function buildLods(parts, spec, leafy) {
   const b = bounds(parts.map((p) => p.mesh)), size = Math.hypot(...b.max.map((v, i) => v - b.min[i])), radius = size / 2, meshes = parts.map((p) => p.mesh);
   const total = (l) => l.reduce((n, m) => n + tris(m), 0);
@@ -84,23 +90,31 @@ function buildLods(parts, spec, leafy) {
   if (spec.permissive) first.parts = first.parts.map((m, k) => repairSeams(m, meshes[k]));
   const lods = [{ parts: wrap(first), distance: 0, error: first.error }];
   const leaf = parts.map((p) => leafy(p.material));
+  const shape = spec.foliage ? null : outline(first.parts, b);
   let last = total(first.parts);
   const steps = spec.lods ?? [0.4, 0.15, 0.05];
   steps.forEach((ratio, i) => {
-    const target = Math.max(12, total(first.parts) * ratio);
-    if (last <= 60 || target > last * 0.8) return;
+    const near = ([2.5 * radius + 3, 6 * radius + 9, 14 * radius + 22][i] ?? 0) * (spec.near ?? 1);
     const from = spec.foliage ? first.parts.map((m, k) => (leaf[k] ? thin(m, ratio ** 0.8) : m)) : first.parts;
-    let r = simplify(from, target, { maxError: size * 0.12, permissive: spec.foliage });
-    if (total(r.parts) > target * 1.4) {
-      r = simplify(from, target, { maxError: size * 0.12, permissive: true, normals: 0.1 });
-      if (!spec.foliage) r.parts = r.parts.map((m, k) => (tris(m) ? repairSeams(m, meshes[k]) : m));
+    for (const more of [1, 1.5, 2.2]) {
+      const target = Math.max(12, total(first.parts) * ratio * more);
+      if (last <= 60 || target > last * 0.8) return;
+      let r = simplify(from, target, { maxError: size * 0.12, permissive: spec.foliage });
+      if (total(r.parts) > target * 1.4) {
+        r = simplify(from, target, { maxError: size * 0.12, permissive: true, normals: 0.1 });
+        if (!spec.foliage) r.parts = r.parts.map((m, k) => (tris(m) ? repairSeams(m, meshes[k]) : m));
+      }
+      const n = total(r.parts);
+      if (n > last * 0.8) return;
+      const pixels = spec.foliage ? near * 1.6 : Math.min((first.error + r.error) * PIXELS, near * 2.5);
+      let distance = Math.max(near, pixels, (lods.at(-1).distance || 0) * 1.6);
+      const lost = !n ? 1 : shape ? outlineError(shape, outline(r.parts, b), distance / PIXELS) : 0;
+      if (lost > (more > 2 ? 0.28 : 0.14)) continue;
+      if (lost > 0.1) distance = Math.max(distance, ((lost - 0.1) * size * PIXELS) / 3); // what is missing has to be small on the screen
+      lods.push({ parts: wrap(r), distance, error: r.error, lost });
+      last = n;
+      return;
     }
-    const n = total(r.parts);
-    if (n > last * 0.8 || !n) return;
-    const near = [2.5 * radius + 3, 6 * radius + 9, 14 * radius + 22][i] ?? 0;
-    const pixels = spec.foliage ? near * 1.6 : Math.min((first.error + r.error) * 480, near * 2.5);
-    lods.push({ parts: wrap(r), distance: Math.max(near, pixels, (lods.at(-1).distance || 0) * 1.6), error: r.error });
-    last = n;
   });
   return { lods, bounds: b, size };
 }
@@ -108,6 +122,33 @@ function buildLods(parts, spec, leafy) {
 // ─── Textures
 
 const NONE = null;
+
+/**
+ * Removes brand names and logos: the rectangles [x, y, w, h, dx?, dy?] (pixels of a 1k map) are filled from their border, or with a copy of the
+ * same texture dx, dy further on where the surface has too much structure for that.
+ */
+export function erase(px, n, ch, rects) {
+  const out = Float32Array.from(px), s = n / 1024, at = (x, y, k) => px[(Math.min(n - 1, Math.max(0, y)) * n + Math.min(n - 1, Math.max(0, x))) * ch + k];
+  for (const r of rects) {
+    const [x0, y0, w, h] = r.slice(0, 4).map((v) => Math.round(v * s)), clone = r.length > 4, dx = Math.round((r[4] ?? 0) * s), dy = Math.round((r[5] ?? 0) * s), soft = Math.max(1, 5 * s);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w, v = (y + 0.5) / h, X = x0 + x, Y = y0 + y, edge = Math.min(1, (Math.min(x, w - 1 - x, y, h - 1 - y) + 0.5) / soft);
+      for (let k = 0; k < ch; k++) {
+        let c;
+        if (clone) c = at(X + dx, Y + dy, k);
+        else {
+          // Coons patch: straight lines between opposite borders, minus the bilinear part of the corners that both count
+          const l = at(x0 - 1, Y, k), e = at(x0 + w, Y, k), t = at(X, y0 - 1, k), b = at(X, y0 + h, k), tl = at(x0 - 1, y0 - 1, k), tr = at(x0 + w, y0 - 1, k), bl = at(x0 - 1, y0 + h, k), br = at(x0 + w, y0 + h, k);
+          c = l + (e - l) * u + t + (b - t) * v - ((tl * (1 - u) + tr * u) * (1 - v) + (bl * (1 - u) + br * u) * v);
+        }
+        const i = (Y * n + X) * ch + k;
+        out[i] = px[i] + (c - px[i]) * (clone ? edge : 1);
+      }
+    }
+  }
+  return Buffer.from(Uint8ClampedArray.from(out).buffer);
+}
+
 /** Encodes everything a glb needs, every map once. */
 function textureBuilder(id, dir, spec, doc) {
   const cache = new Map(), res = spec.tex, src = spec.src ?? '1k';
@@ -131,8 +172,13 @@ function textureBuilder(id, dir, spec, doc) {
     return doc.createTexture(name).setMimeType('image/ktx2').setImage(new Uint8Array(readFileSync(f)));
   };
 
-  const albedo = (uri, cut, veil = false) => once(`a|${uri}|${cut}`, async () => {
-    const n = res[0], ch = cut ? 4 : 3, rgb = await readPixels(await file(uri), n, 3), alpha = cut ? await readPixels(await mapFile(cut), n, 1) : NONE;
+  const pixels = async (uri, n) => {
+    const px = await readPixels(await file(uri), n, 3), rects = Object.entries(spec.erase ?? {}).filter(([map]) => uri.includes(`${map}_`)).flatMap(([, r]) => r);
+    return rects.length ? erase(px, n, 3, rects) : px;
+  };
+
+  const albedo = (uri, cut, veil = false, paint = '') => once(`a|${uri}|${cut}`, async () => {
+    const n = res[0], ch = cut ? 4 : 3, rgb = paint ? await sharp(Buffer.from(paint)).resize(n, n).removeAlpha().raw().toBuffer() : await pixels(uri, n), alpha = cut ? await readPixels(await mapFile(cut), n, 1) : NONE;
     let img = new Float32Array(n * n * ch);
     for (let i = 0; i < n * n; i++) { for (let k = 0; k < 3; k++) img[i * ch + k] = toLinear[rgb[i * 3 + k]]; if (alpha) img[i * 4 + 3] = alpha[i] / 255; }
     // Alpha tested leaves and wires would dissolve in the distance: every mip level keeps the coverage of the original.
@@ -150,7 +196,7 @@ function textureBuilder(id, dir, spec, doc) {
     return texture('albedo', levels, { channels: ch, srgb: true, etc1s: 220 });
   });
 
-  const normalPixels = async (uri, size) => readPixels(await file(uri), size, 3);
+  const normalPixels = pixels;
   /** Returns the texture and the slope variance per level for the roughness. */
   const normal = (key, pixels) => once(`n|${key}`, async () => {
     const n = Math.sqrt(pixels.length / 3), moments = [];
@@ -175,11 +221,11 @@ function textureBuilder(id, dir, spec, doc) {
       if (s === 4) break;
       img = halve(img, s, s, 3); slopes = halve(slopes, s, s, 3, { box: true });
     }
-    return { texture: await texture('normal', levels, { channels: 3, srgb: false, rdo: spec.rdo ?? 3 }), moments };
+    return { texture: await texture('normal', levels, { channels: 3, srgb: false, ...(spec.normal ?? { rdo: 3 }) }), moments };
   });
 
   const arm = (uri, key, moments) => once(`o|${uri}|${key}`, async () => {
-    const n = res[2], px = await readPixels(await file(uri), n, 3), levels = [];
+    const n = res[2], px = await pixels(uri, n), levels = [];
     let img = new Float32Array(n * n * 3);
     for (let i = 0; i < n * n; i++) { img[i * 3] = px[i * 3] / 255; img[i * 3 + 1] = (px[i * 3 + 1] / 255) ** 4; img[i * 3 + 2] = px[i * 3 + 2] / 255; }
     for (let s = n; ; s >>= 1) {
@@ -193,7 +239,7 @@ function textureBuilder(id, dir, spec, doc) {
       if (s === 4) break;
       img = halve(img, s, s, 3, { box: true });
     }
-    return texture('arm', levels, { channels: 3, srgb: false, rdo: 6 });
+    return texture('arm', levels, { channels: 3, srgb: false, rdo: 8 });
   });
 
   const emissive = (uri) => once(`e|${uri}`, async () => {
@@ -258,7 +304,7 @@ async function build({ id, group, spec }, key) {
     const from = source.materials.get(name), glass = spec.glass?.[name], cut = spec.cut?.[name], veil = spec.veil?.[name], mat = doc.createMaterial(name);
     const uriOf = (t) => t?.getURI();
     const diffuse = spec.map?.[name] ? await tex.uri(spec.map[name]) : uriOf(from.getBaseColorTexture()), factor = from.getBaseColorFactor();
-    if (diffuse) mat.setBaseColorTexture(await tex.albedo(diffuse, cut ?? veil, !!veil));
+    if (diffuse) mat.setBaseColorTexture(await tex.albedo(diffuse, cut ?? veil, !!veil, spec.paint?.[name]));
     if (glass === 'opaque') mat.setBaseColorFactor([0.4 * factor[0], 0.42 * factor[1], 0.44 * factor[2], 1]);
     else if (glass) mat.setBaseColorFactor([factor[0], factor[1], factor[2], glass]).setAlphaMode('BLEND');
     else mat.setBaseColorFactor([factor[0], factor[1], factor[2], 1]);
@@ -345,8 +391,8 @@ export async function buildModels(only, { force, jobs = 1 } = {}) {
     const t = Date.now();
     try {
       const r = await build(job, key), m = r.main;
-      const shape = m.lods.map((l) => `${l.parts.reduce((n, p) => n + tris(p.mesh), 0)}@${l.distance.toFixed(0)}`).join(' ');
-      console.log(`[${++done}/${list.length}] ${job.id}${r.modules.length > 1 ? ` (${r.modules.length} modules)` : ''}: ${kb(r.size)} (textures ${kb(r.textures)}), ${m.sourceTris} -> ${shape}, collider ${m.solid ? m.solid.idx.length / 3 : '-'}, ${((Date.now() - t) / 1000).toFixed(0)} s${r.notes.length ? ` [${r.notes.join('; ')}]` : ''}`);
+      const shape = m.lods.map((l) => `${l.parts.reduce((n, p) => n + tris(p.mesh), 0)}@${l.distance.toFixed(0)}${l.lost ? ` (${Math.round(l.lost * 100)} %)` : ""}`).join(' ');
+      console.log(`[${++done}/${list.length}] ${job.id}${r.modules.length > 1 ? ` (${r.modules.length} modules)` : ''}: ${kb(r.size)} (textures ${kb(r.textures)}), ${m.sourceTris} -> ${shape}, collider ${m.solid ? `${m.solid.idx.length / 3} (${Math.round(m.solid.error * 100)} %)` : "-"}, ${((Date.now() - t) / 1000).toFixed(0)} s${r.notes.length ? ` [${r.notes.join('; ')}]` : ''}`);
     } catch (e) { console.error(`${job.id}: ${e.stack}`); process.exitCode = 1; }
   });
 }

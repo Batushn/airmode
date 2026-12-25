@@ -258,7 +258,7 @@ const fan = prefab({
   build(k, p) {
     const n = p.n('bays'), R = p.n('reach'), a = p.n('tilt') * DEG, B = 3.75, L = n * B, oy = Math.sin(a) * R, oz = Math.cos(a) * R;
     k.hit('metal', () => { k.metal('#a3a9ab', 0.25); for (let i = 0; i <= n; i++) { const x = -L / 2 + i * B; k.cyl([x, -0.1, 0], [x, oy, oz], 0.03, 0.03, 6).cyl([x, -1.5, 0.02], [x, oy * 0.6, oz * 0.6], 0.024, 0.024, 6); } k.cyl([-L / 2, oy, oz], [L / 2, oy, oz], 0.03, 0.03, 6); });
-    k.hit(null, () => k.use(k.s.mesh, [0.5, 0.72, 0.95]).grid(n * 5, 4, (u, v) => [-L / 2 + u * L, lerp(-0.05, oy, v) - 0.32 * Math.sin(v * Math.PI) * (0.55 + 0.45 * Math.abs(Math.sin(u * n * Math.PI))), v * oz], { back: true }));
+    k.hit(null, () => k.use(k.s.net, [0.55, 0.8, 1]).grid(n * 5, 4, (u, v) => [-L / 2 + u * L, lerp(-0.05, oy, v) - 0.32 * Math.sin(v * Math.PI) * (0.55 + 0.45 * Math.abs(Math.sin(u * n * Math.PI))), v * oz], { back: true }));
     k.collide([[-L / 2, -0.05, 0], [L / 2, -0.05, 0], [L / 2, oy, oz], [-L / 2, oy, oz]], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2], 'fabric');
   },
 });
@@ -314,6 +314,24 @@ const edge = prefab({
   build(k, p) { guard(k, p.n('length'), p.s('color')); },
 });
 
-export const SITE_PREFABS = [edge, mat, tower, screen, coreForm, placing, pump, hoist, platform, bored, strut, raft, stack, fan, tie, mast, bridge];
+const drums = prefab({
+  id: 'site_drums', en: 'Steel drums', tr: 'Çelik variller', cat: 'prop', tags: ['construction', 'yard'],
+  params: [num('count', 'Count', 'Adet', 6, 1, 20), num('radius', 'Spread (m)', 'Yayılma (m)', 1.3, 0.4, 6, 0.1), num('fallen', 'Fallen', 'Devrilmiş', 0.15, 0, 1, 0.05), seed(1)],
+  build(k, p) {
+    const R = 0.29, H = 0.88, spots: [number, number, number][] = [], profile: [number, number][] = [[0, 0.02], [R - 0.012, 0.02], [R + 0.006, 0], [R + 0.006, 0.02], [R, 0.03], [R, 0.27], [R + 0.013, 0.285], [R + 0.013, 0.3], [R, 0.315], [R, 0.565], [R + 0.013, 0.58], [R + 0.013, 0.595], [R, 0.61], [R, H - 0.03], [R + 0.006, H - 0.02], [R + 0.006, H], [R - 0.012, H], [R - 0.016, H - 0.018], [0, H - 0.018]];
+    for (let i = 0; i < p.n('count'); i++) {
+      const down = k.chance(p.n('fallen')), r = down ? 0.55 : 0.34; let x = 0, z = 0;
+      for (let t = 0; t < 40; t++) { const a = k.r(0, 6.283), q = Math.sqrt(k.rnd()) * p.n('radius') * (0.5 + t * 0.04); x = Math.cos(a) * q; z = Math.sin(a) * q; if (spots.every((s) => Math.hypot(s[0] - x, s[1] - z) > s[2] + r)) break; }
+      spots.push([x, z, r]);
+      const css = k.pick(['#1f4f74', '#1f4f74', '#8f2f22', '#3f5a3c', '#b8b4a6']), wear = k.r(0.35, 0.8), body = (): void => {
+        k.hit(null, () => { k.near(22).steel(css, wear).lathe(profile, 20); k.far(22).lathe([[0, 0], [R, 0], [R, H], [0, H]], 9); k.all().detail(20, () => { k.steel('#5b5f60', 0.3).cyl([0.19, H - 0.02, 0], [0.19, H - 0.002, 0], 0.032, 0.032, 10, { capB: true }); k.cyl([-0.17, H - 0.02, 0.06], [-0.17, H - 0.006, 0.06], 0.018, 0.018, 8, { capB: true }); }); });
+        k.ccyl([0, 0, 0], [0, H, 0], R, R, 8, 'metal');
+      };
+      if (down) k.at(x, R + 0.012, z, () => k.at(0, 0, -H / 2, body, 0, 90), k.r(0, 360)); else k.at(x, 0, z, body, k.r(0, 360));
+    }
+  },
+});
+
+export const SITE_PREFABS = [drums, edge, mat, tower, screen, coreForm, placing, pump, hoist, platform, bored, strut, raft, stack, fan, tie, mast, bridge];
 registerPrefabs(SITE_PREFABS);
 export { FH };

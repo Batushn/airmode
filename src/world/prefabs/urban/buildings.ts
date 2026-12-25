@@ -77,6 +77,7 @@ const APT: Record<string, { wall: string; ground: string; tint?: string; frame: 
   panel: { wall: 'concrete_slab_wall', ground: 'concrete_wall_008', frame: '#dcdcd8', trim: '#a5a39d' }, old: { wall: 'worn_cracked_plaster', ground: 'rock_wall_08', tint: '#dcc3a0', frame: '#6b4f3a', trim: '#cfc5b0', shutters: '#4c6152' },
 };
 function apartment(b: Build, p: PrefabParams): void {
+  b.noScans = !flag(p, 'scans', true);
   const n = num(p, 'floors', 6), bx = num(p, 'bays', 6), bz = num(p, 'side_bays', 3), st = APT[str(p, 'style', 'brick')] ?? APT.brick, shops = flag(p, 'shops', true), lit = num(p, 'lit', 0), balc = flag(p, 'balconies', true), seed = num(p, 'seed', 1);
   const fh = 3.0, g = shops ? 3.9 : 3.3, bay = 3.3, W = bx * bay + 0.8, D = bz * bay + 0.8, H = g + (n - 1) * fh, tint = str(p, 'color', '#ffffff');
   const own = tint !== '#ffffff' ? tint : st.tint, wallS = b.tex(st.wall, { tint: own }), groundS = b.tex(st.ground, { tint: own }), trim = b.pal(st.trim, 0.85), frame = b.pal(st.frame, 0.45), pipe = b.pal('#8b8d8c', 0.5, 0.5), rail = b.pal(['#2f3336', '#73787a', '#4a5a52', '#ddd9cf'][seed % 4], 0.5, 0.4);
@@ -146,9 +147,10 @@ function entrance(b: Build, W: Windows, q: Hole, lod: 0 | 1, lit: boolean, trim:
 // ───────────────────────────── Office
 
 function office(b: Build, p: PrefabParams): void {
+  b.noScans = !flag(p, 'scans', true);
   const n = num(p, 'floors', 8), bx = num(p, 'bays', 8), bz = num(p, 'side_bays', 5), lit = num(p, 'lit', 0), seed = num(p, 'seed', 1), style = str(p, 'style', 'ribbon');
   const bay = 3.0, fh = 3.6, g = 4.6, W = bx * bay + 0.6, D = bz * bay + 0.6, H = g + (n - 1) * fh, tint = str(p, 'color', '#ffffff');
-  const wallS = b.tex(style === 'brick' ? 'brick_wall_10' : 'preconcrete_wall_001', { tint: tint === '#ffffff' ? undefined : tint }), fin = b.tex('concrete_wall_001', { tint: '#e4e1da' }), dark = b.pal('#24282b', 0.45, 0.4), metal = b.pal('#8f9598', 0.4, 0.8), r = b.rng;
+  const wallS = b.tex(style === 'brick' ? 'brick_wall_10' : 'beige_wall_001', { tint: tint !== '#ffffff' ? tint : style === 'brick' ? undefined : '#c3ccd4' }), fin = b.tex('concrete_wall_001', { tint: '#e4e1da' }), dark = b.pal('#24282b', 0.45, 0.4), metal = b.pal('#8f9598', 0.4, 0.8), r = b.rng;
   const ws: WinStyle = { frame: '#2b3034', frameSurf: dark, sill: metal, depth: style === 'ribbon' ? 0.28 : 0.35, panes: style === 'ribbon' ? [2, 1] : [2, 2], kind: 'office', tint: ['#c8d8d4', '#cfd8e2', '#d8d2c4'][seed % 3], f0: 0.13 };
   const rooms = Array.from({ length: n * (bx + bz) * 2 }, () => ({ lit: r() < lit, blind: r() < 0.4 ? r() * 0.9 : 0, seed: r() }));
   facadeWear(b, H + 1, 0.8);
@@ -169,7 +171,7 @@ function office(b: Build, p: PrefabParams): void {
   b.lod(0, 90, () => build(0)); b.ghost(() => b.lod(90, 1e9, () => build(1)));
   b.wear = undefined;
   const lou = b.pal('#8d9294', 0.5, 0.5), pw = W * 0.45, pd = D * 0.4; b.box(lou, [pw, 2.8, pd], [0, H + 1.4, 0], { c: 'metal' }); b.lod(0, 120, () => { for (let i = 0; i < 12; i++) for (const s of [-1, 1]) { b.box(b.pal('#5f6466', 0.5, 0.5), [pw + 0.06, 0.05, 0.09], [0, H + 0.35 + i * 0.2, s * (pd / 2 + 0.01)], { rot: [s * 35, 0, 0] }); b.box(b.pal('#5f6466', 0.5, 0.5), [0.09, 0.05, pd + 0.06], [s * (pw / 2 + 0.01), H + 0.35 + i * 0.2, 0], { rot: [0, 0, -s * 35] }); } roofClutter(b, W, D, H, 6, 0, [{ x: 0, z: 0, r: Math.max(pw, pd) / 2 + 1 }]); });
-  if (flag(p, 'sign', true)) { const br = brand(seed + 2), sw = Math.min(W * 0.6, 12); b.at([0, H + 1.5, D / 2 - 0.1], () => { b.plane(b.art(`roof${(seed + 2) % 10}`, 700, 110, (g2, w, h) => { fascia(br, seed)(g2, w, h); }, lit > 0 ? 'glow' : 'print'), sw, sw * 0.157, [0, 1.1, 0.06]); b.box(dark, [sw + 0.1, sw * 0.157 + 0.1, 0.1], [0, 1.1, 0], { bevel: 0.02, c: 'metal' }); for (const x of [-0.4, 0, 0.4]) b.tube(metal, [[x * sw, 0.4, -0.04], [x * sw, -0.6, -0.9]], 0.04, { seg: 5 }); }); }
+  if (flag(p, 'sign', true)) { const bi = [2, 4, 7][Math.floor(seed) % 3], br = brand(bi), sw = Math.min(W * 0.6, 12); b.at([0, H + 1.5, D / 2 - 0.1], () => { b.plane(b.art(`roof${bi}`, 700, 110, (g2, w, h) => { fascia(br, seed)(g2, w, h); }, lit > 0 ? 'glow' : 'print'), sw, sw * 0.157, [0, 1.1, 0.06]); b.box(dark, [sw + 0.1, sw * 0.157 + 0.1, 0.1], [0, 1.1, 0], { bevel: 0.02, c: 'metal' }); for (const x of [-0.4, 0, 0.4]) b.tube(metal, [[x * sw, 0.4, -0.04], [x * sw, -0.6, -0.9]], 0.04, { seg: 5 }); }); }
   b.cbox('concrete', [W, H, D], [0, H / 2, 0]);
 }
 
@@ -268,8 +270,8 @@ function site(b: Build, p: PrefabParams): void {
 }
 
 export const buildings: PrefabDef[] = [
-  def('apartment_block', ['Apartment block', 'Apartman'], 'urban', [pNum('floors', ['Floors', 'Kat'], 6, 2, 20), pNum('bays', ['Bays', 'Açıklık'], 6, 3, 12), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pSel('style', ['Style', 'Tarz'], 'brick', { brick: ['Brick', 'Tuğla'], plaster: ['Plaster', 'Sıva'], panel: ['Concrete panel', 'Beton panel'], old: ['Old town', 'Eski şehir'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('balconies', ['Balconies', 'Balkonlar'], true), pBool('shops', ['Shops', 'Dükkanlar'], true), pBool('roof', ['Rooftop clutter', 'Çatı eşyaları'], true), pLit(), pSeed()], apartment, ['city']),
-  def('office_block', ['Office building', 'Ofis binası'], 'urban', [pNum('floors', ['Floors', 'Kat'], 8, 2, 24), pNum('bays', ['Bays', 'Açıklık'], 8, 3, 16), pNum('side_bays', ['Side bays', 'Yan açıklık'], 5, 2, 10), pSel('style', ['Style', 'Tarz'], 'ribbon', { ribbon: ['Concrete fins', 'Beton lamel'], brick: ['Brick', 'Tuğla'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('sign', ['Roof sign', 'Çatı tabelası'], true), pLit(), pSeed()], office, ['city']),
+  def('apartment_block', ['Apartment block', 'Apartman'], 'urban', [pNum('floors', ['Floors', 'Kat'], 6, 2, 20), pNum('bays', ['Bays', 'Açıklık'], 6, 3, 12), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pSel('style', ['Style', 'Tarz'], 'brick', { brick: ['Brick', 'Tuğla'], plaster: ['Plaster', 'Sıva'], panel: ['Concrete panel', 'Beton panel'], old: ['Old town', 'Eski şehir'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('balconies', ['Balconies', 'Balkonlar'], true), pBool('shops', ['Shops', 'Dükkanlar'], true), pBool('roof', ['Rooftop clutter', 'Çatı eşyaları'], true), pBool('scans', ['Scanned details (1.6 MB)', 'Taranmış detaylar (1,6 MB)'], true), pLit(), pSeed()], apartment, ['city']),
+  def('office_block', ['Office building', 'Ofis binası'], 'urban', [pNum('floors', ['Floors', 'Kat'], 8, 2, 24), pNum('bays', ['Bays', 'Açıklık'], 8, 3, 16), pNum('side_bays', ['Side bays', 'Yan açıklık'], 5, 2, 10), pSel('style', ['Style', 'Tarz'], 'ribbon', { ribbon: ['Concrete fins', 'Beton lamel'], brick: ['Brick', 'Tuğla'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('sign', ['Roof sign', 'Çatı tabelası'], true), pBool('scans', ['Scanned details (1.6 MB)', 'Taranmış detaylar (1,6 MB)'], true), pLit(), pSeed()], office, ['city']),
   def('glass_tower', ['Glass tower', 'Cam kule'], 'urban', [pNum('floors', ['Floors', 'Kat'], 32, 8, 70), pNum('width', ['Width', 'Genişlik'], 27, 12, 60, 1.5), pNum('depth', ['Depth', 'Derinlik'], 24, 12, 60, 1.5), pSel('shape', ['Shape', 'Biçim'], 'stepped', { stepped: ['Stepped', 'Kademeli'], box: ['Box', 'Düz'] }), pSel('glass', ['Glass', 'Cam'], 'blue', { blue: ['Blue', 'Mavi'], green: ['Green', 'Yeşil'], bronze: ['Bronze', 'Bronz'], clear: ['Clear', 'Saydam'] }), pBool('mast', ['Mast', 'Anten'], true), pLit(), pSeed()], tower, ['city']),
   def('highrise_site', ['High-rise under construction', 'İnşaat halinde gökdelen'], 'urban', [pNum('floors', ['Floors', 'Kat'], 12, 2, 30), pNum('bays', ['Bays', 'Açıklık'], 4, 2, 8), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pBool('scaffold', ['Scaffolding', 'İskele'], true), pLit(), pSeed()], site, ['city', 'bando', 'freestyle']),
 ];

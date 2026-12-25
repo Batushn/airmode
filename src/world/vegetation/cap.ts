@@ -1,5 +1,6 @@
-// Snow and moss on stone and wood.
+// Snow and moss on stone and wood, grey tones of photographed stone, and fine grain for scans that are larger than their textures.
 import * as THREE from 'three';
+import type { PrefabContext, TextureId } from '../../core/types';
 import { extend, swap } from './foliage';
 
 export type Cap = 'none' | 'moss' | 'snow';
@@ -30,5 +31,52 @@ export function capped<T extends THREE.Material>(m: T, cap: Cap): T {
       #include <lights_physical_fragment>`);
   });
   own.set(cap, c);
+  return c;
+}
+
+const tones = new WeakMap<THREE.Material, Map<string, THREE.Material>>();
+/** Copy of a world material with its colour multiplied, brighter than white is allowed. */
+export function toned<T extends THREE.MeshStandardMaterial>(m: T, rgb: readonly [number, number, number]): T {
+  let own = tones.get(m);
+  if (!own) tones.set(m, (own = new Map()));
+  const key = rgb.join();
+  let c = own.get(key) as T | undefined;
+  if (!c) { c = m.clone() as T; c.color.setRGB(rgb[0], rgb[1], rgb[2]); own.set(key, c); }
+  return c;
+}
+
+/** The live map slots of a world material: they start with a plain colour and get the real maps when those have arrived. */
+function mapSlots(m: THREE.Material): Record<string, THREE.IUniform> {
+  const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  return s.uniforms;
+}
+const grains = new WeakMap<THREE.Material, THREE.Material>();
+/** Cliffs of 90 m have texels as large as a hand. Close to the camera a second, small stone texture gives them grain. */
+export function grained<T extends THREE.Material>(ctx: PrefabContext, m: T, texture: TextureId, metres: number): T {
+  if (!(m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m;
+  const hit = grains.get(m);
+  if (hit) return hit as T;
+  const c = m.clone() as T, maps = mapSlots(ctx.material(texture));
+  extend(c, 'grain', (s) => {
+    s.uniforms.grainA = maps.amAlb!; s.uniforms.grainN = maps.amNrm!; s.uniforms.grainK = { value: 1 / metres };
+    s.fragmentShader = swap(s.fragmentShader, '#include <common>', '#include <common>\nuniform sampler2D grainA; uniform sampler2D grainN; uniform float grainK;');
+    s.fragmentShader = swap(s.fragmentShader, '#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+      {
+        vec3 gP = vAmPos * grainK, gX = dFdx(gP), gY = dFdy(gP);
+        float gNear = 1.0 - smoothstep(5.0, 34.0, distance(vAmPos, cameraPosition));
+        if (gNear > 0.0) {
+          vec3 gN = transformNormalByInverseViewMatrix(normal, viewMatrix), gW = pow(abs(gN), vec3(6.0));
+          gW /= gW.x + gW.y + gW.z;
+          vec3 gA = textureGrad(grainA, gP.zy, gX.zy, gY.zy).rgb * gW.x + textureGrad(grainA, gP.xz, gX.xz, gY.xz).rgb * gW.y + textureGrad(grainA, gP.xy, gX.xy, gY.xy).rgb * gW.z;
+          vec3 gM = textureLod(grainA, vec2(0.5), 12.0).rgb;
+          vec2 tx = textureGrad(grainN, gP.zy, gX.zy, gY.zy).xy * 2.0 - 1.0, ty = textureGrad(grainN, gP.xz, gX.xz, gY.xz).xy * 2.0 - 1.0, tz = textureGrad(grainN, gP.xy, gX.xy, gY.xy).xy * 2.0 - 1.0;
+          vec3 gG = (vec3(0.0, tx.y, tx.x) * gW.x + vec3(ty.x, 0.0, ty.y) * gW.y + vec3(tz.x, tz.y, 0.0) * gW.z) * gNear;
+          diffuseColor.rgb *= mix(vec3(1.0), clamp(gA / max(gM, vec3(0.01)), 0.35, 2.2), 0.75 * gNear);
+          normal = normalize(mat3(viewMatrix) * (gN + gG - gN * dot(gN, gG)));
+        }
+      }`);
+  });
+  grains.set(m, c);
   return c;
 }

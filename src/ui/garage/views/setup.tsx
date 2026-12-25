@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { L, lang, t } from '../../../core/i18n';
 import type { DroneAppearance, DroneConfig, L10n } from '../../../core/types';
-import { computeLayout, DEFAULT_APPEARANCE, toSimParams, type Layout } from '../../../drone';
+import { computeLayout, DEFAULT_APPEARANCE, hasPart, part, toSimParams, type Layout, type MotorSpec } from '../../../drone';
 import { PARAM_DEFS, P, type ParamDef, type ParamKey } from '../../../sim/gen';
 import { Button, ColorField, Icon, NumberField, SegmentedControl, Slider, TextField, Toggle } from '../../kit';
 import { speed } from '../../lib/format';
 import { centreBattery } from '../lib/fix';
+import { parseNum } from '../lib/num';
 import { edit, performanceOf } from '../state';
 
 // ───────────────────────── battery
@@ -129,19 +130,18 @@ export function DirectionSetup({ drone }: { drone: DroneConfig }) {
 const VIVID = ['#f0503c', '#ff8b3d', '#ffc629', '#43c07c', '#29c4ff', '#3a7bff', '#b06cff', '#ff4f9a'], METAL = ['#17181b', '#3d4249', '#8b8f98', '#d8dade', '#b02a30', '#2c4f9e', '#c0762b', '#a78434'], PROP = ['#d8e4ea', '#17181b', ...VIVID], TPU = ['#17181b', '#f2f3f5', ...VIVID];
 /** The default motor colour stands for the bell as its maker delivers it, a real black is a hair lighter. */
 const AS_MADE = DEFAULT_APPEARANCE.motor_color, BLACK = '#16171a';
-const bellAsMade = (l: Layout) => l.motor.design.bell_color.toLowerCase();
-export function bellColorOf(d: DroneConfig): string { const c = d.appearance.motor_color.toLowerCase(); return c === AS_MADE ? bellAsMade(computeLayout(d)) : c; }
+export function bellColorOf(d: DroneConfig): string { const c = d.appearance.motor_color.toLowerCase(); return c === AS_MADE && hasPart(d.parts.motor) ? part<MotorSpec>(d.parts.motor).design.bell_color.toLowerCase() : c; }
 export function LookSetup({ drone }: { drone: DroneConfig }) {
   const a = drone.appearance, set = (p: Partial<DroneAppearance>, key?: string) => edit((d) => ({ ...d, appearance: { ...d.appearance, ...p } }), key);
   const l = computeLayout(drone), whoop = l.frame.design.build === 'whoop', color = (k: keyof DroneAppearance & `${string}_color`, label: L10n, sw: string[]) => <ColorField label={t(label)} value={a[k]} swatches={sw} onChange={(v) => set({ [k]: v }, k)} />;
-  const made = bellAsMade(l);
+  const made = l.motor.design.bell_color.toLowerCase();
   return (
     <div class="g-setup">
       {!whoop && <SegmentedControl label={t(L('Carbon', 'Karbon'))} value={a.carbon_finish} onChange={(v) => set({ carbon_finish: v })} options={[{ value: 'matte', label: t(L('Matte twill', 'Mat dokuma')) }, { value: 'gloss', label: t(L('Gloss', 'Parlak')) }, { value: 'forged', label: t(L('Forged', 'Dövme')) }]} />}
       {color('frame_color', whoop ? L('Frame', 'Gövde') : L('Anodised parts', 'Eloksal parçalar'), [METAL[0], METAL[2], ...VIVID])}
       {color('arm_color', whoop ? L('Ducts', 'Halkalar') : L('Carbon tint', 'Karbon tonu'), ['#2a2b2e', '#17181b', '#3b4148', '#3a2320', '#1d2a3c', '#24352a', ...(whoop ? ['#f2f3f5', '#ff8a2b'] : [])])}
       {color('prop_color', L('Props', 'Pervaneler'), PROP)}
-      <ColorField label={t(L('Motor bells', 'Motor çanları'))} value={bellColorOf(drone)} swatches={[...new Set([made, BLACK, ...METAL.slice(1)])]} onChange={(v) => set({ motor_color: v === made ? AS_MADE : v === AS_MADE ? BLACK : v }, 'motor_color')} />
+      <ColorField label={t(L('Motor bells', 'Motor çanları'))} value={bellColorOf(drone)} swatches={[made, ...(parseInt(made.slice(1, 3), 16) > 0x2a ? [BLACK] : []), ...METAL.slice(1).filter((c) => c !== made)]} onChange={(v) => set({ motor_color: v === made ? AS_MADE : v === AS_MADE ? BLACK : v }, 'motor_color')} />
       {color('tpu_color', L('TPU prints', 'TPU baskılar'), TPU)}
       {color('strap_color', L('Battery strap', 'Batarya kayışı'), TPU)}
       <SegmentedControl label={t(L('Canopy', 'Kabuk'))} value={a.canopy} onChange={(v) => set({ canopy: v })} options={[{ value: 'none', label: t(L('None', 'Yok')) }, { value: 'low', label: t(L('Low', 'Alçak')) }, { value: 'full', label: t(L('Full', 'Tam')) }]} />
@@ -190,7 +190,7 @@ export function ExpertSetup({ drone }: { drone: DroneConfig }) {
               <div key={k} class={`g-param ${own !== undefined ? 'on' : ''}`}>
                 <span>{describe(d)}<small>{k}</small></span>
                 {d.unit === 'bool' ? <Toggle label={describe(d)} class="g-bare" value={v > 0.5} onChange={(x) => set(k, (x ? 1 : 0) === from ? null : x ? 1 : 0)} />
-                  : <NumberField size="s" label={describe(d)} value={Math.abs(v) < 0.01 && v !== 0 ? Number(v.toPrecision(4)) : Number(v.toFixed(4))} min={d.min} max={d.max} step={d.step} unit={unitOf(d.unit)} format={small} parse={(s) => Number(s.replace(',', '.'))} onChange={(x) => set(k, x)} />}
+                  : <NumberField size="s" label={describe(d)} value={Math.abs(v) < 0.01 && v !== 0 ? Number(v.toPrecision(4)) : Number(v.toFixed(4))} min={d.min} max={d.max} step={d.step} unit={unitOf(d.unit)} format={small} parse={parseNum} onChange={(x) => set(k, x)} />}
                 <button type="button" class={`k-reset ${own === undefined ? 'k-hidden' : ''}`} aria-label={`${describe(d)}: ${t(L('from the part', 'parçadaki değer'))}`} title={t(L('From the part: {v}', 'Parçadaki değer: {v}'), { v: small(from) })} onClick={() => set(k, null)}><Icon name="reset" size={0.95} /></button>
               </div>); })}
           </details>
@@ -199,4 +199,4 @@ export function ExpertSetup({ drone }: { drone: DroneConfig }) {
     </div>
   );
 }
-const small = (v: number) => { const a = Math.abs(v); return a === 0 ? '0' : a < 0.001 ? v.toExponential(2) : String(Number(v.toPrecision(a >= 1000 ? 6 : 4))); };
+const small = (v: number) => { const a = Math.abs(v); return a === 0 ? '0' : a < 0.001 ? v.toExponential(2) : String(Number(v.toPrecision(a >= 1000 ? 6 : 4))).replace('.', lang.value === 'tr' ? ',' : '.'); };

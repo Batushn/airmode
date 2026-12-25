@@ -203,7 +203,7 @@ const sunflower = (view: 0 | 1 | 2) => (s: TwigSheet, c: number, rng: Rng, w: nu
     s.flower([0.055, y, 0.35], 0.135, 22, 1.8, petal, [0.05, 0.03, 0.015], 0.5, 0.2, Math.PI / 2 - 0.12, rng, 2);
     // the back of the head: a flat bowl of overlapping green tips
     for (const [a, b, r, q] of [[-0.012, 0.012, 0.012, 0.03], [0.012, 0.03, 0.03, 0.05], [0.03, 0.046, 0.05, 0.058]] as const) s.stem([[a, y, 0.4], [(a + b) / 2, y, 0.4], [b, y, 0.4]], r, q, [0.085, 0.115, 0.04]);
-    for (let i = 0; i < 16; i++) { const v = rng.spread(1); s.stem([[0.02 + rng.spread(0.012), y + v * 0.03, 0.46], [0.045, y + v * 0.058, 0.47], [0.062 + rng.range(0, 0.02), y + v * 0.075, 0.47]], 0.009, 0.0015, vary([0.13, 0.17, 0.06], rng)); }
+    for (let i = 0; i < 16; i++) { const v = rng.spread(1); s.stem([[0.02 + rng.spread(0.012), y + v * 0.03, 0.46], [0.045, y + v * 0.058, 0.47], [0.062 + rng.range(0, 0.02), y + v * 0.075, 0.47]], 0.009, 0.0015, vary([0.08, 0.115, 0.036], rng, 0.3)); }
   } else {
     s.flower([0, y, 0.2], 0.135, 26, 1.7, [0.62, 0.36, 0.02], [0.13, 0.18, 0.06], 0.5, 0.95, 0, rng, 2);
     for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283; s.stem([[Math.cos(a) * 0.03, y + Math.sin(a) * 0.03, 0.4], [Math.cos(a) * 0.095, y + Math.sin(a) * 0.09, 0.4]], 0.011, 0.002, vary([0.13, 0.19, 0.06], rng)); }
@@ -351,21 +351,21 @@ interface Cover {
   density: number;
   /** Height relative to the map setting. */
   height: number;
-  /** Row distance in metres, 0 = scattered. */
+  /** Row distance in metres, 0 = scattered evenly, -1 .. 0 = gathered in patches with bare ground between them. */
   rows: number;
 }
 const GRASS: Mix = { grass_a: 30, grass_b: 26, grass_c: 24, grass_d: 14 };
 export const COVERS: Record<GroundCover, Cover> = {
   meadow: { common: { ...GRASS, seeds: 5, weeds: 2, clover: 2, dandelion: 0.6 }, patch: { ...GRASS, grass_b: 34, seeds: 13, daisies: 5, poppies: 1.4, dandelion: 3, clover: 8, weeds: 5, dock: 1.4, nettle: 1.4 }, density: 1, height: 1, rows: 0 },
   lawn: { common: { lawn_a: 52, lawn_b: 46, clover: 1.5 }, patch: { lawn_a: 40, lawn_b: 40, clover: 12, celandine: 2, dandelion: 1.5 }, density: 1.25, height: 0.5, rows: 0 },
-  dry: { common: { dry_a: 44, dry_b: 26, seeds: 14, grass_d: 10 }, patch: { dry_a: 30, dry_b: 40, seeds: 22, weeds: 5 }, density: 0.75, height: 1.1, rows: 0 },
-  forest: { common: { grass_c: 26, grass_a: 8, dry_b: 7, sprouts: 34, fern: 3, clover: 14, weeds: 5 }, patch: { fern: 15, fern_b: 9, nettle: 7, grass_c: 22, sprouts: 28, celandine: 6, clover: 10 }, density: 0.34, height: 0.7, rows: 0 },
-  heath: { common: { dry_a: 22, grass_d: 26, weeds: 16, seeds: 16, grass_b: 20 }, patch: { weeds: 24, dock: 5, nettle: 14, seeds: 20, dry_b: 20, poppies: 5 }, density: 0.55, height: 1, rows: 0 },
-  dune: { common: { dune: 80, dry_a: 14, weeds: 6 }, patch: { dune: 90, dry_b: 10 }, density: 0.22, height: 1, rows: 0 },
+  dry: { common: { dry_a: 44, dry_b: 26, seeds: 14, grass_d: 10 }, patch: { dry_a: 30, dry_b: 40, seeds: 22, weeds: 5 }, density: 0.8, height: 1.1, rows: -0.3 },
+  forest: { common: { grass_c: 26, grass_a: 8, dry_b: 7, sprouts: 34, fern: 3, clover: 14, weeds: 5 }, patch: { fern: 15, fern_b: 9, nettle: 7, grass_c: 22, sprouts: 28, celandine: 6, clover: 10 }, density: 0.4, height: 0.7, rows: -0.6 },
+  heath: { common: { dry_a: 22, grass_d: 26, weeds: 16, seeds: 16, grass_b: 20 }, patch: { weeds: 24, dock: 5, nettle: 14, seeds: 20, dry_b: 20, poppies: 5 }, density: 0.6, height: 1, rows: -0.35 },
+  dune: { common: { dune: 80, dry_a: 14, weeds: 6 }, patch: { dune: 90, dry_b: 10 }, density: 0.3, height: 1, rows: -0.9 },
   wheat: { common: { wheat_a: 50, wheat_b: 50 }, patch: { wheat_a: 49, wheat_b: 49, poppies: 2 }, density: 1.1, height: 1, rows: 0 },
   sunflowers: { common: { sun_front: 100 }, patch: { sun_front: 100 }, density: 0.5, height: 1, rows: 0.7 },
   reeds: { common: { reeds: 100 }, patch: { reeds: 92, seeds: 8 }, density: 0.5, height: 1, rows: 0 },
-  snow: { common: { frost: 100 }, patch: { frost: 88, dry_b: 12 }, density: 0.16, height: 0.8, rows: 0 },
+  snow: { common: { frost: 100 }, patch: { frost: 100 }, density: 0.26, height: 0.8, rows: -1 },
   none: { common: {}, patch: {}, density: 0, height: 1, rows: 0 },
 };
 const COVER_IDS = Object.keys(COVERS) as GroundCover[];

@@ -13,8 +13,10 @@ export function time(s: number | undefined | null, digits = 3): string {
 export const delta = (s: number, digits = 3) => `${s < 0 ? '−' : '+'}${Math.abs(s).toFixed(digits)}`;
 /** Grouped integer: 12 480 */
 export const int = (n: number) => Math.round(n).toLocaleString(lang.value === 'tr' ? 'tr-TR' : 'en-GB');
-export const pct = (v: number) => `${Math.round(v * 100)} %`;
-export const parsePct = (s: string) => parseFloat(s.replace(',', '.')) / 100;
+/** 12% in English, %12 in Turkish */
+export const percent = (n: number | string) => (lang.value === 'tr' ? `%${n}` : `${n}%`);
+export const pct = (v: number) => percent(Math.round(v * 100));
+export const parsePct = (s: string) => parseFloat(s.replace('%', '').replace(',', '.')) / 100;
 export function date(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '–';

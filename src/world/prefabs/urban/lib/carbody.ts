@@ -51,7 +51,10 @@ function outline(poly: P2[], L: number, H: number): (x: number, y: number) => nu
 }
 
 export const ARCH = 1.15;
+const bodies = new WeakMap<CarSpec, CarBody>();
 export class CarBody {
+  /** One body per model: its distance tables take a while, and every colour, level of detail and the dry run before loading ask again. */
+  static of(s: CarSpec): CarBody { let b = bodies.get(s); if (!b) bodies.set(s, (b = new CarBody(s))); return b; }
   readonly sdf: (x: number, y: number, z: number) => number;
   /** Height of the shoulder line. */
   readonly line: number;

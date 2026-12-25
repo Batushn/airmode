@@ -17,6 +17,7 @@ import { Post, Screen, type DepthMode, type PostInput, type PostQuality } from '
 import { SunShadows } from './shadows';
 import { Sky } from './sky';
 import { Upscaler } from './upscale';
+import { LightMeter } from './meter';
 
 export { LAYER_SHADOW_ONLY } from './shadows';
 export type { Lamp, LampDef } from './lights';
@@ -136,6 +137,9 @@ export class Engine {
   private scenes = 0;
   private meterWait = 0;
   private meterBusy = false;
+  private lightMeter: LightMeter;
+  /** Adaptation and cut count when the measurement under way was started. */
+  private meterFrom = { at: 0, scene: 0 };
   private meterData = new Uint8Array(48 * 18 * 4);
   private mapLamps: Lamp[] = [];
   private envCall = 0;
@@ -144,6 +148,8 @@ export class Engine {
   /** Reused every frame. */
   private input: PostInput;
   private tmp = new THREE.Vector3();
+  /** Draws without instances are left out. Off for still pictures: the one behind the loading screen compiles every program of the map. */
+  private skipEmpty = false;
 
   /** Creates the renderer on a canvas and loads the asset manifest. */
   static async create(canvas: HTMLCanvasElement, settings: GraphicsSettings, o: { mobile?: boolean } = {}): Promise<Engine> {
@@ -165,6 +171,13 @@ export class Engine {
     r.setPixelRatio(1);
     // Asking for the log of every program makes the browser wait for each of them.
     r.debug.checkShaderErrors = import.meta.env.DEV;
+    // A batch that has nothing in view, or the half of the ground that belongs to the other eye, still costs three.js a full material
+    // setup before it finds no instances to draw. A third of all draws in a city.
+    const direct = r.renderBufferDirect.bind(r);
+    r.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+      if (this.skipEmpty && isEmpty(object, geometry)) return;
+      direct(camera, scene, geometry, material, object, group);
+    };
     this.scene.matrixWorldAutoUpdate = false;
     this.frame = new FrameBlock();
     this.lights = new LightPool(this.frame);
@@ -182,6 +195,7 @@ export class Engine {
     this.timer = new GpuTimer(r.getContext() as WebGL2RenderingContext);
     this.screen = new Screen(r, this.frame);
     this.post = new Post(this.screen, this.timer, mode);
+    this.lightMeter = new LightMeter(this.screen, this.post.meterTarget);
     this.feed = new Feed(this.screen);
     this.upscaler = new Upscaler(this.screen);
     this.input = { targets: this.views, lens: this.lens, camera: this.camera, motion: null, shutter: 0, bloom: 0, vignette: 0, grain: 0, aberration: 0, sharpen: 0, drops: 0, aoRadius: 0.7, shaftTint: new THREE.Color(), sunDir: new THREE.Vector3(0, 1, 0) };
@@ -400,6 +414,7 @@ export class Engine {
   private draw(dt: number, still: 'still' | null): void {
     const { renderer: r, scene, camera: cam, frame: f, timer, post } = this;
     r.info.reset();
+    this.skipEmpty = !still;
     this.time += dt;
     this.aim();
     cam.updateMatrixWorld(true);
@@ -461,29 +476,42 @@ export class Engine {
   }
 
   private meter(dt: number): void {
+    const lm = this.lightMeter;
+    if (this.meterBusy && lm.usable) {
+      const mean = lm.poll();
+      if (mean === null && lm.usable) return;
+      this.meterBusy = false;
+      if (mean !== null) this.measured(mean, this.meterFrom.at, this.meterFrom.scene);
+    }
     this.meterWait -= dt;
     if (this.meterBusy || this.meterWait > 0) return;
-    this.meterWait = 0.2; // reading back costs a few milliseconds, and the eye adapts slowly anyway
+    this.meterWait = 0.2; // the eye adapts slowly anyway
     this.meterBusy = true;
     const at = this.adapt, scene = this.scenes;
     this.post.meter();
+    if (lm.start()) { this.meterFrom.at = at; this.meterFrom.scene = scene; return; }
+    // Without trustworthy queries the pixels are read back, which costs a wait for the graphics card.
     this.renderer.readRenderTargetPixelsAsync(this.post.meterTarget, 0, 0, 48, 18, this.meterData).then(() => {
       this.meterBusy = false;
-      if (scene !== this.scenes) return; // measured before the cut
       let sum = 0, weight = 0;
       for (let y = 0; y < 18; y++) for (let x = 0; x < 48; x++) {
         const u = (x - 23.5) / 24, v = (y - 8.5) / 9, w = Math.exp(-(u * u + v * v) * 1.1);
         sum += w * ((this.meterData[(y * 48 + x) * 4]! / 255) * 20 - 12); weight += w;
       }
-      // What the picture would measure without adaptation. Dusk and night are meant to stay dark, but a lit room at night is not:
-      // anything between the two levels is left alone.
-      const mean = sum / weight - at, high = Math.log2(0.25), low = high + Math.min(0, Math.log2(this.sky.state!.info.exposure));
-      // The first stop of darkness is mostly left alone: a forest may look like one. Rooms are far below that.
-      const dark = low - mean, open = dark > 0 ? Math.min(2.2, 0.35 * dark + 0.55 * Math.max(0, dark - 1)) : 0;
-      this.adaptTarget = mean > high ? Math.max(low < high ? -1.6 : -0.35, (high - mean) * 0.85) : open;
-      // After a cut the eye is already used to the place.
-      if (this.snap) { this.adapt = this.adaptTarget; this.snap = false; }
+      this.measured(sum / weight, at, scene);
     }, () => { this.meterBusy = false; });
+  }
+  /** `picture`: weighted mean of the meter picture in stops, taken while the adaptation was `at`. */
+  private measured(picture: number, at: number, scene: number): void {
+    if (scene !== this.scenes) return; // measured before the cut
+    // What the picture would measure without adaptation. Dusk and night are meant to stay dark, but a lit room at night is not:
+    // anything between the two levels is left alone.
+    const mean = picture - at, high = Math.log2(0.25), low = high + Math.min(0, Math.log2(this.sky.state!.info.exposure));
+    // The first stop of darkness is mostly left alone: a forest may look like one. Rooms are far below that.
+    const dark = low - mean, open = dark > 0 ? Math.min(2.2, 0.35 * dark + 0.55 * Math.max(0, dark - 1)) : 0;
+    this.adaptTarget = mean > high ? Math.max(low < high ? -1.6 : -0.35, (high - mean) * 0.85) : open;
+    // After a cut the eye is already used to the place.
+    if (this.snap) { this.adapt = this.adaptTarget; this.snap = false; }
   }
 
   /** Frame statistics and automatic resolution. */
@@ -542,6 +570,8 @@ export class Engine {
     e.preventDefault();
     this.contextLost = true;
     this.views.splice(0).forEach(free);
+    this.lightMeter.lost();
+    this.meterBusy = false;
     // The loader dropped the CPU copies after the upload, so everything is fetched again (from the HTTP cache).
     this.assets.trim([]);
     for (const l of this.listeners) l('lost');
@@ -568,6 +598,7 @@ export class Engine {
     this.materials.dispose();
     this.sky.dispose();
     this.shadows.dispose();
+    this.lightMeter.dispose();
     this.post.dispose();
     this.feed.dispose();
     this.upscaler.dispose();
@@ -582,3 +613,10 @@ export class Engine {
 }
 
 function free(t: THREE.WebGLRenderTarget): void { t.depthTexture?.dispose(); t.dispose(); }
+/** True for a draw that three.js would set up completely and then give no instances: a batch without visible parts, an empty instanced mesh. */
+export function isEmpty(object: THREE.Object3D, geometry: THREE.BufferGeometry): boolean {
+  const o = object as THREE.Object3D & { isBatchedMesh?: boolean; _multiDrawCount?: number; isInstancedMesh?: boolean; count?: number };
+  if (o.isBatchedMesh) return o._multiDrawCount === 0;
+  if (o.isInstancedMesh) return o.count === 0;
+  return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry === true && (geometry as THREE.InstancedBufferGeometry).instanceCount === 0;
+}

@@ -151,7 +151,7 @@ function carCuts(kind: string, c: CarLook, body: CarBody, lod: 0 | 1): Cut[] {
   return cuts;
 }
 export function car(b: Build, kind: string, color: string, seed: number, lit: boolean): void {
-  const c = CARS[kind] ?? CARS.hatch, s = c.spec, m = COMMON(b), P = paint(b, color), body = new CarBody(s), hw = s.W / 2, aR = s.R * ARCH;
+  const c = CARS[kind] ?? CARS.hatch, s = c.spec, m = COMMON(b), P = paint(b, color), body = CarBody.of(s), hw = s.W / 2, aR = s.R * ARCH;
   const q = b.dry ? null : carShapes(c), size = (x: Box, w: number): P2 => [w, Math.round((w * (x[3] - x[1])) / (x[2] - x[0]))], tall = (x: Box, w: number, k: number): P2 => [w, Math.round((w * k * (x[3] - x[1])) / (x[2] - x[0]))];
   const to: Record<string, Surf> = { ...m, paint: P, ...(q ? {
     head: b.art(`head-${kind}-${lit}`, ...tall(q.box.head, 420, 1.3), headArt(q.box.head, q.head, c.lens, lit), lit ? 'glow' : 'lens'), tail: b.art(`tail-${kind}-${lit}`, ...tall(q.box.tail, 320, 1), tailArt(q.box.tail, q.tail, lit), lit ? 'glow' : 'lens'),

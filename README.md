@@ -61,6 +61,9 @@ Chromium based browsers have the lowest input latency. A dedicated GPU is good t
 - **When the graphics driver crashes** the page reloads with one step less. When the browser has blocked the graphics card, the start
   screen explains why and offers a *safe mode* with the lowest settings (`?safe=1`) and a text to copy for a report.
 
+- **Even frames.** The eye adaptation measures the picture without making the page wait for the graphics card, and draws that have
+  nothing in view are left out before three.js prepares them. Same picture, fewer late frames on a busy card, maps load faster.
+
 DLSS cannot work in a browser: it needs NVIDIA's driver library, which no web page can reach.
 
 ## Flying with others

@@ -111,6 +111,15 @@ interface Layout { itemSize: number; normalized: boolean; ctor: 'f32' | 'i8' | '
 
 const countOf = (g: THREE.BufferGeometry) => g.getAttribute('position').count;
 const indexCount = (g: THREE.BufferGeometry) => g.index?.count ?? countOf(g);
+/** What three.js divides a normalized integer by (BufferAttribute getX), 0 for floats that are read as they are. */
+function normScale(a: THREE.TypedArray): number {
+  return a instanceof Int8Array ? 127 : a instanceof Uint8Array || a instanceof Uint8ClampedArray ? 255 : a instanceof Int16Array ? 32767 : a instanceof Uint16Array ? 65535
+    : a instanceof Int32Array ? 2147483647 : a instanceof Uint32Array ? 4294967295 : 0;
+}
+/** Where the values of an attribute sit in memory: value c of vertex i is arr[offset + i * stride + c]. */
+function view(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { arr: THREE.TypedArray; stride: number; offset: number } {
+  return (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? { arr: (a as THREE.InterleavedBufferAttribute).data.array, stride: (a as THREE.InterleavedBufferAttribute).data.stride, offset: (a as THREE.InterleavedBufferAttribute).offset } : { arr: a.array as THREE.TypedArray, stride: a.itemSize, offset: 0 };
+}
 
 /** One material (plus shadow flags) with all geometries that use it. */
 export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
@@ -211,18 +220,22 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
   }
 
   private write(s: Source, arrays: Map<string, { l: Layout; a: Float32Array | Int8Array | Uint8Array }>, index: Uint16Array | Uint32Array): void {
+    // Plain array reads in place of getX() and friends, with the same conversion of normalized values: a city has millions of vertices.
     const g = s.geometry;
     const v0 = this.vertexUsed;
     const n = countOf(g);
     const m = s.matrix?.elements;
     const nm = s.matrix ? _n3.getNormalMatrix(s.matrix).elements : null;
     for (const [name, { l, a }] of arrays) {
-      const src = g.getAttribute(name) as THREE.BufferAttribute | undefined;
+      const src = g.getAttribute(name) as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
       if (!src) continue;
       const q = l.ctor === 'i8' ? 127 : l.ctor === 'u8' ? 255 : 1;
+      const { arr, stride, offset } = view(src), norm = src.normalized;
+      const scale = norm ? normScale(arr) : 0;
       if (name === 'position') {
-        for (let i = 0, o = v0 * 3; i < n; i++, o += 3) {
-          const x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+        for (let i = 0, o = v0 * 3, k = offset; i < n; i++, o += 3, k += stride) {
+          let x = arr[k]!, y = arr[k + 1]!, z = arr[k + 2]!;
+          if (scale) { x = Math.max(x / scale, -1); y = Math.max(y / scale, -1); z = Math.max(z / scale, -1); }
           if (m) {
             a[o] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
             a[o + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
@@ -230,29 +243,34 @@ export class InstanceBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Materi
           } else { a[o] = x; a[o + 1] = y; a[o + 2] = z; }
         }
       } else if (name === 'normal' || name === 'tangent') {
-        const rot = name === 'normal' ? nm : m ? _n3.setFromMatrix4(s.matrix!).elements : null;
-        for (let i = 0, o = v0 * 4; i < n; i++, o += 4) {
-          let x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+        const rot = name === 'normal' ? nm : m ? _n3.setFromMatrix4(s.matrix!).elements : null, w = src.itemSize > 3;
+        for (let i = 0, o = v0 * 4, k = offset; i < n; i++, o += 4, k += stride) {
+          let x = arr[k]!, y = arr[k + 1]!, z = arr[k + 2]!;
+          if (scale) { x = Math.max(x / scale, -1); y = Math.max(y / scale, -1); z = Math.max(z / scale, -1); }
           if (rot) {
             const rx = rot[0]! * x + rot[3]! * y + rot[6]! * z, ry = rot[1]! * x + rot[4]! * y + rot[7]! * z, rz = rot[2]! * x + rot[5]! * y + rot[8]! * z;
             x = rx; y = ry; z = rz;
           }
-          const k = 127 / (Math.hypot(x, y, z) || 1);
-          a[o] = Math.round(x * k); a[o + 1] = Math.round(y * k); a[o + 2] = Math.round(z * k);
-          a[o + 3] = src.itemSize > 3 ? Math.round(src.getW(i) * 127) : 0;
+          // sqrt in place of hypot: a third of the time, and in a test of millions of directions not one byte came out different
+          const f = 127 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          a[o] = Math.round(x * f); a[o + 1] = Math.round(y * f); a[o + 2] = Math.round(z * f);
+          a[o + 3] = w ? Math.round((scale ? Math.max(arr[k + 3]! / scale, -1) : arr[k + 3]!) * 127) : 0;
         }
-      } else if (l.ctor === 'f32' && !src.normalized && src.array instanceof Float32Array && !(src as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && src.itemSize === l.itemSize) {
-        a.set(src.array.subarray(0, n * l.itemSize), v0 * l.itemSize);
+      } else if (l.ctor === 'f32' && !norm && arr instanceof Float32Array && src.itemSize === l.itemSize && stride === l.itemSize && offset === 0) {
+        a.set(arr.subarray(0, n * l.itemSize), v0 * l.itemSize);
       } else {
-        const k = Math.min(l.itemSize, src.itemSize);
-        for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) a[(v0 + i) * l.itemSize + c] = q === 1 ? src.getComponent(i, c) : Math.round(THREE.MathUtils.clamp(src.getComponent(i, c), -1, 1) * q);
+        const c = Math.min(l.itemSize, src.itemSize);
+        for (let i = 0, k = offset; i < n; i++, k += stride) {
+          const o = (v0 + i) * l.itemSize;
+          for (let j = 0; j < c; j++) { const v = scale ? Math.max(arr[k + j]! / scale, -1) : arr[k + j]!; a[o + j] = q === 1 ? v : Math.round(THREE.MathUtils.clamp(v, -1, 1) * q); }
+        }
       }
     }
     const flip = s.matrix !== null && s.matrix.determinant() < 0;
     const i0 = this.indexUsed;
-    const idx = g.index;
+    const idx = g.index?.array;
     const cnt = indexCount(g);
-    if (idx) for (let i = 0; i < cnt; i++) index[i0 + i] = idx.getX(i) + v0;
+    if (idx) for (let i = 0; i < cnt; i++) index[i0 + i] = idx[i]! + v0;
     else for (let i = 0; i < cnt; i++) index[i0 + i] = i + v0;
     if (flip) for (let i = i0; i + 2 < i0 + cnt; i += 3) { const t = index[i]!; index[i] = index[i + 1]!; index[i + 1] = t; }
     this.vertexUsed += n;
@@ -367,6 +385,8 @@ export class InstanceSystem {
   private pairGeo = new Uint16Array(4096);
   private pairWord = new Uint32Array(4096);
   private order = new Float64Array(64);
+  /** Per cell: 1 when its box lies inside every plane of the view, so its objects need no test of their own. */
+  private inside = new Uint8Array(64);
 
   constructor(private readonly cellSize = 48) {
     this.data = new Float32Array(WIDTH * 4 * 4);
@@ -749,20 +769,23 @@ export class InstanceSystem {
     let seen = 0;
 
     const cells = this.cellList;
-    if (this.order.length < cells.length) this.order = new Float64Array(cells.length * 2);
-    const order = this.order;
+    if (this.order.length < cells.length) { this.order = new Float64Array(cells.length * 2); this.inside = new Uint8Array(cells.length * 2); }
+    const order = this.order, inside = this.inside;
     let m = 0;
     for (let c = 0; c < cells.length; c++) {
       const cell = cells[c]!;
       if (!cell.objects.length) continue;
       if (cell.stale) this.refreshCell(cell);
       const b = cell.box;
-      let out = false;
+      let out = false, all = 1;
       for (let i = 0; i < planes; i++) {
-        const nx = P[i * 4]!, ny = P[i * 4 + 1]!, nz = P[i * 4 + 2]!;
-        if (nx * (nx > 0 ? b.max.x : b.min.x) + ny * (ny > 0 ? b.max.y : b.min.y) + nz * (nz > 0 ? b.max.z : b.min.z) + P[i * 4 + 3]! < 0) { out = true; break; }
+        const nx = P[i * 4]!, ny = P[i * 4 + 1]!, nz = P[i * 4 + 2]!, d = P[i * 4 + 3]!;
+        if (nx * (nx > 0 ? b.max.x : b.min.x) + ny * (ny > 0 ? b.max.y : b.min.y) + nz * (nz > 0 ? b.max.z : b.min.z) + d < 0) { out = true; break; }
+        // The box holds the whole sphere of each of its objects: with its farthest corner inside, none of them can be outside this plane.
+        if (all && nx * (nx > 0 ? b.min.x : b.max.x) + ny * (ny > 0 ? b.min.y : b.max.y) + nz * (nz > 0 ? b.min.z : b.max.z) + d < 0) all = 0;
       }
       if (out) continue;
+      inside[c] = all;
       const dx = Math.max(b.min.x - ex, 0, ex - b.max.x), dy = Math.max(b.min.y - ey, 0, ey - b.max.y), dz = Math.max(b.min.z - ez, 0, ez - b.max.z);
       // near cells first keeps overdraw low; the integer part is the distance, the fraction the cell
       order[m++] = Math.floor(Math.sqrt(dx * dx + dy * dy + dz * dz)) + c / 65536;
@@ -771,11 +794,11 @@ export class InstanceSystem {
 
     const { px, py, pz, pr, protoOf, slotOf, protos } = this;
     for (let s = 0; s < m; s++) {
-      const objects = cells[Math.round((sorted[s]! % 1) * 65536)]!.objects;
+      const c = Math.round((sorted[s]! % 1) * 65536), objects = cells[c]!.objects, test = inside[c] ? 0 : planes;
       objects: for (let j = 0; j < objects.length; j++) {
         const o = objects[j]!;
         const x = px[o]!, y = py[o]!, z = pz[o]!, r = pr[o]!;
-        for (let i = 0; i < planes; i++) if (P[i * 4]! * x + P[i * 4 + 1]! * y + P[i * 4 + 2]! * z + P[i * 4 + 3]! < -r) continue objects;
+        for (let i = 0; i < test; i++) if (P[i * 4]! * x + P[i * 4 + 1]! * y + P[i * 4 + 2]! * z + P[i * 4 + 3]! < -r) continue objects;
         const dx = x - ex, dy = y - ey, dz = z - ez;
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (ortho ? r * k < minPx : r * k < minPx * dist) continue;

@@ -206,6 +206,14 @@ How the budgets are kept:
   the safe settings. Phones and tablets (`src/core/device.ts`) take `presetFor()` in `src/core/defaults.ts` and a pixel cap in the engine.
 - `src/game/trouble.ts` remembers a lost graphics context and, on phones, a map that never showed its first picture; the next start lowers
   the preset one step. Eight seconds below 20 fps in flight do the same (`App.relieve`).
+- Nothing in the flight loop waits for the graphics card. Reading pixels back is a round trip through the browser's GPU process, which
+  waits for whole frames when the card is the limit (20 ms per read on a busy machine). The light meter of the eye adaptation therefore
+  answers through occlusion queries (`src/render/meter.ts`, 16 bits of the mean, two control draws, the old read back as fallback).
+- The engine leaves out draws that have no instance to draw (`isEmpty` in `src/render/engine.ts`): batches with nothing in a view, the
+  half of the ground and grass that belongs to the other eye. three.js would set up their material first, a third of all draws in a city.
+  Still pictures draw everything, so the picture behind the loading screen still compiles every program.
+- Loading: `CarBody.of()` keeps one body per car model (its distance tables were built again for every colour and for the dry run), and
+  batches copy vertices straight from the arrays instead of through `getX()`; `tests/perf.test.ts` holds both to the old results.
 
 ## Working on this machine
 

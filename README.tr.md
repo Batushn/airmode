@@ -59,6 +59,9 @@ Giriş gecikmesi en düşük Chromium tabanlı tarayıcılarda olur. Ayrı ekran
 - **Ekran kartı sürücüsü çökerse** sayfa bir kademe düşük ayarla yeniden açılır. Tarayıcı ekran kartını engellediyse açılış ekranı nedenini
   anlatır, en düşük ayarlarla *güvenli mod* (`?safe=1`) ve hata bildirimi için kopyalanacak bir metin sunar.
 
+- **Düzgün kareler.** Göz uyumu görüntüyü ekran kartını bekletmeden ölçer, görüşte hiçbir şeyi olmayan çizimler three.js onları
+  hazırlamadan atlanır. Görüntü aynı kalır, yoğun ekran kartında geç kalan kare azalır, haritalar daha hızlı yüklenir.
+
 DLSS tarayıcıda çalışamaz: NVIDIA'nın sürücü kütüphanesi gerekir, hiçbir web sayfası ona erişemez.
 
 ## Başkalarıyla uçmak

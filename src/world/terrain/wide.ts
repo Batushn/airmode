@@ -16,6 +16,7 @@ const BUILT = /concrete|asphalt|tiles|brick|pav(ing|ement)|cobble|hangar|metal|p
 const EVERYWHERE: [number, number, number, number] = [-2e5, -1e5, 1e5, 2e5];
 
 export function themeOf(def: TerrainDef): Theme {
+  if (def.country) return def.country;
   const base = def.layers[0];
   if (base && isSnow(base)) return 'snow';
   // what somebody painted into the square says nothing about the country around it

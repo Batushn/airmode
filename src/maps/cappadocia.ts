@@ -115,17 +115,17 @@ const [hall] = places.halls as [number, number, number, number, number, number, 
 
 const courses: CourseDef[] = [
   {
-    id: 'peri', name: L('Fairy chimney slalom', 'Peribacası slalomu'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 123.5, silver: 93, gold: 76.8, author: 68.6 },
+    id: 'peri', name: L('Fairy chimney slalom', 'Peribacası slalomu'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 119, silver: 89.5, gold: 74, author: 66 },
     gates: [{ object: 'a1' }, window, { object: 'a3' }, point([15.5, 2.6, -275], -1, -30, 7, 6), { object: 'a5' }, point([39.6, 1.4, -358.6], -5, -20, 7.5, 6), { object: 'a7' }, point([-1, 2.6, -309], -6, 30, 9, 6), { object: 'a9' }, point([-30, 3.2, -214], 0, 30, 6, 6), { object: 'a11' }, { object: 'a12' }],
     line: [[41, 1.2, -344], [31, 0.9, -376], [21, 1, -383], [10, 1, -376], [-21, 3, -195], [5, 2.6, -138], [11, 2.6, -119], [21, 2.6, -112], [30, 2.6, -122]],
   },
   {
-    id: 'guvercin', name: L('Down Pigeon valley', 'Güvercinlik’ten aşağı'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 46, silver: 34.5, gold: 28.5, author: 25.5 },
+    id: 'guvercin', name: L('Down Pigeon valley', 'Güvercinlik’ten aşağı'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 46, silver: 34.5, gold: 28.4, author: 25.4 },
     gates: [{ object: 'b1' }, { object: 'b2' }, along(facing(tx, tz), 3.8, 3.8, shaft(0.04)), along(facing(tx, tz), 3.8, 3.8, shaft(0.96)), { object: 'b3' }, room, window, { object: 'b6' }, { object: 'b7' }, { object: 'b8', kind: 'finish' }],
     line: [[-14, 12.8, 185], [-1, 12, 175.5], [26, 9.6, 163], [52, 9.2, 139], [57, 9.8, 124], shaft(0.5), [38.6, 1.6, -32], [33, 1.9, -54], [26, 2.5, -81.5], [26, 5.5, -104], [28.5, 9.6, -136], [21.5, 6, -227], [38, 2, -277], [104, 3, -297]],
   },
   {
-    id: 'kale', name: L('Castle dive', 'Kale dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 63, silver: 47, gold: 39, author: 34.8 },
+    id: 'kale', name: L('Castle dive', 'Kale dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 62.5, silver: 47, gold: 38.9, author: 34.8 },
     gates: [
       point([-40, 78, -50], 30, -21, 13, 12), point([CASTLE.x + 12, 120, CASTLE.z + 2], -30, 2, 18, 12), { pos: [-152, 84, 142], rot: [-90, 0, 0], size: [16, 16], kind: 'dive' }, along(hyaw, 5.4, 4.8, through(-40)), along(hyaw, 5.4, 4.8, through(42)),
       point([-13, 15, -36], -4, -30, 12, 10), { object: 'c6', kind: 'finish' },
@@ -141,7 +141,9 @@ const exclude = [...CLEAR.map(([x, z, r]) => ({ x, z, r })), { x: RACE[0], z: RA
 /** Nothing grows in the carved rooms or right in front of their doors. */
 const rooms = [{ x: CHURCH.x, z: CHURCH.z, r: 20 }, { x: CHURCH.x + 20, z: CHURCH.z - 4, r: 12 }, { x: CHURCH.x + 34, z: CHURCH.z - 7, r: 10 }, { x: CHURCH.x + 47, z: CHURCH.z - 11, r: 8 }, { x: HOUSE.x, z: HOUSE.z, r: 17 }, { x: HOTEL.x, z: HOTEL.z, r: 25 }];
 /** The line of the race through the stream bed stays open. */
-const lanes = [[29, -150], [24, -190], [21, -227], [18, -250], [15, -275], [20, -295], [26, -312], [35, -340], [36, -368], [16, -382], [6, -355], [0, -330], [-1, -309], [-12, -285], [-21, -264], [-28, -240], [-30, -214], [-24, -196], [-14, -174], [-5, -150], [6, -132], [16, -112], [28, -110], [44, -24], [40, -40], [28, -90], [42, -280], [70, -293], [104, -297], [140, -282], [10, 168], [42, 154], [52, 138], [-16, -60], [-14, -90]].map(([x, z]) => ({ x: x!, z: z!, r: 7.5 }));
+const lanes = [[29, -150], [24, -190], [21, -227], [18, -250], [15, -275], [20, -295], [26, -312], [35, -340], [36, -368], [16, -382], [6, -355], [0, -330], [-1, -309], [-12, -285], [-21, -264], [-28, -240], [-30, -214], [-24, -196], [-14, -174], [-5, -150], [6, -132], [16, -112], [28, -110], [44, -24], [40, -40], [28, -90], [42, -280], [70, -293], [104, -297], [140, -282], [10, 168], [42, 154], [52, 138], [-16, -60], [-14, -90],
+  // Between the points above, where the bot cuts a corner or drifts wide
+  [17, -264], [33.5, -325], [-15, -278], [-23.5, -252], [-25.5, -204.5], [-11.5, -165], [31, -268], [-29, 194.5], [-6, -302], [-17.5, -181], [-9, -155]].map(([x, z]) => ({ x: x!, z: z!, r: 7.5 }));
 const scatter: ScatterDef[] = [
   // Poplars and willows of the stream bed, yellow ones among them
   { items: three.map((variant) => ({ prefab: 'tree_poplar', weight: 3 - variant * 0.6, params: { variant, height: 14, season: variant === 2 ? 'autumn' : 'summer' } })), count: 120, seed: 11, area: { shape: 'path', points: bed, width: 46 }, height: [-4, 14], slope_max: 16, min_distance: 3, cluster: 0.8, scale: [0.6, 1.25], exclude: [...exclude, ...rooms, ...lanes] },
@@ -150,7 +152,7 @@ const scatter: ScatterDef[] = [
   { items: three.map((variant) => ({ prefab: 'tree_linden', params: { variant, height: 7, season: variant === 2 ? 'autumn' : 'summer' } })), count: 260, seed: 17, area: { shape: 'circle', x: 0, z: 0, r: 440 }, height: [14, 60], slope_max: 14, min_distance: 6, cluster: 0.75, scale: [0.5, 0.95], exclude },
   { items: three.map((variant) => ({ prefab: 'tree_poplar', params: { variant, height: 14, season: variant === 2 ? 'autumn' : 'summer' } })), count: 60, seed: 19, area: { shape: 'circle', x: -96, z: 118, r: 170 }, height: [22, 60], slope_max: 16, min_distance: 5, cluster: 0.7, scale: [0.5, 0.9], exclude: [...exclude, { x: CLIFF[0], z: CLIFF[1] - 20, r: 24 }] },
   // Thorn and dry scrub
-  { items: [...three.map((variant) => ({ prefab: 'bush_dry', weight: 2, params: { variant, height: 0.9 } })), ...three.map((variant) => ({ prefab: 'bush_a', params: { variant, height: 1.4, season: variant === 3 ? 'autumn' : 'summer' } }))], count: 560, seed: 23, area: { shape: 'path', points: bed, width: 92 }, height: [-4, 16], slope_max: 34, min_distance: 1.6, cluster: 0.7, scale: [0.6, 1.4], exclude: [...exclude.slice(0, 5), ...rooms] },
+  { items: [...three.map((variant) => ({ prefab: 'bush_dry', weight: 2, params: { variant, height: 0.9 } })), ...three.map((variant) => ({ prefab: 'bush_a', params: { variant, height: 1.4, season: variant === 3 ? 'autumn' : 'summer' } }))], count: 560, seed: 23, area: { shape: 'path', points: bed, width: 92 }, height: [-4, 16], slope_max: 34, min_distance: 1.6, cluster: 0.7, scale: [0.6, 1.4], exclude: [...exclude.slice(0, 5), ...rooms, { x: 19.2, z: -289.8, r: 3.5 }, { x: -26, z: -240, r: 2 }, { x: 51.5, z: -286, r: 2 }] },
   { items: three.map((variant) => ({ prefab: 'bush_dry', params: { variant, height: 0.8 } })), count: 640, seed: 29, area: { shape: 'circle', x: 0, z: 0, r: 430 }, height: [14, 60], slope_max: 24, min_distance: 2, cluster: 0.6, scale: [0.6, 1.5], exclude },
   // Blocks that fell from the hats and the rims
   { items: [1, 2, 3].map((variant) => ({ prefab: 'rock_cluster', params: { variant, kind: 'limestone', size: 0.9 + variant * 0.35, count: 2 + variant * 2 } })), count: 230, seed: 31, area: { shape: 'path', points: bed, width: 96 }, height: [-4, 16], slope_max: 40, min_distance: 4, cluster: 0.5, scale: [0.6, 1.5], sink: 0.35, align: 0.4, exclude: [...exclude.slice(0, 5), ...rooms, ...lanes] },

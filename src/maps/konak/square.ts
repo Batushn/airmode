@@ -32,19 +32,20 @@ export function square(b: Build): void {
   b.shadow(false, () => { b.quad(b.pal('#3f8fb8', 0.85), [-98.2, 0.03, 256], [-95.6, 0.03, 256], [-95.6, 0.03, -256], [-98.2, 0.03, -256]); for (let z = -250; z < 250; z += 6) b.quad(b.pal('#e6e9e8', 0.8), [-96.95, 0.034, z + 1.6], [-96.85, 0.034, z + 1.6], [-96.85, 0.034, z], [-96.95, 0.034, z]); });
   // Kerbs, low cast iron around the lawns
   for (let q = 0; q < 4; q++) {
-    b.extrude(kerb, bed(q, -0.16), 0.5, [0, -0.05, 0], { rot: up, caps: 2, holes: [bed(q, 0.02)], bevel: 0.02 });
+    b.extrude(kerb, bed(q, -0.16), 0.5, [0, -0.05, 0], { rot: up, caps: 2, holes: [bed(q, 0.02)] });
     const line = bed(q, 0.35).map(([x, v]): P3 => [x, 0, -v]); line.push(line[0]!);
     for (const [lo, hi] of [[0, 45], [45, 160]] as const) b.lod(lo, hi, () => { for (const h of [0.2, 0.52]) b.tube(iron, line.map(([x, , z]): P3 => [x, h, z]), 0.014, { seg: lo ? 3 : 6 }); });
     b.lod(0, 45, () => { for (let i = 0; i + 1 < line.length; i++) { const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.max(1, Math.round(L / 0.2)); for (let k = 0; k < n; k++) { const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[2] + (c[2] - a[2]) * t; b.box(iron, [0.014, k ? 0.34 : 0.62, 0.014], [x, k ? 0.36 : 0.31, z], { skip: 'yY' }); } } });
   }
   for (const r of PARTERRE) b.extrude(kerb, rect([r[0] - 0.16, r[1] - 0.16, r[2] + 0.16, r[3] + 0.16]), 0.5, [0, -0.05, 0], { rot: up, caps: 2, holes: [rect(r)], bevel: 0.02 });
-  for (const [x, z] of PITS) { b.extrude(kerb, pitRing(x, z, 1.12), 0.5, [0, -0.04, 0], { rot: up, caps: 2, holes: [pitRing(x, z, 0.94)], bevel: 0.02, smooth: 60 }); b.shadow(false, () => b.extrude(earth, pitRing(x, z, 0.96), 0.1, [0, 0.05, 0], { rot: up, caps: 2 })); }
+  // Kerbs around the palms and along the water are a hand high: their shadow is not worth a pass over all of them
+  b.shadow(false, () => { for (const [x, z] of PITS) { b.extrude(kerb, pitRing(x, z, 1.12), 0.5, [0, -0.04, 0], { rot: up, caps: 2, holes: [pitRing(x, z, 0.94)], smooth: 60 }); b.extrude(earth, pitRing(x, z, 0.96), 0.1, [0, 0.05, 0], { rot: up, caps: 2 }); } });
   // Quay: a wall down to the water with its kerb stones, bollards, ladders
   const conc = b.tex('concrete_wall_008', { tint: '#a9a294' }), weed = b.tex('concrete_moss', { tint: '#5c6650' });
   b.quad(conc, [QUAY, WATER_Y + 0.35, -256], [QUAY, WATER_Y + 0.35, 256], [QUAY, 0, 256], [QUAY, 0, -256]); b.quad(weed, [QUAY - 0.02, -5, -256], [QUAY - 0.02, -5, 256], [QUAY - 0.02, WATER_Y + 0.4, 256], [QUAY - 0.02, WATER_Y + 0.4, -256]);
   b.cbox('concrete', [0.6, 5, 512], [QUAY + 0.3, -2.45, 0]);
-  for (let z = -255; z < 256; z += 3) b.box(kerb, [0.7, 0.3, 2.97], [QUAY + 0.3, 0.02, z + 1.5], { bevel: 0.03, skip: 'y', tone: 0.8 + 0.2 * b.rng() });
-  for (let z = -240; z < 250; z += 15) { b.lathe(iron, [[0.17, 0.1], [0.14, 0.2], [0.12, 0.42], [0.2, 0.5], [0.2, 0.56], [0, 0.62]], [QUAY + 0.75, 0.06, z], { seg: 12 }); b.ccyl('metal', 0.17, 0.6, [QUAY + 0.75, 0.36, z]); }
+  b.shadow(false, () => { for (let z = -255; z < 256; z += 3) b.box(kerb, [0.7, 0.3, 2.97], [QUAY + 0.3, 0.02, z + 1.5], { skip: 'yzZ', tone: 0.8 + 0.2 * b.rng() }); });
+  for (let z = -240; z < 250; z += 15) { b.lathe(iron, [[0.17, 0.1], [0.14, 0.2], [0.12, 0.42], [0.2, 0.5], [0.2, 0.56], [0, 0.62]], [QUAY + 0.75, 0.06, z], { seg: 9 }); b.ccyl('metal', 0.17, 0.6, [QUAY + 0.75, 0.36, z]); }
   // A row of low jets between lawn and square
   const basin = b.pal('#3e4a4c', 0.2);
   b.box(kerb, [1.9, 0.18, 46], [-44.6, 0.1, 0], { bevel: 0.03, skip: 'y' }); b.quad(basin, [-45.2, 0.195, 22.6], [-44, 0.195, 22.6], [-44, 0.195, -22.6], [-45.2, 0.195, -22.6]);
@@ -176,7 +177,7 @@ export function ferry(b: Build, sail: number): void {
 /** Lamp of the square: dark post, funnel of glass. */
 export function lamp(b: Build): void {
   const iron = b.pal('#22282a', 0.5, 0.55), milk = b.pal('#e9e6da', 0.35);
-  b.lathe(iron, [[0.2, 0], [0.2, 0.12], [0.13, 0.2], [0.1, 0.9], [0.12, 0.96], [0.06, 1.05], [0.05, 4.2], [0.09, 4.26], [0.05, 4.4], [0.1, 4.5]], [0, 0, 0], { seg: 12 }); b.lathe(milk, [[0.09, 4.5], [0.2, 4.95], [0.24, 5.05]], [0, 0, 0], { seg: 14 }); b.lathe(iron, [[0.25, 5.04], [0.27, 5.08], [0.1, 5.2], [0.03, 5.26], [0, 5.36]], [0, 0, 0], { seg: 14 }); b.ccyl('metal', 0.14, 5.3, [0, 2.65, 0]);
+  b.lod(0, 40, () => b.lathe(iron, [[0.2, 0], [0.2, 0.12], [0.13, 0.2], [0.1, 0.9], [0.12, 0.96], [0.06, 1.05], [0.05, 4.2], [0.09, 4.26], [0.05, 4.4], [0.1, 4.5]], [0, 0, 0], { seg: 12 })); b.lod(40, 1e9, () => b.lathe(iron, [[0.19, 0], [0.1, 0.9], [0.055, 1.05], [0.055, 4.4], [0.1, 4.5]], [0, 0, 0], { seg: 5, sharp: 80 })); b.lathe(milk, [[0.09, 4.5], [0.2, 4.95], [0.24, 5.05]], [0, 0, 0], { seg: 8, sharp: 80 }); b.lathe(iron, [[0.25, 5.04], [0.27, 5.08], [0.1, 5.2], [0.03, 5.26], [0, 5.36]], [0, 0, 0], { seg: 8, sharp: 60 }); b.ccyl('metal', 0.14, 5.3, [0, 2.65, 0]);
 }
 /** Seller of gevrek, the rings of bread with sesame that other towns call simit. */
 export function cart(b: Build, word: string, color: string): void {
@@ -184,7 +185,7 @@ export function cart(b: Build, word: string, color: string): void {
   b.box(red, [1.7, 0.62, 0.86], [0, 0.72, 0], { bevel: 0.03, c: 'wood' }); b.box(white, [1.76, 0.05, 0.92], [0, 1.05, 0], { bevel: 0.01 }); for (const q of [-1, 1]) b.plane(b.art(`kk_cart_${word}`, 300, 96, (g, w, h) => { g.fillStyle = color; g.fillRect(0, 0, w, h); g.strokeStyle = '#f0d9a0'; g.lineWidth = 4; g.strokeRect(7, 7, w - 14, h - 14); g.fillStyle = '#fbf0d2'; g.font = `700 ${h * 0.5}px Georgia, serif`; g.fillText(word, w / 2, h * 0.53); }), 1.55, 0.5, [0, 0.72, q * 0.435], [0, q > 0 ? 0 : 180, 0]);
   for (const x of [-0.82, 0.82]) for (const z of [-0.4, 0.4]) b.box(chrome, [0.03, 0.75, 0.03], [x, 1.45, z]); b.shadow(false, () => { for (const z of [-0.4, 0.4]) b.plane(glass, 1.62, 0.72, [0, 1.44, z], [0, z > 0 ? 0 : 180, 0]); });
   b.box(red, [1.86, 0.08, 1.02], [0, 1.86, 0], { bevel: 0.02 }); b.cbox('glass', [1.7, 0.8, 0.86], [0, 1.45, 0]);
-  for (let i = 0; i < 26; i++) b.lathe(bread, [[0.055, 0], [0.075, 0.02], [0.1, 0.02], [0.115, 0], [0.1, -0.018], [0.075, -0.018], [0.055, 0]], [-0.66 + (i % 7) * 0.22, 1.11 + 0.035 * Math.floor(i / 14) + b.rng() * 0.01, -0.2 + (Math.floor(i / 7) % 2) * 0.32], { seg: 10, sharp: 90, tone: 0.8 + 0.35 * b.rng(), rot: [b.rng() * 10, 0, 0] });
+  b.lod(45, 1e9, () => b.box(bread, [1.45, 0.05, 0.5], [0, 1.1, -0.04])); b.lod(0, 45, () => b.shadow(false, () => { for (let i = 0; i < 26; i++) b.lathe(bread, [[0.055, 0], [0.075, 0.02], [0.1, 0.02], [0.115, 0], [0.1, -0.018], [0.075, -0.018], [0.055, 0]], [-0.66 + (i % 7) * 0.22, 1.11 + 0.035 * Math.floor(i / 14) + b.rng() * 0.01, -0.2 + (Math.floor(i / 7) % 2) * 0.32], { seg: 10, sharp: 90, tone: 0.8 + 0.35 * b.rng(), rot: [b.rng() * 10, 0, 0] }); }));
   for (const q of [-1, 1]) { b.at([-0.45, 0.3, q * 0.5], () => { b.lathe(iron, [[0.27, -0.02], [0.3, -0.02], [0.3, 0.02], [0.27, 0.02], [0.27, -0.02]], [0, 0, 0], { rot: [90, 0, 0], seg: 20 }); for (let i = 0; i < 4; i++) b.box(iron, [0.56, 0.015, 0.015], [0, 0, 0], { rot: [0, 0, i * 45] }); }); b.tube(iron, [[0.8, 0.85, q * 0.36], [1.25, 0.95, q * 0.34]], 0.018); } b.box(iron, [0.05, 0.42, 0.7], [0.7, 0.21, 0]);
 }
 /** Balloon seller: a bunch above a weighted pole. */
@@ -204,7 +205,7 @@ const bird = (b: Build, k: number, fly: boolean, fine: boolean): void => {
 /** Pigeons on the ground, denser towards the middle. */
 export function pigeons(b: Build, n: number, r: number): void {
   const at = Array.from({ length: n }, (_, i) => ({ a: b.rng() * 6.283, d: r * b.rng() ** 0.8, yaw: b.rng() * 360, k: i, s: 0.92 + 0.2 * b.rng() }));
-  for (const [lo, hi] of [[0, 16], [16, 85]] as const) b.lod(lo, hi, () => at.forEach((q) => b.at([Math.cos(q.a) * q.d, 0, Math.sin(q.a) * q.d], () => bird(b, q.k, false, !lo), [0, q.yaw, 0], q.s * 1.15)));
+  for (const [lo, hi] of [[0, 7], [7, 70]] as const) b.lod(lo, hi, () => at.forEach((q) => b.at([Math.cos(q.a) * q.d, 0, Math.sin(q.a) * q.d], () => bird(b, q.k, false, !lo), [0, q.yaw, 0], q.s * 1.15)));
 }
 /** A flock that circles. */
 export function flock(b: Build, n: number, r: number, h: number, speed: number, big: boolean): void {

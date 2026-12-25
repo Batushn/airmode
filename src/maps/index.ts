@@ -225,7 +225,7 @@ export const MAPS: MapEntry[] = [
     courses: [
       { id: 'gp', name: L('Square Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 4, medals: { bronze: 79.5, silver: 59.5, gold: 49.3, author: 44.1 }, drone: 'race-5' },
       { id: 'bazaar', name: L('From the ferry to Kemeraltı', "Vapurdan Kemeraltı'na"), kind: 'sprint', laps: 1, medals: { bronze: 37.5, silver: 28.5, gold: 23.4, author: 20.9 }, drone: 'vanta-5-freestyle' },
-      { id: 'clock', name: L('Round the clock', 'Saat turu'), kind: 'freestyle_line', laps: 1, medals: { bronze: 30, silver: 22.5, gold: 18.6, author: 16.6 }, drone: 'vanta-5-freestyle' },
+      { id: 'clock', name: L('Round the clock', 'Saat turu'), kind: 'freestyle_line', laps: 1, medals: { bronze: 30.5, silver: 23, gold: 18.8, author: 16.8 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./konak').then((m) => m.default),
   },
@@ -235,7 +235,7 @@ export const MAPS: MapEntry[] = [
     category: 'cinematic', scale: 'large', difficulty: 3, tags: ['turkiye', 'ruins', 'dive', 'gaps', 'surf', 'race'], drone: 'vanta-5-freestyle', size_m: 800,
     courses: [
       { id: 'celsus', name: L('Down to the Library', 'Kuretler inişi'), kind: 'sprint', laps: 1, medals: { bronze: 46.5, silver: 35, gold: 28.9, author: 25.8 }, drone: 'vanta-5-freestyle' },
-      { id: 'agora', name: L('Agora Grand Prix', 'Agora Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 125.5, silver: 94.5, gold: 78.1, author: 69.7 }, drone: 'race-5' },
+      { id: 'agora', name: L('Agora Grand Prix', 'Agora Grand Prix'), kind: 'race', laps: 3, medals: { bronze: 125.5, silver: 94.5, gold: 78.1, author: 69.8 }, drone: 'race-5' },
       { id: 'pion', name: L('Mount Pion dive', 'Panayır Dağı dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 54.5, silver: 41, gold: 33.7, author: 30.1 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./ephesus').then((m) => m.default),
@@ -256,9 +256,9 @@ export const MAPS: MapEntry[] = [
     blurb: L('Dawn over Göreme and Uçhisar, dozens of balloons in the air. Slalom the fairy chimneys, shoot rooms carved into tuff and dive the rock castle. The painted dovecotes in the walls were cut for the droppings: for centuries they fed the vineyards.', 'Göreme ile Uçhisar arasında gün doğuyor, gökyüzü balon dolu. Peribacalarının arasında slalom at, tüfe oyulmuş odalardan geç, Uçhisar Kalesi’nden aşağı dal. Duvarlardaki boyalı güvercinlikler gübresi için oyulmuş: bağlar yüzyıllarca onunla beslendi.'),
     category: 'freestyle', scale: 'large', difficulty: 3, tags: ['turkiye', 'canyon', 'landmark', 'dawn', 'dive', 'gaps', 'surf', 'race'], drone: 'vanta-5-freestyle', size_m: 860,
     courses: [
-      { id: 'peri', name: L('Fairy chimney slalom', 'Peribacası slalomu'), kind: 'race', laps: 3, medals: { bronze: 123.5, silver: 93, gold: 76.8, author: 68.6 }, drone: 'race-5' },
-      { id: 'guvercin', name: L('Down Pigeon valley', 'Güvercinlik’ten aşağı'), kind: 'sprint', laps: 1, medals: { bronze: 46, silver: 34.5, gold: 28.5, author: 25.5 }, drone: 'vanta-5-freestyle' },
-      { id: 'kale', name: L('Castle dive', 'Kale dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 63, silver: 47, gold: 39, author: 34.8 }, drone: 'vanta-5-freestyle' },
+      { id: 'peri', name: L('Fairy chimney slalom', 'Peribacası slalomu'), kind: 'race', laps: 3, medals: { bronze: 119, silver: 89.5, gold: 74, author: 66 }, drone: 'race-5' },
+      { id: 'guvercin', name: L('Down Pigeon valley', 'Güvercinlik’ten aşağı'), kind: 'sprint', laps: 1, medals: { bronze: 46, silver: 34.5, gold: 28.4, author: 25.4 }, drone: 'vanta-5-freestyle' },
+      { id: 'kale', name: L('Castle dive', 'Kale dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 62.5, silver: 47, gold: 38.9, author: 34.8 }, drone: 'vanta-5-freestyle' },
     ],
     load: () => import('./cappadocia').then((m) => m.default),
   },
@@ -267,7 +267,7 @@ export const MAPS: MapEntry[] = [
     blurb: L('Surf down thirty five steps of white stone and warm water, then climb back up to Roman Hierapolis: through the three arches of Frontinus, along the pillars, out of the stage door of the theatre. The springs bring some 250 litres of warm water every second, and the white stone they leave behind is still growing.', 'Bembeyaz teraslardan basamak basamak süzül, göle in, sonra Hierapolis\'e geri tırman: Frontinus Kapısı\'nın kemerlerinden geç, sütunları sıyır, tiyatronun sahne kapısından çık. Kaynaklardan saniyede yaklaşık 250 litre sıcak su gelir; bıraktığı beyaz taş hâlâ büyüyor.'),
     category: 'cinematic', scale: 'large', difficulty: 3, tags: ['turkiye', 'ruins', 'water', 'surf', 'dive', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 830,
     courses: [
-      { id: 'traverten', name: L('White terraces lap', 'Beyaz teraslar'), kind: 'race', laps: 3, medals: { bronze: 196.5, silver: 147.5, gold: 122.2, author: 109.1 }, drone: 'race-5' },
+      { id: 'traverten', name: L('White terraces lap', 'Beyaz teraslar'), kind: 'race', laps: 3, medals: { bronze: 196, silver: 147, gold: 122, author: 108.9 }, drone: 'race-5' },
       { id: 'hierapolis', name: L('Through Hierapolis', 'Hierapolis geçidi'), kind: 'sprint', laps: 1, medals: { bronze: 48, silver: 36, gold: 29.7, author: 26.5 }, drone: 'vanta-5-freestyle' },
       { id: 'dalis', name: L('Theatre to lake dive', 'Tiyatrodan göle'), kind: 'freestyle_line', laps: 1, medals: { bronze: 55.5, silver: 41.5, gold: 34.4, author: 30.7 }, drone: 'vanta-5-freestyle' },
     ],

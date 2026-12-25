@@ -40,6 +40,15 @@ function balcony(b: Build, x: number, y: number, w: number, d: number, style: 'b
   if (style === 'solid') { b.box(panel, [w, 0.95, 0.07], [x, y + 0.47, d - 0.06], { bevel: lod ? 0 : 0.01, c: 'concrete' }); for (const s of [-1, 1]) b.box(panel, [0.07, 0.95, d - 0.1], [x + s * (w / 2 - 0.035), y + 0.47, d / 2 - 0.05], { c: 'concrete' }); b.box(rail, [w + 0.04, 0.04, 0.1], [x, y + 0.97, d - 0.06], { bevel: lod ? 0 : 0.01 }); }
   else railing(b, rail, [[x - w / 2 + 0.03, y, 0], [x - w / 2 + 0.03, y, d - 0.06], [x + w / 2 - 0.03, y, d - 0.06], [x + w / 2 - 0.03, y, 0]], 1.05, { style, lod, glass });
 }
+/** Far away the bars are thinner than a pixel: slab, rail and corner posts are enough, and at last slab and rail. Only the slab throws a shadow. */
+function thinBalcony(b: Build, x: number, y: number, w: number, d: number, slab: Surf, rail: Surf, last: boolean): void {
+  b.box(slab, [w, 0.16, d], [x, y - 0.08, d / 2 - 0.02], { skip: 'z' });
+  b.shadow(false, () => {
+    if (last) { b.box(rail, [w, 0.06, 0.05], [x, y + 1.05, d - 0.06], { skip: 'xXyz' }); return; }
+    for (const h of [0.1, 1.05]) { b.box(rail, [w, 0.05, 0.05], [x, y + h, d - 0.06], { skip: 'xXy' }); for (const s of [-1, 1]) b.box(rail, [0.05, 0.05, d - 0.1], [x + s * (w / 2 - 0.03), y + h, d / 2 - 0.05], { skip: 'zZy' }); }
+    for (const s of [-1, 0, 1]) b.box(rail, [0.05, 1.05, 0.05], [x + s * (w / 2 - 0.03), y + 0.52, d - 0.06], { skip: 'yYz' });
+  });
+}
 function balconyLife(b: Build, x: number, y: number, w: number, d: number): void {
   const r = b.rng, k = r();
   if (k < 0.32) acUnit(b, [x + (r() < 0.5 ? -1 : 1) * (w / 2 - 0.55), y + 0.02, 0.02], [0, 0, 0]);
@@ -88,7 +97,9 @@ function apartment(b: Build, p: PrefabParams): void {
   const flats = Array.from({ length: n * (bx * 2 + bz * 2 + 4) }, () => ({ lit: r() < lit, curtain: r() < 0.5 ? 0.25 + r() * 0.75 : 0, blind: r() < 0.3 ? 0.2 + r() * 0.8 : 0, seed: r(), open: r() }));
   const ws: WinStyle = { frame: st.frame, frameSurf: frame, sill: trim, lintel: st.wall === 'red_brick' ? b.tex('concrete_wall_001') : undefined, depth: st.wall === 'concrete_slab_wall' ? 0.12 : 0.2, panes: [2, 1], shutters: st.shutters && !balc ? b.pal(st.shutters, 0.7) : undefined };
   facadeWear(b, H + 0.9);
-  const build = (lod: 0 | 1): void => {
+  // Maps with many blocks bring the far shape closer and put one in between: walls, frames and sills stay as they are, what hangs on them gets simple
+  const detail = num(p, 'detail', 75), sparing = detail < 75, coarse = sparing ? Math.min(58, detail * 2.6) : 75;
+  const build = (lod: 0 | 1, plain: 0 | 1 = lod, last = false): void => {
     const win = new Windows(b); let fi = 0;
     FACES(W, D).forEach((f, side) => b.at(f.at, () => {
       const long = side % 2 === 0, cols = long ? bx : bz, holes: Hole[] = [], deco: (() => void)[] = [];
@@ -104,32 +115,33 @@ function apartment(b: Build, p: PrefabParams): void {
         if (!long && (c + seed) % 2 && bz > 1) { if (fl > 0) { const q = { x, y: y + 1.35, w: 0.7, h: 0.75 }; holes.push(q); deco.push(() => windowUnit(b, win, q, { ...ws, panes: [1, 1], shutters: undefined }, lod, { ...o, curtain: 0, blind: F.open < 0.5 ? 1 : 0 })); } continue; }
         if (long && fl > 0 && balBay[side === 0 ? c : bx - 1 - c]) {
           const q = { x, y: y + 0.05, w: 1.7, h: 2.25 }; holes.push(q);
-          deco.push(() => { windowUnit(b, win, q, { ...ws, sill: undefined, shutters: undefined }, lod, o); balcony(b, x, y + 0.02, 2.9, 1.25, balStyle, trim, rail, panel, lod, frosted); if (!lod && F.open < 0.75) balconyLife(b, x, y + 0.02, 2.9, 1.25); });
+          deco.push(() => { windowUnit(b, win, q, { ...ws, sill: undefined, shutters: undefined }, lod, o); if (lod && sparing && balStyle !== 'solid') thinBalcony(b, x, y + 0.02, 2.9, 1.25, trim, rail, last); else balcony(b, x, y + 0.02, 2.9, 1.25, balStyle, trim, rail, panel, plain, frosted); if (!plain && F.open < 0.75) balconyLife(b, x, y + 0.02, 2.9, 1.25); });
         } else {
           const q = { x, y: y + (fl === 0 ? 1.1 : 0.9), w: 1.5, h: 1.45 }; holes.push(q);
-          deco.push(() => { windowUnit(b, win, q, ws, lod, o); if (!lod && fl > 0 && F.open > 0.86) acUnit(b, [x + (F.open > 0.93 ? 0.3 : -0.3), y + 0.12, 0.02]); });
+          deco.push(() => { windowUnit(b, win, q, ws, lod, o); if (!lod && fl > 0 && F.open > 0.86) acUnit(b, [x + (F.open > 0.93 ? 0.3 : -0.3), y + 0.12, 0.02], [0, 0, 0], plain); });
         }
       }
       if (shopBays) {
         const seg: { x: number; w: number }[] = []; const left = stairBay * bay, right = (bx - stairBay - 1) * bay;
         for (const [w0, cx] of [[left, -W / 2 + 0.4 + left / 2], [right, W / 2 - 0.4 - right / 2]]) { const k = Math.max(1, Math.round(w0 / 6.6)); if (w0 > 2) for (let i = 0; i < k; i++) seg.push({ x: cx - w0 / 2 + (w0 * (i + 0.5)) / k, w: w0 / k - 0.45 }); }
-        seg.forEach((s, i) => { holes.push({ x: s.x, y: 0, w: s.w, h: 3.35 }); deco.push(() => shopFront(b, win, s.x, s.w, 3.35, seed + i * 3, lit > 0, lod, { awning: (seed + i) % 2 === 0, door: i % 2 ? 'left' : 'right' })); });
+        seg.forEach((s, i) => { holes.push({ x: s.x, y: 0, w: s.w, h: 3.35 }); deco.push(() => shopFront(b, win, s.x, s.w, 3.35, seed + i * 3, lit > 0, plain, { awning: (seed + i) % 2 === 0, door: i % 2 ? 'left' : 'right' })); });
       }
       const low = holes.filter((q) => q.y < g), up = holes.filter((q) => q.y >= g - 1);
       const split = [g];
-      if (st.ground !== st.wall) { wall(b, groundS, f.w, g, low.filter((q) => q.y + q.h <= g + 0.01), { depth: lod ? 0 : ws.depth, cuts: [0.6] }); wall(b, wallS, f.w, H + 0.9 - g, up, { depth: lod ? 0 : ws.depth, y0: g, cuts: [H] }); }
-      else wall(b, wallS, f.w, H + 0.9, holes, { depth: lod ? 0 : ws.depth, cuts: [0.6, ...split, H] });
-      deco.forEach((d) => d());
+      if (st.ground !== st.wall) { wall(b, groundS, f.w, g, low.filter((q) => q.y + q.h <= g + 0.01), { depth: lod ? 0 : ws.depth, cuts: [0.6] }); wall(b, wallS, f.w, H + 0.9 - g, last ? [] : up, { depth: lod ? 0 : ws.depth, y0: g, cuts: [H] }); }
+      else wall(b, wallS, f.w, H + 0.9, last ? low : holes, { depth: lod ? 0 : ws.depth, cuts: [0.6, ...split, H] });
+      // The last shape has closed walls, its windows lie on them
+      b.at([0, 0, last ? 0.03 : 0], () => deco.forEach((d) => d()));
       b.box(trim, [f.w + 0.14, 0.24, 0.12], [0, g - 0.02, 0.02], { bevel: lod ? 0 : 0.015, skip: 'z' }); b.box(trim, [f.w + 0.28, 0.2, 0.22], [0, H + 0.1, 0.05], { bevel: lod ? 0 : 0.02, skip: 'z' });
       if (st.wall !== 'red_brick' || !shopBays) b.box(groundS, [f.w + 0.06, 0.5, 0.03], [0, 0.25, 0.015], { skip: 'zy' });
-      if (!lod && long) for (const s of [-1, 1]) downpipe(b, s * (f.w / 2 - 0.25), 0, H, pipe);
+      if (!plain && long) for (const s of [-1, 1]) downpipe(b, s * (f.w / 2 - 0.25), 0, H, pipe);
     }, [0, f.rot, 0]));
     win.flush();
     flatRoof(b, W, D, H, wallS, { lod });
   };
-  b.lod(0, 75, () => build(0));
-  b.ghost(() => b.lod(75, 1e9, () => build(1)));
-  if (flag(p, 'roof', true)) { stairHead(b, wallS, [(stairBay - (bx - 1) / 2) * bay, H, -D / 2 + 3.2], 0); b.lod(0, 140, () => roofClutter(b, W, D, H, Math.round((W * D) / 38), 0, [{ x: (stairBay - (bx - 1) / 2) * bay, z: -D / 2 + 3.2, r: 2.8 }])); }
+  b.lod(0, detail, () => build(0));
+  b.ghost(() => { if (sparing) b.lod(detail, coarse, () => build(0, 1)); if (sparing) { b.lod(coarse, 72, () => build(1)); b.lod(72, 1e9, () => build(1, 1, true)); } else b.lod(coarse, 1e9, () => build(1)); });
+  if (flag(p, 'roof', true)) { stairHead(b, wallS, [(stairBay - (bx - 1) / 2) * bay, H, -D / 2 + 3.2], 0); b.lod(0, sparing ? 100 : 140, () => roofClutter(b, W, D, H, Math.round((W * D) / 38), sparing ? 1 : 0, [{ x: (stairBay - (bx - 1) / 2) * bay, z: -D / 2 + 3.2, r: 2.8 }])); }
   b.wear = undefined;
   b.cbox(st.wall.includes('brick') ? 'brick' : 'concrete', [W, H, D], [0, H / 2, 0]);
   if (lit > 0) b.light({ type: 'point', pos: [(stairBay - (bx - 1) / 2) * bay, 2.9, D / 2 + 0.8], color: '#ffd9a0', intensity: 0.8, range: 9, bake: true });
@@ -271,7 +283,7 @@ function site(b: Build, p: PrefabParams): void {
 }
 
 export const buildings: PrefabDef[] = [
-  def('apartment_block', ['Apartment block', 'Apartman'], 'urban', [pNum('floors', ['Floors', 'Kat'], 6, 2, 20), pNum('bays', ['Bays', 'Açıklık'], 6, 3, 12), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pSel('style', ['Style', 'Tarz'], 'brick', { brick: ['Brick', 'Tuğla'], plaster: ['Plaster', 'Sıva'], panel: ['Concrete panel', 'Beton panel'], old: ['Old town', 'Eski şehir'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('balconies', ['Balconies', 'Balkonlar'], true), pBool('shops', ['Shops', 'Dükkanlar'], true), pBool('roof', ['Rooftop clutter', 'Çatı eşyaları'], true), pBool('scans', ['Scanned details (1.6 MB)', 'Taranmış detaylar (1,6 MB)'], true), pLit(), pSeed()], apartment, ['city']),
+  def('apartment_block', ['Apartment block', 'Apartman'], 'urban', [pNum('floors', ['Floors', 'Kat'], 6, 2, 20), pNum('bays', ['Bays', 'Açıklık'], 6, 3, 12), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pSel('style', ['Style', 'Tarz'], 'brick', { brick: ['Brick', 'Tuğla'], plaster: ['Plaster', 'Sıva'], panel: ['Concrete panel', 'Beton panel'], old: ['Old town', 'Eski şehir'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('balconies', ['Balconies', 'Balkonlar'], true), pBool('shops', ['Shops', 'Dükkanlar'], true), pBool('roof', ['Rooftop clutter', 'Çatı eşyaları'], true), pBool('scans', ['Scanned details (1.6 MB)', 'Taranmış detaylar (1,6 MB)'], true), pNum('detail', ['Fine detail up to (m)', 'İnce detay mesafesi (m)'], 75, 5, 75), pLit(), pSeed()], apartment, ['city']),
   def('office_block', ['Office building', 'Ofis binası'], 'urban', [pNum('floors', ['Floors', 'Kat'], 8, 2, 24), pNum('bays', ['Bays', 'Açıklık'], 8, 3, 16), pNum('side_bays', ['Side bays', 'Yan açıklık'], 5, 2, 10), pSel('style', ['Style', 'Tarz'], 'ribbon', { ribbon: ['Concrete fins', 'Beton lamel'], brick: ['Brick', 'Tuğla'] }), pColor('color', ['Colour', 'Renk'], '#ffffff'), pBool('sign', ['Roof sign', 'Çatı tabelası'], true), pBool('scans', ['Scanned details (1.6 MB)', 'Taranmış detaylar (1,6 MB)'], true), pLit(), pSeed()], office, ['city']),
   def('glass_tower', ['Glass tower', 'Cam kule'], 'urban', [pNum('floors', ['Floors', 'Kat'], 32, 8, 70), pNum('width', ['Width', 'Genişlik'], 27, 12, 60, 1.5), pNum('depth', ['Depth', 'Derinlik'], 24, 12, 60, 1.5), pSel('shape', ['Shape', 'Biçim'], 'stepped', { stepped: ['Stepped', 'Kademeli'], box: ['Box', 'Düz'] }), pSel('glass', ['Glass', 'Cam'], 'blue', { blue: ['Blue', 'Mavi'], green: ['Green', 'Yeşil'], bronze: ['Bronze', 'Bronz'], clear: ['Clear', 'Saydam'] }), pBool('mast', ['Mast', 'Anten'], true), pLit(), pSeed()], tower, ['city']),
   def('highrise_site', ['High-rise under construction', 'İnşaat halinde gökdelen'], 'urban', [pNum('floors', ['Floors', 'Kat'], 12, 2, 30), pNum('bays', ['Bays', 'Açıklık'], 4, 2, 8), pNum('side_bays', ['Side bays', 'Yan açıklık'], 3, 2, 6), pBool('scaffold', ['Scaffolding', 'İskele'], true), pLit(), pSeed()], site, ['city', 'bando', 'freestyle']),

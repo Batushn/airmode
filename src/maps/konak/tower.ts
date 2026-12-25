@@ -1,6 +1,7 @@
 // The clock tower of Konak Square (1901, Raymond Charles Péré). One description of the stonework builds the picture and the collision mesh, so the arches
 // of the fountains, the gallery and the belfry are as open as they look.
 import * as THREE from 'three';
+import type { PrefabResult } from '../../core/types';
 import type { AtlasDraw } from '../../world/prefabs/urban/lib/atlas';
 import type { Build, P2, P3, Surf } from '../../world/prefabs/urban/lib/build';
 import { masonry } from './stone';
@@ -77,11 +78,18 @@ function arcade(b: Build, s: Surf, w: number, y0: number, y1: number, t: number,
   b.extrude(s, poly, t, [0, 0, -t / 2], { smooth: 40, caps: back ? 3 : 2 });
 }
 
+/** From some metres away leaves have no soft edges and the small stars of the carving are flat lozenges. Set while the middle shape is built. */
+let plain = false;
 /** Column with base, slightly swollen shaft and a leafy capital, `r` at the foot. */
 function column(b: Build, shaft: Surf, white: Surf, x: number, z: number, y0: number, y1: number, r: number, fine: boolean): void {
-  const h = y1 - y0, c = Math.min(0.34, h * 0.2), f = Math.min(0.14, h * 0.09), seg = fine ? 14 : 7;
+  const h = y1 - y0, c = Math.min(0.34, h * 0.2), f = Math.min(0.14, h * 0.09), seg = fine ? (plain ? 8 : 14) : 7;
   b.box(white, [r * 2.7, f * 0.45, r * 2.7], [x, y0 + f * 0.22, z], { skip: 'y' }); b.box(white, [r * 3, c * 0.24, r * 3], [x, y1 - c * 0.12, z]);
   if (!fine) { b.cyl(shaft, [r, r * 0.88], h - c - f * 0.4, [x, y0 + f * 0.4 + (h - c - f * 0.4) / 2, z], { seg, caps: 0 }); b.cyl(white, [r * 0.95, r * 1.45], c * 0.8, [x, y1 - c * 0.6, z], { seg, caps: 0 }); return; }
+  if (plain) {
+    b.lathe(white, [[r * 1.34, y0 + f * 0.4], [r * 1.2, y0 + f * 0.8], [r, y0 + f * 1.1]], [x, 0, z], { seg }); b.lathe(shaft, [[r, y0 + f * 1.1], [r * 0.88, y1 - c]], [x, 0, z], { seg }); b.lathe(white, [[r * 1.02, y1 - c], [r * 1.02, y1 - c * 0.6], [r * 1.5, y1 - c * 0.24]], [x, 0, z], { seg });
+    for (let i = 0; i < 8; i++) { const a = i * 45 + 22.5, q = (a * Math.PI) / 180, up = i % 2, k = r * (up ? 1.36 : 1.16); b.box(white, [r * 0.5, c * 0.34, r * 0.24], [x + Math.sin(q) * k, y1 - c * (up ? 0.42 : 0.7), z + Math.cos(q) * k], { rot: [22, a, 0], skip: 'zyYxX' }); }
+    return;
+  }
   b.lathe(white, [[r * 1.32, y0 + f * 0.4], [r * 1.36, y0 + f * 0.6], [r * 1.12, y0 + f * 0.75], [r * 1.18, y0 + f * 0.92], [r, y0 + f * 1.1]], [x, 0, z], { seg });
   b.lathe(shaft, [[r, y0 + f * 1.1], [r * 1.03, y0 + h * 0.35], [r * 0.88, y1 - c]], [x, 0, z], { seg });
   b.lathe(white, [[r * 0.9, y1 - c], [r * 1.12, y1 - c * 0.95], [r * 0.95, y1 - c * 0.88], [r * 1.05, y1 - c * 0.6], [r * 1.5, y1 - c * 0.24]], [x, 0, z], { seg });
@@ -95,6 +103,7 @@ function column(b: Build, shaft: Surf, white: Surf, x: number, z: number, y0: nu
 function bar(b: Build, s: Surf, a: P2, c: P2, w: number, d: number): void {
   const l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 0.02) return;
   const u = -(c[1] - a[1]) / l, v = (c[0] - a[0]) / l, W = w / 2, T = W * 0.62, P = (p: P2, k: number, z: number): P3 => [p[0] + u * k, p[1] + v * k, z];
+  if (plain) { b.quad(s, P(a, -W, d), P(c, -W, d), P(c, W, d), P(a, W, d)); return; }
   b.quad(s, P(a, -T, d), P(c, -T, d), P(c, T, d), P(a, T, d)); b.quad(s, P(a, -W, 0), P(c, -W, 0), P(c, -T, d), P(a, -T, d), { tone: 0.94 }); b.quad(s, P(a, T, d), P(c, T, d), P(c, W, 0), P(a, W, 0), { tone: 0.94 });
 }
 interface Hole2 { x0: number; x1: number; y0: number; y1: number }
@@ -117,6 +126,7 @@ function lattice(b: Build, s: Surf, w: number, y0: number, y1: number, holes: Ho
   for (let j = 1; j < m; j++) for (let i = 1; i < n; i++) { const x = x0 + i * dx, y = y0 + j * dy; if (!inside(x, y)) star4(b, s, x, y, dx * 0.27, dy * 0.27); }
 }
 function star4(b: Build, s: Surf, x: number, y: number, rx: number, ry: number): void {
+  if (plain) { const k = 0.8; b.quad(s, [x, y - ry * k, 0.02], [x + rx * k, y, 0.02], [x, y + ry * k, 0.02], [x - rx * k, y, 0.02]); return; }
   const P: number[] = [x, y, 0.03], N: number[] = [0, 0, 1], I: number[] = [];
   for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, k = i % 2 ? 0.45 : 1, u = Math.sin(a), v = Math.cos(a); P.push(x + u * rx * k, y + v * ry * k, 0); N.push(u * 0.6, v * 0.6, 0.55); I.push(0, 1 + ((i + 1) % 8), 1 + i); }
   b.mesh(s, P, N, I);
@@ -131,7 +141,7 @@ function vine(b: Build, s: Surf, x: number, y: number, w: number, h: number, see
   const up = h > w, L = up ? h : w, S = up ? w : h, n = Math.max(1, Math.round(L / (S * 0.95))), cell = L / n, r = Math.min(S, cell) * 0.42, put = (p: P2): P2 => (up ? [x + p[1], y + p[0]] : [x + p[0], y + p[1]]);
   for (let i = 0; i < n; i++) {
     const c = -L / 2 + (i + 0.5) * cell, f = (i + seed) % 2 ? 1 : -1; let last: P2 | null = null;
-    for (let k = 0; k <= 15; k++) { const t = k / 15, a = f * (Math.PI * (0.5 + 2.6 * t)), q = r * (1 - 0.82 * t), p = put([c + Math.cos(a) * q * 1.05, Math.sin(a) * q]); if (last) bar(b, s, last, p, S * 0.09, 0.022); last = p; }
+    for (let k = 0, m = plain ? 7 : 15; k <= m; k++) { const t = k / m, a = f * (Math.PI * (0.5 + 2.6 * t)), q = r * (1 - 0.82 * t), p = put([c + Math.cos(a) * q * 1.05, Math.sin(a) * q]); if (last) bar(b, s, last, p, S * 0.09, 0.022); last = p; }
     for (const [u, v] of [[-0.46, 0.34], [0.46, 0.34], [-0.46, -0.34], [0.46, -0.34], [0, 0]] as P2[]) { const p = put([c + u * cell, v * S]); star4(b, s, p[0], p[1], S * 0.13, S * 0.13); }
   }
 }
@@ -148,7 +158,7 @@ function crescent(b: Build, s: Surf, x: number, y: number, r: number): void {
 function crest(b: Build, s: Surf, w: number, y: number, unit: number, h: number, fine: boolean): void {
   const n = Math.max(1, Math.round(w / unit)), u = w / n;
   if (!fine) { for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * u; b.extrude(s, [[x - u * 0.5, y], [x + u * 0.5, y], [x + u * 0.42, y + h * 0.45], [x, y + h * 1.02], [x - u * 0.42, y + h * 0.45]], 0.1, [0, 0, -0.05]); } return; }
-  const half: P2[] = [[0.5, 0], [0.5, 0.2], [0.36, 0.26], [0.33, 0.4], [0.47, 0.48], [0.46, 0.66], [0.33, 0.72], [0.2, 0.7], [0.22, 0.86], [0.1, 1]];
+  const half: P2[] = plain ? [[0.5, 0], [0.5, 0.21], [0.34, 0.34], [0.47, 0.57], [0.21, 0.76], [0.08, 1]] : [[0.5, 0], [0.5, 0.2], [0.36, 0.26], [0.33, 0.4], [0.47, 0.48], [0.46, 0.66], [0.33, 0.72], [0.2, 0.7], [0.22, 0.86], [0.1, 1]];
   const poly: P2[] = [...half.map(([a, c]): P2 => [a * u, y + c * h]), ...[...half].reverse().map(([a, c]): P2 => [-a * u, y + c * h])];
   for (let i = 0; i < n; i++) { const x = -w / 2 + (i + 0.5) * u; b.extrude(s, poly.map(([a, c]): P2 => [a + x, c]), 0.1, [0, 0, -0.05]); }
 }
@@ -161,7 +171,7 @@ const looks = (b: Build): Set => ({ stone: masonry(b, 'ashlar', STONE), pale: ma
 const SHAFT: [number, number] = [2.5, 1.55], CLOCK: [number, number] = [3.0, 1.74], HALL: [number, number] = [5.8, 3.74], BELL: [number, number] = [2.1, 1.16];
 
 function structure(b: Build, s: Set, fine: boolean): void {
-  const seg = fine ? 18 : 8;
+  const seg = fine ? (plain ? 12 : 18) : 8;
   // Four steps
   for (let i = 0; i < 4; i++) { const g = 1.4 - i * 0.35, y = 0.15 * i, ring = star(g); loft(b, s.marble, [[ring, i ? y : -0.25], [ring, y + 0.15]], 0.93); cap(b, s.marble, ring, y + 0.15, true, i < 3 ? star(g - 0.36) : undefined); }
   // Core of the base: door in the west, windows with the same grille on the other sides
@@ -188,7 +198,7 @@ function structure(b: Build, s: Set, fine: boolean): void {
     b.at([0, Y.top, z1 + 0.3], tub, undefined, [1.25, 1, 0.62]); for (const x of [-1, 1]) b.at([x * (w / 2 + 0.3), Y.top, (z0 + z1) / 2 + 0.12], tub, [0, 90, 0], [1.15, 1, 0.62]);
     // Dome of scales with a bronze finial
     const dome: P2[] = fine ? [[0.86, 0], [0.88, 0.1], [0.84, 0.32], [0.7, 0.56], [0.48, 0.75], [0.22, 0.87], [0, 0.93]] : [[0.86, 0], [0.8, 0.4], [0.45, 0.76], [0, 0.93]];
-    b.at([0, Y.cornice, (z0 + z1) / 2 - 0.05], () => { b.lathe(s.stone, dome, [0, 0, 0], { seg: fine ? 32 : 10, sharp: 60, tone: 0.86 }); b.lathe(s.bronze, [[0.1, 0.9], [0.06, 1.02], [0.17, 1.12], [0.16, 1.2], [0.05, 1.28], [0.09, 1.36], [0.035, 1.46], [0, 1.72]], [0, 0, 0], { seg: fine ? 12 : 6, sharp: 70 }); });
+    b.at([0, Y.cornice, (z0 + z1) / 2 - 0.05], () => { b.lathe(s.stone, dome, [0, 0, 0], { seg: fine ? (plain ? 18 : 32) : 10, sharp: 60, tone: 0.86 }); b.lathe(s.bronze, [[0.1, 0.9], [0.06, 1.02], [0.17, 1.12], [0.16, 1.2], [0.05, 1.28], [0.09, 1.36], [0.035, 1.46], [0, 1.72]], [0, 0, 0], { seg: fine ? 12 : 6, sharp: 70 }); });
   }, [0, 45 + q * 90, 0]);
   // Architrave and cornice run around core and pavilions
   loft(b, s.pale, [[star(0), Y.wall - 0.001], [star(0.05), Y.wall + 0.02], [star(0.05), Y.wall + 0.16], [star(0.11), Y.wall + 0.2], [star(0.15), Y.wall + 0.28], [star(0.27), Y.wall + 0.36], [star(0.27), Y.cornice]]); cap(b, s.stone, star(0.27), Y.cornice);
@@ -269,12 +279,12 @@ function detail(b: Build, s: Set): void {
     b.at([0, 0, z1], () => { mould(b, s.pale, 0, 4.36, w - 0.24, 1.56, 0.035, 0.025, true); for (const x of [-1, 1]) vine(b, s.pale, x * 0.62, 4.98, 0.5, 0.22, q); vine(b, s.pale, 0, 5.08, 0.6, 0.14, 1); star4(b, s.pale, -0.86, 4.5, 0.06, 0.16); star4(b, s.pale, 0.86, 4.5, 0.06, 0.16); });
     for (const x of [-1, 1]) b.at([(x * w) / 2, 0, zm - 0.13], () => { mould(b, s.pale, 0, 4.36, 1.5, 1.56, 0.035, 0.025, true); for (const u of [-1, 1]) vine(b, s.pale, u * 0.5, 4.98, 0.42, 0.22, q); }, [0, x * 90, 0]);
     // Scales of the dome
-    b.at([0, Y.cornice, zm - 0.05], () => { for (let j = 0; j < 6; j++) { const a = 0.12 + j * 0.235, r = 0.885 * Math.cos(a), y = 0.08 + 0.85 * Math.sin(a) ** 1.05, n = Math.max(6, Math.round((r * 6.3) / 0.24)); for (let i = 0; i < n; i++) { const t = ((i + (j % 2) / 2) / n) * 360; b.at([0, 0, 0], () => b.box(s.stone, [0.17, 0.2, 0.05], [0, y, r - 0.01], { rot: [(-a * 180) / Math.PI, 0, 0], bevel: 0.024 }), [0, t, 0]); } } });
+    b.at([0, Y.cornice, zm - 0.05], () => { for (let j = 0; j < 6; j++) { const a = 0.12 + j * 0.235, r = 0.885 * Math.cos(a), y = 0.08 + 0.85 * Math.sin(a) ** 1.05, n = Math.max(6, Math.round((r * 6.3) / 0.24)); for (let i = 0; i < n; i++) { const t = ((i + (j % 2) / 2) / n) * 360; b.at([0, 0, 0], () => b.box(s.stone, [0.17, 0.2, 0.05], [0, y, r - 0.01], { rot: [(-a * 180) / Math.PI, 0, 0], ...(plain ? { skip: 'zyY' } : { bevel: 0.024 }) }), [0, t, 0]); } } });
     // Backsplash and taps
     const tap = b.pal('#9a7433', 0.35, 0.8); b.at([0, PODIUM, z1 - 0.05], () => { b.extrude(s.marble, [[-0.2, 0], [0.2, 0], [0.18, 0.14], [0.07, 0.17], [0, 0.27], [-0.07, 0.17], [-0.18, 0.14]], 0.06, [0, 0, 0], { bevel: 0.012 }); });
     b.tube(tap, [[0, PODIUM - 0.22, z1 - 0.02], [0, PODIUM - 0.22, z1 + 0.13], [0, PODIUM - 0.29, z1 + 0.15]], 0.018, { seg: 6 }); for (const x of [-1, 1]) b.tube(tap, [[x * (w / 2 - 0.03), PODIUM - 0.22, zm + 0.12], [x * (w / 2 + 0.12), PODIUM - 0.22, zm + 0.12], [x * (w / 2 + 0.14), PODIUM - 0.29, zm + 0.12]], 0.018, { seg: 6 });
     // Gadroons on the troughs
-    b.at([0, Y.top, z1 + 0.3], () => { for (let i = 0; i < 9; i++) b.box(s.marble, [0.07, 0.2, 0.04], [-0.44 + i * 0.11, 0.24, 0.255], { rot: [12, 0, 0], bevel: 0.018 }); });
+    b.at([0, Y.top, z1 + 0.3], () => { for (let i = 0; i < 9; i++) b.box(s.marble, [0.07, 0.2, 0.04], [-0.44 + i * 0.11, 0.24, 0.255], { rot: [12, 0, 0], ...(plain ? { skip: 'zyY' } : { bevel: 0.018 }) }); });
   }, [0, 45 + q * 90, 0]);
   // Gallery: carved band above the arches
   sides(b, oct(...HALL, 0.005), (w, i) => { if (i % 2 === 0) for (const q of [-1, 1]) vine(b, s.pale, q * (w / 2 - 0.16), 8.82, 0.24, 0.62, i); for (let k = 0; k < Math.round(w / 0.16); k++) star4(b, s.pale, -w / 2 + 0.08 + k * 0.16, Y.arcade - 0.07, 0.055, 0.035); });
@@ -319,10 +329,19 @@ const CREST = (b: Build, s: Surf, fine: boolean): void => {
   sides(b, oct(CLOCK[0], CLOCK[1], 0.27), (w) => crest(b, s, w, Y.belfry, 0.3, 0.34, fine)); sides(b, oct(BELL[0], BELL[1], 0.15), (w) => crest(b, s, w, Y.dome, 0.3, 0.3, fine));
 };
 
+/** Distances at which the middle and the far shape take over. */
+const CLOSE = 5, NEAR = 26;
+/** The closer shapes throw the shadow of the far one: the difference is smaller than what a shadow map can show at that distance. */
+export function slimShadow(r: PrefabResult): PrefabResult {
+  const none = new THREE.BufferGeometry(); none.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); none.setIndex([]);
+  const middle = r.parts.filter((p) => p.range !== undefined && p.range[1] <= NEAR && p.castShadow !== false), far = r.parts.filter((p) => p.range?.[0] === NEAR && p.castShadow !== false);
+  middle.forEach((p) => { const f = far.find((q) => q.material === p.material); p.caster = f ? f.geometry : none; });
+  return r;
+}
 export function clockTower(b: Build): void {
-  const s = looks(b), near = 38;
-  b.lod(0, near, () => { structure(b, s, true); b.shadow(false, () => detail(b, s)); CREST(b, s.stone, true); });
-  b.lod(near, 1e9, () => { structure(b, s, false); CREST(b, s.stone, false); });
+  const s = looks(b), full = (): void => { structure(b, s, true); b.shadow(false, () => detail(b, s)); CREST(b, s.stone, true); };
+  b.lod(0, CLOSE, full); b.lod(CLOSE, NEAR, () => { plain = true; full(); plain = false; });
+  b.lod(NEAR, 1e9, () => { structure(b, s, false); CREST(b, s.stone, false); });
   signs(b, s);
   b.cmesh('concrete', (g) => { const p = g.pal('#fff'), q: Set = { stone: p, pale: p, marble: p, rose: p, onyx: p, dark: p, bronze: p }; structure(g, q, false); });
   b.ccyl('metal', 0.3, 0.7, [0, 21.85, 0]);

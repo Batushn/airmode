@@ -41,7 +41,7 @@ const PTS = (n: number, h: number, seg = 12): P2[] => Array.from({ length: seg +
 
 export function mosque(b: Build): void {
   const wall = masonry(b, 'courses', '#cbbda4'), basalt = b.pal('#4a4542', 0.85), marble = masonry(b, 'marble', '#ebe7de'), stone = masonry(b, 'ashlar', '#9c8c76'), lead = b.pal('#77757a', 0.55, 0.35), seam = b.pal('#66646a', 0.5, 0.4), brick = b.pal('#83604f', 0.9), iron = b.pal('#17191b', 0.5, 0.6), wood = b.pal('#7a4526', 0.6), dark = b.pal('#0e0d0c', 0.6), gold = b.pal('#8a7a4a', 0.4, 0.8);
-  const ring = oct(WIDE, SIDE), far = 70;
+  const ring = oct(WIDE, SIDE), far = 45;
   const body = (g: Build, w: Surf): void => { sides(g, ring, (n) => g.quad(w, [-n / 2, -0.2, 0], [n / 2, -0.2, 0], [n / 2, EAVES - 0.35, 0], [-n / 2, EAVES - 0.35, 0])); };
   body(b, wall);
   sides(b, oct(WIDE, SIDE, 0.07), (n) => b.quad(basalt, [-n / 2, -0.2, 0], [n / 2, -0.2, 0], [n / 2, 0.42, -0.02], [-n / 2, 0.42, -0.02]));
@@ -116,7 +116,7 @@ function hip(b: Build, s: Surf, w: number, d: number, y: number, rise: number, o
 
 const LOGGIA = { half: 13.6, deep: 3.1, y1: 5.55 } as const;
 export function mansion(b: Build): void {
-  const s = mans(b), { width: W, depth: Dp, eaves: E } = MANSION, near = 90, F = Dp / 2, base = 0.95, mid = 6.35, stairs = masonry(b, 'marble', '#ddd8cc');
+  const s = mans(b), { width: W, depth: Dp, eaves: E } = MANSION, near = 60, F = Dp / 2, base = 0.95, mid = 6.35, stairs = masonry(b, 'marble', '#ddd8cc');
   const bays: P2[] = [[-19.1, 0], [-15.6, 0], [15.6, 0], [19.1, 0]], up = [-19.1, -15.6, 15.6, 19.1], arcs = [-11.9, -9.55, -7.2, 7.2, 9.55, 11.9], porch = [-3.3, 0, 3.3], L = LOGGIA;
   const shell = (g: Build, wall: Surf, trim: Surf, seg: number): void => {
     // Ends, back and first floor as closed walls, the ground floor of the middle is a loggia behind nine arches
@@ -166,7 +166,7 @@ export function mansion(b: Build): void {
 }
 /** The long wing behind, `length` metres, two plain floors in the same dress. Front along +z. */
 export function wing(b: Build, W: number, D: number): void {
-  const s = mans(b), E = 11.2, n = Math.round(W / 3.6), near = 70;
+  const s = mans(b), E = 11.2, n = Math.round(W / 3.6), near = 50;
   b.box(s.wall, [W, E + 0.3, D], [0, E / 2 - 0.15, 0], { skip: 'yY', c: 'concrete' }); b.box(s.trim, [W + 0.9, 0.35, D + 0.9], [0, E + 0.05, 0]); hip(b, s.roof, W, D, E + 0.2, 3); b.cmesh('brick', (g) => hip(g, g.pal('#fff'), W, D, E + 0.2, 3));
   b.box(b.tex('concrete_wall_008', { tint: '#c8bfae' }), [W + 0.14, 1.1, D + 0.14], [0, 0.25, 0], { skip: 'yY' }); b.box(s.trim, [W + 0.24, 0.24, D + 0.24], [0, 5.75, 0], { skip: 'yY' });
   for (const [lo, hi, fine] of [[0, near, true], [near, 1e9, false]] as const) b.lod(lo, hi, () => { for (const a of [0, 180]) b.at([0, 0, 0], () => b.at([0, 0, D / 2], () => { for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W; window(b, s, x, 1.75, 1.3, 2.4, false, fine); window(b, s, x, 6.8, 1.3, 2.5, false, fine); } }), [0, a, 0]); });

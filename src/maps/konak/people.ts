@@ -15,8 +15,9 @@ export function person(b: Build, look: number, pose: Pose): void {
   const woman = k % 2 === 1, scarf = woman && k % 6 === 1, dress = woman && k % 6 === 5, long = woman && !scarf, sleeves = dress || h(1) < 0.4;
   const top = b.pal(TOPS[k % 16]!, 0.92), low = b.pal(LEGS[Math.floor(h(2) * 6)]!, 0.95), skin = b.pal(SKIN[Math.floor(h(3) * 4)]!, 0.7), hair = b.pal(HAIR[Math.floor(h(4) * 6)]!, 0.75), shoe = b.pal(h(5) < 0.5 ? '#1c1a19' : '#d5d2cb', 0.7), bag = b.pal(['#5b3a24', '#1f1f22', '#8c2f2f'][k % 3]!, 0.8), veil = b.pal(['#7a3b4a', '#d9cdb8', '#3b4f6b'][Math.floor(h(6) * 3)]!, 0.9);
   const sit = pose === 'sit', size = (woman ? 0.94 : 1) + 0.05 * (h(7) - 0.5), drop = sit ? -0.39 : 0;
-  const build = (fine: boolean): void => {
-    const n = fine ? 9 : 5, q = (v: P3): P3 => [v[0] * size, v[1] * size, v[2] * size], line = (s: Surf, pts: P3[], w: number[], flat = 1, up?: P3, m = n): void => limb(b, s, pts.map(q), w.map((x) => x * size), m, flat, up), ball = (s: Surf, r: P3, at: P3, seg = fine ? 10 : 6): void => b.sphere(s, q(r), q(at), { seg });
+  // Three shapes: every finger's width counts close by, from forty metres on a head, a coat and two legs are enough
+  const build = (level: 0 | 1 | 2): void => {
+    const fine = level === 0, tiny = level === 2, n = fine ? 9 : tiny ? 4 : 5, q = (v: P3): P3 => [v[0] * size, v[1] * size, v[2] * size], line = (s: Surf, pts: P3[], w: number[], flat = 1, up?: P3, m = n): void => limb(b, s, pts.map(q), w.map((x) => x * size), m, flat, up), ball = (s: Surf, r: P3, at: P3, seg = fine ? 10 : tiny ? 4 : 6): void => b.sphere(s, q(r), q(at), { seg });
     // Legs
     for (const s of [-1, 1]) {
       const swing = pose === 'walk' ? s * 0.2 : 0, wide = dress ? 0.075 : 0.092, x = s * wide;
@@ -32,20 +33,20 @@ export function person(b: Build, look: number, pose: Pose): void {
     for (const s of [-1, 1]) {
       const sh: P3 = [s * (woman ? 0.17 : 0.2), 1.405 + drop, 0], swing = pose === 'walk' ? s * 0.16 : 0, up = pose === 'phone' && s > 0;
       const el: P3 = up ? [s * 0.25, 1.15, -0.03] : sit ? [s * 0.25, 1.15 + drop, -0.03] : [s * 0.25, 1.14, 0.02 + swing * 0.5], hand: P3 = up ? [s * 0.09, 1.24, -0.25] : sit ? [s * 0.13, 0.62, -0.27] : [s * 0.235, 0.89, -0.05 + swing * 1.5];
-      line(top, [sh, el], [0.058, 0.045], 1, undefined, fine ? 7 : 4); line(sleeves ? skin : top, [el, hand], sleeves ? [0.037, 0.027] : [0.044, 0.035], 1, up || sit ? [1, 0, 0] : undefined, fine ? 7 : 4); ball(skin, [0.032, 0.05, 0.04], hand, fine ? 7 : 4); ball(top, [0.059, 0.059, 0.059], [sh[0], sh[1], sh[2]], fine ? 8 : 5); if (fine) ball(top, [0.046, 0.046, 0.046], el, 8);
+      line(top, [sh, el], [0.058, 0.045], 1, undefined, fine ? 7 : 4); line(sleeves ? skin : top, [el, hand], sleeves ? [0.037, 0.027] : [0.044, 0.035], 1, up || sit ? [1, 0, 0] : undefined, fine ? 7 : 4); if (!tiny) { ball(skin, [0.032, 0.05, 0.04], hand, fine ? 7 : 4); ball(top, [0.059, 0.059, 0.059], [sh[0], sh[1], sh[2]], fine ? 8 : 5); } if (fine) ball(top, [0.046, 0.046, 0.046], el, 8);
       if (up && fine) b.box(b.pal('#15171a', 0.2), [0.07, 0.14, 0.012], q([hand[0] - 0.01, hand[1] + 0.07, hand[2] - 0.02]), { rot: [-25, 0, 0] });
     }
     // Head
     const y = 1.635 + drop; line(skin, [[0, 1.46 + drop, 0.005], [0, 1.58 + drop, -0.005]], [0.055, 0.05]);
-    ball(skin, [0.076, 0.112, 0.094], [0, y, -0.012], fine ? 14 : 7); if (fine) ball(skin, [0.011, 0.02, 0.014], [0, y - 0.012, -0.102], 6);
+    ball(skin, [0.076, 0.112, 0.094], [0, y, -0.012], fine ? 14 : tiny ? 5 : 7); if (fine) ball(skin, [0.011, 0.02, 0.014], [0, y - 0.012, -0.102], 6);
     if (scarf) { ball(veil, [0.099, 0.128, 0.112], [0, y + 0.012, 0.022], fine ? 14 : 7); line(veil, [[0, y - 0.06, 0.012], [0, 1.44 + drop, 0.0]], [0.085, 0.15], 0.72); }
     else if (!woman && k % 8 === 2) { b.sphere(hair, q([0.083, 0.1, 0.1]), q([0, y + 0.01, 0.012]), { seg: n }); b.sphere(b.pal('#4a453c', 0.95), q([0.098, 0.044, 0.118]), q([0, y + 0.085, -0.018]), { seg: n + 2, rot: [-8, 0, 0] }); }
-    else { ball(hair, [0.085, 0.094, 0.098], [0, y + 0.04, 0.02], fine ? 14 : 7); if (long) ball(hair, [0.088, 0.17, 0.06], [0, y - 0.05, 0.062]); }
+    else { ball(hair, [0.085, 0.094, 0.098], [0, y + 0.04, 0.02], fine ? 14 : tiny ? 5 : 7); if (long) ball(hair, [0.088, 0.17, 0.06], [0, y - 0.05, 0.062]); }
     // Something to carry
     if (h(9) < 0.45 && !sit) { const s = pose === 'phone' ? -1 : 1; b.box(bag, q([0.09, 0.24, 0.27]), q([s * 0.285, 0.86, 0.03]), { bevel: fine ? 0.02 : 0 }); if (fine && woman) b.tube(bag, ([[s * 0.28, 0.97, 0.1], [s * 0.2, 1.44, 0.02], [s * 0.28, 0.97, -0.06]] as P3[]).map(q), 0.008, { seg: 4 }); }
     else if (h(9) > 0.8 && !sit) b.box(bag, q([0.27, 0.4, 0.13]), q([0, 1.22, 0.17]), { bevel: fine ? 0.04 : 0 });
   };
-  b.lod(0, 22, () => build(true)); b.lod(22, 130, () => build(false));
+  b.lod(0, 16, () => build(0)); b.lod(16, 40, () => build(1)); b.lod(40, 120, () => build(2));
 }
 
 /** Standing [x, z, looks to (degrees, 0 = -z)] and sitting people of the square, the lanes and the shore. */

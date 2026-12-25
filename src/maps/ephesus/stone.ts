@@ -1,7 +1,7 @@
 // The marble of Ephesus and the shapes ancient masons cut out of it: mitred mouldings, Attic bases, Corinthian capitals, entablatures, voussoirs, robed statues.
 // One marble material carries veins, patina, joints and carved ornament. The alpha of the vertex colour says which: see MODE.
 import * as THREE from 'three';
-import type { PrefabContext } from '../../core/types';
+import type { PrefabContext, PrefabDef, PrefabPart } from '../../core/types';
 import { extend, swap } from '../../world/vegetation/foliage';
 import { DEG, lerp, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
 
@@ -100,6 +100,33 @@ const SCAN = { triplanar: false, vertexColors: true, variation: 0.42 };
 export function rubble(k: Kit, shade: number | P3 = 0.9): Kit { scan(k.ctx, 'rock_wall_08', 2.1, [5.9, 6.1, 6.0]); return k.tex('rock_wall_08', { ...SCAN, scale: 2.1 }, shade); }
 export function brick(k: Kit, shade: number | P3 = 0.9): Kit { scan(k.ctx, 'castle_brick_07', 2.2, [2.15, 3.3, 3.7]); return k.tex('castle_brick_07', { ...SCAN, scale: 2.2 }, shade); }
 
+// ───────── levels of detail
+
+/** From here on a column, a statue or a block is a few pixels wide. */
+export const REMOTE = 80;
+/** Runs `f` for the distances a..b without collision and without touching the dice, so that a simpler shape changes nothing else. */
+export function only(k: Kit, a: number, b: number, f: () => void): void {
+  const { range, solid, rnd } = k, dice = k as { rnd: () => number }; k.range = [a, b]; k.solid = null; dice.rnd = () => 0.5;
+  f();
+  k.range = range; k.solid = solid; dice.rnd = rnd;
+}
+/** The shape that throws the shadow in place of everything written with this material for the distances 0..far. It has to stay inside of what is seen. */
+export const caster = (k: Kit, far: number, f: () => void): void => only(k, far, far, f);
+/** Up to this distance a shape throws its own shadow, with every leaf. */
+const CRISP = 8;
+/** Hands the shapes of `caster` over to the parts they belong to. */
+export function thrifty(d: PrefabDef): PrefabDef {
+  const build = d.build.bind(d);
+  return { ...d, build(ctx, params) {
+    const r = build(ctx, params) as Awaited<ReturnType<PrefabDef['build']>>, simple = r.parts.filter((p) => p.range && p.range[0] === p.range[1]); if (!simple.length) return r;
+    const parts = r.parts.filter((p) => !simple.includes(p)).flatMap((p): PrefabPart[] => {
+      const c = p.range && !p.range[0] && p.castShadow !== false ? simple.find((q) => q.material === p.material && q.range![0] === p.range![1]) : undefined;
+      return c ? [{ ...p, castShadow: false }, { ...p, range: [0, CRISP], shadowOnly: true }, { ...c, range: [CRISP, p.range![1]], shadowOnly: true }] : [p];
+    });
+    return { ...r, parts };
+  } };
+}
+
 /** Rectangle in the ground plane: x0, z0, x1, z1. */
 export type Rect = [number, number, number, number];
 /** Moulding around a rectangle with mitred corners: the profile is a list of [offset to the outside, height]. `sides` picks from '+x-x+z-z'. */
@@ -124,10 +151,13 @@ export const solidBox = (k: Kit, r: Rect, y0: number, y1: number, grow = 0): voi
 /** Architrave with three fasciae, carved frieze, dentils, cornice. E is the full height; the cornice reaches 0.42 E beyond the rectangle. */
 export function entablature(k: Kit, r: Rect, y: number, E: number, o: { sides?: string; shade?: number | P3; dentils?: boolean; bottom?: boolean; far?: number } = {}): void {
   const s = o.shade ?? 0.92, sides = o.sides, e = (a: number, b: number): P2 => [a * E, b * E];
+  const range = k.range;
   k.hit(null, () => {
+    if (!range) { only(k, REMOTE, 1e5, () => { marble(k, 'plain', s); loft(k, r, y, [e(0, 0), e(0.03, 0.67), e(0.30, 0.83), e(0.42, 1)], { sides, bottom: o.bottom ?? true }); }); k.range = [0, REMOTE]; }
     marble(k, 'plain', s); loft(k, r, y, [e(0, 0), e(0, 0.12), e(0.02, 0.12), e(0.02, 0.25), e(0.04, 0.25), e(0.04, 0.38), e(0.09, 0.42), e(0.09, 0.45), e(0.03, 0.45)], { sides, top: false, bottom: o.bottom ?? true });
     marble(k, 'carved', s); loft(k, r, y, [e(0.03, 0.45), e(0.05, 0.58), e(0.03, 0.67)], { sides, top: false, v: (h) => (h / E - 0.45) / 0.2201 });
     marble(k, 'plain', s); loft(k, r, y, [e(0.03, 0.67), e(0.10, 0.70), e(0.10, 0.81), e(0.24, 0.82), e(0.30, 0.83), e(0.30, 0.90), e(0.36, 0.93), e(0.42, 0.98), e(0.42, 1)], { sides });
+    k.range = range;
     if (o.dentils !== false) k.detail(o.far ?? 55, () => {
       const [x0, z0, x1, z1] = r, w = 0.075 * E, step = w * 1.75, d = 0.17 * E, on = (q: string): boolean => !sides || sides.includes(q);
       const run = (a: number, b: number, put: (c: number) => void): void => { const n = Math.max(1, Math.round((b - a) / step)); for (let i = 0; i < n; i++) if (!k.chance(0.05)) put(lerp(a, b, (i + 0.5) / n)); };
@@ -135,6 +165,8 @@ export function entablature(k: Kit, r: Rect, y: number, E: number, o: { sides?: 
       if (on('+z')) run(x0 - d, x1 + d, (c) => k.box(c, y + 0.765 * E, z1 + d, w, 0.09 * E, 0.14 * E, { skip: '-z+y' })); if (on('-z')) run(x0 - d, x1 + d, (c) => k.box(c, y + 0.765 * E, z0 - d, w, 0.09 * E, 0.14 * E, { skip: '+z+y' }));
       if (on('+x')) run(z0 - d, z1 + d, (c) => k.box(x1 + d, y + 0.765 * E, c, 0.14 * E, 0.09 * E, w, { skip: '-x+y' })); if (on('-x')) run(z0 - d, z1 + d, (c) => k.box(x0 - d, y + 0.765 * E, c, 0.14 * E, 0.09 * E, w, { skip: '+x+y' }));
     }, true);
+    // The cornice shades them, a small block behind them is all that they add to it from afar
+    if (o.dentils !== false) caster(k, o.far ?? 55, () => { marble(k, 'plain', s); k.box((r[0] + r[2]) / 2, y + 0.6 * E, (r[1] + r[3]) / 2, 0.1, 0.1, 0.1); });
   });
   solidBox(k, r, y, y + 0.8 * E, 0.05 * E); solidBox(k, r, y + 0.8 * E, y + E, 0.36 * E);
 }
@@ -150,8 +182,10 @@ export function capital(k: Kit, x: number, y: number, z: number, r: number, h: n
     for (let i = 0; i < 4; i++) k.at(0, 0, 0, () => { k.grid(2, 5, (u, v) => [(u - 0.5) * r * 0.34, h * (0.46 + 0.42 * v), r * (1.12 + 0.52 * v ** 1.6)]); k.cyl([-r * 0.14, 0.79 * h, r * 1.52], [r * 0.14, 0.79 * h, r * 1.52], 0.13 * h, 0.13 * h, 8, { caps: true }); }, i * 90 + 45);
     const ab: P2[] = []; for (let i = 0; i < 4; i++) for (const t of [-0.94, -0.8, -0.4, 0, 0.4, 0.8, 0.94]) { const a = i * Math.PI / 2, q = r * (1.18 + 0.3 * t * t), p = t * r * 1.62; ab.push([Math.cos(a) * q - Math.sin(a) * p, Math.sin(a) * q + Math.cos(a) * p]); }
     k.at(0, 0.94 * h, 0, () => k.poly(ab, [], 0.12 * h, { bevel: 0.02 * h }), 0, -90);
-    k.range = [far, 1e5];
+    caster(k, far, () => { k.lathe([[r * 0.92, 0], [r * 0.95, 0.5 * h], [r * 1.2, 0.9 * h]], 8, { crease: 60 }); k.box(0, 0.95 * h, 0, r * 2.3, 0.08 * h, r * 2.3); });
+    k.range = [far, REMOTE];
     marble(k, 'plain', shade).lathe([[r * 0.98, 0], [r * 1.2, 0.3 * h], [r * 1.1, 0.42 * h], [r * 1.38, 0.8 * h], [r * 1.42, 0.88 * h]], 8, { crease: 60 }); k.box(0, 0.94 * h, 0, r * 2.75, 0.12 * h, r * 2.75);
+    only(k, REMOTE, 1e5, () => k.lathe([[r * 1.05, 0], [r * 1.5, 0.75 * h], [r * 1.6, h]], 4, { crease: 60 }));
     k.range = undefined; k.solid = solid;
   });
 }
@@ -164,14 +198,14 @@ export function column(k: Kit, x: number, y: number, z: number, h: number, d: nu
   k.at(x, 0, z, () => {
     const solid = k.solid; k.solid = null; let b = y0;
     if (o.base !== false) {
-      const q = d * 0.7; marble(k, 'plain', 0.92).box(0, b + d * 0.08, 0, q * 2, d * 0.16, q * 2, { bevel: d * 0.02 });
+      const q = d * 0.7; marble(k, 'plain', 0.92); k.range = [0, REMOTE]; k.box(0, b + d * 0.08, 0, q * 2, d * 0.16, q * 2, { bevel: d * 0.02 }); k.range = undefined;
       b += d * 0.16; const t = (y1: number, r1: number, hh: number, n: number): P2[] => Array.from({ length: n + 1 }, (_, i): P2 => { const a = -Math.PI / 2 + (i / n) * Math.PI; return [r1 + Math.cos(a) * hh / 2, y1 + hh / 2 + Math.sin(a) * hh / 2]; });
       k.range = [0, far]; k.lathe([...t(b, r * 1.22, d * 0.15, 5), [r * 1.13, b + d * 0.17], [r * 1.07, b + d * 0.21], [r * 1.12, b + d * 0.25], ...t(b + d * 0.26, r * 1.08, d * 0.1, 4), [r * 1.02, b + d * 0.38]], 24, { crease: 50 });
-      k.range = [far, 1e5]; k.lathe([[r * 1.36, b], [r * 1.36, b + d * 0.14], [r * 1.12, b + d * 0.2], [r * 1.18, b + d * 0.36]], 8); k.range = undefined; b += d * 0.38;
+      caster(k, far, () => k.lathe([[r * 1.12, b], [r * 1.0, b + d * 0.36]], 8)); k.range = [far, REMOTE]; k.lathe([[r * 1.36, b], [r * 1.36, b + d * 0.14], [r * 1.12, b + d * 0.2], [r * 1.18, b + d * 0.36]], 8); k.range = undefined; only(k, REMOTE, 1e5, () => k.box(0, b + d * 0.1, 0, q * 1.9, d * 0.52, q * 1.9, { skip: '-y' })); b += d * 0.38;
     }
     marble(k, 'plain', s); const n = 6, H = top - b, rad = (t: number): number => r * (1 - 0.15 * t ** 1.8), tilt = o.broken ? k.r(0.1, 0.5) * d : 0, dir = k.r(0, 6.28);
-    const shaft = (seg: number): void => { k.grid(seg, o.broken ? 7 : n, (u, v) => { const a = -u * Math.PI * 2, f = o.flutes ? 1 - 0.055 * Math.abs(Math.sin(a * 10)) : 1, q = rad(v) * (v < 0.02 ? 1.05 : v > 0.98 && !o.broken ? 1.04 : f); return [Math.cos(a) * q, b + H * v + (o.broken ? v ** 6 * tilt * Math.cos(a - dir) + (v > 0.9 ? Math.sin(a * 3 + dir) * 0.06 * d : 0) : 0), Math.sin(a) * q]; }, { solid: false, uv: (u, v) => [u * Math.PI * d, b + H * v] }); };
-    k.range = [0, far]; shaft(o.flutes ? 60 : 22); k.range = [far, 1e5]; shaft(9); k.range = undefined;
+    const shaft = (seg: number, rows = o.broken ? 7 : n, thin = 1): void => { k.grid(seg, rows, (u, v) => { const a = -u * Math.PI * 2, f = o.flutes ? 1 - 0.055 * Math.abs(Math.sin(a * 10)) : 1, q = thin * rad(v) * (v < 0.02 ? 1.05 : v > 0.98 && !o.broken ? 1.04 : f); return [Math.cos(a) * q, b + H * v + (o.broken ? v ** 6 * tilt * Math.cos(a - dir) + (v > 0.9 ? Math.sin(a * 3 + dir) * 0.06 * d : 0) : 0), Math.sin(a) * q]; }, { solid: false, uv: (u, v) => [u * Math.PI * d, b + H * v] }); };
+    k.range = [0, far]; shaft(o.flutes ? 60 : 22); caster(k, far, () => shaft(9, 3, 0.97)); k.range = [far, REMOTE]; shaft(10, o.broken ? 7 : 3); k.range = undefined; only(k, REMOTE, 1e5, () => shaft(6, 2));
     if (!cap) { const q = rad(1) * (o.broken ? 1 : 1.04), pts: P3[] = Array.from({ length: 12 }, (_, i): P3 => { const a = -(i / 12) * Math.PI * 2; return [Math.cos(a) * q, top + (o.broken ? tilt * Math.cos(a - dir) + Math.sin(a * 3 + dir) * 0.06 * d : 0), Math.sin(a) * q]; }); for (let i = 1; i + 1 < 12; i += 2) k.quad(pts[0]!, pts[i]!, pts[i + 1]!, pts[Math.min(11, i + 2)]!, { align: true }); }
     k.solid = solid; if (solid) { k.ccyl([0, y0, 0], [0, top, 0], r * 1.06, r * 0.9, 9, 'concrete'); if (cap) k.cbox(0, top + cap / 2, 0, d * 1.25, cap, d * 1.25, 'concrete'); }
   }, 0);
@@ -179,10 +213,12 @@ export function column(k: Kit, x: number, y: number, z: number, h: number, d: nu
 }
 /** Statue base: plinth with mouldings, die, crown. Stands on y. */
 export function pedestal(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number, shade: number | P3 = 0.9, face: Mode = 'plain'): void {
-  const r: Rect = [x - w / 2, z - d / 2, x + w / 2, z + d / 2], a = Math.min(0.12, w * 0.13), b = Math.min(0.2, h * 0.2);
+  const r: Rect = [x - w / 2, z - d / 2, x + w / 2, z + d / 2], a = Math.min(0.12, w * 0.13), b = Math.min(0.2, h * 0.2), range = k.range;
+  if (!range) { only(k, 55, 1e5, () => { marble(k, 'plain', shade); loft(k, r, y, [[a, 0], [0, b], [0, h - b], [a, h - b * 0.4], [a, h]]); }); k.range = [0, 55]; }
   marble(k, 'plain', shade); loft(k, r, y, [[a, 0], [a, b * 0.55], [a * 0.75, b * 0.7], [a * 0.3, b * 0.9], [0, b]], { top: false });
   if (face !== 'plain') { marble(k, face, shade); loft(k, r, y, [[0, b], [0, h - b]], { top: false }); marble(k, 'plain', shade); } else loft(k, r, y, [[0, b], [0, h - b]], { top: false });
   loft(k, r, y, [[0, h - b], [a * 0.35, h - b * 0.85], [a * 0.5, h - b * 0.6], [a, h - b * 0.42], [a, h]]);
+  k.range = range;
   if (k.solid) solidBox(k, r, y, y + h, a * 0.5);
 }
 /** Ring of wedge shaped stones in the XY plane around (cx, cy), from z0 to z1. */
@@ -194,22 +230,24 @@ export function voussoirs(k: Kit, cx: number, cy: number, r0: number, r1: number
   }
 }
 /** Robed figure without arms and often without a head, 1 = life size (1.75 m). */
-export function statue(k: Kit, x: number, y: number, z: number, h: number, yaw = 0, o: { head?: boolean; shade?: number | P3; seed?: number } = {}): void {
+export function statue(k: Kit, x: number, y: number, z: number, h: number, yaw = 0, o: { head?: boolean; shade?: number | P3; seed?: number; far?: number } = {}): void {
   const s = h / 1.8, p = (o.seed ?? 1) * 1.7, e0 = Math.sin(p * 3) > 0 ? 1 : -1;
   let fine = 1;
   const ball = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, n = 14): void => { k.grid(Math.round(n * fine), Math.round(8 * fine), (u, v) => { const a = -u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [(cx + Math.cos(a) * Math.cos(b) * rx) * s, (cy + Math.sin(b) * ry) * s, (cz + Math.sin(a) * Math.cos(b) * rz) * s]; }); };
   k.at(x, y, z, () => {
     marble(k, 'plain', o.shade ?? NEW); const R: [y: number, rx: number, rz: number][] = [[0, 0.25, 0.21], [0.12, 0.225, 0.19], [0.5, 0.2, 0.17], [0.85, 0.205, 0.175], [1.04, 0.165, 0.14], [1.26, 0.185, 0.155], [1.38, 0.19, 0.12], [1.45, 0.13, 0.09], [1.5, 0.068, 0.066], [1.6, 0.052, 0.055]];
     const at = (yy: number): [number, number] => { let i = 0; while (i < R.length - 2 && R[i + 1]![0] < yy) i++; const a = R[i]!, b = R[i + 1]!, f = Math.min(1, (yy - a[0]) / (b[0] - a[0])), g = f * f * (3 - 2 * f); return [lerp(a[1], b[1], (f + g) / 2), lerp(a[2], b[2], (f + g) / 2)]; };
-    const old = k.range; for (const lod of old ? [1] : [1, 0]) k.hit(null, () => {
-      if (!old) k.range = lod ? [0, 26] : [26, 1e5]; fine = lod ? 1 : 0.55;
+    const old = k.range, far = o.far ?? 26, thin = 0.96; for (const lod of old ? [1] : [1, 0, -1, -2]) k.hit(null, () => {
+      // 1 near, 0 from `far` on, -1 the shadow of the near one, -2 a robe and a head some pixels high
+      if (!old) k.range = lod === 1 ? [0, far] : lod === 0 ? [far, REMOTE] : lod === -1 ? [far, far] : [REMOTE, 1e5]; fine = lod === 1 ? 1 : lod === -2 ? 0.4 : 0.55;
       // Tunic in deep vertical folds, over it a mantle drawn from one hip across the breast to the other shoulder, the weight on one leg
-      k.grid(lod ? 44 : 14, lod ? 36 : 10, (u, v) => {
+      k.grid(lod === 1 ? 44 : lod === -2 ? 7 : 14, lod === 1 ? 36 : lod === -2 ? 5 : 10, (u, v) => {
         const a = -u * Math.PI * 2, yy = 1.6 * v, [rx, rz] = at(yy), c = Math.cos(a), f = Math.sin(a), hem = 0.62 + 0.2 * c * e0 + 0.05 * Math.sin(a * 3 + p), over = Math.min(1, Math.max(0, (yy - hem) / 0.035)), low = 1 - over, top = Math.max(0, 1 - Math.max(0, yy - 1.36) / 0.08);
         const pleat = 0.030 * Math.sin(a * 13 + p + 0.5 * Math.sin(yy * 5)) + 0.014 * Math.sin(a * 22 + p * 2), drape = 0.013 * Math.sin((yy * 1.0 + c * e0 * 0.42) * 34 + p) + 0.007 * Math.sin((yy + c * e0 * 0.6) * 61);
         const knee = 0.055 * Math.exp(-(((yy - 0.52) / 0.2) ** 2)) * Math.max(0, Math.cos(a - Math.PI / 2 + 0.55 * e0)) ** 6, bust = 0.028 * Math.exp(-(((yy - 1.24) / 0.07) ** 2)) * Math.max(0, f) * Math.abs(Math.sin(a * 2)) ** 1.5;
-        const d = (low * pleat + over * (0.014 + drape)) * top + knee + bust, hip = 0.035 * Math.sin(yy * 2.6) * e0 * (yy < 1.4 ? 1 : 0.6); return [(c * (rx + d) + hip) * s, yy * s, f * (rz + d) * s];
+        const d = (low * pleat + over * (0.014 + drape)) * top + knee + bust, hip = 0.035 * Math.sin(yy * 2.6) * e0 * (yy < 1.4 ? 1 : 0.6); const w = lod === -1 ? thin : 1; return [(c * (rx + d) * w + hip) * s, yy * s, f * (rz + d) * w * s];
       });
+      if (lod === -2) { if (o.head !== false) ball(0.03 * e0, 1.67, 0, 0.085, 0.12, 0.09); return; }
       const sx = 0.035 * Math.sin(3.5) * e0;
       for (const e of [-1, 1]) {
         const bent = e === e0, elbow: P3 = [sx + e * 0.255, 1.08, bent ? 0 : -0.01], hand: P3 = bent ? [sx + e * 0.13, 1.14, 0.2] : [sx + e * 0.25, 0.84, 0.1];

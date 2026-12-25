@@ -10,7 +10,7 @@ import { def, pNum, pSel } from '../../world/prefabs/urban/lib/def';
 import { person, type Pose } from '../konak/people';
 import { MONUMENTS } from './monuments';
 import { along, CAVEA, CURETES, ground, HARBOUR, length, MARBLE, noise, ROOF, WIDTH, worn, type Bend } from './plan';
-import { brick, broken, capital, column, DEG, entablature, marble, pedestal, rubble, statue, TEX, voussoirs, WARM } from './stone';
+import { brick, broken, capital, caster, column, DEG, entablature, marble, only, pedestal, REMOTE, rubble, statue, TEX, thrifty, voussoirs, WARM } from './stone';
 
 
 // ───────── streets
@@ -29,7 +29,7 @@ const street = prefab({
     k.grid(4, n, (u, v) => at(lerp(s0, s1, v), cross[Math.round(u * 4)]! * w, sag(cross[Math.round(u * 4)]!)), { uv: (u, v) => [u * w, lerp(s0, s1, v)] });
     k.shadow = true;
     // Two steps along both sides, with gaps where stones were taken away
-    for (const e of [-1, 1]) for (let i = 0; i < n; i++) { if (k.chance(0.16)) continue; const a = at(lerp(s0, s1, i / n), e * (w / 2 + 0.3), 0), b = at(lerp(s0, s1, (i + 1) / n) - 0.03, e * (w / 2 + 0.3), 0); marble(k, 'plain', k.r(0.76, 0.92)); k.beam([a[0], a[1] + kerb * 0.2, a[2]], [b[0], b[1] + kerb * 0.2, b[2]], 0.62, kerb * 1.9, { bevel: 0.03 }); }
+    for (const e of [-1, 1]) for (let i = 0; i < n; i++) { if (k.chance(0.16)) continue; const a = at(lerp(s0, s1, i / n), e * (w / 2 + 0.3), 0), b = at(lerp(s0, s1, (i + 1) / n) - 0.03, e * (w / 2 + 0.3), 0); marble(k, 'plain', k.r(0.76, 0.92)); const stone = (o: { bevel?: number; skip?: string }): void => { k.beam([a[0], a[1] + kerb * 0.2, a[2]], [b[0], b[1] + kerb * 0.2, b[2]], 0.62, kerb * 1.9, o); }; k.range = [0, 40]; stone({ bevel: 0.03 }); k.range = undefined; caster(k, 40, () => stone({})); only(k, 40, 1e5, () => stone({})); }
   },
 });
 const floor = prefab({
@@ -48,8 +48,8 @@ const pillar = prefab({
   params: [select('state', 'State', 'Durum', 'whole', [['whole', 'Whole', 'Tam'], ['shaft', 'Without capital', 'Başlıksız'], ['stump', 'Broken', 'Kırık'], ['base', 'Base only', 'Yalnız kaide']]), num('height', 'Height (m)', 'Boy (m)', 5.4, 0.5, 12, 0.1), num('d', 'Diameter (m)', 'Çap (m)', 0.62, 0.2, 1.6, 0.02), num('pedestal', 'Pedestal (m)', 'Kaide (m)', 0, 0, 2.5, 0.1), bool('flutes', 'Fluted', 'Yivli', false), seed(1)],
   build(k, p) {
     const s = p.s('state'), d = p.n('d'), sh: P3 = k.pick([[0.9, 0.88, 0.84], WARM, [0.78, 0.79, 0.8], [0.88, 0.8, 0.7]]), h = p.n('height'); k.solid = 'concrete';
-    marble(k, 'plain', 0.8).box(0, -0.4, 0, d * 1.75, 0.86, d * 1.75, { bevel: 0.03 });
-    if (s === 'base') column(k, 0, 0, 0, 0.62 * d, d, { capital: false, shade: sh, broken: true }); else column(k, 0, 0, 0, h, d, { capital: s === 'whole', broken: s === 'stump', flutes: p.b('flutes'), shade: sh, pedestal: p.n('pedestal'), far: 38 });
+    marble(k, 'plain', 0.8); k.range = [0, 45]; k.box(0, -0.4, 0, d * 1.75, 0.86, d * 1.75, { bevel: 0.03 }); k.range = undefined; only(k, 45, 1e5, () => k.box(0, -0.4, 0, d * 1.75, 0.86, d * 1.75, { skip: '-y' }));
+    if (s === 'base') column(k, 0, 0, 0, 0.62 * d, d, { capital: false, shade: sh, broken: true, far: 24 }); else column(k, 0, 0, 0, h, d, { capital: s === 'whole', broken: s === 'stump', flutes: p.b('flutes'), shade: sh, pedestal: p.n('pedestal'), far: 24 });
   },
 });
 const stoa = prefab({
@@ -58,8 +58,8 @@ const stoa = prefab({
   build(k, p) {
     const n = p.n('count'), a = p.n('spacing'), h = p.n('height'), d = p.n('d'), x = (i: number): number => (i - (n - 1) / 2) * a; k.solid = 'concrete';
     const whole = Array.from({ length: n }, () => !k.chance(p.n('ruin'))), beams = Array.from({ length: n - 1 }, (_, i) => whole[i]! && whole[i + 1]! && k.chance(p.n('beam') * 1.6));
-    for (let i = 0; i < n; i++) { marble(k, 'plain', 0.8).box(x(i), -0.35, 0, d * 1.9, 0.74, d * 1.9, { bevel: 0.03 }); const s: P3 = k.pick([[0.9, 0.88, 0.84], WARM, [0.8, 0.81, 0.83]]); if (whole[i]) column(k, x(i), 0, 0, h, d, { shade: s, flutes: p.b('flutes'), far: 34 }); else column(k, x(i), 0, 0, k.chance(0.3) ? 0.5 : h * k.r(0.2, 0.75), d, { capital: false, broken: true, shade: s, flutes: p.b('flutes'), far: 34 }); }
-    for (let i = 0; i < n - 1; i++) { if (!beams[i]) continue; let j = i; while (j + 1 < n - 1 && beams[j + 1]) j++; entablature(k, [x(i) - d * 0.45, -d * 0.45, x(j + 1) + d * 0.45, d * 0.45], h, d * 1.15, { shade: 0.88, far: 45 }); i = j; }
+    for (let i = 0; i < n; i++) { marble(k, 'plain', 0.8).box(x(i), -0.35, 0, d * 1.9, 0.74, d * 1.9, { bevel: 0.03 }); const s: P3 = k.pick([[0.9, 0.88, 0.84], WARM, [0.8, 0.81, 0.83]]); if (whole[i]) column(k, x(i), 0, 0, h, d, { shade: s, flutes: p.b('flutes'), far: 20 }); else column(k, x(i), 0, 0, k.chance(0.3) ? 0.5 : h * k.r(0.2, 0.75), d, { capital: false, broken: true, shade: s, flutes: p.b('flutes'), far: 20 }); }
+    for (let i = 0; i < n - 1; i++) { if (!beams[i]) continue; let j = i; while (j + 1 < n - 1 && beams[j + 1]) j++; entablature(k, [x(i) - d * 0.45, -d * 0.45, x(j + 1) + d * 0.45, d * 0.45], h, d * 1.15, { shade: 0.88, far: 30 }); i = j; }
     for (let i = 0; i < n - 1; i++) if (beams[i]) k.opening((x(i) + x(i + 1)) / 2, h * 0.5 + 0.1, 0, a - d * 1.6, h - 0.5);
     marble(k, 'plain', 0.84); for (let i = 0; i + 1 < n; i++) if (!k.chance(0.2)) k.box((x(i) + x(i + 1)) / 2, -0.12, 0, a - d * 1.9 - 0.02, 0.3, d * 1.9, { bevel: 0.03, align: true });
   },
@@ -73,8 +73,11 @@ const wallDef = prefab({
     const L = p.n('length'), H = p.n('height'), rise = p.n('rise'), T = p.n('thick'), w = p.n('door'), kind = p.s('kind'), q = p.n('ruin'), ph = k.r(0, 9), y = (x: number): number => (x / L) * rise; k.solid = 'concrete';
     const out = broken(k, -L / 2, L / 2, 0, (x) => y(x) + H - q * (0.5 + 0.5 * Math.sin(x * 0.55 + ph)) - q * 0.4 * Math.sin(x * 1.7 + ph * 2), kind === 'ashlar' ? 1.1 : 0.5, Math.min(0.24, q * 0.4), kind === 'ashlar' ? 0.1 : 0.7); out[0] = [-L / 2, y(-L / 2) - 1.6]; out[1] = [L / 2, y(L / 2) - 1.6];
     const h = Math.max(1.2, H * 0.62 - w / 2);
-    face(k, kind).poly(out, w ? [archRect(-w / 2, -0.9, w / 2, h, w / 2, 10)] : [], T, { align: true });
+    k.range = [0, 60]; face(k, kind).poly(out, w ? [archRect(-w / 2, -0.9, w / 2, h, w / 2, 10)] : [], T, { align: true });
+    // From afar half of the broken steps and a plain arch are enough
+    only(k, 60, 1e5, () => face(k, kind).poly(out.filter((_, i) => i < 2 || i % 2 === 1 || i === out.length - 1), w ? [archRect(-w / 2, -0.9, w / 2, h, w / 2, 4)] : [], T, { align: true }));
     if (w) { voussoirs(k, 0, h, w / 2, w / 2 + 0.42, -T / 2 - 0.05, T / 2 + 0.05, 9, 0, Math.PI, () => (kind === 'brick' ? [0.72, 0.5, 0.38] : 0.8)); k.opening(0, (h + w / 2) / 2, 0, w * 0.92, h + w / 2 - 0.2); }
+    k.range = undefined;
   },
 });
 /** Mighty rubble piers with brick arches: what is left of the baths and the gymnasia. */
@@ -90,7 +93,9 @@ const vaults = prefab({
     const end = fallen >= 0 ? cx(fallen) - w / 2 * 0.6 : W / 2; if (fallen < 0) pts.push([W / 2, -1.5]);
     const m = Math.round((end + W / 2) / 0.55); for (let j = m; j >= 0; j--) { const x = lerp(-W / 2, end, j / m); pts.push([x, Math.max(spring + 1.5, (fallen >= 0 && x > end - 0.1 ? H - 1.4 : top(x)) + k.r(-0.55, 0.2) - (k.chance(0.2) ? 0.5 : 0))]); }
     rubble(k, 0.84).poly(pts, [], T, { align: true }); if (fallen >= 0) rubble(k, 0.82).poly(broken(k, cx(fallen) + w / 2, W / 2, -1.5, (x) => spring + 1.2 - (x - cx(fallen)) * 0.3, 0.6, 0.4), [], T * 0.96, { align: true });
-    for (let i = 0; i < n; i++) { if (i === fallen) continue; voussoirs(k, cx(i), spring, w / 2 - 0.03, w / 2 + 0.55, -T / 2 - 0.05, T / 2 + 0.05, 13, 0, Math.PI, () => [0.72, 0.5, 0.38]); k.opening(cx(i), (spring + w / 2) / 2, 0, w * 0.92, spring + w / 2 - 0.3); }
+    for (let i = 0; i < n; i++) { if (i === fallen) continue; k.range = [0, 60]; voussoirs(k, cx(i), spring, w / 2 - 0.03, w / 2 + 0.55, -T / 2 - 0.05, T / 2 + 0.05, 13, 0, Math.PI, () => [0.72, 0.5, 0.38]); k.range = undefined;
+      only(k, 60, 1e5, () => { const bow = (r: number, back: boolean): P2[] => Array.from({ length: 9 }, (_, j): P2 => { const t = ((back ? 8 - j : j) / 8) * Math.PI; return [cx(i) + Math.cos(t) * r, spring + Math.sin(t) * r]; }); marble(k, 'plain', [0.72, 0.5, 0.38]).poly([...bow(w / 2 + 0.55, false), ...bow(w / 2 - 0.03, true)], [], T + 0.1, { align: true }); });
+      k.opening(cx(i), (spring + w / 2) / 2, 0, w * 0.92, spring + w / 2 - 0.3); }
     if (fallen >= 0) k.opening(cx(fallen), spring * 0.55 + 0.8, 0, w * 0.86, spring + 0.8);
     for (let i = 0; i < 16; i++) rubble(k, k.r(0.7, 0.9)).chunk(k.r(-W / 2, W / 2), 0.15, (k.chance(0.5) ? 1 : -1) * (T / 2 + k.r(0.4, 2)), k.r(0.4, 1.4), k.r(0.3, 0.8), k.r(0.4, 1.1), 0.25);
   },
@@ -105,50 +110,69 @@ const blocks = prefab({
     for (let j = 0; j < R; j++) for (let i = 0; i < n; i++) {
       if (k.chance(0.1)) continue; const heap = kind === 'heap', x = heap ? k.r(-1, 1) * n * 0.55 : (i - (n - 1) / 2) * 1.45 + k.r(-0.15, 0.15), z = heap ? k.r(-1, 1) * R * 0.75 : (j - (R - 1) / 2) * 1.9 + k.r(-0.15, 0.15), yaw = heap ? k.r(0, 360) : k.r(-9, 9), t = kind === 'drums' ? 0.1 : k.rnd(), s: P3 = k.pick([[0.86, 0.84, 0.8], [0.9, 0.82, 0.71], [0.72, 0.73, 0.74], [0.93, 0.9, 0.85]]), y = -0.12;
       k.at(x, y, z, () => {
-        marble(k, 'plain', s); const r = k.r(0.24, 0.38), l = k.r(0.7, 1.7);
-        if (t < 0.34) { k.cyl([-l / 2, r + 0.05, 0], [l / 2, r + 0.05, 0], r, r * 0.95, 14, { caps: true }); }
-        else if (t < 0.5) capital(k, 0, 0.05, 0, k.r(0.26, 0.34), k.r(0.5, 0.65), s, 22), k.cbox(0, 0.35, 0, 0.7, 0.6, 0.7);
-        else if (t < 0.62) k.hit(null, () => k.lathe([[0.5, 0], [0.5, 0.16], [0.42, 0.18], [0.46, 0.24], [0.4, 0.32], [0.36, 0.34], [0, 0.35]], 16)), k.cbox(0, 0.18, 0, 0.9, 0.36, 0.9);
-        else if (t < 0.86) { k.box(0, 0.28, 0, l * 0.8, 0.56, k.r(0.42, 0.62), { bevel: 0.03 }); if (k.chance(0.6)) k.hit(null, () => k.box(0, 0.52, 0.02, l * 0.8 + 0.08, 0.1, 0.72, { bevel: 0.03 })); }
-        else k.chunk(0, 0.25, 0, k.r(0.6, 1.2), k.r(0.4, 0.7), k.r(0.5, 0.9), 0.22);
+        marble(k, 'plain', s); const r = k.r(0.24, 0.38), l = k.r(0.7, 1.7), block = (w: number, h: number, d: number): void => only(k, 45, 1e5, () => k.box(0, h / 2, 0, w, h, d, { skip: '-y' })); k.range = [0, 45];
+        if (t < 0.34) { k.cyl([-l / 2, r + 0.05, 0], [l / 2, r + 0.05, 0], r, r * 0.95, 14, { caps: true }); block(l, r * 1.9, r * 1.75); }
+        else if (t < 0.5) capital(k, 0, 0.05, 0, k.r(0.26, 0.34), k.r(0.5, 0.65), s, 14), k.cbox(0, 0.35, 0, 0.7, 0.6, 0.7);
+        else if (t < 0.62) k.hit(null, () => k.lathe([[0.5, 0], [0.5, 0.16], [0.42, 0.18], [0.46, 0.24], [0.4, 0.32], [0.36, 0.34], [0, 0.35]], 16)), k.cbox(0, 0.18, 0, 0.9, 0.36, 0.9), block(0.86, 0.33, 0.86);
+        else if (t < 0.86) { const d = k.r(0.42, 0.62); k.box(0, 0.28, 0, l * 0.8, 0.56, d, { bevel: 0.03 }); block(l * 0.8, 0.56, d); if (k.chance(0.6)) k.hit(null, () => k.box(0, 0.52, 0.02, l * 0.8 + 0.08, 0.1, 0.72, { bevel: 0.03 })); }
+        else { const w = k.r(0.6, 1.2), h = k.r(0.4, 0.7), d = k.r(0.5, 0.9); k.chunk(0, 0.25, 0, w, h, d, 0.22); block(w * 0.9, 0.25 + h * 0.45, d * 0.9); }
+        k.range = undefined;
       }, yaw, heap ? k.r(-14, 14) : 0, heap ? k.r(-16, 16) : 0);
     }
   },
 });
 const base = prefab({
   id: 'ephesus_pedestal', en: 'Statue base', tr: 'Heykel kaidesi', cat: 'prop', tags: ['ruin', 'ephesus'], tex: TEX, params: [num('height', 'Height (m)', 'Boy (m)', 1.5, 0.5, 3, 0.1), bool('statue', 'Statue', 'Heykel', false), bool('head', 'Head', 'Baş', false), seed(1)],
-  build(k, p) { const h = p.n('height'); k.solid = 'concrete'; marble(k, 'plain', 0.78).box(0, -0.35, 0, 1.15, 0.72, 1.15, { bevel: 0.03 }); pedestal(k, 0, 0, 0, 0.74, h, 0.72, k.r(0.8, 0.94), 'letters'); if (p.b('statue')) statue(k, 0, h, 0, 1.9, 0, { head: p.b('head'), seed: p.n('seed') }); },
+  build(k, p) { const h = p.n('height'); k.solid = 'concrete'; marble(k, 'plain', 0.78).box(0, -0.35, 0, 1.15, 0.72, 1.15, { bevel: 0.03 }); pedestal(k, 0, 0, 0, 0.74, h, 0.72, k.r(0.8, 0.94), 'letters'); if (p.b('statue')) statue(k, 0, h, 0, 1.9, 0, { head: p.b('head'), seed: p.n('seed'), far: 20 }); },
 });
 
 // ───────── the theatre
 
+/** Section of the cavea: rows of seats 0.81 m deep and 0.385 m high in two tiers with walkways, above them the ruined third. */
+const A = CAVEA.half * DEG, ROW = 0.81, UP = 0.385, S = 22;
+/** Rows of seats from (r, y) outwards. */
+const tier = (r: number, y: number, n: number): P2[] => { const p: P2[] = [[r, y - 0.05]]; for (let i = 0; i < n; i++) p.push([r + i * ROW, y + (i + 1) * UP], [r + i * ROW + 0.42, y + (i + 1) * UP], [r + i * ROW + 0.44, y + (i + 1) * UP - 0.05], [r + (i + 1) * ROW, y + (i + 1) * UP - 0.05]); return p; };
+/** The same rows with a plain edge at the height of the hollow behind it, so that the shadows of one level fit the other. `back` lies that far inside of them. */
+const plain = (r: number, y: number, n: number, back = 0): P2[] => { const p: P2[] = [[r + back, y - 0.05 - back]]; for (let i = 0; i < n; i++) p.push([r + i * ROW + back, y + (i + 1) * UP - 0.05 - back], [r + (i + 1) * ROW + back, y + (i + 1) * UP - 0.05 - back]); return p; };
+const r1 = CAVEA.r0 + 0.9, t1 = tier(r1, 1.9, 24), e1 = t1.at(-1)!, w1: P2 = [e1[0] + 1.7, e1[1]], t2 = tier(w1[0], e1[1] + 1.35, 22), e2 = t2.at(-1)!, w2: P2 = [e2[0] + 1.7, e2[1]], r3 = w2[0], y3 = e2[1] + 1.35;
+const edge = CAVEA.r1 + 0.6, yTop = CAVEA.top + 0.5, bed = (r: number): number => lerp(y3 - 0.1, yTop, (r - r3) / (edge - r3));
+/** The cavea stands in five wedges, each with its own detail. Limits in steps of A / 11. */
+const WEDGES = [0, 4, 8, 14, 18, 22];
+/** Rows left of the upper tier in every step, the middle is best preserved. */
+const LEFT = [0, 8, 5, 9, 6, 13, 14, 13, 11, 14, 15, 13, 14, 16, 18, 10, 9, 13, 13, 4, 6, 3];
+const cavea = prefab({
+  id: 'ephesus_cavea', en: 'Seats of the Great Theatre', tr: 'Büyük Tiyatro basamakları', cat: 'structure', tags: ['ruin', 'ephesus'], params: [num('wedge', 'Wedge', 'Dilim', 0, 0, 4), seed(5)], tex: [...TEX, 'dry_ground_rocks'],
+  build(k, p) {
+    k.solid = 'concrete'; const w = p.n('wedge'), s0 = WEDGES[w]!, s1 = WEDGES[w + 1]!, from = lerp(-A, A, s0 / S), to = lerp(-A, A, s1 / S), n = s1 - s0, SEG = n * 3, NEAR = 14, FAR = 210; // all levels have the same corners, a chord in front of a curve would shade it
+    // The lower tiers keep their marble: podium of the orchestra, seats, walkway, wall, seats, walkway
+    const O = { a0: from, a1: to, solidSeg: n * 2, inside: true }, foot: P2[] = [[r1 - 0.9, -0.3], [r1 - 0.9, 1.6], [r1 - 0.8, 1.78], [r1, 1.8]], wall: P2 = [w1[0], e1[1] + 1.35], low = [0.92, 0.92, 0.9] as P3, high = [0.86, 0.86, 0.84] as P3;
+    marble(k, 'ashlar', [0.84, 0.85, 0.85]).lathe(foot, SEG, O);
+    k.range = [0, NEAR]; marble(k, 'ashlar', low).lathe([...t1, w1], SEG, O); marble(k, 'ashlar', high).lathe([w1, wall, ...t2, w2], SEG, O);
+    const rows = (back = 0): void => { marble(k, 'ashlar', low).lathe([...plain(r1, 1.9, 24, back), w1], SEG, O); marble(k, 'ashlar', high).lathe([w1, wall, ...plain(w1[0], e1[1] + 1.35, 22, back), w2], SEG, O); };
+    caster(k, NEAR, () => rows(0.03)); only(k, NEAR, FAR, () => rows());
+    only(k, FAR, 1e5, () => { const far = (t: P2[]): P2[] => t.filter((_, i) => i % 16 === 2 || i % 16 === 14); marble(k, 'ashlar', [0.82, 0.82, 0.8]).lathe([[r1, 1.8], ...far(t1), w1, wall, ...far(t2), w2], n, { ...O, crease: 20 }); }); k.range = undefined;
+    // The upper tier: rows go on in some blocks, in others only the bed of rubble and dry earth is left
+    { const o = { triplanar: false, vertexColors: true, variation: 0.42, scale: 2.45 }; k.tex('dry_ground_rocks', o, 1); (k.ctx.material('dry_ground_rocks', o) as THREE.MeshStandardMaterial).color.setRGB(0.88, 1.24, 1.68); }
+    for (let s = s0; s < s1; s += 2) { const a0 = lerp(-A, A, s / S), a1 = lerp(-A, A, (s + 2) / S); k.grid(16, 9, (u, v) => { const a = lerp(a0, a1, u), r = lerp(r3 - 0.02, edge, v), e = Math.min(1, Math.min(v, 1 - v) * 9); return [Math.cos(a) * r, bed(r) - worn(Math.abs(a) / DEG, r) - 0.12 + e * (0.32 * noise(a * 20, r / 1.7, 3) + 0.2 * noise(a * 50, r / 0.8, 4) - 0.25), Math.sin(a) * r]; }); }
+    for (let s = s0; s < s1; s++) {
+      const a0 = lerp(-A, A, s / S), a1 = lerp(-A, A, (s + 1) / S), left = LEFT[s]!; if (!left) continue;
+      const t = tier(r3, y3, left), q = t.at(-1)!, shade: P3 = [0.82 + 0.06 * k.rnd(), 0.82, 0.79], L = { a0, a1, solidSeg: 4, inside: true }, back: P2 = [q[0] + 0.02, bed(q[0]) - 0.6], block = (inside = 0): void => { marble(k, 'ashlar', shade).lathe([[r3 + inside, e2[1]], ...plain(r3, y3, left, inside), back], 3, L); };
+      k.range = [0, NEAR]; marble(k, 'ashlar', shade).lathe([[r3, e2[1]], ...t, back], 3, L); caster(k, NEAR, () => block(0.03)); only(k, NEAR, 1e5, () => block()); k.range = undefined;
+      // Broken ends of the rows
+      for (const a of [a0, a1]) k.at(0, 0, 0, () => rubble(k, 0.8).poly([[r3, y3 - 0.9], ...plain(r3, y3, left), [q[0], bed(q[0]) - 0.9]], [], 0.3, { align: true }), -(a + (a === a0 ? 0.0022 : -0.0022)) / DEG);
+    }
+    // Blocks of lost seats lie about in the bed
+    k.hit(null, () => k.detail(90, () => { marble(k, 'plain', 0.84); for (let i = 0; i < n * 4; i++) { const a = k.r(Math.max(-A + 0.05, from), Math.min(A - 0.05, to)), r = lerp(r3 + 7, edge - 1.5, Math.sqrt(k.rnd())), w = k.r(0.4, 1.1); k.chunk(Math.cos(a) * r, bed(r) - worn(Math.abs(a) / DEG, r) + 0.12, Math.sin(a) * r, w, k.r(0.35, 0.5), k.r(0.4, 0.8), 0.2); } }));
+    // Stairways between the wedges of seats
+    marble(k, 'plain', [0.8, 0.79, 0.76]); k.detail(60, () => { for (const [t, m, n] of [[t1, 24, 12], [t2, 22, 22]] as const) for (let i = 0; i <= n; i++) { const a = lerp(-A + 0.03, A - 0.03, i / n); if (a < from || a >= to) continue; k.at(0, 0, 0, () => { for (let j = 0; j < m; j++) k.box(t[0]![0] + j * ROW - 0.2, t[0]![1] - 0.05 + (j + 0.25) * UP, 0, 0.42, UP * 0.5 + 0.08, 0.8, { skip: '-x-y' }); }, -a / DEG); } });
+  },
+});
 const theatre = prefab({
   id: 'ephesus_theatre', en: 'Great Theatre', tr: 'Büyük Tiyatro', cat: 'structure', tags: ['ruin', 'landmark', 'ephesus'], params: [seed(5)], tex: [...TEX, 'dry_ground_rocks'],
   build(k) {
-    k.solid = 'concrete'; const A = CAVEA.half * DEG, row = 0.81, up = 0.385;
-    /** Rows of seats from (r, y) outwards. */
-    const tier = (r: number, y: number, n: number): P2[] => { const p: P2[] = [[r, y - 0.05]]; for (let i = 0; i < n; i++) p.push([r + i * row, y + (i + 1) * up], [r + i * row + 0.42, y + (i + 1) * up], [r + i * row + 0.44, y + (i + 1) * up - 0.05], [r + (i + 1) * row, y + (i + 1) * up - 0.05]); return p; };
-    const r1 = CAVEA.r0 + 0.9, t1 = tier(r1, 1.9, 24), e1 = t1.at(-1)!, w1: P2 = [e1[0] + 1.7, e1[1]], t2 = tier(w1[0], e1[1] + 1.35, 22), e2 = t2.at(-1)!, w2: P2 = [e2[0] + 1.7, e2[1]], r3 = w2[0], y3 = e2[1] + 1.35;
-    const O = { a0: -A, a1: A, solidSeg: 44, inside: true };
-    // The lower tiers keep their marble: podium of the orchestra, seats, walkway, wall, seats, walkway
-    k.range = [0, 300]; marble(k, 'ashlar', [0.84, 0.85, 0.85]).lathe([[r1 - 0.9, -0.3], [r1 - 0.9, 1.6], [r1 - 0.8, 1.78], [r1, 1.8]], 72, O); marble(k, 'ashlar', [0.92, 0.92, 0.9]).lathe([...t1, w1], 84, O); marble(k, 'ashlar', [0.86, 0.86, 0.84]).lathe([w1, [w1[0], e1[1] + 1.35], ...t2, w2], 84, O);
-    k.hit(null, () => { k.range = [300, 1e5]; const far = (t: P2[]): P2[] => t.filter((_, i) => i % 16 === 2 || i % 16 === 14); marble(k, 'ashlar', [0.82, 0.82, 0.8]).lathe([[r1 - 0.9, -0.3], [r1 - 0.8, 1.7], ...far(t1), w1, [w1[0], e1[1] + 1.35], ...far(t2), w2], 36, { a0: -A, a1: A, crease: 20, inside: true }); }); k.range = undefined;
-    // The upper tier: rows go on in some blocks, in others only the bed of rubble and dry earth is left
-    const S = 22, edge = CAVEA.r1 + 0.6, yTop = CAVEA.top + 0.5, bed = (r: number): number => lerp(y3 - 0.1, yTop, (r - r3) / (edge - r3));
-    { const o = { triplanar: false, vertexColors: true, variation: 0.42, scale: 2.45 }; k.tex('dry_ground_rocks', o, 1); (k.ctx.material('dry_ground_rocks', o) as THREE.MeshStandardMaterial).color.setRGB(0.88, 1.24, 1.68); }
-    for (let s = 0; s < S; s += 2) { const a0 = lerp(-A, A, s / S), a1 = lerp(-A, A, (s + 2) / S); k.grid(16, 9, (u, v) => { const a = lerp(a0, a1, u), r = lerp(r3 - 0.02, edge, v), e = Math.min(1, Math.min(v, 1 - v) * 9); return [Math.cos(a) * r, bed(r) - worn(Math.abs(a) / DEG, r) - 0.12 + e * (0.32 * noise(a * 20, r / 1.7, 3) + 0.2 * noise(a * 50, r / 0.8, 4) - 0.25), Math.sin(a) * r]; }); }
-    for (let s = 0; s < S; s++) {
-      const a0 = lerp(-A, A, s / S), a1 = lerp(-A, A, (s + 1) / S), mid = Math.abs(s - S / 2 + 0.5) / (S / 2), n = Math.max(0, Math.min(18, Math.round(15 - 13 * mid ** 2 + k.r(-6, 5)))); if (!n) continue;
-      const t = tier(r3, y3, n), q = t.at(-1)!; marble(k, 'ashlar', [0.82 + 0.06 * k.rnd(), 0.82, 0.79]).lathe([[r3, e2[1]], ...t, [q[0] + 0.02, bed(q[0]) - 0.6]], 4, { a0, a1, solidSeg: 4, inside: true });
-      // Broken ends of the rows
-      for (const a of [a0, a1]) k.at(0, 0, 0, () => rubble(k, 0.8).poly([[r3, y3 - 0.9], ...t.map(([r, y]): P2 => [r, y - 0.02]), [q[0], bed(q[0]) - 0.9]], [], 0.3, { align: true }), -(a + (a === a0 ? 0.0022 : -0.0022)) / DEG);
-    }
-    // Blocks of lost seats lie about in the bed
-    k.hit(null, () => k.detail(130, () => { marble(k, 'plain', 0.84); for (let i = 0; i < 90; i++) { const a = k.r(-A + 0.05, A - 0.05), r = lerp(r3 + 7, edge - 1.5, Math.sqrt(k.rnd())), w = k.r(0.4, 1.1); k.chunk(Math.cos(a) * r, bed(r) - worn(Math.abs(a) / DEG, r) + 0.12, Math.sin(a) * r, w, k.r(0.35, 0.5), k.r(0.4, 0.8), 0.2); } }));
+    k.solid = 'concrete'; // the seats: ephesus_cavea
     // Rim: remains of the gallery that ran around the top, then the edge that disappears in the hill
     for (let s = 0; s < 40; s++) { const a = lerp(-A, A, (s + 0.5) / 40), g = Math.abs(s - 19.5) / 20, h = (0.5 + 1.4 * k.rnd()) * (k.chance(0.25) ? 0.3 : 1) ; k.at(Math.cos(a) * (edge + 0.5), yTop - worn(Math.abs(a) / DEG, edge) + 0.4 * ease(0.78, 1, g), Math.sin(a) * (edge + 0.5), () => rubble(k, k.r(0.76, 0.9)).poly(broken(k, -3.7, 3.7, Math.min(-3.4, ground(57 + Math.cos(a) * (edge + 1.4), -168 + Math.sin(a) * (edge + 1.4)) - 6 - yTop - 2), () => h, 0.9, 0.4), [], 1.3, { align: true }), -a / DEG - 90); }
-    // Stairways between the wedges
-    marble(k, 'plain', [0.8, 0.79, 0.76]); k.detail(95, () => { for (const [t, m, n] of [[t1, 24, 12], [t2, 22, 22]] as const) for (let i = 0; i <= n; i++) { const a = lerp(-A + 0.03, A - 0.03, i / n); k.at(0, 0, 0, () => { for (let j = 0; j < m; j++) k.box(t[0]![0] + j * row - 0.2, t[0]![1] - 0.05 + (j + 0.25) * up, 0, 0.42, up * 0.5 + 0.08, 0.8, { skip: '-x-y' }); }, -a / DEG); } });
     // End walls of the cavea and the mighty broken masses beside them
     const sec: P2[] = [[r1 - 0.9, -1.2], [r1 - 0.9, 1.8], ...t1.filter((_, i) => i % 4 !== 3), w1, [w1[0], e1[1] + 1.35], ...t2.filter((_, i) => i % 4 !== 3), w2, [r3, y3], [r3 + 3, y3 + 0.9], [r3 + 3.4, y3 + 0.2], [r3 + 7, y3 + 1.4], [edge - 3, yTop - 5.2], [edge - 2.6, yTop - 6.4], [edge, yTop - 6.6], [edge, -1.2]];
     for (const e of [-1, 1]) k.at(0, 0, 0, () => {
@@ -177,6 +201,18 @@ const theatre = prefab({
 const BANDS = 7;
 /** Height of the eaves of each band, over the uphill ground of the band below it. */
 export const bandY = (i: number): number => { const z0 = ROOF.at[1] - ROOF.d / 2, s = ROOF.d / BANDS; return ground(ROOF.at[0], z0 + (i + 1) * s) + 5.2; };
+const isCourt = (band: number, room: number): boolean => (band + room) % 4 === 1;
+/** The courts with columns below the roof: [band, room]. */
+export const COURTS = Array.from({ length: BANDS * 6 }, (_, i): [number, number] => [Math.floor(i / 6), i % 6]).filter(([i, j]) => isCourt(i, j));
+/** One of them, on the plan of the roof. An object of its own, so that its columns lose their detail before the great roof does. */
+const terraceCourt = prefab({
+  id: 'ephesus_terrace_court', en: 'Court of a Terrace House', tr: 'Yamaç Ev avlusu', cat: 'structure', tags: ['ephesus'], params: [num('band', 'Terrace', 'Teras', 0, 0, BANDS - 1), num('room', 'Room', 'Oda', 1, 0, 5), seed(2)], tex: TEX,
+  build(k, p) {
+    const i = p.n('band'), j = p.n('room'), z = -ROOF.d / 2 + (i * ROOF.d) / BANDS, x = -ROOF.w / 2 + 4.5 + j * 9, y0 = (a: number, b: number): number => ground(ROOF.at[0] + a, ROOF.at[1] + b), g = y0(x, z + 5); k.solid = 'concrete';
+    for (const q of [-2, 2]) for (const e of [1.6, 7]) column(k, x + q, Math.min(y0(x + q, z + e), g + 0.3) - 0.3, z + e, 3.1, 0.34, { shade: k.r(0.76, 0.9), far: 14, broken: (i + j + q) % 3 === 0, capital: (i + j + q) % 3 !== 0 });
+    marble(k, 'paving', 0.8).box(x, g + 0.05 - 1.6, z + 5, 7.4, 3.2, 6.6, { align: true, skip: '-y' });
+  },
+});
 const roof = prefab({
   id: 'ephesus_terrace_roof', en: 'Roof over the Terrace Houses', tr: 'Yamaç Evler çatısı', cat: 'structure', tags: ['ephesus', 'gap'], params: [seed(2)], tex: TEX,
   build(k) {
@@ -187,18 +223,17 @@ const roof = prefab({
       k.hit('fabric', () => k.matte(white, 0).grid(36, 6, (u, v) => { const x = lerp(W / 2, -W / 2, u), f = (u * 9) % 1; return [x, y + 0.75 + v * 0.7 + 0.42 * Math.sin(f * Math.PI) * Math.sin(v * Math.PI), lerp(z0 - 0.3, z1 + 0.25, v)]; }, { back: true }));
       // Louvres that close the step to the next band
       k.hit('metal', () => { const n = Math.floor((next - y - 1.3) / 0.5); for (let j = 0; j < n; j++) k.at(0, y + 1.6 + j * 0.5, z1 + 0.1, () => k.steel(white, 0.05).box(0, 0, 0, W, 0.3, 0.04), 0, 24); });
-      k.hit('metal', () => { for (let j = 0; j <= 4; j++) { const x = -W / 2 + 0.3 + (j / 4) * (W - 0.6); k.steel(grey, 0.12); k.range = [0, 110]; lattice(k, [x, y + 0.42, z0], [x, y + 0.62, z1], { w0: 0.5, bays: 7, chord: 0.07, brace: 0.035, faces: 3 }); k.range = [110, 1e5]; k.hit(null, () => k.beam([x, y + 0.5, z0], [x, y + 0.7, z1], 0.1, 0.22)); k.range = undefined; } });
+      k.hit('metal', () => { for (let j = 0; j <= 4; j++) { const x = -W / 2 + 0.3 + (j / 4) * (W - 0.6); k.steel(grey, 0.12); k.range = [0, 40]; lattice(k, [x, y + 0.42, z0], [x, y + 0.62, z1], { w0: 0.5, bays: 7, chord: 0.07, brace: 0.035, faces: 3 }); k.range = [40, 1e5]; k.hit(null, () => k.beam([x, y + 0.5, z0], [x, y + 0.7, z1], 0.1, 0.22)); k.range = undefined; } });
       k.steel(grey, 0.12); k.hit('metal', () => { k.beam([-W / 2, y + 0.55, z0], [W / 2, y + 0.55, z0], 0.12, 0.26); if (i % 2 === 0) for (let j = 0; j <= 4; j++) { const x = -W / 2 + 0.3 + (j / 4) * (W - 0.6), g = y0(x, z0); if (y + 0.4 - g > 0.5) { k.cyl([x, g - 0.6, z0], [x, y + 0.4, z0], 0.13, 0.13, 10); k.cbox(x, g, z0, 0.5, 0.5, 0.5, 'concrete'); } } });
     }
     // Rooms of the rich below: terraces of rubble walls with plaster, brick arches, a few courts with columns, wooden walkways
     k.solid = 'concrete';
     for (let i = 0; i < BANDS; i++) {
       const z = -D / 2 + i * s; for (let j = 0; j < 6; j++) {
-        const x = -W / 2 + 4.5 + j * 9, g = y0(x, z + 5), hall = (i + j) % 4 === 1;
-        if (hall) { for (const q of [-2, 2]) for (const e of [1.6, 7]) column(k, x + q, Math.min(y0(x + q, z + e), g + 0.3) - 0.3, z + e, 3.1, 0.34, { shade: k.r(0.76, 0.9), far: 22, broken: (i + j + q) % 3 === 0, capital: (i + j + q) % 3 !== 0 }); marble(k, 'paving', 0.8).box(x, g + 0.05 - 1.6, z + 5, 7.4, 3.2, 6.6, { align: true, skip: '-y' }); continue; }
+        const x = -W / 2 + 4.5 + j * 9, g = y0(x, z + 5), hall = isCourt(i, j); if (hall) continue; // a court with columns, an object of its own
         k.at(x - 4.5, 0, z + 5, () => rubble(k, k.r(0.74, 0.92)).poly(broken(k, -5, 5, g - 3, (q) => y0(x - 4.5, z + 5 - q) + 1.9 + 0.4 * Math.sin(q + i), 1, 0.4), [], 0.6, { align: true }), 90);
         k.at(x, 0, z + 0.6, () => (j % 2 ? brick : rubble)(k, k.r(0.74, 0.92)).poly(broken(k, -4.2, 4.2, g - 5, (q) => y0(x + q, z + 0.6) + (j % 3 ? 2.1 : 1.1), 1, 0.35), [], 0.6, { align: true }), 0);
-        if (j % 2) k.at(x, 0, z + 0.98, () => k.hit(null, () => k.matte(k.pick(['#b98a63', '#a4533c', '#c9b48c', '#d8cbb0']), 0).box(0, y0(x, z + 1) + 0.9, 0, 6.5, 1.5, 0.05)));
+        if (j % 2) k.at(x, 0, z + 0.98, () => k.hit(null, () => k.matte(['#b98a63', '#c9b48c', '#ab7050', '#d8cbb0'][(i * 3 + (j >> 1)) % 4]!, 0).box(0, y0(x, z + 1) + 0.9, 0, 6.5, 1.5, 0.05)));
       }
     }
     // Slatted ends
@@ -229,8 +264,8 @@ const poppies = prefab({
     const R = p.n('radius'), n = p.n('count'); k.shadow = false;
     for (let i = 0; i < n; i++) {
       const a = k.r(0, 6.283), q = R * Math.sqrt(k.rnd()), h = k.r(0.24, 0.5), x = Math.cos(a) * q, z = Math.sin(a) * q, lx = k.r(-0.07, 0.07), lz = k.r(-0.07, 0.07);
-      k.range = [0, 26]; k.matte('#6f7d3f').tube([[x, -0.03, z], [x + lx * 0.4, h * 0.6, z + lz * 0.4], [x + lx, h, z + lz]], 0.004, 3);
-      k.at(x + lx, h, z + lz, () => { k.range = [0, 26]; k.matte(k.pick(['#c8230f', '#d9301a', '#b81c0e'])); for (let j = 0; j < 4; j++) k.at(0, 0, 0, () => k.grid(2, 2, (u, v) => [(u - 0.5) * 0.075 * Math.sin(0.5 + v * 2.2), 0.012 + 0.038 * v * v, 0.052 * v - 0.004], { back: true }), j * 90); k.matte('#17140f').box(0, 0.014, 0, 0.014, 0.018, 0.014); k.range = [26, 85]; k.matte('#c8230f').quad([-0.05, 0.02, 0.05], [0.05, 0.02, 0.05], [0.05, 0.03, -0.05], [-0.05, 0.03, -0.05], { back: true }); k.quad([-0.045, -0.02, 0], [0.045, -0.02, 0], [0.045, 0.06, 0], [-0.045, 0.06, 0], { back: true }); }, k.r(0, 360), k.r(-22, 22), k.r(-22, 22));
+      k.range = [0, 15]; k.matte('#6f7d3f').tube([[x, -0.03, z], [x + lx * 0.4, h * 0.6, z + lz * 0.4], [x + lx, h, z + lz]], 0.004, 3);
+      k.at(x + lx, h, z + lz, () => { k.range = [0, 15]; k.matte(k.pick(['#c8230f', '#d9301a', '#b81c0e'])); for (let j = 0; j < 4; j++) k.at(0, 0, 0, () => k.grid(2, 2, (u, v) => [(u - 0.5) * 0.075 * Math.sin(0.5 + v * 2.2), 0.012 + 0.038 * v * v, 0.052 * v - 0.004], { back: true }), j * 90); k.matte('#17140f').box(0, 0.014, 0, 0.014, 0.018, 0.014); k.range = [15, 85]; k.matte('#c8230f').quad([-0.05, 0.02, 0.05], [0.05, 0.02, 0.05], [0.05, 0.03, -0.05], [-0.05, 0.03, -0.05], { back: true }); k.quad([-0.045, -0.02, 0], [0.045, -0.02, 0], [0.045, 0.06, 0], [-0.045, 0.06, 0], { back: true }); }, k.r(0, 360), k.r(-22, 22), k.r(-22, 22));
     }
     k.range = undefined;
   },
@@ -254,5 +289,5 @@ const maquis: PrefabDef = {
     return { parts, colliders: [], bounds };
   },
 };
-export const EPHESUS: PrefabDef[] = [...MONUMENTS, street, floor, steps, pillar, stoa, wallDef, vaults, blocks, base, theatre, roof, board, rope, poppies, visitor, maquis];
+export const EPHESUS: PrefabDef[] = [...MONUMENTS, street, floor, steps, pillar, stoa, wallDef, vaults, blocks, base, theatre, cavea, roof, terraceCourt, board, rope, poppies, visitor, maquis].map(thrifty);
 registerPrefabs(EPHESUS);

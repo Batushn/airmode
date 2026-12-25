@@ -3,6 +3,7 @@
 import { L } from '../core/i18n';
 import type { GateDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
 import { ALLEY, BACK, BRIDGE, LANE, MANSION, MOSQUE, paint, PARTERRE, PIER, PITS, QUAY, ROAD_X, SIZE, SQUARE, TRAM_X, WATER_Y, YARDS } from './konak/plan';
+import { farParts } from './konak/far';
 import { SIT, STAND } from './konak/people';
 import './konak/prefabs';
 
@@ -23,7 +24,7 @@ const heart: ObjectDef[] = [
   ...([[-1, -1, 14.5, 4.2], [-1, 1, 13.4, 4.6], [1, -1, 11, 4], [1, 1, 12.2, 4.4]] as const).flatMap(([a, c, h0, h1], i) => [palm(`bed_a${i}`, a * 7.4, c * 10.2, i, h0), palm(`bed_b${i}`, a > 0 && c < 0 ? 10.6 : a * 4.9, a > 0 && c < 0 ? -6.4 : c * 12.2, i + 1, h1)]),
   ...PITS.map(([x, z], i) => palm(`pit${i}`, x, z, i + 5, 8 + ((i * 5) % 4) * 1.3)),
   ...row(22, (i) => { const k = Math.floor(i / 2); return palm(`alley${i}`, (i % 2 ? ALLEY.x1 : ALLEY.x0) + jit(i, 3) * 0.3, -47.5 + k * ALLEY.step, i, 9.5 + 2 * jit(i, 4)); }),
-  ...([[-27, 15, W], [-27, -13, W], [-20.6, -19.3, -45 + S], [19.7, -20.3, -135 + S], [20, 19.6, -45], [-20.6, 19.8, 45], [34, -28, N], [44.4, 40, S], [-30, 30, W], [-30, -30, W], [10, 48.6, S], [-4, 48.6, S], [12, -46.4, N], [-2, -46.4, N], [52, -10, E], [52, 20, E]] as const).map(([x, z, yaw], i) => put(`bench${i}`, 'bench', x, z, yaw + S, { kind: 'park' })),
+  ...([[-27, 15, W], [-27, -13, W], [-20.6, -19.3, -45 + S], [19.7, -20.3, -135 + S], [20, 19.6, -45], [-20.6, 19.8, 45], [34, -28, N], [44.4, 40, S], [-30, 30, W], [-30, -30, W], [10, 48.6, S], [-4, 48.6, S], [12, -46.4, N], [-2, -46.4, N], [52, -10, E], [52, 20, E]] as const).map(([x, z, yaw], i) => put(`bench${i}`, 'kk_bench', x, z, yaw + S, { kind: 'park' })),
   ...([[-28, 20], [-28, -20], [22, 26], [22, -26], [-6, 38], [-6, -46], [40, 24], [40, -44], [-38, 0], [66, 6], [50, -4], [32, 52], [-38, 50], [-38, -50], [70, 40]] as const).map(([x, z], i) => put(`lamp${i}`, 'kk_lamp', x, z, i * 40)),
   ...([[-29.4, 17], [21, -22.4], [53, 23.4], [-4, -47]] as const).map(([x, z], i) => put(`bin${i}`, 'bin', x, z, i * 90, { kind: 'street' })),
   put('gevrek0', 'kk_cart', -20.6, 10, 28), put('gevrek1', 'kk_cart', 58, 36.4, 100), put('chestnut', 'kk_cart', 28.6, 13, 160, { tea: true }), put('balloons', 'kk_balloons', 11, 24.6, 30),
@@ -32,9 +33,12 @@ const heart: ObjectDef[] = [
 
 /** Pairs talk, single ones walk or look at their phone. */
 const alone = ([x, z]: readonly number[]): boolean => STAND.filter((q) => Math.hypot(q[0] - x!, q[1] - z!) < 1.8).length === 1;
+/** Tea tables under the plane tree. The guests sit on the stools with these numbers, a quarter turn apart. */
+const TEA = [[164.6, 41.4, 10], [173.8, 42.4, 60], [166.2, 50.2, 100], [172.8, 50.4, 20], [162.6, 47.4, 40]] as const, GUESTS = [[0, 0], [0, 2], [1, 1], [2, 0], [2, 1], [3, 3]] as const;
 const people: ObjectDef[] = [
   ...STAND.map((q, i) => put(`person${i}`, 'kk_person', q[0], q[1], q[2], { look: (i * 7) % 16, pose: Math.abs(q[2]) === 90 && q[0] > 75 ? 'walk' : !alone(q) ? 'stand' : i % 5 < 3 ? 'walk' : 'phone' }, T + (q[0] < -86 && q[0] > -97 ? 0.26 : 0))),
   ...SIT.map(([x, z, a], i) => put(`sitting${i}`, 'kk_person', x, z, a, { look: (i * 3 + 2) % 16, pose: 'sit' }, T + 0.02)),
+  ...GUESTS.map(([t, s], i) => { const [x, z, yaw] = TEA[t], a = yaw + s * 90, r = (a * Math.PI) / 180; return put(`guest${i}`, 'kk_person', x + Math.sin(r) * 0.78, z + Math.cos(r) * 0.78, a, { look: (i * 5 + 3) % 16, pose: 'sit' }, T - 0.02); }),
 ];
 
 // ───────── road, tram and shore
@@ -46,15 +50,15 @@ const shore: ObjectDef[] = [
   put('tramline', 'kk_tramline', TRAM_X, 0, 0, undefined, 0), put('tram0', 'kk_tram', TRAM_X - 1.7, 0, 0, { phase: 0.14 }, 0), put('tram1', 'kk_tram', TRAM_X + 1.7, 0, 0, { phase: 0.72 }, 0),
   put('bridge', 'kk_bridge', BRIDGE.x, BRIDGE.z, 0, undefined, 0),
   ...([['bus', 3, 96, 'white'], ['bus', 3, 84, 'white'], ['car', 2, 20, 'silver'], ['car', 3, -8, 'sand'], ['van', 2, -166, 'white'], ['car', 2, -112, 'graphite'], ['car', 3, -150, 'red'], ['car', 0, 52, 'white'], ['car', 1, 12, 'sand'], ['car', 0, -14, 'blue'], ['bus', 0, -124, 'red'], ['car', 1, -146, 'silver'], ['van', 1, 130, 'graphite'], ['car', 2, 150, 'white'], ['car', 0, 176, 'black'], ['car', 1, -190, 'white']] as const)
-    .map(([prefab, l, z, color], i) => put(`traffic${i}`, prefab, lane(l), z, l > 1 ? N : S, { ...(prefab === 'car' ? { body: ['sedan', 'hatch', 'suv'][i % 3]! } : {}), paint: color, seed: i + 3 }, 0.04)),
+    .map(([prefab, l, z, color], i) => put(`traffic${i}`, prefab === 'bus' ? prefab : `kk_${prefab}`, lane(l), z, l > 1 ? N : S, { ...(prefab === 'car' ? { body: ['sedan', 'hatch', 'suv'][i % 3]! } : {}), paint: color, seed: i + 3 }, 0.04)),
   put('stop', 'bus_stop', -66.4, 76, E, { seed: 3 }, 0.14),
   ...row(9, (i) => put(`rlamp${i}`, 'street_lamp', -66.7, 200 - i * 50 + 10, E, { height: 9 }, 0.1)),
   ...row(48, shorePalm).filter((o) => Math.abs(o.pos[2] - BRIDGE.z) > 6 && Math.abs(o.pos[2] - PIER.z) > 12),
-  ...row(18, (i) => put(`qbench${i}`, 'bench', -104.6, -200 + i * 21, W + S, { kind: 'park' })).filter((o) => Math.abs(o.pos[2] - PIER.z) > 12),
+  ...row(18, (i) => put(`qbench${i}`, 'kk_bench', -104.6, -200 + i * 21, W + S, { kind: 'park' })).filter((o) => Math.abs(o.pos[2] - PIER.z) > 12),
   ...row(11, (i) => put(`qlamp${i}`, 'kk_lamp', -98.9, -210 + i * 39, 0)),
   put('gevrek2', 'kk_cart', -102.6, 44, 95), put('birds3', 'kk_pigeons', -107, 14, 0, { count: 24, radius: 3.4, seed: 5 }),
   put('pier', 'kk_pier', QUAY, PIER.z, 0, undefined, 0), put('ferry0', 'kk_ferry', -156, PIER.z + 14.2, S, undefined, WATER_Y), put('ferry1', 'kk_ferry', -314, -40, 0, { sail: 260 }, WATER_Y),
-  put('boat0', 'fishing_boat', QUAY - 3.4, -24, 0, { length: 8, color: 'blue', seed: 2 }, WATER_Y), put('boat1', 'fishing_boat', QUAY - 3.4, -39, 180, { length: 9, color: 'white', seed: 5 }, WATER_Y), put('sail0', 'sailing_boat', -196, -118, 60, { length: 10, sails: 'up' }, WATER_Y), put('sail1', 'sailing_boat', -236, 172, 130, { length: 12, sails: 'up', color: 'navy' }, WATER_Y), put('buoy0', 'buoy', -206, 40, 0, { kind: 'starboard', size: 1.4 }, WATER_Y), put('buoy1', 'buoy', -206, 96, 0, { kind: 'port', size: 1.4 }, WATER_Y),
+  put('boat0', 'kk_fishing', QUAY - 3.4, -24, 0, { length: 8, color: 'blue', seed: 2 }, WATER_Y), put('boat1', 'kk_fishing', QUAY - 3.4, -39, 180, { length: 9, color: 'white', seed: 5 }, WATER_Y), put('sail0', 'kk_sailing', -196, -118, 60, { length: 10, sails: 'up' }, WATER_Y), put('sail1', 'kk_sailing', -236, 172, 130, { length: 12, sails: 'up', color: 'navy' }, WATER_Y), put('buoy0', 'buoy', -206, 40, 0, { kind: 'starboard', size: 1.4 }, WATER_Y), put('buoy1', 'buoy', -206, 96, 0, { kind: 'port', size: 1.4 }, WATER_Y),
   put('gulls0', 'kk_flock', -160, 30, 0, { count: 14, radius: 34, height: 13, speed: 8, gulls: true, seed: 6 }, 0), put('gulls1', 'kk_flock', -128, -60, 0, { count: 10, radius: 22, height: 9, speed: 7, gulls: true, seed: 7 }, 0),
 ];
 
@@ -68,11 +72,11 @@ const bazaar: ObjectDef[] = [
   ...row(4, (i) => shops(`bw${i}`, BACK.x - BACK.half, 20.3 - i * 19.2, 90, 19.2, 23 + i * 3)), ...row(6, (i) => shops(`be${i}`, BACK.x + BACK.half, 55.2 - i * 20.4, E, 20.4, 41 + i * 5)),
   put('entrance', 'kk_entrance', 79, LANE.z, E, { width: 7.6 }),
   // Cloths and lamps above the lane
-  ...row(8, (i) => put(`sail_l${i}`, 'kk_shade', 87 + i * 9.4, LANE.z + jit(i, 7) * 0.3, jit(i, 8) * 7, { length: 5 + jit(i, 9) * 0.7, width: 5.4, color: SAILS[i % 7]!, striped: i % 3 === 1 }, 5.15 + jit(i, 10) * 0.3)),
+  ...row(8, (i) => put(`sail_l${i}`, 'kk_shade', 87 + i * 9.4, LANE.z + jit(i, 7) * 0.3, jit(i, 8) * 7, { length: 5 + jit(i, 9) * 0.7, width: 5.4, color: SAILS[i % 7]!, striped: i % 3 === 1 }, 5.55 + jit(i, 10) * 0.3)),
   ...row(5, (i) => put(`sail_b${i}`, 'kk_shade', BACK.x + jit(i, 11) * 0.2, 14 - i * 11.5, 90 + jit(i, 12) * 8, { length: 5.4, width: 5, color: SAILS[(i + 3) % 7]!, striped: i % 2 === 0 }, 5.2 + jit(i, 13) * 0.25)),
-  ...row(7, (i) => put(`lamps_l${i}`, 'kk_string', 91.7 + i * 9.4, LANE.z, 0, { width: 7.2 }, 4.7)), ...row(4, (i) => put(`lamps_b${i}`, 'kk_string', BACK.x, 8.2 - i * 11.5, 90, { width: 6.8 }, 4.7)),
+  ...row(7, (i) => put(`lamps_l${i}`, 'kk_string', 91.7 + i * 9.4, LANE.z, 0, { width: 7.2 }, 5.1)), ...row(4, (i) => put(`lamps_b${i}`, 'kk_string', BACK.x, 8.2 - i * 11.5, 90, { width: 6.8 }, 4.7)),
   // Under the plane tree
-  put('cinar', 'tree_linden', 169.5, 45.6, 40, { variant: 2, height: 13 }, 0), ...([[165, 41.6, 10], [173.6, 42.6, 60], [166.4, 50.4, 100], [173, 50.6, 20]] as const).map(([x, z, yaw], i) => put(`tea${i}`, 'picnic_table', x, z, yaw, { seed: i + 2 })), put('gevrek3', 'kk_cart', 163.4, 46.4, 70, { tea: true }),
+  put('cinar', 'tree_linden', 169.5, 45.6, 40, { variant: 2, height: 13 }, 0), ...TEA.map(([x, z, yaw], i) => put(`tea${i}`, 'kk_tea', x, z, yaw, { seed: i + 2 })), put('gevrek3', 'kk_cart', 163.4, 46.4, 70, { tea: true }),
   put('birds4', 'kk_pigeons', 170, 38.8, 0, { count: 14, radius: 2, seed: 9 }),
 ];
 
@@ -83,22 +87,22 @@ const face = (side: Side): number => ({ n: S, e: 90, s: 0, w: E })[side];
 const TOWN = ['#efe0c0', '#e2b49c', '#cfd6cf', '#f3e8d2', '#e3cfa9', '#d8cfc0'] as const;
 /** Balconies are three quarters of the triangles of a block, so only the fronts next to the open places have them. */
 const FRONT = new Set(['n1', 's0', 's5', 's7', 'e1']);
-const flats = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'plaster' | 'panel' | 'old' | 'brick', seed: number, more?: PrefabParams): ObjectDef => put(id, 'apartment_block', x, z, face(side), { floors, bays, side_bays: 3, style, color: TOWN[seed % 6]!, seed, scans: false, ...(FRONT.has(id) ? {} : { balconies: false }), ...more }, 0);
-const slab = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'ribbon' | 'brick', color: string, seed: number): ObjectDef => put(id, 'office_block', x, z, face(side), { floors, bays, side_bays: 4, style, color, sign: false, scans: false, seed }, 0);
+const flats = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'plaster' | 'panel' | 'old' | 'brick', seed: number, more?: PrefabParams): ObjectDef => put(id, 'kk_flats', x, z, face(side), { floors, bays, side_bays: 3, style, color: TOWN[seed % 6]!, seed, scans: false, detail: 16, ...(FRONT.has(id) ? {} : { balconies: false }), ...more }, 0);
+const slab = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'ribbon' | 'brick', color: string, seed: number): ObjectDef => put(id, 'kk_office', x, z, face(side), { floors, bays, side_bays: 4, style, color, sign: false, scans: false, seed }, 0);
 const town: ObjectDef[] = [
   // North of the square, behind the mosque
   slab('n_slab', 52, -70, 's', 11, 12, 'ribbon', '#eeece6', 3), flats('n1', 92, -70, 's', 7, 8, 'plaster', 4), flats('n2', 121, -70, 's', 6, 8, 'panel', 5), flats('n3', 150, -70, 's', 7, 8, 'plaster', 6), flats('n4', 180, -70, 's', 5, 8, 'old', 7),
   slab('n_tower', 20, -160, 's', 18, 8, 'ribbon', '#e6e4de', 5), flats('n5', 62, -104, 'w', 8, 8, 'panel', 8), flats('n6', 100, -104, 's', 8, 8, 'plaster', 9), flats('n7', 134, -104, 's', 9, 8, 'panel', 10), flats('n8', 168, -104, 's', 7, 8, 'plaster', 11), flats('n9', -14, -168, 's', 7, 7, 'plaster', 12), flats('n10', -44, -172, 's', 8, 7, 'panel', 13), flats('n11', 66, -140, 'w', 9, 8, 'plaster', 14), flats('n12', -48, -204, 'w', 7, 8, 'plaster', 15), flats('n13', -48, -234, 'w', 8, 8, 'panel', 16), flats('n14', 110, -138, 's', 10, 8, 'panel', 17),
   // The blocks between the lanes
-  ...row(8, (i) => put(`house_n${i}`, 'townhouse', 98.6 + i * 8.05, -41.4, S, { floors: 3 + (i % 3 === 1 ? 1 : 0), width: 8, color: TOWN[(i * 2) % 6]!, style: 'plaster', seed: i + 2 }, 0)), flats('in0', 136, -17, 's', 5, 8, 'plaster', 18, { shops: false }), flats('in1', 156.4, 6, 'e', 5, 6, 'old', 19, { shops: false, balconies: false }),
+  ...row(8, (i) => put(`house_n${i}`, 'kk_house', 98.6 + i * 8.05, -41.4, S, { floors: 3 + (i % 3 === 1 ? 1 : 0), width: 8, color: TOWN[(i * 2) % 6]!, style: 'plaster', seed: i + 2 }, 0)), flats('in0', 136, -17, 's', 5, 8, 'plaster', 18, { shops: false }), flats('in1', 156.4, 6, 'e', 5, 6, 'old', 19, { shops: false, balconies: false }),
   // South of the square and of the bazaar
   flats('s0', 52, 67.4, 'n', 8, 9, 'panel', 21), flats('s1', 90.5, 54.6, 'n', 6, 7, 'plaster', 22, { shops: false }), flats('s2', 117, 54.6, 'n', 7, 8, 'panel', 23, { shops: false }), flats('s3', 144.4, 54.8, 'n', 6, 7, 'plaster', 24, { shops: false }), flats('s4', 172, 69, 'n', 6, 8, 'old', 25),
   flats('s5', 42, 92, 'w', 8, 8, 'plaster', 26), flats('s6', 42, 122, 'w', 7, 8, 'panel', 27), flats('s7', 42, 152, 'w', 8, 8, 'plaster', 28), flats('s8', 80, 88, 'n', 7, 8, 'plaster', 29), flats('s9', 112, 86, 'n', 8, 8, 'plaster', 30), flats('s10', 144, 88, 'n', 7, 8, 'panel', 31), flats('s11', 86, 120, 'n', 8, 9, 'panel', 32), flats('s12', 126, 118, 'n', 6, 9, 'plaster', 33), flats('s13', -48, 172, 'n', 6, 7, 'plaster', 34), flats('s14', -20, 172, 'n', 8, 7, 'panel', 35), flats('s15', 8, 174, 'n', 7, 7, 'plaster', 36), flats('s16', -48, 212, 'w', 7, 8, 'plaster', 37),
   // East of the back lane
   ...([[-52, 7], [-22, 6], [8, 8], [38, 6], [72, 7]] as const).map(([z, floors], i) => flats(`e${i}`, 203, z, 'w', floors, 8, i % 2 ? 'panel' : 'plaster', 40 + i, { shops: false })), ...([[-84, 8], [-34, 7], [-4, 9], [26, 7], [58, 8], [92, 7]] as const).map(([z, floors], i) => flats(`ee${i}`, 232, z, 'w', floors, 8, i % 2 ? 'plaster' : 'panel', 50 + i, { shops: false })),
   // Parked cars along the streets behind
-  ...row(20, (i) => { const [x0, z0, dx, dz, yaw] = ([[92, -61.4, 6.2, 0, E], [96, -112, 7, 0, W], [92, 81.6, 6.6, 0, E], [193, -66, 0, 7.4, N], [90, 111.4, 7.2, 0, W]] as const)[i % 5]!, k = Math.floor(i / 5) * 2 + (jit(i, 21) > 0.3 ? 1 : 0); return put(`park${i}`, i % 7 === 3 ? 'van' : 'car', x0 + dx * k, z0 + dz * k, yaw + 2 * jit(i, 22), { ...(i % 7 === 3 ? {} : { body: ['hatch', 'sedan', 'suv'][i % 3]! }), paint: ['white', 'silver', 'graphite', 'red', 'white', 'blue', 'sand', 'black'][i % 8]!, seed: i + 30 }, 0); }),
-  ...row(4, (part) => put(`far${part}`, 'kk_far', 0, 0, 0, { part }, 0)),
+  ...row(20, (i) => { const [x0, z0, dx, dz, yaw] = ([[92, -61.4, 6.2, 0, E], [96, -112, 7, 0, W], [92, 81.6, 6.6, 0, E], [193, -66, 0, 7.4, N], [90, 111.4, 7.2, 0, W]] as const)[i % 5]!, k = Math.floor(i / 5) * 2 + (jit(i, 21) > 0.3 ? 1 : 0); return put(`park${i}`, i % 7 === 3 ? 'kk_van' : 'kk_car', x0 + dx * k, z0 + dz * k, yaw + 2 * jit(i, 22), { ...(i % 7 === 3 ? {} : { body: ['hatch', 'sedan', 'suv'][i % 3]! }), paint: ['white', 'silver', 'graphite', 'red', 'white', 'blue', 'sand', 'black'][i % 8]!, seed: i + 30 }, 0); }),
+  ...farParts().map((part) => put(`far${part}`, 'kk_far', 0, 0, 0, { part }, 0)),
 ];
 
 // ───────── green
@@ -124,7 +128,7 @@ const scatter: ScatterDef[] = [
 const RED = '#c8202f', TURQ = '#138a96';
 const gate = (id: string, x: number, z: number, yaw: number, number: number, color = RED): ObjectDef => put(id, 'gate_champ', x, z, yaw, { color, accent: '#101418', sponsor: 'kestrix', design: 'chevron', number, width: 3.4, height: 2.4 });
 const gates: ObjectDef[] = [
-  put('start', 'finish_arch', 14, 42.75, W, { width: 7, height: 3.8, color: '#14181d', accent: '#c8202f', sponsor: 'airmode', text: 'START / FINISH' }), put('pad_race', 'pad_launch', 26, 42.75, W, { diameter: 1.2, color: RED, accent: '#16365c' }), put('table', 'gear_table', 28.4, 47, 178, { width: 1.8, seed: 3 }),
+  put('start', 'kk_arch', 14, 42.75, W, { width: 7, height: 3.8, color: '#14181d', accent: '#c8202f', sponsor: 'airmode', text: 'START / FINISH' }), put('pad_race', 'pad_launch', 26, 42.75, W, { diameter: 1.2, color: RED, accent: '#16365c' }), put('table', 'gear_table', 28.4, 47, 178, { width: 1.8, seed: 3 }),
   gate('g2', -55, 13, N, 2), gate('g3', -55, -30, N, 3), gate('g4', -24, -31, E, 4), gate('g6', 60, -4, S, 6),
   put('pad_pier', 'pad_launch', -183, PIER.z, E, { diameter: 1.2, color: TURQ, accent: '#f2f1ec' }), gate('p2', -107, 14, N, 2, TURQ), gate('p3', -107, -38, N, 3, TURQ), gate('p6', -55, -38.5, S, 6, TURQ), put('finish', 'gate_inflatable', BACK.x, 0, N, { width: 5, height: 3.4, color: TURQ, accent: '#f4f2ec', sponsor: 'poyraz', finish: true }),
 ];
@@ -145,7 +149,7 @@ const map: MapDef = {
     wetness: 0, wind: { x: 3.4, z: 0.6, turbulence: 0.14, gust: 0.25 }, temperature_c: 27, ambience: ['sea', 'city', 'crowd'],
   },
   terrain: {
-    size: SIZE, resolution: 257, horizon: 'city', grass: { density: 0.45, height: 0.1, dry: 0.15 },
+    size: SIZE, resolution: 257, horizon: 'city', bare_town: true, grass: { density: 0.45, height: 0.1, dry: 0.15 },
     ops: [{ op: 'flat', height: 0 }, { op: 'coast', angle: 270, offset: -QUAY - 4, width: 2, depth: 9, cliff: 0, noise: 0 },
       // The beach that comes with every coast stays below the paving
       { op: 'mask_rect', x: -104, z: 0, hx: 8, hz: 256, falloff: 1.5, target: -0.3 }],
@@ -159,11 +163,11 @@ const map: MapDef = {
   courses: [
     { id: 'gp', name: L('Square Grand Prix', 'Meydan Grand Prix'), kind: 'race', laps: 4, gates: gp, medals: { bronze: 79.5, silver: 59.5, gold: 49.3, author: 44.1 }, drone: 'race-5' },
     { id: 'bazaar', name: L('From the ferry to Kemeraltı', "Vapurdan Kemeraltı'na"), kind: 'sprint', laps: 1, gates: sprint, medals: { bronze: 37.5, silver: 28.5, gold: 23.4, author: 20.9 }, drone: 'vanta-5-freestyle' },
-    { id: 'clock', name: L('Round the clock', 'Saat turu'), kind: 'freestyle_line', laps: 1, gates: clock, medals: { bronze: 30, silver: 22.5, gold: 18.6, author: 16.6 }, drone: 'vanta-5-freestyle' },
+    { id: 'clock', name: L('Round the clock', 'Saat turu'), kind: 'freestyle_line', laps: 1, gates: clock, medals: { bronze: 30.5, silver: 23, gold: 18.8, author: 16.8 }, drone: 'vanta-5-freestyle' },
   ],
   spots: [
     spot('Clock tower', 'Saat Kulesi', [-22, 9, 9], -68, 4), spot('Fountain arches', 'Çeşme kemerleri', [-10.5, 4, 10.5], -45, -2), spot('Yalı Mosque', 'Yalı Camii', [33, 6, -20], -66, -4), spot("Governor's Mansion", 'Hükûmet Konağı', [54, 6, 22], -58, 0),
-    spot('Footbridge', 'Yaya köprüsü', [-60, 6, -46], 34, -6), spot('Ferry pier', 'Vapur iskelesi', [-122, 7, 46], 120, -8), spot('Way into Kemeraltı', "Kemeraltı'nın girişi", [70, 2.6, LANE.z], E, 0), spot('Tea under the tree', 'Ağaç altında çay', [176.5, 2.8, 34], 160, -4),
+    spot('Footbridge', 'Yaya köprüsü', [-69, 5, -47], 21, 0), spot('Ferry pier', 'Vapur iskelesi', [-122, 7, 46], 120, -8), spot('Way into Kemeraltı', "Kemeraltı'nın girişi", [70, 2.6, LANE.z], E, 0), spot('Tea under the tree', 'Ağaç altında çay', [176.5, 2.8, 34], 160, -4),
   ],
   bounds: { radius: 200, ceiling: 110 },
   probe: { min: [-64, -0.5, -58], max: [84, 16, 58], cell: 4 },

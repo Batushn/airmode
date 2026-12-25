@@ -59,19 +59,19 @@ const library = prefab({
     marble(k, 'ashlar', [0.97, 0.93, 0.85]).poly(broken(k, -10.25, 10.25, F, () => U + 5.95, 1.6, 0.14), holes, 1.0, { z: -0.5, align: true });
     // Lower order: four pairs of composite columns, one entablature that steps forward over each pair
     const y1 = F + 6.95, tint: P3[] = [WARM, [0.93, 0.89, 0.84], [0.9, 0.9, 0.92], [0.96, 0.86, 0.78]];
-    entablature(k, [-10.2, -0.1, 10.2, 0.16], y1, 1.25, { sides: '+z+x-x', far: 75 });
+    entablature(k, [-10.2, -0.1, 10.2, 0.16], y1, 1.25, { sides: '+z+x-x', far: 45 });
     for (const s of [-1, 1]) {
-      L.forEach((x, i) => { column(k, s * x, F, 1.5, 6.95, 0.64, { pedestal: 1.06, cap: 0.76, shade: tint[(i + (s > 0 ? 2 : 0)) % 4], far: 70 }); pilaster(k, s * x, F, 6.95, 0.62, 0, 0.13, 1.06); });
+      L.forEach((x, i) => { column(k, s * x, F, 1.5, 6.95, 0.64, { pedestal: 1.06, cap: 0.76, shade: tint[(i + (s > 0 ? 2 : 0)) % 4], far: 40 }); pilaster(k, s * x, F, 6.95, 0.62, 0, 0.13, 1.06); });
       for (const [a, b] of [[1.5, 4.6], [6.95, 10.05]] as const) {
-        const q: Rect = s > 0 ? [a, 0.02, b, 1.85] : [-b, 0.02, -a, 1.85]; entablature(k, q, y1 + 0.006, 1.25, { sides: '+z+x-x', far: 75 });
+        const q: Rect = s > 0 ? [a, 0.02, b, 1.85] : [-b, 0.02, -a, 1.85]; entablature(k, q, y1 + 0.006, 1.25, { sides: '+z+x-x', far: 45 });
         const m = (q[0] + q[2]) / 2; marble(k, 'plain', 0.88); k.hit(null, () => loft(k, [q[0] + 0.05, 0.02, q[2] - 0.05, 1.72], U, [[0.05, 0], [0.05, 0.12], [0, 0.18], [0, 0.42], [0.05, 0.48]], { sides: '+z+x-x' })); solidBox(k, [q[0], 0, q[2], 1.75], U, U + 0.48);
         pedestal(k, m, U + 0.48, 0.72, 0.82, 1.35, 0.7, 0.92, 'letters');
       }
       // Upper order: columns above the lower ones, but paired over the doors
-      L.forEach((x, i) => { column(k, s * x, U + 0.48, 1.3, 4.67, 0.52, { cap: 0.62, shade: tint[(i + (s > 0 ? 1 : 3)) % 4], far: 70 }); pilaster(k, s * x, U + 0.1, 5.05, 0.5, 0, 0.12); });
+      L.forEach((x, i) => { column(k, s * x, U + 0.48, 1.3, 4.67, 0.52, { cap: 0.62, shade: tint[(i + (s > 0 ? 1 : 3)) % 4], far: 40 }); pilaster(k, s * x, U + 0.1, 5.05, 0.5, 0, 0.12); });
     }
-    const y2 = U + 5.15, E2 = 0.86; entablature(k, [-10.15, -0.1, 10.15, 0.14], y2, E2, { sides: '+z+x-x', far: 75 });
-    for (const [a, b] of [[-2.2, 2.2], [3.9, 7.65], [-7.65, -3.9], [9.4, 10.02], [-10.02, -9.4]] as const) entablature(k, [a, 0.02, b, 1.62], y2 + 0.006, E2, { sides: '+z+x-x', far: 75 });
+    const y2 = U + 5.15, E2 = 0.86; entablature(k, [-10.15, -0.1, 10.15, 0.14], y2, E2, { sides: '+z+x-x', far: 45 });
+    for (const [a, b] of [[-2.2, 2.2], [3.9, 7.65], [-7.65, -3.9], [9.4, 10.02], [-10.02, -9.4]] as const) entablature(k, [a, 0.02, b, 1.62], y2 + 0.006, E2, { sides: '+z+x-x', far: 45 });
     const y3 = y2 + E2 + 0.006; gable(k, 0, y3, 5.0, 1.12, 0.1, 1.86); segment(k, -5.78, y3, 4.4, 1.14, 0.1, 1.86); segment(k, 5.78, y3, 4.4, 1.05, 0.1, 1.86, [5, 6]);
     marble(k, 'plain', 0.86); for (const s of [-1, 1]) { k.beam([s * 10.35, y3 + 0.08, 0.98], [s * 9.45, y3 + 0.5, 0.98], 0.2, 1.5, { up: [0, 0, 1], bevel: 0.03 }); k.chunk(s * 9.7, y3 + 0.3, 0.5, 0.7, 0.5, 0.6, 0.2); } k.chunk(5.1, y3 + 0.25, 0.9, 0.7, 0.5, 0.5, 0.3);
     // The reading room: rubble and brick, open to the sky, niches for 12000 scrolls, the apse opposite the door
@@ -108,9 +108,9 @@ const gate = prefab({
       for (const x of [x0 + 0.42, x1 - 0.42]) pilaster(k, x, 0, H, 0.74, z1 - 0.02, 0.16, 0, 'ashlar');
     };
     // The wings step 1.5 m forward of the central passage
-    part(-2.75, 2.75, -1.7, 0.8, -1.95, 1.95, 3.35); entablature(k, [-2.75, -1.7, 2.75, 0.8], H, E, { far: 60 });
+    part(-2.75, 2.75, -1.7, 0.8, -1.95, 1.95, 3.35); entablature(k, [-2.75, -1.7, 2.75, 0.8], H, E, { far: 36 });
     for (const s of [-1, 1]) {
-      const x0 = s > 0 ? 2.75 : -8, x1 = x0 + 5.25, c = (x0 + x1) / 2; part(x0, x1, -2.2, 2.3, c - 1.6, c + 1.6, 3.9); entablature(k, [x0, -2.2, x1, 2.3], H + 0.006, E, { far: 60 });
+      const x0 = s > 0 ? 2.75 : -8, x1 = x0 + 5.25, c = (x0 + x1) / 2; part(x0, x1, -2.2, 2.3, c - 1.6, c + 1.6, 3.9); entablature(k, [x0, -2.2, x1, 2.3], H + 0.006, E, { far: 36 });
       const y = H + E, top = s > 0 ? 2.1 : 1.75, r: Rect = [x0 + 0.12, -2.0, x1 - 0.12, 2.12];
       marble(k, 'plain', 0.9); loft(k, r, y, [[0.1, 0], [0.1, 0.18], [0, 0.26]], { top: false }); marble(k, 'letters', 0.93); loft(k, r, y, [[0, 0.26], [0, top - 0.35]], { top: false, v: (h) => h }); marble(k, 'plain', 0.9); loft(k, r, y, [[0, top - 0.35], [0.1, top - 0.28], [0.12, top - 0.16], [0.26, top - 0.08], [0.26, top]]); solidBox(k, r, y, y + top, 0.1);
       for (let i = 0; i < 5; i++) k.chunk(lerp(x0 + 0.5, x1 - 0.5, k.rnd()), y + top + 0.12, k.r(-1.6, 1.7), k.r(0.4, 0.9), k.r(0.25, 0.5), k.r(0.4, 0.7), 0.2);
@@ -126,11 +126,11 @@ const hadrian = prefab({
     k.solid = 'concrete'; const F = 0.42, h = 4.45, y = F + h, E = 0.9;
     marble(k, 'plain', 0.84).box(0, -0.32, -0.2, 9.1, 1.46, 4.2, { bevel: 0.03, align: true }); k.box(0, 0.1, 2.05, 9.1, 0.22, 0.5, { bevel: 0.02, align: true }); marble(k, 'paving', 0.86).box(0, F - 0.05, -4.6, 8.2, 0.11, 5.4, { align: true });
     for (const s of [-1, 1]) {
-      column(k, s * 1.42, F, 1.35, h, 0.56, { cap: 0.66, shade: 0.95, far: 60 });
+      column(k, s * 1.42, F, 1.35, h, 0.56, { cap: 0.66, shade: 0.95, far: 36 });
       // Square pier at the corner, wall behind it
       const p: Rect = [s * 3.5 - 0.36, 0.99, s * 3.5 + 0.36, 1.71]; marble(k, 'plain', 0.95); loft(k, p, F, [[0.12, 0], [0.12, 0.2], [0.02, 0.36], [0, 0.4], [0, h - 0.68], [0.04, h - 0.62], [0.02, h - 0.55], [0.06, h - 0.3], [0.2, h - 0.12], [0.22, h - 0.1], [0.22, h]]); solidBox(k, p, F, F + h, 0.05);
-      const r: Rect = s > 0 ? [1.12, 1.03, 3.84, 1.67] : [-3.84, 1.03, -1.12, 1.67]; entablature(k, r, y, E, { shade: 0.96, far: 60 });
-      const q: Rect = s > 0 ? [3.2, -2.6, 3.82, 1.02] : [-3.82, -2.6, -3.2, 1.02]; entablature(k, q, y + 0.004, E * 0.86, { shade: 0.93, sides: '+x-x-z', far: 60 });
+      const r: Rect = s > 0 ? [1.12, 1.03, 3.84, 1.67] : [-3.84, 1.03, -1.12, 1.67]; entablature(k, r, y, E, { shade: 0.96, far: 36 });
+      const q: Rect = s > 0 ? [3.2, -2.6, 3.82, 1.02] : [-3.82, -2.6, -3.2, 1.02]; entablature(k, q, y + 0.004, E * 0.86, { shade: 0.93, sides: '+x-x-z', far: 36 });
       k.at(s * 3.52, 0, -3.1, () => rubble(k, 0.86).poly(broken(k, -3.9, 3.6, F - 0.8, (x) => (x > 0 ? y : y - 0.7 + 0.25 * x), 0.7, 0.2), [], 0.62, { align: true }), -90 * s);
       pedestal(k, s * 1.42, 0, 2.75, 0.72, 1.75, 0.72, 0.94, 'letters'); pedestal(k, s * 3.5, 0, 2.75, 0.72, 1.75, 0.72, 0.9, 'letters');
       marble(k, 'plain', 0.93); k.chunk(s * 3.5, y + E + 0.24, 1.3, 1.1, 0.55, 0.9, 0.18);
@@ -153,11 +153,11 @@ const fountain = prefab({
     k.solid = 'concrete'; const slab = (x0: number, z0: number, x1: number, z1: number, h: number): void => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 2)); for (let i = 0; i < n; i++) { const a = (i + 0.5) / n; k.at(lerp(x0, x1, a), 0, lerp(z0, z1, a), () => marble(k, 'plain', k.r(0.76, 0.9)).box(0, h / 2 - 0.2, 0, l / n - 0.03, h + 0.4 + k.r(-0.05, 0.03), 0.3, { bevel: 0.03, align: true }), (Math.atan2(-(z1 - z0), x1 - x0) * 180) / Math.PI); } };
     slab(-6.4, 3.6, 6.4, 3.6, 0.95); slab(-6.4, 3.5, -6.4, -1.4, 0.95); slab(6.4, 3.5, 6.4, -1.4, 0.95); slab(-5.4, 1.2, 5.4, 1.2, 1.3); marble(k, 'paving', 0.6).box(0, 0.02, 1.2, 12.6, 0.2, 4.8, { align: true });
     rubble(k, 0.84).poly(broken(k, -7.6, 7.6, -0.8, (x) => 2.7 + 0.5 * Math.sin(x), 0.8, 0.4), [], 0.8, { z: -2.7, align: true }); marble(k, 'ashlar', 0.84).box(0, 0.75, -0.9, 13, 1.5, 0.5, { align: true, bevel: 0.02 }); brick(k, 0.82).box(0, 0.7, -1.8, 13, 1.4, 1.3, { align: true });
-    const y = 1.5, h = 3.05, E = 0.72, order = (xs: number[], z: number): void => { for (const x of xs) column(k, x, y, z, h, 0.42, { pedestal: 1.2, cap: 0.5, base: false, shade: k.r(0.78, 0.92) }); };
+    const y = 1.5, h = 3.05, E = 0.72, order = (xs: number[], z: number): void => { for (const x of xs) column(k, x, y, z, h, 0.42, { pedestal: 1.2, cap: 0.5, base: false, shade: k.r(0.78, 0.92), far: 26 }); };
     order([-6, -3.9, -1.75, 1.75, 3.9, 5.2, 6.4], -1.05); order([-1.75, 1.75, 6.4], -2.2);
     for (const r of [[-6.25, -1.3, -3.65, -0.8], [-2.05, -2.45, -1.45, -0.8], [1.45, -2.45, 4.15, -0.8], [4.95, -1.3, 6.65, -0.8], [6.15, -2.5, 6.66, -1.31]] as Rect[]) entablature(k, r, y + h, E, { shade: 0.88 });
     // What is left of the upper storey, set up at half its height: the tall middle that framed the emperor
-    const y2 = y + h + E; for (const x of [-1.75, 1.75]) for (const z of [-1.05, -2.2]) column(k, x, y2, z, 1.75, 0.36, { pedestal: 0.55, cap: 0.42, base: false, shade: 0.88 });
+    const y2 = y + h + E; for (const x of [-1.75, 1.75]) for (const z of [-1.05, -2.2]) column(k, x, y2, z, 1.75, 0.36, { pedestal: 0.55, cap: 0.42, base: false, shade: 0.88, far: 26 });
     entablature(k, [-2, -2.4, 2, -0.85], y2 + 1.75, 0.5, { shade: 0.93 }); gable(k, 0, y2 + 2.25, 4.4, 0.95, -2.5, -0.62); marble(k, 'plain', 0.82).box(0, 1.8, -1.6, 1, 0.6, 1, { bevel: 0.04 }); k.hit(null, () => k.at(0.1, 2.1, -1.5, () => k.lathe([[0, 0], [0.26, 0.06], [0.3, 0.26], [0.2, 0.44], [0, 0.5]], 14))); k.opening(0, y + 2.1, -1.4, 2.9, 3.6);
   },
 });

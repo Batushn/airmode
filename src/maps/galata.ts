@@ -4,7 +4,8 @@ import { L } from '../core/i18n';
 import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
 import { paint, sculpt } from './galata/ground';
 import { BRIDGE, facing, ground, layout, loc, type Lot, MOSQUE, onBridge, onLot, over, RES, seeded, SHORE, SIZE, STAIRS, START_LOT, STREETS, street, TOWER, type XZ } from './galata/plan';
-import { eave } from './galata/houses';
+import { eave, ivySide } from './galata/houses';
+import { RUBBLE } from './galata/tower';
 import './galata/prefabs';
 import './rooftops/prefabs';
 
@@ -21,12 +22,14 @@ const STYLES = ['levant', 'classic', 'levant', 'brick', 'classic', 'levant', 'pl
 const floorsOf = new Map<Lot, number>();
 /** Height of a roof edge. */
 const top = (l: Lot): number => ground(l.x, l.z) + 0.15 + eave(floorsOf.get(l)!);
+/** Is the side wall g (1 right, -1 left) of a plot covered by houses next to it? */
+const covered = (l: Lot, g: number): boolean => [0.12, 0.5, 0.88].every((t) => { const p = onLot(l, g * (l.w / 2 + 0.7), t * l.d); return lots.some((o) => { if (o === l) return false; const a = (o.yaw * Math.PI) / 180, x = p[0] - o.x, z = p[1] - o.z, u = x * Math.cos(a) - z * Math.sin(a), v = -(x * Math.sin(a) + z * Math.cos(a)); return Math.abs(u) < o.w / 2 && v > 0 && v < o.d; }); });
 const houses: ObjectDef[] = lots.map((l, i) => {
   const near = Math.hypot(l.x - TOWER[0], l.z - TOWER[1]) < 60, k = Math.floor(r() * 8), q = r(), v = Math.floor(r() * 3);
   const floors = l.fixed === 'start' ? 5 : l.fixed ? 5 : near ? 4 + Math.floor(q * 2) : 4 + Math.floor(q * 2.6), style = l.fixed === 'start' ? 'classic' : l.fixed || (l.street === 'bankalar' && k % 2) ? 'bank' : STYLES[k]!;
   floorsOf.set(l, floors);
   const roof = l.fixed === 'start' ? 'cafe' : l.fixed ? 'terrace' : r() < 0.62 ? 'tile' : 'terrace';
-  return fix(`h${i}`, 'gl_house', [l.x, ground(l.x, l.z) + 0.15, l.z], l.yaw, { width: round(l.w, 0.5), depth: l.d, floors, style, roof, paint: 1 + ((k * 3 + v * 2 + (roof === 'tile' ? 1 : 0)) % 8), clear: l.run, lit: 0.5, seed: 1 + v });
+  return fix(`h${i}`, 'gl_house', [l.x, ground(l.x, l.z) + 0.15, l.z], l.yaw, { width: round(l.w, 0.5), depth: l.d, floors, style, roof, paint: 1 + ((k * 3 + v * 2 + (roof === 'tile' ? 1 : 0)) % 8), clear: l.run, lit: 0.5, seed: 1 + v, ...(ivySide(1 + v, floors) && covered(l, ivySide(1 + v, floors)) ? { ivy: false } : {}) });
 });
 const town: ObjectDef[] = rows.map((l, i) => { const a = onLot(l, -l.w / 2, 0), b = onLot(l, l.w / 2, 0); return fix(`r${i}`, 'gl_row', [l.x, Math.min(ground(l.x, l.z), (ground(...a) + ground(...b)) / 2) + 0.1, l.z], l.yaw, { length: round(l.w, 0.5), depth: l.d, seed: 1 + (i % 7) }); });
 
@@ -35,7 +38,7 @@ const town: ObjectDef[] = rows.map((l, i) => { const a = onLot(l, -l.w / 2, 0), 
 const [tx, tz] = TOWER, SQ = ground(tx + 9, tz + 2), DECK = top(lots[0]!) + 0.13, roofPt = (u: number, v: number, up = 0): Vec3 => { const p = onLot(START_LOT, u, v); return [p[0], DECK + up, p[1]]; };
 const START = roofPt(2.2, 1.5, 1), START_YAW = facing(-6, 63);
 const landmark: ObjectDef[] = [
-  fix('tower', 'gl_tower', [tx, SQ - 0.04, tz]),
+  fix('tower', 'gl_tower', [tx, SQ - 0.04, tz]), ...Array.from({ length: RUBBLE + 1 }, (_, part) => fix(`stones${part}`, 'gl_stones', [tx, SQ - 0.04, tz], 0, { part })),
   fix('fountain', 'gl_fountain', over(loc(44, -27.2), 0), -24),
   put('cafe1', 'gl_cafe', 33, 9.6, 14, { tables: 5, seed: 1 }), put('cafe2', 'gl_cafe', 47.4, -4, -84, { tables: 4, seed: 2 }), put('cafe3', 'gl_cafe', 6, -27.6, 2, { tables: 4, seed: 3 }),
   put('simit', 'gl_simit', 21.5, 10.5, 200), put('bench1', 'bench', 12.5, 11, 40, { kind: 'park' }), put('bench2', 'bench', 40, -13, -90, { kind: 'park' }), put('bench3', 'bench', 40, -9, -90, { kind: 'park' }),

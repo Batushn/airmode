@@ -248,6 +248,10 @@ export interface TerrainDef {
   horizon?: 'none' | 'plains' | 'hills' | 'mountains' | 'sea' | 'city' | 'forest';
   /** The town of the horizon 'city' has closed rows of old houses where slab blocks would stand. */
   old_town?: boolean;
+  /** The map brings its own city: the ground beyond the square looks built up, but no houses stand there. */
+  bare_town?: boolean;
+  /** What grows beyond the square, when the ground of the map alone gives the wrong idea: olives and pines instead of a green country for example. */
+  country?: 'lush' | 'dry' | 'arid' | 'snow';
   grass?: { density: number; height: number; color?: string; dry?: number };
 }
 
@@ -377,6 +381,8 @@ export interface PrefabPart {
   castShadow?: boolean;
   /** Throws the shadow in place of `geometry`. Slightly slimmer than coarse levels of detail, it keeps big organic shapes from shading themselves. */
   caster?: THREE.BufferGeometry;
+  /** Throws a shadow and is never seen itself. */
+  shadowOnly?: boolean;
   receiveShadow?: boolean;
   /** Draw only while the camera is between these distances (level of detail). */
   range?: [near: number, far: number];

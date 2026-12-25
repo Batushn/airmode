@@ -398,7 +398,7 @@ export class InstanceSystem {
       const heavy = uses.get(p.geometry)! > 3 && countOf(p.geometry) > 400;
       const mapped = (p.material as THREE.MeshStandardMaterial).map ?? null;
       const fuse = !p.matrix || p.matrix.determinant() < 0 || (!heavy && (mapped !== null || isUnrotated(p.matrix)));
-      const key = fuse ? `${p.material.uuid}|${p.castShadow !== false}|${p.receiveShadow !== false}|${p.range?.join() ?? ''}|${p.node ?? -1}` : `solo${groups.size}`;
+      const key = fuse ? `${p.material.uuid}|${p.castShadow !== false}|${p.receiveShadow !== false}|${p.range?.join() ?? ''}|${p.node ?? -1}${p.shadowOnly ? '|shadow' : ''}` : `solo${groups.size}`;
       const g = groups.get(key);
       if (g) g.push(p); else groups.set(key, [p]);
     }
@@ -408,8 +408,8 @@ export class InstanceSystem {
       const slot = slotFor(solo ? p.matrix ?? null : null, p.node ?? -1);
       const sources: Source[] = group.map((x) => ({ geometry: x.geometry, matrix: solo ? null : x.matrix && !isIdentity(x.matrix) ? x.matrix : null }));
       const cast = p.castShadow ?? !p.material.transparent;
-      const own = cast && (p.material.alphaTest > 0 || p.material.userData.depthMaterial !== undefined);
-      const geo = this.geo(p.material, sources, own, p.receiveShadow !== false);
+      const own = cast && !p.shadowOnly && (p.material.alphaTest > 0 || p.material.userData.depthMaterial !== undefined);
+      const geo = p.shadowOnly ? null : this.geo(p.material, sources, own, p.receiveShadow !== false);
       const shadow = !cast ? null : own ? geo : this.shadowGeo(p.material, group.some((x) => x.caster) ? sources.map((s, i) => ({ ...s, geometry: group[i]!.caster ?? s.geometry })) : sources);
       const near = p.range?.[0] ?? 0;
       const far = p.range?.[1] ?? INF;

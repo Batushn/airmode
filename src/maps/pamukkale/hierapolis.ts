@@ -1,10 +1,24 @@
 // Hierapolis: Frontinus Gate, southern gate, street with its pillars, theatre with its stage, vaults of the baths, tombs of the necropolis.
 // Everything is cut from the travertine of the place, honey coloured where it is sheltered and grey where rain reaches it; marble only on the stage and in the attic of the gate. Dimensions: see plan.ts.
-import { bool, num, prefab, seed, select } from '../../world/prefabs/industrial/define';
+import { settings } from '../../core/store';
+import type { PrefabDef, PrefabPart } from '../../core/types';
+import { bool, num, prefab as define, seed, select } from '../../world/prefabs/industrial/define';
 import { lerp, rect, smooth, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
 import { broken, capital, column, entablature, loft, marble, NEW, pedestal, rubble, solidBox, statue, TEX, voussoirs, type Rect } from '../ephesus/stone';
 import { CAVEA, DEG, noise, STREET_LEN } from './plan';
 
+/** Declares a prefab; from `plain` metres on its stones are drawn without chamfers and round shafts with few sides, nobody can tell from there.
+ * `low`: the pilot is always inside, so the low preset has the plain stones everywhere and nothing that ends within this distance. What a craft touches stays the same. */
+function prefab({ plain, low, ...spec }: Parameters<typeof define>[0] & { plain?: number; low?: number }): PrefabDef {
+  const fine = define(spec); if (!plain && !low) return fine;
+  // The same dice, so every stone lies where it lies up close
+  const rough = define({ ...spec, build(k, p) { const { box, poly, cyl } = k; k.box = (x, y, z, sx, sy, sz, o) => box.call(k, x, y, z, sx, sy, sz, { ...o, bevel: 0 }) as Kit; k.poly = (a, b, t, o) => poly.call(k, a, b, t, { ...o, bevel: 0 }) as Kit; k.cyl = (a, b, r0, r1, n = 12, o) => cyl.call(k, a, b, r0, r1, Math.min(n, 7), o) as Kit; spec.build(k, p); } });
+  const cut = (parts: PrefabPart[], from: number, to: number): PrefabPart[] => parts.flatMap((q) => { const a = Math.max(q.range?.[0] ?? 0, from), b = Math.min(q.range?.[1] ?? 1e5, to); return a < b ? [{ ...q, range: [a, b] as [number, number] }] : []; });
+  return { ...fine, build(ctx, raw) {
+    const a = fine.build(ctx, raw);
+    if (low) { if (settings.value.graphics.quality !== 'low') return a; return { ...a, parts: rough.build(ctx, raw).parts.flatMap((q) => ((q.range?.[1] ?? 1e5) <= low ? [] : [q.range && q.range[0] <= low ? { ...q, range: [0, q.range[1]] as [number, number] } : q])) }; }
+    if (!plain) return a; const b = rough.build(ctx, raw); return { ...a, parts: [...cut(a.parts, 0, plain), ...cut(b.parts, plain, 1e5)] }; } };
+}
 const HONEY: P3 = [0.9, 0.70, 0.47], PALE: P3 = [0.93, 0.80, 0.61], RAIN: P3 = [0.66, 0.60, 0.51], CREAM: P3 = [0.93, 0.87, 0.76];
 const tone = (k: Kit, c: P3, q = 0.1): P3 => { const s = k.r(1 - q, 1 + q * 0.6); return [c[0] * s, c[1] * s, c[2] * s * k.r(0.95, 1.03)]; };
 const stoneOf = (k: Kit): P3 => tone(k, k.pick([HONEY, PALE, PALE, RAIN]));
@@ -40,7 +54,7 @@ function tower(k: Kit, x: number, z: number, r: number, T: number, h: (a: number
   });
 }
 const frontinus = prefab({
-  id: 'pamukkale_frontinus', en: 'Frontinus Gate', tr: 'Frontinus Kapısı', cat: 'structure', tags: ['ruin', 'landmark', 'gap', 'pamukkale'], params: [], tex: TEX,
+  id: 'pamukkale_frontinus', plain: 60, en: 'Frontinus Gate', tr: 'Frontinus Kapısı', cat: 'structure', tags: ['ruin', 'landmark', 'gap', 'pamukkale'], params: [], tex: TEX,
   build(k) {
     k.solid = 'concrete'; const T = 2.8, A: [number, number, number][] = [[-4.68, 1.56, 3.72], [0, 1.88, 3.72], [4.68, 1.56, 3.72]], H = 6.75;
     marble(k, 'ashlar', PALE).poly(arcade(-7.5, 7.5, -0.8, [[7.5, H], [-7.5, H]], A), [], T, { align: true });
@@ -64,7 +78,7 @@ const frontinus = prefab({
   },
 });
 const south = prefab({
-  id: 'pamukkale_south_gate', en: 'Byzantine gate', tr: 'Bizans Kapısı', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], params: [seed(4)], tex: TEX,
+  id: 'pamukkale_south_gate', plain: 60, en: 'Byzantine gate', tr: 'Bizans Kapısı', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], params: [seed(4)], tex: TEX,
   build(k) {
     k.solid = 'concrete'; const T = 2.4, r = 1.9, s = 3.1, H = 6.2;
     marble(k, 'ashlar', HONEY).poly(arcade(-3.6, 3.6, -0.8, broken(k, -3.6, 3.6, H - 0.4, () => H, 1.1, 0.25, 0.1).slice(2), [[0, r, s]]), [], T, { align: true });
@@ -82,7 +96,7 @@ const south = prefab({
 // ───────── street
 
 const paving = prefab({
-  id: 'pamukkale_paving', en: 'Travertine paving', tr: 'Traverten döşeme', cat: 'structure', tags: ['pamukkale'], tex: TEX, params: [num('piece', 'Piece', 'Parça', 0, 0, 9)],
+  id: 'pamukkale_paving', plain: 60, en: 'Travertine paving', tr: 'Traverten döşeme', cat: 'structure', tags: ['pamukkale'], tex: TEX, params: [num('piece', 'Piece', 'Parça', 0, 0, 9)],
   build(k, p) {
     const L = 45, z0 = p.n('piece') * L, W = 14, len = Math.min(L, STREET_LEN + 14 - z0); if (len < 1) return; k.solid = 'concrete'; k.shadow = false; marble(k, 'paving', [0.90, 0.80, 0.67]);
     const y = (x: number, z: number): number => 0.045 * noise(x / 1.7, z / 1.4, 70) + 0.05 * noise(x / 5, z / 6, 71) - 0.05 * Math.max(0, Math.abs(x) - 6.2);
@@ -92,7 +106,7 @@ const paving = prefab({
 });
 /** Eight bays of the front of shops: square pillars with a half column towards the street (+Z). */
 const pillars = prefab({
-  id: 'pamukkale_pillars', en: 'Pillars of the street', tr: 'Cadde sütunları', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], tex: TEX, params: [num('ruin', 'Ruin (share)', 'Yıkıklık', 0.3, 0, 1, 0.05), num('count', 'Bays', 'Açıklık sayısı', 7, 2, 10), bool('wall', 'Back wall', 'Arka duvar', true), seed(1)],
+  id: 'pamukkale_pillars', plain: 40, en: 'Pillars of the street', tr: 'Cadde sütunları', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], tex: TEX, params: [num('ruin', 'Ruin (share)', 'Yıkıklık', 0.3, 0, 1, 0.05), num('count', 'Bays', 'Açıklık sayısı', 7, 2, 10), bool('wall', 'Back wall', 'Arka duvar', true), seed(1)],
   build(k, p) {
     k.solid = 'concrete'; const n = p.n('count') + 1, a = 2.72, H = 4.55, x = (i: number): number => (i - (n - 1) / 2) * a, up = Array.from({ length: n }, () => !k.chance(p.n('ruin'))), beam = Array.from({ length: n - 1 }, (_, i) => up[i]! && up[i + 1]! && k.chance(0.85 - p.n('ruin')));
     for (let i = 0; i < n; i++) {
@@ -113,7 +127,7 @@ const pillars = prefab({
   },
 });
 const single = prefab({
-  id: 'pamukkale_column', en: 'Travertine column', tr: 'Traverten sütun', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [select('state', 'State', 'Durum', 'whole', [['whole', 'Whole', 'Tam'], ['shaft', 'Without capital', 'Başlıksız'], ['stump', 'Broken', 'Kırık'], ['lying', 'Lying', 'Yatık']]), num('height', 'Height (m)', 'Boy (m)', 4.6, 0.5, 9, 0.1), num('d', 'Diameter (m)', 'Çap (m)', 0.6, 0.2, 1.4, 0.02), bool('marble', 'Marble', 'Mermer', false), seed(1)],
+  id: 'pamukkale_column', plain: 34, en: 'Travertine column', tr: 'Traverten sütun', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [select('state', 'State', 'Durum', 'whole', [['whole', 'Whole', 'Tam'], ['shaft', 'Without capital', 'Başlıksız'], ['stump', 'Broken', 'Kırık'], ['lying', 'Lying', 'Yatık']]), num('height', 'Height (m)', 'Boy (m)', 4.6, 0.5, 9, 0.1), num('d', 'Diameter (m)', 'Çap (m)', 0.6, 0.2, 1.4, 0.02), bool('marble', 'Marble', 'Mermer', false), seed(1)],
   build(k, p) {
     const s = p.s('state'), d = p.n('d'), h = p.n('height'), c: P3 = p.b('marble') ? tone(k, NEW) : stoneOf(k); k.solid = 'concrete';
     if (s === 'lying') { let x = -h / 2; while (x < h / 2) { const l = k.r(0.9, 1.8), j = k.r(-0.12, 0.12), r = d / 2; marble(k, 'plain', c); k.at(0, 0, j, () => k.cyl([x, r - 0.08, 0], [x + l, r - 0.08 + k.r(-0.05, 0.05), k.r(-0.1, 0.1)], r, r * 0.97, 18, { caps: true })); x += l + 0.08; } capital(k, h / 2 + 0.9, 0, 0.3, d * 0.42, d * 1.05, c, 30); k.cbox(h / 2 + 0.9, d * 0.5, 0.3, d * 1.2, d, d * 1.2); return; }
@@ -121,7 +135,7 @@ const single = prefab({
   },
 });
 const wallDef = prefab({
-  id: 'pamukkale_wall', en: 'Wall of travertine blocks', tr: 'Traverten blok duvar', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX,
+  id: 'pamukkale_wall', plain: 40, en: 'Wall of travertine blocks', tr: 'Traverten blok duvar', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX,
   params: [num('length', 'Length (m)', 'Uzunluk (m)', 9, 1, 40, 0.5), num('height', 'Height (m)', 'Boy (m)', 1.6, 0.3, 12, 0.1), num('thick', 'Thickness (m)', 'Kalınlık (m)', 0.9, 0.3, 3, 0.1), num('door', 'Door (m)', 'Kapı (m)', 0, 0, 5, 0.1), select('kind', 'Stone', 'Taş', 'ashlar', [['ashlar', 'Squared blocks', 'Kesme taş'], ['rubble', 'Rubble', 'Moloz']]), seed(1)],
   build(k, p) {
     const L = p.n('length'), H = p.n('height'), T = p.n('thick'), w = p.n('door'), ph = k.r(0, 9), kind = p.s('kind'), c = tone(k, k.pick([PALE, RAIN, HONEY])); k.solid = 'concrete';
@@ -132,14 +146,14 @@ const wallDef = prefab({
   },
 });
 const heap = prefab({
-  id: 'pamukkale_blocks', en: 'Fallen blocks', tr: 'Devrik bloklar', cat: 'prop', tags: ['ruin', 'pamukkale'], tex: TEX, params: [num('count', 'Pieces', 'Parça', 14, 1, 60), num('radius', 'Radius (m)', 'Yarıçap (m)', 4, 0.5, 14, 0.5), seed(1)],
+  id: 'pamukkale_blocks', plain: 34, en: 'Fallen blocks', tr: 'Devrik bloklar', cat: 'prop', tags: ['ruin', 'pamukkale'], tex: TEX, params: [num('count', 'Pieces', 'Parça', 14, 1, 60), num('radius', 'Radius (m)', 'Yarıçap (m)', 4, 0.5, 14, 0.5), seed(1)],
   build(k, p) { k.solid = 'concrete'; const n = p.n('count'), R = p.n('radius'); for (let i = 0; i < n; i++) { const a = k.r(0, 6.28), r = R * Math.sqrt(k.rnd()), x = Math.cos(a) * r, z = Math.sin(a) * r, t = k.rnd(); if (t < 0.72) block(k, x, -0.12, z, k.r(0.6, 1.25)); else if (t < 0.88) { const q = k.r(0.24, 0.36), l = k.r(0.8, 1.6), b = k.r(0, 3.14); marble(k, 'plain', stoneOf(k)).cyl([x - Math.cos(b) * l / 2, q - 0.08, z - Math.sin(b) * l / 2], [x + Math.cos(b) * l / 2, q - 0.08, z + Math.sin(b) * l / 2], q, q, 14, { caps: true }); } else marble(k, 'plain', stoneOf(k)).chunk(x, 0.2, z, k.r(0.7, 1.5), k.r(0.5, 0.9), k.r(0.6, 1.2), 0.22); } },
 });
 
 // ───────── theatre
 
 const theatre = prefab({
-  id: 'pamukkale_theatre', en: 'Theatre of Hierapolis', tr: 'Hierapolis Tiyatrosu', cat: 'structure', tags: ['ruin', 'landmark', 'gap', 'pamukkale'], params: [seed(5)], tex: TEX,
+  id: 'pamukkale_theatre', low: 45, en: 'Theatre of Hierapolis', tr: 'Hierapolis Tiyatrosu', cat: 'structure', tags: ['ruin', 'landmark', 'gap', 'pamukkale'], params: [seed(5)], tex: TEX,
   build(k) {
     // Cavea around +X, stage towards -X
     k.solid = 'concrete'; const A = CAVEA.half * DEG, run = 0.72, up = 0.4, R0 = CAVEA.r0;
@@ -147,7 +161,9 @@ const theatre = prefab({
     const t1 = tier(R0, 1.75, 23), e1 = t1.at(-1)!, w1: P2 = [e1[0] + 2.65, e1[1]], t2 = tier(w1[0], e1[1] + 1.05, 27), e2 = t2.at(-1)!, SEAT: P3 = [0.80, 0.755, 0.68];
     const O = { a0: -A, a1: A, solidSeg: 44, inside: true, crease: 20 }, plainRow = (t: P2[]): P2[] => t.filter((_, i) => i === 0 || i % 6 === 3 || i % 6 === 4 || i % 6 === 0);
     const shade = (a: number, y: number): number => 0.9 + 0.13 * noise(a * 9, y * 0.9, 80) + 0.07 * noise(a * 31, y * 2.5, 81);
-    k.range = [0, 210]; k.hit(null, () => { marble(k, 'ashlar', SEAT).lathe(t1.concat([w1]), 96, { ...O, shade }); marble(k, 'ashlar', [0.76, 0.72, 0.64]).lathe([w1, [w1[0], e1[1] + 1.05], ...t2, [e2[0] + 1.6, e2[1]]], 96, { ...O, shade }); });
+    k.range = [0, 14]; k.hit(null, () => { marble(k, 'ashlar', SEAT).lathe(t1.concat([w1]), 96, { ...O, shade }); marble(k, 'ashlar', [0.76, 0.72, 0.64]).lathe([w1, [w1[0], e1[1] + 1.05], ...t2, [e2[0] + 1.6, e2[1]]], 96, { ...O, shade }); });
+    // From the next wedge on two edges per row are enough
+    k.hit(null, () => { k.range = [14, 210]; const edges = (t: P2[]): P2[] => t.filter((_, i) => i === 0 || i % 6 === 3 || i % 6 === 0); marble(k, 'ashlar', SEAT).lathe(edges(t1).concat([w1]), 72, { ...O, shade }); marble(k, 'ashlar', [0.76, 0.72, 0.64]).lathe([w1, [w1[0], e1[1] + 1.05], ...edges(t2), [e2[0] + 1.6, e2[1]]], 72, { ...O, shade }); });
     k.hit(null, () => { k.range = [210, 1e5]; const far = (t: P2[]): P2[] => t.filter((_, i) => i % 24 === 4 || i % 24 === 16); marble(k, 'ashlar', [0.72, 0.68, 0.6]).lathe([[R0, 1.7], ...far(t1), w1, [w1[0], e1[1] + 1.05], ...far(t2), [e2[0] + 1.6, e2[1]]], 40, { ...O }); }); k.range = undefined;
     k.collide([], []); { const pr = [...plainRow(t1), w1, [w1[0], e1[1] + 1.05] as P2, ...plainRow(t2), [e2[0] + 1.6, e2[1]] as P2], S = 40, pts: P3[] = [], tri: number[] = []; for (let i = 0; i <= S; i++) { const a = lerp(-A, A, i / S); for (const [r, y] of pr) pts.push([Math.cos(a) * r, y, Math.sin(a) * r]); } const m = pr.length; for (let i = 0; i < S; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, c = a + m; tri.push(a, c + 1, a + 1, a, c, c + 1); } k.collide(pts, tri); }
     // Podium of the orchestra, floor
@@ -155,7 +171,7 @@ const theatre = prefab({
     // Gaps where seats were taken, grass has not reached them: dark steps of core
     k.hit(null, () => k.detail(160, () => { for (let i = 0; i < 26; i++) { const u = k.chance(0.7), t = u ? t2 : t1, n = u ? 27 : 23, j = k.i(3, n - 2), a = k.r(-A + 0.06, A - 0.06), l = k.r(0.8, 2.6), r = t[0]![0] + j * run, y = t[0]![1] + 0.05 + j * up; k.at(0, 0, 0, () => rubble(k, 0.8).box(r + 0.1, y + 0.1, 0, 0.5, 0.42, l, { bevel: 0.12 }), -a / DEG); } }));
     // Stairways between the wedges
-    k.detail(130, () => { for (const [t, m, n] of [[t1, 23, 8], [t2, 27, 9]] as const) for (let i = 0; i <= n; i++) { const a = lerp(-A + 0.025, A - 0.025, i / n); marble(k, 'plain', [0.86, 0.81, 0.72]); k.at(0, 0, 0, () => { for (let j = 0; j < m; j++) k.box(t[0]![0] + j * run - 0.2, t[0]![1] + (j + 0.25) * up - 0.02, 0, 0.42, up * 0.5 + 0.08, 0.72, { skip: '-x-y' }); }, -a / DEG); } }, true);
+    k.detail(70, () => { for (const [t, m, n] of [[t1, 23, 8], [t2, 27, 9]] as const) for (let i = 0; i <= n; i++) { const a = lerp(-A + 0.025, A - 0.025, i / n); marble(k, 'plain', [0.86, 0.81, 0.72]); k.at(0, 0, 0, () => { for (let j = 0; j < m; j++) k.box(t[0]![0] + j * run - 0.2, t[0]![1] + (j + 0.25) * up - 0.02, 0, 0.42, up * 0.5 + 0.08, 0.72, { skip: '-x-y' }); }, -a / DEG); } }, true);
     // Outer wall and what stands of the gallery
     const edge = e2[0] + 1.6, yTop = e2[1];
     for (let s = 0; s < 34; s++) { const a = lerp(-A, A, (s + 0.5) / 34), g = Math.abs(s - 16.5) / 17; if (s % 9 === 5) continue; k.at(Math.cos(a) * (edge + 0.35), yTop, Math.sin(a) * (edge + 0.35), () => marble(k, 'ashlar', stoneOf(k)).poly(broken(k, -2.75, 2.75, -7 - 12 * smooth(0.75, 1, g), () => 0.35 + 1.5 * (s % 5 === 2 ? 0.2 : 1) * noise(s * 0.7, 2, 82) ** 2 + 0.5, 1, 0.3, 0.1), [], 0.95, { align: true }), -a / DEG - 90); }
@@ -203,7 +219,7 @@ function stage(k: Kit): void {
 
 /** Halls of the Roman baths, today the museum: barrel vaults of big blocks, both ends open. */
 const baths = prefab({
-  id: 'pamukkale_baths', en: 'Vaults of the Roman baths', tr: 'Roma Hamamı tonozları', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], params: [seed(3)], tex: TEX,
+  id: 'pamukkale_baths', plain: 60, en: 'Vaults of the Roman baths', tr: 'Roma Hamamı tonozları', cat: 'structure', tags: ['ruin', 'gap', 'pamukkale'], params: [seed(3)], tex: TEX,
   build(k) {
     k.solid = 'concrete'; const T = 20, B: [number, number, number][] = [[-8.2, 2.9, 5.2], [0, 3.6, 5.6], [8.2, 2.9, 5.2]], H = 11.4, X = 13;
     const top = broken(k, -X, X, 0, (x) => H - 1.5 * Math.abs(x / X) ** 3 + 0.4 * Math.sin(x * 0.9), 1.4, 0.4, 0.12).slice(2);
@@ -220,7 +236,7 @@ const baths = prefab({
 });
 const lid = (k: Kit, w: number, l: number, y: number, c: P3): void => { marble(k, 'plain', c); k.poly([[-w / 2 - 0.08, y], [w / 2 + 0.08, y], [w / 2 + 0.08, y + 0.14], [0, y + 0.56], [-w / 2 - 0.08, y + 0.14]], [], l + 0.16, { bevel: 0.03, align: false }); k.hit(null, () => k.detail(85, () => { for (const e of [-1, 1]) for (const f of [-1, 1]) k.box(e * (w / 2 - 0.02), y + 0.26, f * (l / 2 - 0.06), 0.24, 0.28, 0.26, { bevel: 0.05 }); })); };
 const sarcophagus = prefab({
-  id: 'pamukkale_sarcophagus', en: 'Sarcophagus', tr: 'Lahit', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [select('base', 'Base', 'Kaide', 'steps', [['steps', 'Steps', 'Basamaklı'], ['tall', 'Tall base', 'Yüksek kaide'], ['none', 'On the ground', 'Yerde']]), bool('open', 'Lid has slipped', 'Kapağı kaymış', false), seed(1)],
+  id: 'pamukkale_sarcophagus', plain: 32, en: 'Sarcophagus', tr: 'Lahit', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [select('base', 'Base', 'Kaide', 'steps', [['steps', 'Steps', 'Basamaklı'], ['tall', 'Tall base', 'Yüksek kaide'], ['none', 'On the ground', 'Yerde']]), bool('open', 'Lid has slipped', 'Kapağı kaymış', false), seed(1)],
   build(k, p) {
     k.solid = 'concrete'; const c = stoneOf(k), b = p.s('base'); let y = -0.2;
     if (b !== 'none') for (let i = 0; i < 3; i++) { marble(k, 'plain', stoneOf(k)); const q = 0.32 * (2 - i); k.box(k.r(-0.03, 0.03), y + 0.18, 0, 2.0 + q * 2, 0.36, 3.2 + q * 2, { bevel: 0.05, align: true }); y += 0.35; }
@@ -234,7 +250,7 @@ const sarcophagus = prefab({
   },
 });
 const tomb = prefab({
-  id: 'pamukkale_tomb', en: 'House tomb', tr: 'Ev tipi mezar', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [bool('roof', 'Roof', 'Çatı', true), bool('chest', 'Sarcophagus on top', 'Üstünde lahit', false), seed(1)],
+  id: 'pamukkale_tomb', plain: 40, en: 'House tomb', tr: 'Ev tipi mezar', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [bool('roof', 'Roof', 'Çatı', true), bool('chest', 'Sarcophagus on top', 'Üstünde lahit', false), seed(1)],
   build(k, p) {
     k.solid = 'concrete'; const W = k.r(4.2, 5), D = k.r(5, 6), H = k.r(2.9, 3.4), c = tone(k, k.pick([PALE, HONEY]));
     marble(k, 'plain', tone(k, RAIN)).box(0, -0.25, 0, W + 0.9, 0.9, D + 0.9, { bevel: 0.06, align: true }); const f = 0.2;
@@ -246,7 +262,7 @@ const tomb = prefab({
   },
 });
 const tumulus = prefab({
-  id: 'pamukkale_tumulus', en: 'Tumulus', tr: 'Tümülüs', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: [...TEX, 'withered_grass'], params: [num('radius', 'Radius (m)', 'Yarıçap (m)', 5, 3, 9, 0.5), seed(1)],
+  id: 'pamukkale_tumulus', plain: 45, en: 'Tumulus', tr: 'Tümülüs', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: [...TEX, 'withered_grass'], params: [num('radius', 'Radius (m)', 'Yarıçap (m)', 5, 3, 9, 0.5), seed(1)],
   build(k, p) {
     const R = p.n('radius'); k.solid = 'concrete'; marble(k, 'ashlar', tone(k, PALE)).lathe([[R, -1.2], [R, 1.05]], 40); marble(k, 'plain', tone(k, RAIN)).lathe([[R, 1.0], [R + 0.1, 1.08], [R + 0.22, 1.2], [R + 0.22, 1.4], [R - 0.5, 1.45]], 40);
     k.hit('dirt', () => k.tex('withered_grass', { triplanar: false, vertexColors: true, variation: 0.5 }, [1.15, 1, 0.8]).lathe([[R - 0.3, 1.3], [R * 0.72, 1.95], [R * 0.4, 2.7], [R * 0.15, 3.05], [0, 3.1]], 28, { crease: 60 }));
@@ -256,7 +272,7 @@ const tumulus = prefab({
 });
 /** Seljuk castle on the spur: rubble curtain with a square tower. */
 const castle = prefab({
-  id: 'pamukkale_castle', en: 'Medieval castle', tr: 'Ortaçağ kalesi', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [seed(6)],
+  id: 'pamukkale_castle', plain: 70, en: 'Medieval castle', tr: 'Ortaçağ kalesi', cat: 'structure', tags: ['ruin', 'pamukkale'], tex: TEX, params: [seed(6)],
   build(k) {
     k.solid = 'concrete'; const S: P3 = [0.86, 0.75, 0.6];
     const run = (x0: number, z0: number, x1: number, z1: number, h: number, gate = false): void => { const l = Math.hypot(x1 - x0, z1 - z0); k.at((x0 + x1) / 2, 0, (z0 + z1) / 2, () => { rubble(k, S).poly(broken(k, -l / 2, l / 2, -3.4, (u) => h + 0.9 * Math.sin(u * 0.5 + x0) + 0.4 * Math.sin(u * 1.7), 0.7, 0.45), gate ? [archOpening(0, 1.5, 1.9, -1)] : [], 1.6, { align: true }); if (gate) { voussoirs(k, 0, 1.9, 1.48, 2, -0.9, 0.9, 9, 0, Math.PI, () => tone(k, PALE, 0.1)); k.opening(0, 1.6, 0, 2.8, 3); } }, (-Math.atan2(z1 - z0, x1 - x0) * 180) / Math.PI); };

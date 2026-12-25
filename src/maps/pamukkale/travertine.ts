@@ -1,7 +1,8 @@
 // The white slope: basins with rounded rims, curtains of flowstone and stalactites below them, warm milky water at thirty five levels.
-// The shape comes from STEPS in plan.ts. It is cut into pieces around the bowl, each with three levels of detail; the same surface is what a craft touches.
+// The shape comes from STEPS in plan.ts. It is cut into pieces around the bowl, each with four levels of detail; the same surface is what a craft touches.
 import * as THREE from 'three';
 import type { PrefabContext, PrefabDef, PrefabPart } from '../../core/types';
+import { settings } from '../../core/store';
 import { extend, swap } from '../../world/vegetation/foliage';
 import { num } from '../../world/prefabs/industrial/define';
 import { band, BANDS, BOWL, dice, face, fade, flow, noise, PHI0, PHI1, rimR, smooth, type Basin } from './plan';
@@ -94,9 +95,11 @@ export function milk(ctx: PrefabContext, clear = false): THREE.Material {
 type Row = { t: number } | { f: number };
 /** The last point of a face is the first one of the next tread: twice, because each has its own metres along the rim. */
 const PROFILE: Row[] = [0, 1, 2, 3, 4, 5, 6, 7].map((t): Row => ({ t })).concat([0.04, 0.12, 0.25, 0.42, 0.62, 0.82, 1].map((f): Row => ({ f })));
-const ROWS: Row[][] = [PROFILE, [0, 1, 3, 5, 7, 9, 11, 12, 14].map((i) => PROFILE[i]!), [0, 3, 7, 9, 11, 12, 14].map((i) => PROFILE[i]!)];
+const ROWS: Row[][] = [PROFILE, [0, 1, 3, 5, 7, 9, 11, 12, 14].map((i) => PROFILE[i]!), [0, 3, 7, 9, 11, 12, 14].map((i) => PROFILE[i]!), [0, 3, 7, 14].map((i) => PROFILE[i]!)];
 /** Column spacing and end of the range in metres. */
-const PITCH = [0.38, 1.1, 2.5], REACH = [50, 175, 1e5];
+const PITCH = [0.38, 1.1, 2.5, 3.6], REACH = [44, 150, 230, 1e5];
+/** The small presets have fewer columns. What a craft touches and what throws a shadow is the same everywhere. */
+const thin = (lod: number): number => PITCH[lod]! * { low: 1.5, medium: 1.15, high: 1, ultra: 1 }[settings.value.graphics.quality];
 interface Spot { p: [number, number, number]; u: number; v: number; c: [number, number, number]; wet: number }
 
 const RADIUS = Array.from({ length: BANDS }, (_, k) => { const b = band(k, (PHI0 + PHI1) / 2); return rimR((PHI0 + PHI1) / 2) - b.e; });
@@ -171,10 +174,10 @@ function shape(tile: number, lod: number, pitch = PITCH[lod]!, slim = 0, plain =
 
 const PALE = [0.76, 0.83, 0.80], MID = [0.44, 0.66, 0.66], DEEP = [0.17, 0.42, 0.46];
 /** The basins of one piece. */
-function basins(tile: number, fine: boolean): THREE.BufferGeometry | null {
-  const g = Math.floor(tile / AROUND), c = tile % AROUND, p0 = lerp(PHI0, PHI1, c / AROUND), p1 = lerp(PHI0, PHI1, (c + 1) / AROUND), P: number[] = [], C: number[] = [], I: number[] = [], rows = fine ? [0, 0.06, 0.16, 0.34, 0.62, 0.84, 0.95, 1] : [0, 0.2, 0.7, 1];
+function basins(tile: number, lod: 0 | 1 | 2): THREE.BufferGeometry | null {
+  const g = Math.floor(tile / AROUND), c = tile % AROUND, p0 = lerp(PHI0, PHI1, c / AROUND), p1 = lerp(PHI0, PHI1, (c + 1) / AROUND), P: number[] = [], C: number[] = [], I: number[] = [], rows = [[0, 0.06, 0.16, 0.34, 0.62, 0.84, 0.95, 1], [0, 0.2, 0.7, 1], [0, 0.35, 1]][lod]!, pitch = [0.55, 2.2, 3.6][lod]!;
   for (let k = GROUPS[g]!; k < GROUPS[g + 1]!; k++) {
-    const n = Math.max(2, Math.round(((p1 - p0) * RADIUS[k]!) / (fine ? 0.55 : 2.2))); let open = false;
+    const n = Math.max(2, Math.round(((p1 - p0) * RADIUS[k]!) / pitch)); let open = false;
     for (let i = 0; i <= n; i++) {
       const phi = lerp(p0, p1, i / n), b = band(k, phi), up = k ? band(k - 1, phi) : null, a = foot(k, phi, b, up) - 0.12, e = Math.max(b.e, a + 0.42) - 0.05, w = e - a, R = rimR(phi);
       if (!b.basin.full || w < 0.9) { open = false; continue; }
@@ -212,9 +215,10 @@ export const travertine: PrefabDef = {
   id: 'pamukkale_travertine', name: { en: 'Travertine terraces', tr: 'Traverten terasları' }, category: 'nature', tags: ['rock', 'landmark', 'pamukkale'], params: [num('piece', 'Piece', 'Parça', 0, 0, PIECES - 1)],
   needs: () => ({ textures: ['white_plaster_02'] }),
   build(ctx, p) {
-    const tile = Math.min(PIECES - 1, Math.max(0, Math.round(Number(p.piece)))), stone = crust(ctx), parts: PrefabPart[] = [], near = shape(tile, 0);
-    parts.push({ geometry: near, material: stone, caster: shape(tile, 1, 1.05, 0.3), receiveShadow: true, range: [0, REACH[0]!] }, { geometry: shape(tile, 1), material: stone, caster: shape(tile, 2, 1.8, 0.45), receiveShadow: true, range: [REACH[0]!, REACH[1]!] }, { geometry: shape(tile, 2), material: stone, caster: shape(tile, 2, 3.6, 0.8), receiveShadow: true, range: [REACH[1]!, REACH[2]!] });
-    const w0 = basins(tile, true), w1 = basins(tile, false), blue = milk(ctx); if (w0) parts.push({ geometry: w0, material: blue, castShadow: false, receiveShadow: true, range: [0, 110] }); if (w1) parts.push({ geometry: w1, material: blue, castShadow: false, receiveShadow: true, range: [110, 1e5] });
+    const tile = Math.min(PIECES - 1, Math.max(0, Math.round(Number(p.piece)))), stone = crust(ctx), parts: PrefabPart[] = [], near = shape(tile, 0, thin(0));
+    const last = shape(tile, 2, 3.6, 0.8);
+    [shape(tile, 1, 1.05, 0.3), shape(tile, 2, 1.8, 0.45), last, last].forEach((caster, lod) => parts.push({ geometry: lod ? shape(tile, lod, thin(lod)) : near, material: stone, caster, receiveShadow: true, range: [lod ? REACH[lod - 1]! : 0, REACH[lod]!] }));
+    const blue = milk(ctx); ([[0, 90], [90, 230], [230, 1e5]] as [number, number][]).forEach((range, lod) => { const g = basins(tile, lod as 0 | 1 | 2); if (g) parts.push({ geometry: g, material: blue, castShadow: false, receiveShadow: true, range }); });
     const i0 = icicles(tile, 6, 1), i1 = icicles(tile, 3, 2); if (i0) parts.push({ geometry: i0, material: stone, receiveShadow: true, range: [0, 45] }); if (i1) parts.push({ geometry: i1, material: stone, castShadow: false, receiveShadow: true, range: [45, 150] });
     return { parts, colliders: [{ shape: 'mesh', geometry: shape(tile, 1, 0.8, 0, true), material: 'rock' }], bounds: near.boundingBox!.clone() };
   },

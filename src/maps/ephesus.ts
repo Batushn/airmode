@@ -2,7 +2,7 @@
 import { L } from '../core/i18n';
 import type { CourseDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
 import { AGORA, along, COURT, CURETES, facing, FOUNTAIN, GATE, ground, HADRIAN, HARBOUR, HERCULES, length, LIB, MARBLE, MEMMIUS, OPS, RIDGE, ROOF, SIZE, SPAWN, STREET_YAW, sculpt, THEATRE, THEATRE_Y, type Bend, type XZ } from './ephesus/plan';
-import './ephesus/prefabs';
+import { COURTS } from './ephesus/prefabs';
 
 const row = <T>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i));
 /** Stands on the ground; `y` is an offset. */
@@ -23,14 +23,14 @@ const monuments: ObjectDef[] = [
   fix('court_steps', 'ephesus_steps', [9, COURT, 75], -90, { width: 13, rise: 2.15, run: 5.4, seed: 2 }),
   fix('junction', 'ephesus_floor', [17.4, COURT + 2.17, 78], 0, { width: 17, depth: 20, height: 1.4 }),
   fix('agora_steps', 'ephesus_steps', [GATE[0], AGORA.y - 0.1, 48], 180, { width: 16.4, rise: 1.68, run: 3.6, seed: 5 }),
-  fix('theatre', 'ephesus_theatre', [THEATRE[0], THEATRE_Y, THEATRE[1]], 0, { seed: 5 }),
+  fix('theatre', 'ephesus_theatre', [THEATRE[0], THEATRE_Y, THEATRE[1]], 0, { seed: 5 }), ...row(5, (i) => fix(`cavea${i}`, 'ephesus_cavea', [THEATRE[0], THEATRE_Y, THEATRE[1]], 0, { wedge: i })),
   put('hadrian', 'ephesus_hadrian', HADRIAN, STREET_YAW), put('fountain', 'ephesus_fountain', FOUNTAIN, STREET_YAW),
   // Paved strip and rope in front of the temple, the steps beside it that led up to the baths
   put('hadrian_floor', 'ephesus_floor', [HADRIAN[0] - 1.5, HADRIAN[1] + 2.64], STREET_YAW, { width: 13.6, depth: 2.6, height: 0.6 }, 0.05), put('hadrian_rope', 'ephesus_rope', [HADRIAN[0] - 1.95, HADRIAN[1] + 3.38], STREET_YAW, { count: 5, spacing: 2, seed: 1 }, 0.06),
   put('hadrian_steps', 'ephesus_steps', [HADRIAN[0] + 6.85, HADRIAN[1] + 0.88], STREET_YAW, { width: 3, rise: 1.8, run: 4, seed: 3 }, -0.05), put('hadrian_landing', 'ephesus_floor', [HADRIAN[0] + 7.9, HADRIAN[1] - 0.94], STREET_YAW, { width: 3, depth: 2.2, height: 2.6 }, 1.72),
   fix('hercules', 'ephesus_hercules', [HERCULES[0], along(CURETES, 219).y - 0.05, HERCULES[1]], facing(-41, -26), { seed: 1 }),
   put('memmius', 'ephesus_memmius', MEMMIUS, facing(30, -16), { seed: 3 }),
-  fix('roof', 'ephesus_terrace_roof', [ROOF.at[0], 0, ROOF.at[1]], 0, { seed: 2 }),
+  fix('roof', 'ephesus_terrace_roof', [ROOF.at[0], 0, ROOF.at[1]], 0, { seed: 2 }), ...COURTS.map(([band, room]) => fix(`court${band}_${room}`, 'ephesus_terrace_court', [ROOF.at[0], 0, ROOF.at[1]], 0, { band, room })),
 ];
 const streets: ObjectDef[] = ([['curetes', CURETES], ['marble', MARBLE], ['harbour', HARBOUR]] as const).flatMap(([way, r]) => row(Math.ceil(length(r) / 45), (i) => fix(`${way}${i}`, 'ephesus_street', [0, 0, 0], 0, { way, piece: i })));
 
@@ -203,7 +203,7 @@ const celsus: CourseDef = {
   ],
 };
 const lap: CourseDef = {
-  id: 'agora', name: L('Agora Grand Prix', 'Agora Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 125.5, silver: 94.5, gold: 78.1, author: 69.7 },
+  id: 'agora', name: L('Agora Grand Prix', 'Agora Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 125.5, silver: 94.5, gold: 78.1, author: 69.8 },
   gates: [
     { object: 'g_start' }, { object: 'gate', opening: 0, both: true }, point([22, 13.2, 76], 26, -10, 12, 8), on(MARBLE, 150, 2.8, 8, 6), on(MARBLE, 262, 3, 9, 6),
     { object: 'g_square' }, on(HARBOUR, 100, 2.8, 11, 6), { object: 'g_reeds', kind: 'flag' }, { object: 'g_field' }, point([-93, 9, -82], 8, 40, 9, 7),
@@ -227,14 +227,14 @@ const map: MapDef = {
     grade: { contrast: 1.06, saturation: 1.06, temperature: 0.06 }, bloom: 0.35, wind: { x: 1.2, z: 0.6, turbulence: 0.25, gust: 0.25 }, temperature_c: 31, ambience: ['meadow', 'wind'],
   },
   terrain: {
-    size: SIZE, resolution: 1025, horizon: 'hills', ops: OPS, sculpt: sculpt(), grass: { density: 0.7, height: 0.2, dry: 0.7 },
+    size: SIZE, resolution: 1025, horizon: 'hills', country: 'dry', ops: OPS, sculpt: sculpt(), grass: { density: 0.5, height: 0.2, dry: 0.7 },
     layers: [
-      { texture: 'withered_grass', albedo: '#a08a58', grass: 0.85, cover: 'dry' },
-      { texture: 'leafy_grass', mask: 'noise', noise: 0.8, slope: [0, 1, 16, 26], albedo: '#7a7a42', grass: 0.8, cover: 'meadow' },
-      { texture: 'dry_ground_rocks', slope: [16, 26, 90, 91], noise: 0.7, albedo: '#a48d68', material: 'dirt', grass: 0.3, cover: 'dry' },
+      { texture: 'withered_grass', albedo: '#a08a58', grass: 1, cover: 'dry' },
+      { texture: 'leafy_grass', mask: 'noise', noise: 0.8, slope: [0, 1, 16, 26], albedo: '#7a7a42', grass: 1, cover: 'meadow' },
+      { texture: 'dry_ground_rocks', slope: [16, 26, 90, 91], noise: 0.7, albedo: '#a48d68', material: 'dirt', grass: 0.37, cover: 'dry' },
       { texture: 'gravel_floor', mask: 'path', noise: 0.6, albedo: '#b7a27e', material: 'dirt' },
       { texture: 'rock_face_03', slope: [40, 50, 90, 91], noise: 0.5, scale: 5, albedo: '#a39c8e', material: 'rock' },
-      { texture: 'mud_cracked_dry_03', height: [-60, -59, 0.9, 1.6], noise: 0.4, albedo: '#6d6248', material: 'dirt', grass: 0.9, cover: 'reeds' },
+      { texture: 'mud_cracked_dry_03', height: [-60, -59, 0.9, 1.6], noise: 0.4, albedo: '#6d6248', material: 'dirt', grass: 1, cover: 'reeds' },
     ],
   },
   water: { y: 0.3, kind: 'lake', wave: 0.06, clarity: 0.7, color: '#39452f', bounds: { x: -372, z: -196, hx: 122, hz: 134 } },

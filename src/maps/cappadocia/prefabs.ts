@@ -16,7 +16,7 @@ import { HOTEL } from './plan';
 let tiles: Tile[] | undefined;
 export const rockTiles = (): Tile[] => (tiles ??= decode(rockText));
 /** Edge of a tile, and per level the depth of its skirt and how close to the border an edge has to be to get one. */
-const TILE = 48, RANGES = [54, 160], SLIM = [0.12, 0.35, 0.9], SKIRTS = [0.5, 1, 2.6], REACH = [0.7, 1.2, 2.4];
+const TILE = 48, RANGES = [50, 160], SLIM = [0.12, 0.35, 0.9], SKIRTS = [0.5, 1, 2.6], REACH = [0.7, 1.2, 2.4];
 /** Tiles stand this much below zero, so that nothing of them counts as a floor that keeps the grass away. */
 export const SINK = 60;
 
@@ -73,10 +73,10 @@ function land(k: Kit, p: Params): void {
     // 50 km of morning air lie before it in reality: the haze of the map ends at the plateau, so a part of the sky's light is in the material
     const air = custom(k.ctx, 'cappa air', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, emissive: '#a6a3ba', emissiveIntensity: 0.3 }));
     const nu = 120, rib = (r: number, a: number): number => 1 - Math.abs(n2(a * 7 + 0.6 * n2(r * 9, a * 3, 4), r * 1.6, 3)) * 1.8, h = (r: number, a: number): number => H * (0.74 * Math.exp(-r * 4.2) + 0.26 * (1 - smooth(0, 1, r)) ** 1.4) * (1 + 0.12 * fbm2(Math.cos(a) * 2.6 + r * 3, Math.sin(a) * 2.6 + r * 3, 4, 3)) + H * 0.05 * rib(r, a) * smooth(0, 0.1, r) * smooth(0.6, 0.15, r) - H * 0.05 * smooth(0.05, 0, r) + H * 0.1 * Math.max(0, 1 - Math.hypot(r * Math.cos(a) - 0.16, r * Math.sin(a)) / 0.12);
-    bands(26, [[0, [1, 1, 1]], [0.17, [0.95, 0.97, 1]], [0.28, [0.42, 0.45, 0.56]], [0.5, [0.34, 0.35, 0.42]], [1, [0.4, 0.37, 0.32]]], (t0, t1, c) => k.use(air, [...c] as P3).grid(nu, 2, (u, v) => { const a = -u * Math.PI * 2, t = lerp(t0, t1, v), r = Math.max(0.001, t * (1 + 0.5 * smooth(0.02, 0.1, t) * smooth(0.5, 0.2, t) * n2(a * 9, 7, 8))); return [Math.cos(a) * r * L / 2, h(r, a), Math.sin(a) * r * L / 2]; }, { solid: false, shade: (u) => { const a = -u * Math.PI * 2; return 0.86 + 0.2 * rib(t0, a) * smooth(0.02, 0.1, t0); } }));
+    bands(26, [[0, [1, 1, 1]], [0.17, [0.95, 0.97, 1]], [0.28, [0.42, 0.45, 0.56]], [0.5, [0.34, 0.35, 0.42]], [1, [0.4, 0.37, 0.32]]], (t0, t1, c) => k.use(air, [...c] as P3).grid(nu, 1, (u, v) => { const a = -u * Math.PI * 2, t = lerp(t0, t1, v), r = Math.max(0.001, t * (1 + 0.5 * smooth(0.02, 0.1, t) * smooth(0.5, 0.2, t) * n2(a * 9, 7, 8))); return [Math.cos(a) * r * L / 2, h(r, a), Math.sin(a) * r * L / 2]; }, { solid: false, shade: (u) => { const a = -u * Math.PI * 2; return 0.86 + 0.2 * rib(t0, a) * smooth(0.02, 0.1, t0); } }));
     return;
   }
-  const mesa = p.s('kind') === 'mesa', nu = Math.round(L / 5), deep = H * (mesa ? 2.1 : 1.7), W: P3 = [0.46, 0.385, 0.3], R: P3 = [0.46, 0.3, 0.235], G: P3 = [0.34, 0.3, 0.21];
+  const mesa = p.s('kind') === 'mesa', nu = Math.round(L / 7), deep = H * (mesa ? 2.1 : 1.7), W: P3 = [0.46, 0.385, 0.3], R: P3 = [0.46, 0.3, 0.235], G: P3 = [0.34, 0.3, 0.21];
   /** Folds of uneven width, pushed about, so that nothing hangs like a curtain. */
   const fold = (x: number, t: number, w: number, k0: number): number => 1 - Math.abs(n2((x + 0.5 * w * n2(x / (w * 2.3), t * 2 + s, k0 + 5)) / w, s + t * 0.8, k0)) * 1.9;
   const at = (u: number, t: number): P3 => {
@@ -91,6 +91,10 @@ function land(k: Kit, p: Params): void {
 
 // ───────── dovecotes
 
+/** Distance from which the walls are flat and the windows lie on them. */
+const FLAT = 85;
+/** Near and far version of the same piece. The far one has the dirt of the first piece, takes no random numbers and is never solid, so that the change is not seen and house and collision stay what they are. */
+const twoLevels = (k: Kit, close: () => void, away: () => void): void => { const dice = k as { rnd: () => number }, { rnd } = dice; let first = -1; dice.rnd = () => { const v = rnd(); if (first < 0) first = v; return v; }; k.near(FLAT); close(); dice.rnd = () => first; k.far(FLAT).hit(null, away); dice.rnd = rnd; k.all(); };
 const lime = (k: Kit, s = 1): Kit => k.tex('sand_01', { scale: 3 }, [0.98 * s, 1 * s, 1 * s]);
 const RED = '#8f2f1e', OCHRE = '#b9781f';
 /** White limed front with rows of holes and painted signs, set into the rock. Faces -z, the origin is the middle of its lower edge. */
@@ -100,9 +104,11 @@ const dovecote = prefab({
   build(k, p) {
     const W = p.n('width') - 0.04, H = p.n('height') - 0.02, n = Math.max(3, Math.round(W / 0.42)), rows = H > 1.8 ? 2 : 1, holes: P2[][] = [], hw = 0.15, hh = 0.2, y0 = H * 0.2;
     k.solid = 'rock';
+    // Flush with the rock: nothing that could throw a shadow worth its triangles
+    k.shadow = false;
     for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W * 0.86, y = y0 + r * 0.46; holes.push(archRect(x - hw / 2, y, x + hw / 2, y + hh, hw / 2, 4)); }
     k.at(0, 0, 0, () => {
-      const white = k.use(custom(k.ctx, 'cappa lime', () => new THREE.MeshStandardMaterial({ color: '#ddd1ba', roughness: 0.95, vertexColors: true })), 0.95); white.poly(rect(-W / 2, 0, W / 2, H), holes, 0.16);
+      const white = k.use(custom(k.ctx, 'cappa lime', () => new THREE.MeshStandardMaterial({ color: '#ddd1ba', roughness: 0.95, vertexColors: true })), 0.95); twoLevels(k, () => white.poly(rect(-W / 2, 0, W / 2, H), holes, 0.16), () => { white.poly(rect(-W / 2, 0, W / 2, H), [], 0.16, { back: false }); k.matte('#17120e', 0); for (const h of holes) k.poly(h, [], 0.02, { z: 0.09, back: false, side: false }); });
       k.hit(null, () => { k.matte('#17120e', 0.0).box(0, H / 2, -0.12, W, H, 0.02); k.matte('#4d3a29', 0.2); for (let r = 0; r < rows; r++) k.box(0, y0 - 0.05 + r * 0.46, 0.13, W * 0.9, 0.035, 0.14); });
       k.detail(90, () => {
         const z = 0.088, dab = (x: number, y: number, w: number, h: number, css: string, rot = 0): void => { k.at(x, y, z, () => { k.matte(css, 0).quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]); }, 0, 0, rot); };
@@ -133,15 +139,22 @@ const house = prefab({
       const H = F * fh + 0.3;
       const n = Math.max(2, Math.round(W / 2.6)), bay = W / n, door = k.i(0, n - 1), back = k.i(0, 1);
       const face = (w: number, m: number, front: boolean): void => {
-        const holes: P2[][] = [], b = w / m, spots: [number, number, number, number, boolean][] = [];
+        const holes: P2[][] = [], b = w / m, spots: [number, number, number, number, boolean][] = [], lit: boolean[] = [];
         for (let f = 0; f < F; f++) for (let i = 0; i < m; i++) { const d = front && f === 0 && i === door, ww = d ? 1.25 : 1.05, x = (i + 0.5) * b - w / 2, y = f * fh + (d ? 0 : 0.95), hh = d ? 2.35 : 1.65; if (!d && !front && (i + f + back) % 2) continue; holes.push(archRect(x - ww / 2, y, x + ww / 2, y + hh, ww * 0.5, 8)); spots.push([x, y, ww, hh, d]); }
-        ashlar(k, tone).poly([[-w / 2, foot], [w / 2, foot], [w / 2, H], [-w / 2, H]], holes, 0.4, { z: -0.2 });
-        for (const [x, y, ww, hh, d] of spots) k.hit(null, () => {
-          const on = p.b('lit') && k.chance(0.4); if (d) k.matte('#5a3a22', 0.1); else if (on) k.use(custom(k.ctx, 'cappa lamp', () => new THREE.MeshStandardMaterial({ color: '#2a1c10', emissive: '#ffa24a', emissiveIntensity: 1.6, roughness: 0.6 }))); else k.matte(GLASS, 0);
-          k.quad([x - ww / 2 - 0.02, y, -0.3], [x + ww / 2 + 0.02, y, -0.3], [x + ww / 2 + 0.02, y + hh, -0.3], [x - ww / 2 - 0.02, y + hh, -0.3]);
-          k.detail(70, () => { k.matte('#6b4a30', 0.1); k.box(x, y + hh / 2, -0.27, 0.06, hh, 0.05); if (!d) { k.box(x, y + hh * 0.58, -0.27, ww, 0.06, 0.05); ashlar(k, 1.1 * tone).box(x, y - 0.07, 0.05, ww + 0.36, 0.14, 0.3, { bevel: 0.02 }); } const a = 9; for (let j = 0; j <= a; j++) { const w0 = (j / a) * Math.PI; k.at(x + Math.cos(w0) * (ww / 2 + 0.1), y + hh - ww / 2 + Math.sin(w0) * (ww / 2 + 0.1), 0.03, () => { ashlar(k, (1.02 + 0.1 * (j % 2)) * tone).box(0, 0, 0, 0.22, 0.24, 0.1, { bevel: 0.012 }); }, 0, 0, (w0 * 180) / Math.PI); } });
+        const wall: P2[] = [[-w / 2, foot], [w / 2, foot], [w / 2, H], [-w / 2, H]], pane = (on: boolean): void => { if (on) k.use(custom(k.ctx, 'cappa lamp', () => new THREE.MeshStandardMaterial({ color: '#2a1c10', emissive: '#ffa24a', emissiveIntensity: 1.6, roughness: 0.6 }))); else k.matte(GLASS, 0); };
+        twoLevels(k, () => {
+          ashlar(k, tone).poly(wall, holes, 0.4, { z: -0.2 });
+          for (const [x, y, ww, hh, d] of spots) k.hit(null, () => {
+            const on = p.b('lit') && k.chance(0.4); lit.push(on); if (d) k.matte('#5a3a22', 0.1); else pane(on);
+            k.quad([x - ww / 2 - 0.02, y, -0.3], [x + ww / 2 + 0.02, y, -0.3], [x + ww / 2 + 0.02, y + hh, -0.3], [x - ww / 2 - 0.02, y + hh, -0.3]);
+            k.detail(60, () => { k.matte('#6b4a30', 0.1); k.box(x, y + hh / 2, -0.27, 0.06, hh, 0.05); if (!d) { k.box(x, y + hh * 0.58, -0.27, ww, 0.06, 0.05); ashlar(k, 1.1 * tone).box(x, y - 0.07, 0.05, ww + 0.36, 0.14, 0.3, { bevel: 0.02 }); } const a = 9; for (let j = 0; j <= a; j++) { const w0 = (j / a) * Math.PI; k.at(x + Math.cos(w0) * (ww / 2 + 0.1), y + hh - ww / 2 + Math.sin(w0) * (ww / 2 + 0.1), 0.03, () => { ashlar(k, (1.02 + 0.1 * (j % 2)) * tone).box(0, 0, 0, 0.22, 0.24, 0.1, { bevel: 0.012 }); }, 0, 0, (w0 * 180) / Math.PI); } });
+          });
+          ashlar(k, 1.12 * tone); for (let f = 1; f <= F; f++) k.box(0, f * fh + 0.02, 0.04, w + 0.16, 0.16, 0.16, { bevel: 0.03 });
+        }, () => {
+          ashlar(k, tone).poly(wall, [], 0.4, { z: -0.2, back: false, side: false });
+          spots.forEach(([x, y, ww, hh, d], i) => { if (d) k.matte('#5a3a22', 0.1); else pane(lit[i]!); k.poly(archRect(x - ww / 2, y, x + ww / 2, y + hh, ww * 0.5, 4), [], 0.04, { z: 0.03, back: false, side: false }); });
+          ashlar(k, 1.12 * tone); for (let f = 1; f <= F; f++) k.box(0, f * fh + 0.02, 0.04, w + 0.16, 0.16, 0.16, { skip: '-z' });
         });
-        ashlar(k, 1.12 * tone); for (let f = 1; f <= F; f++) k.box(0, f * fh + 0.02, 0.04, w + 0.16, 0.16, 0.16, { bevel: 0.03 });
       };
       k.at(0, 0, -D / 2, () => face(W, n, true), 180); k.at(0, 0, D / 2, () => face(W, n, false)); const ds = Math.max(1, Math.round(D / 3.4)); k.at(W / 2, 0, 0, () => face(D, ds, false), 90); k.at(-W / 2, 0, 0, () => face(D, ds, false), -90);
       if (tile) {
@@ -149,7 +162,7 @@ const house = prefab({
         const a: P3 = [-W / 2 - e, H, -D / 2 - e], b: P3 = [W / 2 + e, H, -D / 2 - e], c: P3 = [W / 2 + e, H, D / 2 + e], d: P3 = [-W / 2 - e, H, D / 2 + e], t0: P3 = [-h, H + r, -g], t1: P3 = [h, H + r, g]; k.quad(d, c, t1, t0); k.quad(b, a, t0, t1); k.quad(c, b, t1, t1); k.quad(a, d, t0, t0);
         ashlar(k, tone).box(0, H - 0.08, 0, W + 2 * e, 0.16, D + 2 * e); ashlar(k, tone).box(W * 0.2, H + r * 0.7, D * 0.12, 0.6, 1.8, 0.5);
       } else {
-        k.tex('sand_01', {}, 0.95).box(0, H - 0.35, 0, W - 0.7, 0.2, D - 0.7); ashlar(k, 1.05 * tone); for (const s of [-1, 1]) { k.box(0, H + 0.28, s * (D / 2 - 0.16), W, 0.62, 0.32, { bevel: 0.03 }); k.box(s * (W / 2 - 0.16), H + 0.28, 0, 0.32, 0.62, D, { bevel: 0.03 }); }
+        k.tex('sand_01', {}, 0.95).box(0, H - 0.35, 0, W - 0.7, 0.2, D - 0.7); const parapet = (bevel: number): void => { ashlar(k, 1.05 * tone); for (const s of [-1, 1]) { k.box(0, H + 0.28, s * (D / 2 - 0.16), W, 0.62, 0.32, { bevel }); k.box(s * (W / 2 - 0.16), H + 0.28, 0, 0.32, 0.62, D, { bevel }); } }; twoLevels(k, () => parapet(0.03), () => parapet(0));
         if (k.chance(0.6)) k.box(k.r(-0.25, 0.25) * W, H + 0.7, k.r(-0.2, 0.2) * D, 0.55, 1.6, 0.55);
         k.detail(140, () => { if (k.chance(0.55)) { const x = k.r(-0.2, 0.2) * W; k.metal('#c9ccce', 0.05).cyl([x - 0.6, H + 0.9, 1.2], [x + 0.6, H + 0.9, 1.2], 0.28, 0.28, 12, { caps: true }); k.at(x, H + 0.4, 0.4, () => { k.matte('#16202c', 0).box(0, 0, 0, 1.9, 0.05, 1.1); }, 0, 32); } });
       }
@@ -173,6 +186,8 @@ function kilim(k: Kit, i: number): THREE.Material {
     g.fillStyle = 'rgba(20,10,5,0.10)'; for (let y = 0; y < 48; y += 0.5) g.fillRect(0, y, 32, 0.22);
   }) }));
 }
+/** Cushions are out of sight from the far side of the valley. */
+const FAR_SIDE = 110;
 /** Terraces in front of the arched rooms: parapet, carpets, floor cushions around low tables, lamps, a pergola with a vine. Local frame of HOTEL, -z looks into the valley. */
 const terrace = prefab({
   id: 'cappa_terrace', en: 'Cave hotel terrace', tr: 'Mağara otel terası', cat: 'structure', tags: ['cappadocia', 'hotel'], tex: ['red_sandstone_wall', 'sand_01', 'weathered_planks'],
@@ -200,11 +215,11 @@ const terrace = prefab({
     // Carpets, cushions, trays with tea
     const group = (x: number, y: number, z: number, yaw: number, i: number): void => { k.at(x, y, z, () => {
       k.hit(null, () => { k.use(kilim(k, i)).grid(6, 8, (u, v) => [lerp(-1.3, 1.3, u), 0.018 + 0.012 * Math.sin(u * 9 + v * 4), lerp(1.95, -1.95, v)], { uv: (u, v) => [u, v], solid: false }); });
-      for (const [cx, cz, r] of [[-1.05, -1.1, 80], [-1.05, 0.1, 95], [-1.05, 1.2, 88], [1.05, -0.8, -84], [1.05, 0.5, -96], [0, 1.75, 178]] as const) k.hit('fabric', () => { k.at(cx, 0.02, cz, () => { k.use(kilim(k, i + 1 + Math.abs(Math.round(cx * 3 + cz)))); const cushion = (lx: number, ly: number, lz: number, w: number, h: number, d: number, tilt: number): void => { k.at(lx, ly, lz, () => { for (const s of [1, -1]) k.grid(6, 6, (u, v) => { const a = 1 - Math.abs(2 * u - 1) ** 3, b = 1 - Math.abs(2 * v - 1) ** 3; return [lerp(-w / 2, w / 2, u) * (0.94 + 0.06 * b), s * (0.02 + h * 0.5 * Math.sqrt(Math.max(0, a * b))), s * lerp(d / 2, -d / 2, v) * (0.94 + 0.06 * a)]; }, { uv: (u, v) => [0.15 + u * 0.7, 0.2 + v * 0.5], solid: false }); k.cbox(0, 0, 0, w * 0.9, h * 0.8, d * 0.9); }, 0, tilt); }; cushion(0, 0.1, 0, 0.72, 0.2, 0.66, 0); cushion(0, 0.42, 0.36, 0.66, 0.2, 0.5, 72); }, r); });
+      for (const [cx, cz, r] of [[-1.05, -1.1, 80], [-1.05, 0.1, 95], [-1.05, 1.2, 88], [1.05, -0.8, -84], [1.05, 0.5, -96], [0, 1.75, 178]] as const) k.hit('fabric', () => { k.at(cx, 0.02, cz, () => { k.use(kilim(k, i + 1 + Math.abs(Math.round(cx * 3 + cz)))); const cushion = (lx: number, ly: number, lz: number, w: number, h: number, d: number, tilt: number): void => { k.at(lx, ly, lz, () => { for (const [n, from, to] of [[6, 0, 35], [3, 35, FAR_SIDE]] as const) for (const s of [1, -1]) { k.range = [from, to]; k.grid(n, n, (u, v) => { const a = 1 - Math.abs(2 * u - 1) ** 3, b = 1 - Math.abs(2 * v - 1) ** 3; return [lerp(-w / 2, w / 2, u) * (0.94 + 0.06 * b), s * (0.02 + h * 0.5 * Math.sqrt(Math.max(0, a * b))), s * lerp(d / 2, -d / 2, v) * (0.94 + 0.06 * a)]; }, { uv: (u, v) => [0.15 + u * 0.7, 0.2 + v * 0.5], solid: false }); } k.range = [0, FAR_SIDE]; k.cbox(0, 0, 0, w * 0.9, h * 0.8, d * 0.9); }, 0, tilt); }; cushion(0, 0.1, 0, 0.72, 0.2, 0.66, 0); cushion(0, 0.42, 0.36, 0.66, 0.2, 0.5, 72); }, r); });
       wood(1).cyl([0, 0.24, 0], [0, 0.29, 0], 0.5, 0.5, 20, { caps: true }); wood(0.8).cyl([0, 0.02, 0], [0, 0.24, 0], 0.22, 0.12, 10);
       k.detail(35, () => { k.metal('#c9a35a', 0.05).cyl([0, 0.29, 0], [0, 0.305, 0], 0.36, 0.38, 24, { caps: true }); for (let j = 0; j < 4; j++) { const a = j * 1.6 + i; k.matte('#9a2f12', 0).cyl([Math.cos(a) * 0.22, 0.31, Math.sin(a) * 0.22], [Math.cos(a) * 0.22, 0.39, Math.sin(a) * 0.22], 0.022, 0.028, 8, { caps: true }); } k.metal('#c0c4c6', 0.05).lathe([[0, 0.3], [0.07, 0.32], [0.085, 0.38], [0.05, 0.45], [0.045, 0.5], [0, 0.52]], 14); });
     }, yaw); };
-    [[-12.6, -8.6, 12], [-8, -9.3, 95], [-3.8, -5.2, -8], [5.6, -9, 84], [10.6, -8.2, 4], [13.4, -3.6, 92]].forEach(([x, z, r], i) => group(x!, 0.09, z!, r!, i)); group(-9, 5.3, 2.6, 90, 2); group(-2.4, 5.3, 2.2, 88, 1); group(4, 5.3, 2.8, 96, 3);
+    k.detail(FAR_SIDE, () => { [[-12.6, -8.6, 12], [-8, -9.3, 95], [-3.8, -5.2, -8], [5.6, -9, 84], [10.6, -8.2, 4], [13.4, -3.6, 92]].forEach(([x, z, r], i) => group(x!, 0.09, z!, r!, i)); group(-9, 5.3, 2.6, 90, 2); group(-2.4, 5.3, 2.2, 88, 1); group(4, 5.3, 2.8, 96, 3); }, true, 'concrete');
     // Big carpets over the parapet and on the wall
     k.hit(null, () => { for (const [x, i] of [[-10, 1], [-5.6, 0], [6, 3], [11, 2]] as const) k.use(kilim(k, i)).grid(5, 9, (u, v) => { const t = v * 2.1, y = 0.93; return [x + (u - 0.5) * 1.7, t < 0.5 ? y : y - (t - 0.5), -D + 0.85 - Math.min(t, 0.5) - 0.012 * Math.sin(u * 9)]; }, { uv: (u, v) => [u, v], back: true, solid: false }); });
     // Pergola

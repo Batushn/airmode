@@ -1,7 +1,7 @@
 // The Galata Tower. Dimensions and sources: plan.ts. Origin on the ground in the middle of the shaft, the door looks along +Z rotated by DOOR.
 import type { PrefabParams } from '../../core/types';
-import type { Build, P2, P3, Surf } from '../../world/prefabs/urban/lib/build';
-import { def } from '../../world/prefabs/urban/lib/def';
+import { num, type Build, type P2, type P3, type Surf } from '../../world/prefabs/urban/lib/build';
+import { def, pNum } from '../../world/prefabs/urban/lib/def';
 import { Windows } from '../../world/prefabs/urban/lib/glass';
 import { flooded } from './flood';
 
@@ -69,20 +69,20 @@ function roundWall(b: Build, s: Surf, rad: number, y0: number, y1: number, holes
     b.quad(s, pt(0, 0), pt(o.length - 1, 0), pt(o.length - 1, depth), pt(0, depth));
   }
 }
-/** Stones of the shaft laid one by one: courses of uneven height, every stone stands a little out of the joint. */
-function rubble(b: Build, s: Surf, y0: number, y1: number, holes: Hole[], skip: (y: number) => boolean): void {
+/** Stones of the shaft laid one by one: courses of uneven height, every stone stands a little out of the joint. `flat`: only the front face of each, a little deeper, for further away. */
+function rubble(b: Build, s: Surf, y0: number, y1: number, holes: Hole[], keep: (angle: number, y: number) => boolean, flat = false): void {
   const r = b.ctx.rng(1348), P: number[] = [], N: number[] = [], I: number[] = [], C: number[] = [];
   for (let y = y0; y < y1 - 0.12;) {
-    const red = Math.abs(y - 13.1) < 0.36 || Math.abs(y - 17.1) < 0.36, big = y < 6 ? 1.3 : 1, h = red ? 0.13 : Math.min(y1 - y, (0.2 + r() * 0.2) * big); if (skip(y)) { y += h; continue; }
+    const red = Math.abs(y - 13.1) < 0.36 || Math.abs(y - 17.1) < 0.36, big = y < 6 ? 1.3 : 1, h = red ? 0.13 : Math.min(y1 - y, (0.2 + r() * 0.2) * big);
     for (let a = r() * 0.1, end = a + TAU; a < end;) {
       let w = (red ? 0.34 : (0.26 + r() * r() * 0.75) * big) / R; if (end - a - w < 0.02) w = end - a; const m = a + w / 2;
       if (!holes.some((q) => { let d = (m - q.a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return Math.abs(d) * R < q.w / 2 + 0.2 + (w * R) / 2 && y + h > q.y - 0.1 && y < q.y + q.h + 0.24; })) {
         const out = 0.018 + r() * 0.05, j = 0.012, e = 0.045, t = red ? 0.8 : 0.72 + r() * 0.42, tint = r(), col = red ? [0.95 * t, 0.7 * t, 0.55 * t] : tint < 0.1 ? [t, 0.82 * t, 0.68 * t] : tint < 0.3 ? [0.82 * t, 0.82 * t, 0.84 * t] : [t, 0.95 * t, 0.85 * t];
-        const l = a + j / R, q = a + w - j / R, skew = (r() - 0.5) * 0.03;
-        const lay = (y: number, h: number): void => { const k = P.length / 3; for (const [x, yy, o, nx, ny] of [[l, y + j, -0.02, -1, -1], [q, y + j, -0.02, 1, -1], [q, y + h - j, -0.02, 1, 1], [l, y + h - j, -0.02, -1, 1], [l + e / R, y + j + e * 0.8, out, -0.35, -0.35], [q - e / R, y + j + e * 0.8, out + skew, 0.35, -0.35], [q - e / R, y + h - j - e * 0.8, out + skew, 0.35, 0.35], [l + e / R, y + h - j - e * 0.8, out, -0.35, 0.35]] as const) {
+        const mine = keep((((m % TAU) + TAU) % TAU), y), l = a + j / R, q = a + w - j / R, skew = (r() - 0.5) * 0.03;
+        const lay = (y: number, h: number): void => { if (!mine) return; const k = P.length / 3; for (const [x, yy, o, nx, ny] of flat ? ([[l + 0.02 / R, y + j + 0.015, out - 0.014, -0.35, -0.35], [q - 0.02 / R, y + j + 0.015, out + skew - 0.014, 0.35, -0.35], [q - 0.02 / R, y + h - j - 0.015, out + skew - 0.014, 0.35, 0.35], [l + 0.02 / R, y + h - j - 0.015, out - 0.014, -0.35, 0.35]] as const) : ([[l, y + j, -0.02, -1, -1], [q, y + j, -0.02, 1, -1], [q, y + h - j, -0.02, 1, 1], [l, y + h - j, -0.02, -1, 1], [l + e / R, y + j + e * 0.8, out, -0.35, -0.35], [q - e / R, y + j + e * 0.8, out + skew, 0.35, -0.35], [q - e / R, y + h - j - e * 0.8, out + skew, 0.35, 0.35], [l + e / R, y + h - j - e * 0.8, out, -0.35, 0.35]] as const)) {
           P.push(...polar(R + o, x, yy)); const sn = Math.sin(x), cs = Math.cos(x), n = [sn + cs * nx * 0.6, ny * 0.6, cs - sn * nx * 0.6], g = Math.hypot(n[0]!, n[1]!, n[2]!); N.push(n[0]! / g, n[1]! / g, n[2]! / g); C.push(col[0]!, col[1]!, col[2]!);
         }
-        for (const f of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const) I.push(k + f[0], k + f[1], k + f[2], k + f[0], k + f[2], k + f[3]); };
+        for (const f of flat ? ([[0, 1, 2, 3]] as const) : ([[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]] as const)) I.push(k + f[0], k + f[1], k + f[2], k + f[0], k + f[2], k + f[3]); };
         // Rubble: some stones are two thin ones, none keeps the line of its course
         if (!red && h > 0.27 && r() < 0.34) { const m = h * (0.38 + r() * 0.24); lay(y, m); lay(y + m, h - m); } else if (red) lay(y, h); else { const a0 = (r() - 0.5) * 0.04, a1 = (r() - 0.5) * 0.04; lay(y + a0, h - a0 + a1); }
       }
@@ -100,19 +100,35 @@ const ROOF: P2[] = [[7.66, 44.1], [7.66, 44.22], [6.42, 44.5], [6.3, 44.62], [0.
 /** Radius of the cone at a height. */
 export const coneAt = (y: number): number => 6.3 + ((0.34 - 6.3) * (y - 44.62)) / (62.3 - 44.62);
 
+const OPENINGS = (() => {
+  const bay = TAU / BAYS;
+  const big: Hole[] = Array.from({ length: 7 }, (_, i) => ({ a: (i + 0.25) * (TAU / 7), y: 24.7, w: 1.15, h: 1.95, arch: 1.15 })), small: Hole[] = Array.from({ length: 14 }, (_, i) => ({ a: (i + 0.5) * bay, y: 28.3, w: 0.62, h: 1.15, arch: 1.15 })), slit: Hole[] = Array.from({ length: 5 }, (_, i) => ({ a: 0.5 + i * 1.21, y: 9.4 + (i % 3) * 3.6, w: 0.26, h: 0.62, arch: 0.4 })), four: Hole[] = Array.from({ length: 7 }, (_, i) => ({ a: (i + 0.8) * (TAU / 7), y: 21.1, w: 0.4, h: 0.62, arch: 0.4 }));
+  const door: Hole = { a: (DOOR * Math.PI) / 180, y: 2.3, w: 1.5, h: 2.9, arch: 1 }, holes = [...big, ...small, ...slit, ...four, door];
+  return { big, small, slit, four, door, holes };
+})();
+const wear = (x: number, y: number, z: number): [number, number] => [0.5 * Math.exp(-Math.max(0, y) / 1.2) + 0.35 * Math.exp(-Math.abs(y - 30.6) / 1.4) + 0.18 * (0.5 + 0.5 * Math.sin(Math.atan2(x, z) * 9 + y * 0.12)), 0.12];
+
+const AROUND = 6, FLOORS = [0.75, 11, 21, 30.85];
+/** Pieces the stones of the shaft come in close up, each culled on its own: all of them at once are 170 000 triangles. Part RUBBLE is the whole shaft with two triangles
+ * a stone. It lies under the pieces and goes as a whole, so no edge between pieces shows from the square. */
+export const RUBBLE = AROUND * (FLOORS.length - 1);
+function stones(b: Build, p: PrefabParams): void {
+  const part = num(p, 'part', 0), k = part % AROUND, f = Math.floor(part / AROUND);
+  b.wear = wear;
+  const all = part === RUBBLE; b.lod(0, all ? 50 : 13, () => rubble(b, flooded(b, b.tex('rock_face_03', { tint: '#c4e1ff', scale: 1.7, variation: 0.5 }), 'galata', LIGHT), FLOORS[0]!, FLOORS[3]!, OPENINGS.holes, (a, y) => all || Math.floor((a / TAU) * AROUND) === k && y >= FLOORS[f]! && y < FLOORS[f + 1]!, all));
+  b.wear = undefined;
+}
+
 function tower(b: Build, _p: PrefabParams): void {
   const lit = (s: Surf): Surf => flooded(b, s, 'galata', LIGHT);
   const stone = lit(b.tex('rock_wall_08', { tint: '#f6eddc', scale: 2.4, variation: 0.6 })), ashlar = lit(b.tex('concrete_wall_001', { tint: '#dfd0b2', scale: 1.7 })), brick = lit(b.tex('concrete_wall_001', { tint: '#e2bd92', scale: 1.2 })), lead = lit(b.tuv('concrete_wall_008', { tint: '#d6dff0', roughness: 0.75, scale: 2.4 }));
   const iron = b.pal('#17191b', 0.5, 0.5), gold = lit(b.pal('#b98a3c', 0.35, 0.9)), bulb = b.pal('#ffd9a0', 0.4, 0, { color: '#ffca82', k: 14 }), oak = b.tuv('weathered_planks', { tint: '#6b4a30' });
-  const fr = '#2f3336', bay = TAU / BAYS;
-  const big: Hole[] = Array.from({ length: 7 }, (_, i) => ({ a: (i + 0.25) * (TAU / 7), y: 24.7, w: 1.15, h: 1.95, arch: 1.15 })), small: Hole[] = Array.from({ length: 14 }, (_, i) => ({ a: (i + 0.5) * bay, y: 28.3, w: 0.62, h: 1.15, arch: 1.15 })), slit: Hole[] = Array.from({ length: 5 }, (_, i) => ({ a: 0.5 + i * 1.21, y: 9.4 + (i % 3) * 3.6, w: 0.26, h: 0.62, arch: 0.4 })), four: Hole[] = Array.from({ length: 7 }, (_, i) => ({ a: (i + 0.8) * (TAU / 7), y: 21.1, w: 0.4, h: 0.62, arch: 0.4 }));
-  const door: Hole = { a: (DOOR * Math.PI) / 180, y: 2.3, w: 1.5, h: 2.9, arch: 1 }, holes = [...big, ...small, ...slit, ...four, door];
+  const fr = '#2f3336', bay = TAU / BAYS, { big, small, slit, four, door, holes } = OPENINGS;
   const build = (lod: Lod): void => {
     const W = new Windows(b), seg = lod === 0 ? 84 : lod === 1 ? 56 : 36, glaze = (q: Hole, rad: number, d: number, on: boolean, k = 1): void => { const a = q.a, f = rad - d + 0.03; W.add(q.w * k, q.h * (0.5 + 0.5 * k), [Math.sin(a) * f, q.y + (q.h * (0.5 + 0.5 * k)) / 2, Math.cos(a) * f], (a * 180) / Math.PI, { panes: [q.w > 1 ? 2 : 1, q.h > 1.5 ? 2 : 1], frame: fr, lit: on, kind: 'home', wobble: 0.4, seed: (q.a * 7.3) % 1, curtain: 0, tint: '#ffcf94', glow: 0.6, room: { size: [4, 3.2, 3.4], at: [2, 1.5] } }); };
-    // Shaft: a core with the openings, and in front of it stone by stone
+    // Shaft: a core with the openings, and in front of it stone by stone (gl_stones)
     roundWall(b, stone, lod ? R + 0.025 : R - 0.015, 0, 31, lod === 2 ? [] : holes, seg, lod === 2 ? 0 : 0.75, [2, 6, 12.9, 13.45, 16.9, 17.45, 22]);
     b.lathe(stone, [[R + 0.5, -2.5], [R + 0.5, 0.35], [R + 0.28, 0.62], [R + 0.02, 0.8]], [0, 0, 0], { seg });
-    if (!lod) rubble(b, lit(b.tex('rock_face_03', { tint: '#c4e1ff', scale: 1.7, variation: 0.5 })), 0.75, 30.85, holes, () => false);
     if (lod === 2) for (const q of [...big, ...small]) glaze(q, R + 0.12, 0, true); else for (const q of [...big, ...small, ...slit, ...four]) glaze(q, R, 0.7, q.y > 24);
     // Arches of cut stone and brick around the windows
     if (lod < 2) for (const q of [...big, ...small, door]) {
@@ -186,8 +202,8 @@ function tower(b: Build, _p: PrefabParams): void {
     }, [0, DOOR, 0]);
     W.flush();
   };
-  b.wear = (x, y, z) => [0.5 * Math.exp(-Math.max(0, y) / 1.2) + 0.35 * Math.exp(-Math.abs(y - 30.6) / 1.4) + 0.18 * (0.5 + 0.5 * Math.sin(Math.atan2(x, z) * 9 + y * 0.12)), 0.12];
-  b.lod(0, 42, () => build(0)); b.ghost(() => { b.lod(42, 170, () => build(1)); b.lod(170, 1e9, () => build(2)); }); b.wear = undefined;
+  b.wear = wear;
+  b.lod(0, 6, () => build(0)); b.ghost(() => { b.lod(6, 170, () => build(1)); b.lod(170, 1e9, () => build(2)); }); b.wear = undefined;
   // Colliders follow what is seen: niches, ledges, the walk behind the railing, the cone
   b.cmesh('rock', (q) => {
     const s = q.pal('#fff'); q.lathe(s, [[R + 0.5, -2.5], [R + 0.5, 0.4], [R + 0.05, 0.8], [R + 0.05, 30.95], [8.36, 31.3], [8.9, 31.9], [8.62, 32.5], [6.3, 32.62]], [0, 0, 0], { seg: 40 }); q.lathe(s, [[6.3, 32.62], [6.3, 38.9]], [0, 0, 0], { seg: 42 });
@@ -201,4 +217,4 @@ function tower(b: Build, _p: PrefabParams): void {
   for (let i = 0; i < 7; i++) b.light({ type: 'point', pos: polar(12.5, (i / 7) * TAU, 5), color: '#ffb163', intensity: 22, range: 28, bake: true });
   for (let i = 0; i < 4; i++) b.light({ type: 'point', pos: polar(10.5, (i / 4) * TAU + 0.4, 35), color: '#ffb163', intensity: 5, range: 22, bake: true });
 }
-export const TOWER_PREFABS = [def('gl_tower', ['Galata Tower', 'Galata Kulesi'], 'urban', [], tower, ['landmark'])];
+export const TOWER_PREFABS = [def('gl_tower', ['Galata Tower', 'Galata Kulesi'], 'urban', [], tower, ['landmark']), def('gl_stones', ['Stones of the Galata Tower', 'Galata Kulesi taşları'], 'urban', [pNum('part', ['Part', 'Parça'], 0, 0, RUBBLE)], stones, ['landmark'])];

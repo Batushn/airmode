@@ -94,7 +94,7 @@ export class Water {
     engine.materials.patch(m, { glass: true });
     lateFunctions(m, FUNCTIONS);
     this.mesh.name = 'water surface';
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = !!b; // a lake behind the camera costs nothing, see update()
     this.mesh.renderOrder = -1;
     this.mesh.raycast = () => undefined;
     this.root.add(this.mesh);
@@ -152,6 +152,11 @@ export class Water {
     (u.watFlow!.value as THREE.Vector4).set(this.drift.x, this.drift.y, run, t % 3600);
     if (this.terrain && this.seen !== this.terrain.version && (this.wait -= dt) <= 0) { this.wait = 0.15; this.ground(); }
     if (def.kind !== 'pool' || !def.bounds) { this.mesh.position.set(this.eye.x, 0, this.eye.z); this.mesh.updateMatrixWorld(); }
+    if (def.bounds) {
+      // The disc of water follows the camera, only the part inside the bounds is seen
+      const b = def.bounds, s = (this.mesh.geometry.boundingSphere ??= new THREE.Sphere()), at = this.mesh.position;
+      s.center.set(b.x - at.x, def.y - at.y, b.z - at.z); s.radius = Math.hypot(b.hx, b.hz) + 3;
+    }
     if (this.mirror && camera instanceof THREE.PerspectiveCamera) this.mirror.render(camera, this.mesh, this.terrain, t);
   }
 

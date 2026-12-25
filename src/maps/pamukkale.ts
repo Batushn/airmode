@@ -2,6 +2,7 @@
 import { L } from '../core/i18n';
 import type { CourseDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
 import { BATHS, BOWL, DEG, facing, GATE, ground, LAKE, onSlope, OPS, over, paint, PATHS, POOL, POOL_Y, ROAD, sculpt, SIZE, SOUTH_GATE, street, STREET_LEN, STREET_Y, STREET_YAW, surface, THEATRE, THEATRE_Y, type XZ } from './pamukkale/plan';
+import { PIECES as LAND } from './pamukkale/far';
 import './pamukkale/prefabs';
 import { PIECES } from './pamukkale/travertine';
 
@@ -20,7 +21,7 @@ const INK = '#14181d', WHITE = '#f2f1ec', ORANGE = '#f26a1b', TEAL = '#0f8f94', 
 // ───────── the slope and the spring
 
 const slope: ObjectDef[] = row(PIECES, (piece) => fix(`t${piece}`, 'pamukkale_travertine', [0, 0, 0], 0, { piece }));
-const far: ObjectDef[] = row(4, (part) => fix(`far${part}`, 'pamukkale_far', [0, 0, 0], 0, { part }));
+const far: ObjectDef[] = row(LAND, (part) => fix(`far${part}`, 'pamukkale_far', [0, 0, 0], 0, { part }));
 const spring: ObjectDef[] = [fix('spring', 'pamukkale_spring', [POOL[0], POOL_Y, POOL[1]]), fix('sunken', 'pamukkale_sunken', [POOL[0], POOL_Y, POOL[1]])];
 
 // ───────── the city
@@ -67,7 +68,7 @@ const tombs: ObjectDef[] = (() => {
 // ───────── the foot of the slope: lake, park, village
 
 const park: ObjectDef[] = [
-  ...([[-196, 196, 30, 'white'], [-122, 204, 200, 'blue'], [-108, 236, 110, 'white'], [-178, 254, 250, 'red'], [-163, 208, 80, 'white']] as const).map(([x, z, yaw, color], i) => fix(`boat${i}`, 'rowing_boat', [x, -0.6, z], yaw, { color, seed: 1 + i })),
+  ...([[-196, 196, 30, 'white'], [-122, 204, 200, 'blue'], [-108, 236, 110, 'white'], [-178, 254, 250, 'red'], [-163, 208, 80, 'white']] as const).map(([x, z, yaw, color], i) => fix(`boat${i}`, 'pamukkale_boat', [x, -0.6, z], yaw, { color, seed: 1 + i })),
   ...([[-196, 286, 170], [-172, 289, 178], [-130, 288, 186], [-104, 284, 200], [-84, 268, 230], [-226, 262, 140]] as const).map(([x, z, yaw], i) => put(`bench${i}`, 'bench', [x, z], yaw + 180, { kind: i % 2 ? 'park' : 'painted' })), ...([[-214, 296], [-206, 292], [-92, 298], [-84, 293], [-118, 300]] as XZ[]).map((at, i) => put(`picnic${i}`, 'picnic_table', at, i * 37, { seed: 1 + i, kind: i % 2 ? 'old' : 'new' })),
   ...row(9, (i) => put(`lamp${i}`, 'street_lamp', [-262 + i * 27, 303 + (i < 2 ? 3 : i > 6 ? 6 * (i - 6) : 2)], 0, { style: 'classic', height: 3.8 })),
   ...([[-300, 330, 180, '#efe6d6', 2], [-276, 329, 178, '#e9d6ba', 3], [-252, 334, 180, '#f1ece2', 2], [-222, 332, 182, '#e7c9a4', 3], [-196, 330, 180, '#f3eee4', 2], [-168, 333, 178, '#e4d3c0', 3], [-140, 331, 180, '#f0e2cc', 2], [-110, 334, 172, '#ead8b8', 3], [-86, 340, 168, '#f4efe6', 2], [-290, 364, 0, '#eee4d2', 2], [-262, 362, 2, '#e5d2b6', 2], [-236, 366, 0, '#f2ede3', 3], [-206, 363, 0, '#e8cfae', 2], [-176, 366, 0, '#efe8da', 2], [-148, 364, 0, '#e6d5bd', 3], [-116, 368, -6, '#f1e9db', 2], [-100, 384, -12, '#ebdcc4', 2]] as const).map(([x, z, yaw, color, floors], i) => put(`house${i}`, i % 5 === 4 ? 'farmhouse' : 'townhouse', [x, z], yaw, i % 5 === 4 ? { color, seed: 1 + (i % 3) } : { floors, width: 9 + (i % 3), color, roof: 'low', seed: 1 + (i % 4) })),
@@ -118,15 +119,15 @@ const trees = (prefab: string, n: number, height: number, weight = 1): ScatterDe
 const boulders = (size: number, n = 3): ScatterDef['items'] => row(n, (i) => ({ prefab: 'rock_cluster', params: { variant: i + 1, kind: 'limestone', size: size * (0.7 + 0.35 * i), count: 3 + i * 2 } }));
 const rect = (x: number, z: number, hx: number, hz: number, rot = 0): ScatterDef['area'] => ({ shape: 'rect', x, z, hx, hz, rot });
 const scatter: ScatterDef[] = [
-  { items: [...trees('tree_redpine', 3, 11), ...trees('tree_cypress', 3, 13, 0.7)], count: 170, seed: 3, area: rect(120, -20, 130, 230), slope_max: 30, height: [70, 150], min_distance: 6, scale: [0.7, 1.2], cluster: 0.75, sink: 0.2, exclude: clear },
-  { items: trees('tree_redpine', 3, 10), count: 480, seed: 4, area: rect(300, -60, 110, 340), slope_max: 36, height: [84, 220], min_distance: 5, scale: [0.6, 1.2], cluster: 0.9, sink: 0.2, exclude: clear },
-  { items: [...trees('tree_olive', 3, 5), ...trees('tree_redpine', 2, 9, 0.5), ...trees('tree_cypress', 3, 12, 0.35)], count: 150, seed: 5, area: rect(-160, -260, 250, 150), slope_max: 30, height: [70, 120], min_distance: 7, scale: [0.6, 1.1], cluster: 0.6, sink: 0.12, exclude: [...clear, { x: -210, z: -340, r: 34 }, { x: -172, z: -290, r: 24 }] },
+  { items: [...trees('pamukkale_pine', 3, 11), ...trees('tree_cypress', 3, 13, 0.7)], count: 170, seed: 3, area: rect(120, -20, 130, 230), slope_max: 30, height: [70, 150], min_distance: 6, scale: [0.7, 1.2], cluster: 0.75, sink: 0.2, exclude: clear },
+  { items: trees('pamukkale_pine', 3, 10), count: 480, seed: 4, area: rect(300, -60, 110, 340), slope_max: 36, height: [84, 220], min_distance: 5, scale: [0.6, 1.2], cluster: 0.9, sink: 0.2, exclude: clear },
+  { items: [...trees('tree_olive', 3, 5), ...trees('pamukkale_pine', 2, 9, 0.5), ...trees('tree_cypress', 3, 12, 0.35)], count: 150, seed: 5, area: rect(-160, -260, 250, 150), slope_max: 30, height: [70, 120], min_distance: 7, scale: [0.6, 1.1], cluster: 0.6, sink: 0.12, exclude: [...clear, { x: -210, z: -340, r: 34 }, { x: -172, z: -290, r: 24 }] },
   // Bushes, thistles, single stones
-  { items: [...trees('bush_dry', 3, 0.8), ...trees('bush_a', 3, 1.5, 0.7), ...trees('bush_b', 2, 1.9, 0.5)], count: 760, seed: 11, area: { shape: 'circle', x: 0, z: 0, r: 420 }, slope_max: 44, height: [64, 220], min_distance: 2.6, scale: [0.5, 1.4], cluster: 0.8, sink: 0.05, exclude: clear },
+  { items: [...trees('bush_dry', 3, 0.8), ...trees('bush_a', 3, 1.5, 0.7), ...trees('pamukkale_maquis', 2, 1.9, 0.5)], count: 760, seed: 11, area: { shape: 'circle', x: 0, z: 0, r: 420 }, slope_max: 44, height: [64, 220], min_distance: 2.6, scale: [0.5, 1.4], cluster: 0.8, sink: 0.05, exclude: clear },
   { items: boulders(1), count: 210, seed: 14, area: { shape: 'circle', x: 40, z: -40, r: 400 }, height: [70, 220], slope_max: 48, min_distance: 5, scale: [0.5, 1.7], cluster: 0.7, align: 0.5, sink: 0.35, exclude: clear },
   // The bare slope of the fault beside the white one
-  { items: [...trees('bush_dry', 3, 0.9), ...trees('bush_b', 3, 2.2, 1), ...trees('bush_a', 3, 1.8), ...trees('tree_redpine', 3, 8, 0.5), ...trees('tree_olive', 2, 4.5, 0.5)], count: 420, seed: 21, area: rect(60, 360, 110, 90, 25), slope_max: 46, height: [3, 84], min_distance: 3.4, scale: [0.6, 1.3], cluster: 0.6, sink: 0.1, exclude: [{ x: -20, z: 360, r: 9 }, { x: 20, z: 390, r: 10 }, { x: CASTLE[0], z: CASTLE[1], r: 18 }, { x: -45, z: 292, r: 26 }] },
-  { items: [...trees('bush_dry', 3, 0.9), ...trees('bush_b', 3, 2.2, 1), ...trees('bush_a', 3, 1.8), ...trees('tree_redpine', 3, 8, 0.5), ...trees('tree_olive', 2, 4.5, 0.5)], count: 340, seed: 22, area: rect(-390, 130, 70, 100, -20), slope_max: 46, height: [3, 84], min_distance: 3.4, scale: [0.6, 1.3], cluster: 0.6, sink: 0.1 },
+  { items: [...trees('bush_dry', 3, 0.9), ...trees('pamukkale_maquis', 3, 2.2, 1), ...trees('bush_a', 3, 1.8), ...trees('pamukkale_pine', 3, 8, 0.5), ...trees('tree_olive', 2, 4.5, 0.5)], count: 420, seed: 21, area: rect(60, 360, 110, 90, 25), slope_max: 46, height: [3, 84], min_distance: 3.4, scale: [0.6, 1.3], cluster: 0.6, sink: 0.1, exclude: [{ x: -20, z: 360, r: 9 }, { x: 20, z: 390, r: 10 }, { x: CASTLE[0], z: CASTLE[1], r: 18 }, { x: -45, z: 292, r: 26 }] },
+  { items: [...trees('bush_dry', 3, 0.9), ...trees('pamukkale_maquis', 3, 2.2, 1), ...trees('bush_a', 3, 1.8), ...trees('pamukkale_pine', 3, 8, 0.5), ...trees('tree_olive', 2, 4.5, 0.5)], count: 340, seed: 22, area: rect(-390, 130, 70, 100, -20), slope_max: 46, height: [3, 84], min_distance: 3.4, scale: [0.6, 1.3], cluster: 0.6, sink: 0.1 },
   // Gardens of the village
   { items: [...trees('tree_olive', 3, 5), ...trees('tree_linden', 2, 7, 0.7), ...trees('tree_poplar', 2, 13, 0.5), ...trees('bush_flower', 2, 1.8, 0.7)], count: 120, seed: 23, area: rect(-200, 368, 150, 46), height: [0.6, 20], slope_max: 24, min_distance: 6, scale: [0.6, 1.1], cluster: 0.4, sink: 0.1, exclude: [...park.filter((o) => o.prefab.endsWith('house')).map((o) => ({ x: o.pos[0], z: o.pos[2], r: 9 })), ...row(24, (i) => { const t = (i / 23) * (ROAD.length - 1), k = Math.min(ROAD.length - 2, Math.floor(t)), f = t - k, a = ROAD[k]!, b = ROAD[k + 1]!; return { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, r: 8 }; })] },
   { items: [...trees('tree_olive', 3, 5), ...trees('bush_a', 3, 1.8), ...trees('bush_flower', 2, 1.6, 0.4)], count: 60, seed: 24, area: rect(-290, 250, 46, 56), height: [0.6, 14], slope_max: 30, min_distance: 5, scale: [0.6, 1.1], cluster: 0.5, sink: 0.1, exclude: [{ x: -290, z: 306, r: 9 }, { x: -250, z: 311, r: 9 }, { x: -222, z: 270, r: 12 }] },
@@ -139,7 +140,7 @@ const point = (pos: Vec3, dx: number, dz: number, w: number, h: number, kind: Ki
 /** Checkpoint on the white slope: `up` metres above the stone, flown towards (da, dd): along the slope clockwise, downhill. */
 const step = (a: number, d: number, up: number, da: number, dd: number, w: number, h: number, kind: Kind = 'checkpoint') => { const p = deg(a), [x, z] = onSlope(p, d); return point(over(x, z, up), Math.sin(p) * da - Math.cos(p) * dd, Math.cos(p) * da + Math.sin(p) * dd, w, h, kind); };
 const lap: CourseDef = {
-  id: 'traverten', name: L('White terraces lap', 'Beyaz teraslar'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 196.5, silver: 147.5, gold: 122.2, author: 109.1 },
+  id: 'traverten', name: L('White terraces lap', 'Beyaz teraslar'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 196, silver: 147, gold: 122, author: 108.9 },
   gates: [
     { object: 'g_start' }, { object: 'g_rim' }, step(40, -4, 3.4, 1, 0.25, 12, 7), step(17, 36, 4, 0.45, 1, 14, 8), step(6, 104, 4, 0.1, 1, 14, 8), { object: 'g_lake' }, { object: 'g_shore' }, { object: 'flag0', kind: 'flag' }, step(112, 132, 8, -0.05, -1, 18, 12), step(119, 78, 12.5, -0.2, -1, 18, 14), step(125, 20, 10, -0.3, -1, 18, 12), { object: 'flag1', kind: 'flag' },
   ],
@@ -168,7 +169,7 @@ const map: MapDef = {
     sky: 'autumn', sky_rotation: -92, exposure: 0.2, fog: { density: 0.0012, height_falloff: 0.006, base_y: 0 }, grade: { contrast: 1.06, saturation: 1.02, temperature: -0.1 }, bloom: 0.3, wind: { x: 1.4, z: -0.8, turbulence: 0.25, gust: 0.25 }, temperature_c: 33, ambience: ['meadow', 'wind', 'river'],
   },
   terrain: {
-    size: SIZE, resolution: 1025, horizon: 'plains', ops: OPS, sculpt: sculpt(), paint: paint(), grass: { density: 0.65, height: 0.2, dry: 0.8 },
+    size: SIZE, resolution: 1025, horizon: 'plains', ops: OPS, sculpt: sculpt(), paint: paint(), grass: { density: 0.55, height: 0.2, dry: 0.8 },
     layers: [
       { texture: 'withered_grass', albedo: '#988756', grass: 0.8, cover: 'dry' },
       { texture: 'leafy_grass', mask: 'paint1', noise: 0.5, albedo: '#5f7a36', grass: 0.7, cover: 'meadow' },

@@ -6,7 +6,7 @@ import { db } from '../../core/db';
 import { L as T, t } from '../../core/i18n';
 import { applyChanges, type Change } from '../../core/analysis/advice';
 import { duration, fromSim, type Axis, type Channel, type FlightLog, type Marker } from '../../core/analysis/log';
-import { flightBefore, flownDrone, flownSeconds, markersBetween } from '../../core/analysis/markers';
+import { flightBefore, MIN_FLIGHT_S, piecesOf, type Piece } from '../../core/analysis/markers';
 import type { Report } from '../../core/analysis/report';
 import { deleteDrone, saveDrone, setSetting, userDrones } from '../../core/store';
 import type { DroneConfig } from '../../core/types';
@@ -71,18 +71,20 @@ export function addLog(log: FlightLog, markers: Marker[], drone: DroneConfig | n
 
 const KEEP_S = 8;
 /**
- * Copies the blackbox of the running simulator, and the flight before the last respawn. Returns the one to look at: the current flight,
- * unless it has only just begun. Null when nothing was flown.
+ * Copies the blackbox of the running simulator, and the flight before the last respawn. A flight in which the drone was retuned comes as
+ * two logs, before and after. Returns the one to look at: the newest, unless it has only just begun. Null when nothing was flown.
  */
 export async function capture(seconds = 60): Promise<Entry | null> {
   if (!app?.sim) return null;
   const before = flightBefore();
   const old = before && (await take(before.records, before.markers, t(T('Flight before the reset', 'Sıfırlamadan önceki uçuş')), before.drone, before.ended));
-  const rec = app.sim.blackbox(seconds);
-  const flown = flownSeconds(rec);
-  if (flown < 0.2) return old;
-  const now = await take(rec, markersBetween(rec[L.time], rec[rec.length - LOG_STRIDE + L.time]), t(T('Last flight', 'Son uçuş')), flownDrone());
-  return old && flown < KEEP_S && duration(old.log) > duration(now.log) ? old : now;
+  const [last, prev] = piecesOf(app.sim.blackbox(seconds)).filter((p) => p.flown >= 0.2).slice(-2).reverse();
+  if (!last) return old;
+  const copy = (p: Piece, name: string): Promise<Entry> => take(p.records, p.markers, name, p.drone);
+  const older = prev && prev.flown >= MIN_FLIGHT_S ? await copy(prev, t(T('Flight before the change', 'Değişiklikten önceki uçuş'))) : null;
+  const now = await copy(last, t(T('Last flight', 'Son uçuş')));
+  if (older) return last.flown < MIN_FLIGHT_S ? older : now;
+  return old && last.flown < KEEP_S && duration(old.log) > duration(now.log) ? old : now;
 }
 async function take(records: Float32Array, marks: Marker[], name: string, drone: DroneConfig | null, created?: string): Promise<Entry> {
   // The same flight seen again by another visit is not a new log.

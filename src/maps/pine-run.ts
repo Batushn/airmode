@@ -162,7 +162,7 @@ const watch: CourseDef = {
   line: [[4, 3.9, 44], [8, 5, 18], [24, 14, -8], [46, 28, -32], [58, 38, -52], [53, 42, -70], [40, 43, -68], CAB, [13, 42.8, -56.5], [0, 37, -54.5], [-13, 25, -60], [-25, 12, -68], ...along(WEST, [-38, -74], [-68, -78.6], 1.6), [FOOTLOG[0], 5.35, FOOTLOG[1]], ...along(WEST, [-94, -53], [-9, 54], 1.6)],
 };
 const brook: CourseDef = {
-  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 55.5, silver: 41.5, gold: 34.3, author: 30.6 },
+  id: 'brook', name: L('Down the brook', 'Dereden aşağı'), kind: 'sprint', laps: 1, drone: 'race-5', medals: { bronze: 55, silver: 41, gold: 34, author: 30.3 },
   gates: [{ object: 'b1' }, { object: 'footbridge' }, { object: 'fallen1' }, { object: 'b4' }, { object: 'fallen2' }, { object: 'bridge', opening: 1 }, { object: 'b7' }, { object: 'b8' }, { object: 'b9' }, { object: 'e9' }, { object: 'e10' }, { object: 'arch', kind: 'finish' }],
   line: [...along(BROOK, [-97, -80], [112, 40], 1.4), [119, 2.6, 52], ...along(SOUTH, [121, 60], [70, 103], 1.5), ...along(EAST, [54, 101], [4, 50], 1.5)],
 };

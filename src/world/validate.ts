@@ -261,6 +261,7 @@ export function validateMap(def: MapDef, world?: WorldProbe): MapProblem[] {
   }
   for (const s of def.scatter) for (const i of s.items) if (!getPrefab(i.prefab)) add('error', `Scatter uses the unknown type “${i.prefab}”.`, `Serpiştirmede bilinmeyen tür var: “${i.prefab}”.`);
   const count = def.objects.length + def.scatter.reduce((n, s) => n + s.count, 0);
+  if (def.objects.length > LIMITS.objects) add('error', `A map can hold ${LIMITS.objects} pieces, this one has ${def.objects.length}. The rest is lost when it is shared.`, `Bir harita en çok ${LIMITS.objects} parça taşır, bunda ${def.objects.length} var. Paylaşınca fazlası kaybolur.`);
   if (count > 12000) add('warning', `${count} objects are a lot, slow computers will struggle.`, `${count} nesne çok fazla, yavaş bilgisayarlar zorlanır.`);
 
   if (!def.spawns.length) add('error', 'The map has no start point.', 'Haritada başlangıç noktası yok.');

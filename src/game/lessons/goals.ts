@@ -465,7 +465,7 @@ class RecoverGoal extends Base {
 }
 
 class LandGoal extends Base {
-  private sink = 0; private down = 0; private flew = false; private touched = false;
+  private sink = 0; private down = 0; private flew = false; private touched = false; private begun = false;
   constructor(private readonly g: Extract<Goal, { type: 'land' }>) {
     super();
     this.target = [g.at[0], g.at[1] + (g.h ?? 0), g.at[2]];
@@ -476,6 +476,8 @@ class LandGoal extends Base {
     const [gd, gs] = this.gauges;
     gd.value = d; gd.max = g.r * e.slack; gd.ok = d <= gd.max;
     gs.value = Math.max(0, -f.vy); gs.max = g.max_touch * e.slack; gs.ok = gs.value <= gs.max;
+    // Who sinks onto the pad while the step before is still being praised has landed. Nobody has to take off again for that.
+    if (!this.begun) { this.begun = true; this.flew = f.armed && d <= gd.max; }
     if (!this.flew) { if (f.agl > 0.4 && !f.contact) this.flew = true; else return; }
     if (!f.contact) { this.sink = this.sink * 0.8 + Math.max(0, -f.vy) * 0.2; this.sink = Math.max(this.sink, -f.vy * 0.9); this.down = 0; this.touched = false; return; }
     if (!this.touched) {

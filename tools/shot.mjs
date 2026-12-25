@@ -70,7 +70,7 @@ const shared = async () => {
 const browser = (await shared()) ?? await chromium.launch({
   executablePath: process.env.AIRMODE_CHROME ?? '/usr/bin/chromium',
   headless: true,
-  args: opt.nogpu ? [] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis', '--disable-gpu-process-crash-limit', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  args: opt.nogpu ? [] : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis', '--disable-gpu-process-crash-limit', '--disable-gpu-watchdog', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
 });
 let code = 0;
 const guard = setTimeout(() => { console.error('hard timeout'); browser.close().finally(() => process.exit(4)); }, (Number(opt.wait) + 120) * 1000);

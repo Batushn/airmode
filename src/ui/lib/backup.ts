@@ -21,7 +21,10 @@ export async function importAll(text: string): Promise<{ drones: number; maps: n
   const b = JSON.parse(text) as Partial<Backup>;
   if (b.app !== 'airmode' || !Array.isArray(b.drones) || !Array.isArray(b.maps)) throw new Error('unknown file');
   for (const d of b.drones) if (typeof d?.id === 'string' && Array.isArray(d.parts?.extras)) await saveDrone(d);
-  for (const m of b.maps) if (typeof m?.id === 'string' && Array.isArray(m.objects)) await saveMap(m);
+  // A damaged map would stop the lists that show it, on every visit
+  const { readMap } = await import('../../world/validate');
+  let maps = 0;
+  for (const m of b.maps) { const map = typeof m?.id === 'string' && Array.isArray(m.objects) ? readMap(m)?.map : undefined; if (map) { await saveMap(map); maps++; } }
   const times = [...bestTimes.value];
   for (const n of b.times ?? []) {
     if (typeof n?.time !== 'number') continue;
@@ -35,7 +38,7 @@ export async function importAll(text: string): Promise<{ drones: number; maps: n
   progress.value = merged;
   await db.set('kv', 'progress', merged);
   if (b.settings?.version === 1) { const d = defaultSettings(); settings.value = { ...d, ...b.settings, graphics: settings.value.graphics, seen_intro: true }; }
-  return { drones: b.drones.length, maps: b.maps.length, times: b.times?.length ?? 0 };
+  return { drones: b.drones.length, maps, times: b.times?.length ?? 0 };
 }
 export function resetSettings(): void {
   const d = defaultSettings(guessGpu().quality);

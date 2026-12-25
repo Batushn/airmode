@@ -166,11 +166,12 @@ export class GateTool implements Tool {
     });
     return setXforms(map, turn, this.ed.ground);
   }
-  private placeStart(map: MapDef, course: string, first: boolean): MapDef {
+  /** The start block in front of gate 1. While more gates follow it only moves with the first two, `first` puts it there in any case. */
+  placeStart(map: MapDef, course: string, first: boolean): MapDef {
     const c = map.courses.find((x) => x.id === course)!;
     const o = map.objects.find((x) => x.id === c.gates[0]?.object);
     if (!o || (!first && c.gates.length > 2)) return map;
-    const { ed } = this, x = objectXform(o, ed.ground), whoop = map.scale === 'whoop', gate = { pos: x.pos, yaw: x.rot[1] };
+    const { ed } = this, x = objectXform(o, ed.ground), whoop = map.scale === 'whoop', gate = { pos: x.pos, yaw: x.rot[1] + (c.gates[0].rot?.[1] ?? 0) };
     // The start stands in front of the gate, but not inside the sofa or the wall behind it
     const want = whoop ? 1.6 : 9, keep = whoop ? 0.3 : 1.2, eye = x.pos[1] + (whoop ? 0.35 : 1.1), self = new Set([o.id]);
     const back = startBlock(gate, 1).pos, free = ed.stage.hit(new THREE.Ray(new THREE.Vector3(x.pos[0], eye, x.pos[2]), new THREE.Vector3(back[0] - x.pos[0], 0, back[2] - x.pos[2]).normalize()), self)?.distance ?? Infinity;

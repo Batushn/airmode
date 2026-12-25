@@ -184,9 +184,9 @@ const map: MapDef = {
     { pos: [25, roofY(north) + 0.05, -24], yaw: 0 },
   ],
   courses: [
-    { id: 'roofs', name: L('Rooftop GP', 'Çatı Grand Prix'), kind: 'race', laps: 3, gates: lap, line: line1, medals: { bronze: 123.5, silver: 92.5, gold: 76.7, author: 68.5 }, drone: 'race-5' },
-    { id: 'drop', name: L('Canyon drop', 'Kanyon dalışı'), kind: 'sprint', laps: 1, gates: drop, line: line2, medals: { bronze: 39.5, silver: 29.5, gold: 24.5, author: 21.8 }, drone: 'vanta-5-freestyle' },
-    { id: 'street', name: L('Street level', 'Sokak seviyesi'), kind: 'race', laps: 3, gates: ground, line: line3, medals: { bronze: 69.5, silver: 52, gold: 43.1, author: 38.5 }, drone: 'race-5' },
+    { id: 'roofs', name: L('Rooftop GP', 'Çatı Grand Prix'), kind: 'race', laps: 3, gates: lap, line: line1, medals: { bronze: 122, silver: 91.5, gold: 75.7, author: 67.6 }, drone: 'race-5' },
+    { id: 'drop', name: L('Canyon drop', 'Kanyon dalışı'), kind: 'sprint', laps: 1, gates: drop, line: line2, medals: { bronze: 40, silver: 30, gold: 24.8, author: 22.1 }, drone: 'vanta-5-freestyle' },
+    { id: 'street', name: L('Street level', 'Sokak seviyesi'), kind: 'race', laps: 3, gates: ground, line: line3, medals: { bronze: 69.5, silver: 52, gold: 43.1, author: 38.4 }, drone: 'race-5' },
   ],
   spots: [
     spot('Helipad edge', 'Pist kenarı', [-14, TOP + 4, 34], 10, -6),

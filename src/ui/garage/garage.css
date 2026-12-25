@@ -204,6 +204,8 @@
     .g-evidence > .g-scroll { padding: .625rem .75rem .75rem; gap: 1rem; } .g-verdict { font-size: var(--fs-m); min-height: 0; } .g-plot, .g-inflight .simple .g-plot { height: 10.5rem; } .g-plot.tall { height: 12rem; } .g-flight { gap: .5rem; } .g-flight-top { display: contents; } .g-flight-top > .k-btn { order: 1; justify-self: start; } .g-flight > .g-caption { order: 1; } .g-readings { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g-readings > div:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
     .am .g-chips button { min-height: 2.25rem; }
     .g-inflight-bar p span { display: none; } .g-side { max-height: 8rem; }
+    /* What was pasted matters less than what it means. */
+    .am .g-code:not([readonly], :placeholder-shown) { height: 4.25rem; }
     .g-new .k-dialog-body { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: .75rem 1rem; } .g-new .k-dialog-body > p { display: none; } .g-new .k-list { grid-area: 1 / 2 / 3 / 3; height: 12.5rem; } .g-new > footer { padding-block: .75rem; }
   }
 }

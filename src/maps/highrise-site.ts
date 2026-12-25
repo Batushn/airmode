@@ -323,8 +323,8 @@ const map: MapDef = {
     { pos: [-7.4, Y(TOP) + 0.05, -10], yaw: -90, snap: false },
   ],
   courses: [
-    { id: 'site', name: L('Site lap', 'Şantiye turu'), kind: 'race', laps: 3, gates: course1, line: line1, medals: { bronze: 90, silver: 67.5, gold: 56, author: 50 }, drone: 'race-5' },
-    { id: 'topping', name: L('Topping out', 'Son kat'), kind: 'sprint', laps: 1, gates: course2, line: line2, medals: { bronze: 30, silver: 22.5, gold: 18.7, author: 16.7 }, drone: 'race-5' },
+    { id: 'site', name: L('Site lap', 'Şantiye turu'), kind: 'race', laps: 3, gates: course1, line: line1, medals: { bronze: 123, silver: 92, gold: 76.3, author: 68.2 }, drone: 'race-5' },
+    { id: 'topping', name: L('Topping out', 'Son kat'), kind: 'sprint', laps: 1, gates: course2, line: line2, medals: { bronze: 40, silver: 30, gold: 24.8, author: 22.2 }, drone: 'race-5' },
   ],
   spots: [
     spot('Atrium dive', 'Atriyum dalışı', [BX(2) - 6, Y(TOP) + 7, BZ(2) + 1], 90, -42),

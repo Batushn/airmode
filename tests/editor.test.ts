@@ -11,7 +11,7 @@ import * as ops from '../src/editor/ops';
 import * as C from '../src/editor/course';
 import * as B from '../src/editor/brush';
 import { fold, searchPrefabs } from '../src/editor/search';
-import { MOODS, SHAPES, mixes } from '../src/editor/presets';
+import { MOODS, PALETTES, SHAPES, mixes, withRoad } from '../src/editor/presets';
 import { duplicateMap, TEMPLATES } from '../src/editor/templates';
 import { Autosave, loadVersions, openVersion, pushVersion, slugOf, VERSIONS } from '../src/editor/storage';
 import { userMaps } from '../src/core/store';
@@ -121,17 +121,21 @@ describe('placement math', () => {
   it('makes a row along a curve that keeps distance and angle to it', () => {
     // A barrier 3 m beside a straight line, turned 90 degrees to it
     const line: Vec3[] = [[0, 2, 0], [0, 2, -40]], x: X.Xform = { pos: [3, 0, -10], rot: [0, 90, 0], scale: [1, 1, 1] };
-    const row = X.pathArray([x], 4, x.pos, line, false, true);
+    const row = X.pathArray([x], 4, x.pos, line, false, () => true);
     expect(row).toHaveLength(3);
     row.forEach(([c], i) => { near(c.pos, [3, 0, -20 - i * 10]); near(c.rot, [0, 90, 0]); });
     // Round a square lap: always outside, evenly spaced, back at the start after `count` steps
     const lap: Vec3[] = [[0, 1, 0], [20, 1, 0], [20, 1, 20], [0, 1, 20]], y: X.Xform = { pos: [10, 0, -2], rot: [0, -90, 0], scale: [1, 1, 1] };
-    const round = X.pathArray([y], 4, y.pos, lap, true, true).map(([c]) => c);
+    const round = X.pathArray([y], 4, y.pos, lap, true, () => true).map(([c]) => c);
     near(round[0].pos, [22, 0, 10]); near(round[1].pos, [10, 0, 22]); near(round[2].pos, [-2, 0, 10]);
     near(round.map((c) => X.wrapDeg(c.rot[1] - round[0].rot[1])), [0, -90, 180]);
     // On a drawn curve the row climbs with it
-    expect(X.pathArray([x], 3, [0, 0, 0], [[0, 0, 0], [0, 6, -10]], false, false)[1][0].pos[1]).toBeCloseTo(6);
+    expect(X.pathArray([x], 3, [0, 0, 0], [[0, 0, 0], [0, 6, -10]], false, () => false)[1][0].pos[1]).toBeCloseTo(6);
     expect(X.smoothCurve([[0, 0, 0], [10, 0, 0], [10, 0, 10]], 1).length).toBeGreaterThan(15);
+    // but a piece that follows the terrain gets its height from there alone, not a second time from the curve
+    const hill = (px: number, pz: number): number => px * 0.1 - pz * 0.5, o = obj('o1', [0, 0, 0], { snap: true }), at = X.objectXform(o, hill);
+    const [[up]] = X.pathArray([at], 2, at.pos, [[0, 0, 0], [0, 10, -20]], false, () => true);
+    expect(X.withXform(o, X.followGround(at, up, hill), hill).pos).toEqual([0, 0, -20]);
   });
   it('aligns and distributes by bounds', () => {
     const xs = [0, 1, 10].map((x): X.Xform => ({ pos: [x, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }));
@@ -365,6 +369,18 @@ describe('templates and presets', () => {
     for (const s of SHAPES) for (const size of [64, 300, 1600]) { const m = { ...base, terrain: { ...base.terrain!, size, ops: s.ops(size, 2, 7) } }; expect(sanitizeMap(JSON.parse(JSON.stringify(m))).terrain, `${s.id} ${size}`).toEqual(m.terrain); }
     for (const x of MOODS) expect(sanitizeMap(JSON.parse(JSON.stringify({ ...base, env: x.env }))).env, x.id).toEqual(x.env);
   });
+  it('a road gets a surface, below the paint, and stays inside of six materials', () => {
+    const t = TEMPLATES[0].make('Pilot').terrain!, road = { ...t, ops: [...t.ops, { op: 'path' as const, points: [[0, 0], [9, 9]] as [number, number][], width: 4, falloff: 2, smooth: 4 }] };
+    expect(withRoad(t)).toBe(t);
+    const r = withRoad(road), at = r.layers.findIndex((l) => l.mask === 'path');
+    expect(r.layers.length).toBeLessThanOrEqual(6);
+    expect(at).toBeGreaterThan(0);
+    expect(r.layers.findIndex((l) => l.mask?.startsWith('paint'))).toBeGreaterThan(at);
+    expect(withRoad(r)).toBe(r);
+    const full = { ...road, layers: PALETTES[0].layers };
+    expect(withRoad(full).layers).toHaveLength(6);
+    expect(withRoad({ ...full, paint: 'x' }).layers).toBe(full.layers);
+  });
   it('planting mixes only use pieces that exist', () => {
     expect(mixes().length).toBeGreaterThan(3);
     for (const m of mixes()) for (const i of m.recipe.items) expect(getPrefab(i.prefab), i.prefab).toBeDefined();
@@ -392,6 +408,18 @@ describe('library', () => {
     expect(searchPrefabs('dive gate', all).map((d) => d.id)).toContain('gate_dive');
     expect(searchPrefabs('zzzz', all)).toEqual([]);
     expect(searchPrefabs('  ', all)).toHaveLength(all.length);
+  });
+  it('keeps every cleared spot of the plants, however many strokes there are', () => {
+    const rule = { items: [{ prefab: 'x', weight: 1 }], count: 1, seed: 1 };
+    let all: MapDef['scatter'][number] = rule;
+    const spots = Array.from({ length: 700 }, (_, i) => ({ x: (i % 70) * 1.2, z: Math.floor(i / 70) * 9, r: 2 }));
+    for (let i = 0; i < spots.length; i += 50) all = ops.clearSpots(all, spots.slice(i, i + 50));
+    expect(all.exclude!.length).toBeLessThanOrEqual(250);
+    for (const h of spots) expect(all.exclude!.some((e) => Math.hypot(e.x - h.x, e.z - h.z) < e.r)).toBe(true);
+    expect(Math.max(...all.exclude!.map((e) => e.r))).toBeLessThan(6);
+    const far = { ...rule, area: { shape: 'circle' as const, x: 500, z: 0, r: 20 } };
+    expect(ops.clearSpots(far, spots)).toBe(far);
+    expect(ops.clearSpots(ops.clearSpots(rule, [spots[0]]), [spots[0]]).exclude).toHaveLength(1);
   });
   it('stores only options that differ from the defaults', () => {
     const d = getPrefab('hangar')!, k = d.params!.find((s) => s.type === 'number')!;

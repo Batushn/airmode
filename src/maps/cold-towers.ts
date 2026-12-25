@@ -141,7 +141,7 @@ const RACE = 'race-5', FREE = 'vanta-5-freestyle';
 const portal = (t: TowerPlan, i: 0 | 1, out: boolean): CourseDef['gates'][number] => { const a = t.portals[i], [x, z] = onTower(t, a, t.height * 0.42); return { pos: [x, (TOWER_LEGS - 1.3) / 2 + 0.1, z], rot: [0, 90 - a + (out ? 180 : 0), 0], size: [8.4, 7.4] }; };
 const east = -90, west = 90;
 const lap: CourseDef = {
-  id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, drone: RACE, medals: { bronze: 112, silver: 84, gold: 70, author: 62.5 },
+  id: 'works', name: L('Works lap', 'Santral turu'), kind: 'race', laps: 2, drone: RACE, medals: { bronze: 117, silver: 87.5, gold: 72.6, author: 64.9 },
   gates: [
     { object: 'arch' }, portal(C, 0, false), portal(C, 1, true), portal(A, 0, false), portal(A, 1, true),
     { pos: [STATION.x - 35.75, 13.6, HALL_Z], rot: [0, east, 0], size: [4.6, 9] }, { pos: [STATION.x + 35.75, 13.6, HALL_Z], rot: [0, east, 0], size: [4.6, 9] },
@@ -151,7 +151,7 @@ const lap: CourseDef = {
   line: [[-104, 3.6, 70], [-132, 3.6, 46], [-122, 3.6, 32], [-68, 3.4, -58], [-54, 3.4, -60], [0, 7, -14], [70, 13.4, HALL_Z], [126.2, 14, 0.4], [150, 15, 5], [206, 17, 20], [224, 12, 84], [214, 6.5, 128], [196, 4.6, 145], [80, 4.6, 133]],
 };
 const three: CourseDef = {
-  id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 85.5, silver: 64, gold: 53, author: 47.5 },
+  id: 'three', name: L('Three towers', 'Üç kule'), kind: 'sprint', laps: 1, drone: FREE, medals: { bronze: 87.5, silver: 65.5, gold: 54.3, author: 48.5 },
   gates: [
     { object: 'arch' }, { pos: [A.x, A.height + 1, A.z], rot: [-90, 0, 0], size: [32, 32], kind: 'dive' }, portal(A, 0, true), portal(C, 1, false),
     { pos: [onTower(C, 130, 24)[0], 47, onTower(C, 130, 24)[1]], rot: [0, 90 - 130 + 180, 0], size: [16, 16] },

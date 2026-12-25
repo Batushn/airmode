@@ -134,12 +134,12 @@ const scatter: ScatterDef[] = [
 const on = (x: number, z: number, h: number): Vec3 => [x, r2(Math.max(0, ground(x, z)) + h), z];
 const EAST_FACE = { rot: [0, 180, 0] as Vec3 };
 const gp: CourseDef = {
-  id: 'gp', name: L('Strait Grand Prix', 'Boğaz Grand Prix'), kind: 'race', laps: 2, drone: 'race-5', medals: { bronze: 133.5, silver: 100, gold: 82.8, author: 73.9 },
+  id: 'gp', name: L('Strait Grand Prix', 'Boğaz Grand Prix'), kind: 'race', laps: 2, drone: 'race-5', medals: { bronze: 135, silver: 101, gold: 83.8, author: 74.8 },
   gates: [{ object: 'g_quay', kind: 'finish' }, { object: 'w_a' }, { object: 'w_b' }, { object: 'ferry', opening: 0 }, { object: 'w_c' }, { object: 'g_deck' }, { object: 'bridge', opening: 2, ...EAST_FACE }, { object: 'g_anchor' }, { object: 'g_hill' }],
   line: [[240, 4.8, 118.5], [180, 5, 128], [130, 3.4, 140], [105, 2.9, 150], [70, 3, 163], [40, 3, 162], [17, 2.9, 150], [-14, 3.6, 120], [-44, 4.45, 94], [-58, 4.45, 70], [-74, 4.45, 42], [-102, 3.6, 18], [-118, 2.9, 2], [-124, 8, -22], [-108, 20, -50], [-74, 34, -58], [-38, 43.5, -42], [-8, 46, -20], [26, 43, -6], [70, 40.4, -2.2], [130, 41, -2], [200, 43, 0], [270, 41.5, 0], [336, 40.7, 0], [366, 42, 16], [374, 42, 46], [360, 38, 82], [330, r2(ground(...HILL) + 3.5), 106], [296, 14, 117], [268, 6, 118.5]],
 };
 const surf: CourseDef = {
-  id: 'cable', name: L('Cable surf', 'Kablo sörfü'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 70.5, silver: 53, gold: 43.7, author: 39 },
+  id: 'cable', name: L('Cable surf', 'Kablo sörfü'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 71.5, silver: 53.5, gold: 44.3, author: 39.5 },
   gates: [{ object: 'g_start' }, { pos: [-TOWER_X, TOWER_TOP + 5.8, CABLE_Z], rot: [0, -90, 0], size: [14, 9], kind: 'checkpoint' }, { object: 'r1' }, { object: 'r2' }, { object: 'r3' }, { pos: [TOWER_X, TOWER_TOP + 5.8, CABLE_Z + 1], rot: [0, -90, 0], size: [14, 9], kind: 'checkpoint' }, { object: 'cradle' }, { object: 'ferry', opening: 1, ...EAST_FACE, kind: 'finish' }],
   line: [[-286, 39.6, -1.5], [-272, 40.3, -1.5], [-259, 43, -1.2], [-246, 53, 0.5], [-233, 68, 3.4], [-220, 82, 6.4], [-209, 90, CABLE_Z], [-200, 91.6, CABLE_Z], ...[-160, -110, -55, 0, 55, 110, 160].map((x): Vec3 => [x, r2(cableY(x) + 2.9), CABLE_Z]), [200, 91.4, CABLE_Z], [218, 92, 13], [230, 84, 28], [222, 66, 44], [198, 47, 46], [160, 34, 32], [120, 28.8, 12], [90, 28.4, 2], [60, 28.35, 0], [24, 24, -4], [-30, 13.5, -17], [-74, 7, -23], [-97, 4.8, -10], [-90, 4.3, 14], [-74, 4.45, 42], [-58, 4.45, 70]],
 };

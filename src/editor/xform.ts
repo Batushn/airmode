@@ -56,7 +56,8 @@ export function withXform(o: ObjectDef, x: Xform, ground: Ground): ObjectDef {
   if (s[0] === s[1] && s[1] === s[2]) { if (s[0] === 1) delete out.scale; else out.scale = s[0]; } else out.scale = s;
   return out;
 }
-const clampScale = (s: number): number => Math.min(100, Math.max(0.01, Math.abs(s)));
+/** The same limits as in readMap, otherwise a shared map would look different on the other side. */
+const clampScale = (s: number): number => Math.min(50, Math.max(0.02, Math.abs(s)));
 
 export function getXform(map: MapDef, ref: EntityRef, ground: Ground): Xform | null {
   const r = parseRef(ref);
@@ -154,9 +155,9 @@ export function smoothCurve(pts: readonly Vec3[], step: number): Vec3[] {
 }
 /**
  * `count` places along a polyline, evenly spaced, the first one is where the piece stands already. It keeps its distance to the line and its angle to
- * the direction of the line, so one barrier beside the track is enough to describe a whole row. `level`: the height of the line does not matter.
+ * the direction of the line, so one barrier beside the track is enough to describe a whole row. `level`: the height of the line does not matter to piece i.
  */
-export function pathArray(list: readonly Xform[], count: number, pivot: Vec3, line: readonly Vec3[], closed: boolean, level: boolean): Xform[][] {
+export function pathArray(list: readonly Xform[], count: number, pivot: Vec3, line: readonly Vec3[], closed: boolean, level: (i: number) => boolean): Xform[][] {
   const pts = closed && line.length > 2 ? [...line, line[0]] : [...line];
   if (pts.length < 2 || count < 2) return [];
   const at: number[] = [0];
@@ -179,9 +180,9 @@ export function pathArray(list: readonly Xform[], count: number, pivot: Vec3, li
   return Array.from({ length: count - 1 }, (_, i) => {
     const s = from + step * (i + 1), q = spot(closed ? s % total : s);
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (q.yaw - first.yaw) * DEG);
-    return list.map((x) => {
+    return list.map((x, k) => {
       const r = rotatedAround(x, first.p, turn);
-      return { ...r, pos: [r.pos[0] + q.p[0] - first.p[0], r.pos[1] + (level ? 0 : q.p[1] - first.p[1]), r.pos[2] + q.p[2] - first.p[2]] as Vec3 };
+      return { ...r, pos: [r.pos[0] + q.p[0] - first.p[0], r.pos[1] + (level(k) ? 0 : q.p[1] - first.p[1]), r.pos[2] + q.p[2] - first.p[2]] as Vec3 };
     });
   });
 }

@@ -1,5 +1,5 @@
 // Edits of a MapDef as pure functions: (map, ...) -> new map. The editor wraps them in undo steps.
-import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabDef, PrefabParams, Vec3 } from '../core/types';
+import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
 import { resolveParams } from '../world/prefabs/registry';
 import type { Clip } from './codec';
 import { parseRef, refObject, round, scaleVec, type EntityRef } from './xform';
@@ -123,4 +123,34 @@ export function withParams(o: ObjectDef, def: PrefabDef, patch: PrefabParams): O
   for (const s of def.params ?? []) if (all[s.key] !== s.default) out[s.key] = all[s.key];
   const { params: _, ...rest } = o;
   return Object.keys(out).length ? { ...rest, params: out } : rest;
+}
+
+type Spot = NonNullable<ScatterDef['exclude']>[number];
+const MAX_SPOTS = 250;
+/** Cleared spots of a rule plus new ones. Rules that do not reach there stay as they are; over the limit neighbours melt into one, so that old spots never grow back. */
+export function clearSpots(s: ScatterDef, holes: Spot[]): ScatterDef {
+  const inside = (a: Spot, b: Spot): boolean => Math.hypot(a.x - b.x, a.z - b.z) + a.r <= b.r + 1e-6;
+  const near = holes.filter((h) => reaches(s.area, h));
+  if (!near.length) return s;
+  const out = (s.exclude ?? []).filter((e) => !near.some((h) => inside(e, h)));
+  for (const h of near) if (!out.some((e) => inside(h, e))) out.push(h);
+  while (out.length > MAX_SPOTS) {
+    let best = 0, r = 0, grow = Infinity;
+    for (let i = 0; i + 1 < out.length; i++) {
+      const a = out[i], b = out[i + 1], m = Math.max(a.r, b.r, (Math.hypot(a.x - b.x, a.z - b.z) + a.r + b.r) / 2), g = m * m - (a.r * a.r + b.r * b.r) / 2;
+      if (g < grow) { grow = g; best = i; r = m; }
+    }
+    const a = out[best], b = out[best + 1], d = Math.hypot(b.x - a.x, b.z - a.z), k = d > 0 ? Math.min(1, Math.max(0, (r - a.r) / d)) : 0;
+    out.splice(best, 2, { x: round(a.x + (b.x - a.x) * k, 0.1), z: round(a.z + (b.z - a.z) * k, 0.1), r: Math.ceil((r + 0.05) * 10) / 10 });
+  }
+  return { ...s, exclude: out };
+}
+function reaches(a: ScatterDef['area'], h: Spot): boolean {
+  if (!a) return true;
+  if (a.shape === 'circle') return Math.hypot(a.x - h.x, a.z - h.z) < a.r + h.r;
+  if (a.shape === 'rect') return Math.hypot(a.x - h.x, a.z - h.z) < Math.hypot(a.hx, a.hz) + h.r;
+  return a.points.some((p, i) => {
+    const q = a.points[i + 1] ?? p, dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz, k = l ? Math.min(1, Math.max(0, ((h.x - p[0]) * dx + (h.z - p[1]) * dz) / l)) : 0;
+    return Math.hypot(p[0] + dx * k - h.x, p[1] + dz * k - h.z) < a.width / 2 + h.r;
+  });
 }

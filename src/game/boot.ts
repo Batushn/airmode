@@ -185,7 +185,8 @@ async function openShared(): Promise<boolean> {
     if (!userMaps.value.some((m) => m.id === map.id)) await saveMap(map);
     const drone: DroneConfig | undefined = droneById(map.drone) ?? currentDrone.value;
     if (!drone) return false;
-    await launch({ map: infoOf(map, true), drone, mode: map.courses.length ? 'race' : 'free', course: map.courses[0]?.id });
+    const info = infoOf(map, true), course = info.courses[0]; // a course without gates is not in there
+    await launch({ map: info, drone, mode: course ? 'race' : 'free', course: course?.id });
     const text: L10n = { en: `“${map.name.en}” by ${map.author} is now in your maps.`, tr: `“${map.name.tr}” (${map.author}) haritalarına eklendi.` };
     toast(text, { kind: 'ok', time: 6000 });
     return route.value.screen === 'game';

@@ -39,7 +39,7 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 | --- | --- |
 | **Radyo** | USB ile joystick olarak bağla (EdgeTX, OpenTX ve çoğu giriş seviyesi kumanda), kalibrasyonu izle. Asıl kullanım budur. |
 | **Gamepad** | Bir dakikalık ayardan sonra çalışır. |
-| **Klavye** | Etrafa bakmak için. `W A S D` gaz ve yaw, oklar pitch ve roll, `Boşluk` arm, `R` sıfırla, `Esc` menü. |
+| **Klavye** | Etrafa bakmak için. `W A S D` gaz ve yaw, oklar pitch ve roll, `Boşluk` arm, `R` sıfırla, `Esc` menü. Angle’da tuşu bırakınca gaz hover noktasına döner, Acro’da kumandadaki gibi bıraktığın yerde kalır. |
 | **Telefon** | İki dokunmatik çubuk. |
 
 Giriş gecikmesi en düşük Chromium tabanlı tarayıcılarda olur. Ayrı ekran kartı iyi olur; *düşük* ayar tümleşik kartlar içindir.

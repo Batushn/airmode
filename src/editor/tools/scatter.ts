@@ -5,6 +5,7 @@ import { L } from '../../core/i18n';
 import type { MapDef, ScatterDef, Vec3 } from '../../core/types';
 import { ACCENT, type Editor } from '../editor';
 import type { Overlay } from '../overlay';
+import { clearSpots } from '../ops';
 import { round } from '../xform';
 import { drawBrush } from './place';
 import type { Hint, Pointer, Tool } from './tool';
@@ -89,7 +90,7 @@ export class ScatterTool implements Tool {
     if (this.mode.peek() === 'clear') {
       if (!ed.map.scatter.length) return;
       const holes = pts.map(([x, z]) => ({ x, z, r: round(w / 2, 0.1) }));
-      ed.edit(L('Clear plants', 'Bitkileri temizle'), (m) => ({ ...m, scatter: m.scatter.map((s) => ({ ...s, exclude: [...(s.exclude ?? []), ...holes].slice(-250) })) }));
+      ed.edit(L('Clear plants', 'Bitkileri temizle'), (m) => ({ ...m, scatter: m.scatter.map((s) => clearSpots(s, holes)) }));
       return;
     }
     const r = this.recipe;

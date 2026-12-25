@@ -171,7 +171,7 @@
   .k-dialog-m { width: min(100%, 44rem); } .k-dialog-l { width: min(100%, 64rem); }
   .k-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1rem 0 1.5rem; min-height: 3.25rem; }
   .k-dialog > header h2 { display: flex; align-items: center; gap: .625rem; }
-  .k-dialog-body { padding: .5rem 1.5rem 0; overflow: auto; display: grid; gap: .75rem; }
+  .k-dialog-body { padding: .5rem 1.5rem 0; overflow: auto; display: grid; grid-auto-rows: max-content; gap: .75rem; }
   .k-dialog-body > p { color: var(--g6); }
   .k-dialog > footer { display: flex; flex-wrap: wrap; gap: .625rem; padding: 1.5rem; }
   .k-dialog > .k-dialog-body:last-child { padding-bottom: 1.5rem; }

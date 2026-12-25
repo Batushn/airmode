@@ -60,7 +60,8 @@ export interface ISim {
 export interface ISimTools {
   /** n*n heights followed by n*n*4 masks, see am-terrain::generate */
   terrain(spec: Float32Array, n: number, size: number): Promise<Float32Array>;
-  bake(geometry: CollisionGeometry, req: BakeRequest, onProgress?: (p: number) => void): Promise<ProbeVolumeData>;
+  /** `stop` is asked between two parts: once it says true the rest is left out and the promise rejects, so the workers are free for something else. */
+  bake(geometry: CollisionGeometry, req: BakeRequest, onProgress?: (p: number) => void, stop?: () => boolean): Promise<ProbeVolumeData>;
   bench(params: Float32Array, throttles: number[], allFour?: boolean): Promise<BenchPoint[]>;
   performance(params: Float32Array): Promise<Performance>;
 }

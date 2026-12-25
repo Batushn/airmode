@@ -109,6 +109,8 @@ export class Input {
   hoverThrottle = 0.28;
   /** Angle mode helps the throttle of the keyboard. The game sets it with every step. */
   assist: ThrottleAssist = 'off';
+  /** Climb speed in m/s for it. */
+  climb = 0;
   /** Overrides the automatic decision whether keys belong to the game (test pages, editor test flights). */
   capture: boolean | null = null;
 
@@ -335,7 +337,7 @@ export class Input {
     this.armHold = Math.max(0, this.armHold - dt);
     this.flip = Math.max(0, this.flip - dt);
 
-    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle, this.assist);
+    this.keys.update(dt, this.commands, this.c.keyboard_rate, this.fullStick, this.hoverThrottle, this.assist, this.climb);
     this.mouse.update(dt);
     let hoverMode = false;
     let armSwitch: boolean | null = null;

@@ -168,7 +168,9 @@ export class LessonRunner {
     if (this.rest) { this.host.sim.teleport([f.x, f.y, f.z], headingQuat(f.heading), [0, 0, 0]); this.host.onPlace?.(); }
     // A new try begins where the step began, unless the drone came in at speed: then it needs its run-up again
     const upright = !this.placed && this.index > 0 && !f.crashed && f.tilt < 60, hanging = !f.contact && f.agl > 0.5;
-    this.entry = s.retry ?? (upright && (!hanging || this.rest || f.hspeed < 3 || this.def.map) ? { at: [f.x, f.y, f.z], heading: f.heading, air: hanging } : null);
+    // A landing that begins on its own pad is tried again from above it
+    const g = s.goal, onPad = g.type === 'land' && !hanging && Math.hypot(f.x - g.at[0], f.z - g.at[2]) < g.r;
+    this.entry = s.retry ?? (upright && (!hanging || this.rest || f.hspeed < 3 || this.def.map) ? { at: [f.x, f.y + (onPad ? 2.5 : 0), f.z], heading: f.heading, air: hanging || onPad } : null);
     // The first card and cards that move the drone wait for the pilot, also when the step before was skipped without flying; the others fly on
     this.setPhase(this.opts.autoNext ? (this.airStart && this.placed ? 'ready' : 'fly') : this.placed || this.rest || s.start || s.tune ? 'card' : 'fly');
     if (!this.opts.silent) bus.emit('lesson:step', { index: this.index, done: false });

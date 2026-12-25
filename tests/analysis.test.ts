@@ -11,7 +11,7 @@ import { CsvError, parseCsv, parseHeaders, toCsv } from '../src/core/analysis/cs
 import { fingerprint, fitPhysics, suggestPhysics, tuneFromHeaders } from '../src/core/analysis/fit';
 import { align, compareReports } from '../src/core/analysis/compare';
 import { crossings, findLaps, indexAt, lapDelta, lapsByGate, lapsByTimes, lossZones, stats, track } from '../src/core/analysis/flight';
-import { flightBefore, flownSeconds, markersBetween } from '../src/core/analysis/markers';
+import { flightBefore, flownSeconds, markersBetween, piecesOf } from '../src/core/analysis/markers';
 import { refly } from '../src/core/analysis/refly';
 import { installApp, type AppApi } from '../src/core/app';
 import { bus } from '../src/core/events';
@@ -231,6 +231,29 @@ describe('flight memory', () => {
     expect(flightBefore()).toBe(kept);
     expect(flownSeconds(kept.records)).toBeGreaterThan(11);
   });
+  it('cuts the log where the drone was retuned in the air', () => {
+    const state = new Float32Array(400), records = syntheticFlight({ seconds: 20 });
+    installApp({ sim: { state, blackbox: () => records } } as unknown as AppApi);
+    const parts = { frame: 'x', extras: [] as string[] }, drone = (tune: object) => ({ id: 'a', parts, tune }) as unknown as DroneConfig;
+    const a = drone({ 'fc.p_roll': 105 }), b = drone({ 'fc.p_roll': 60 }), c = drone({ 'fc.p_roll': 48 }), tuned = (t: number, d: DroneConfig): void => { state[S.time] = t; bus.emit('drone:tuned', d); };
+    bus.emit('session:start', { drone: a } as SessionRequest);
+    // turned to and fro in one pause, and only the rates in another: still one flight
+    tuned(5, b); tuned(5, drone({ 'fc.p_roll': 105 }));
+    tuned(6, drone({ 'fc.p_roll': 105, 'rates.super_roll': 80 }));
+    expect(piecesOf(records)).toHaveLength(1);
+    expect(piecesOf(records)[0].records).toBe(records);
+    tuned(12, b); tuned(12, c);
+    const [before, after, ...more] = piecesOf(records);
+    expect(more).toEqual([]);
+    expect([before.drone!.tune['fc.p_roll'], after.drone!.tune['fc.p_roll']]).toEqual([105, 48]);
+    expect(before.records.length + after.records.length).toBe(records.length);
+    expect(before.records.length / LOG_STRIDE / HZ).toBeCloseTo(12, 1);
+    // changed in the pause and not flown since: the log is all of the drone as it was
+    tuned(20, a);
+    expect(piecesOf(records).at(-1)!.drone).toBe(c);
+    bus.emit('drone:reset');
+    expect(piecesOf(records)).toHaveLength(1);
+  });
 });
 
 describe('report', () => {
@@ -340,6 +363,14 @@ describe('advice', () => {
     expect(a[0].changes).toEqual([{ key: 'fc.f_roll', from: 150, to: 120 }]);
     expect(roll({ overshoot: 30, latencyMs: 4 }, 0)[0].id).toBe('overshoot-roll');
     expect(roll({ overshoot: 30, latencyMs: 16 }, 150)[0].id).toBe('overshoot-roll');
+  });
+  it('sees a loop without a brake before it blames feedforward', () => {
+    const tune: Partial<Record<ParamKey, number>> = { 'fc.p_roll': 105, 'fc.d_roll': 8, 'fc.d_max_roll': 0, 'fc.f_roll': 85 };
+    const a = of({ axes: [{ ...axis, step: stepOf({ overshoot: 57, latencyMs: 4 }) }, axis, good.axes[2]] }, (k) => tune[k] ?? defaults(k));
+    expect(a[0].id).toBe('loose-roll');
+    expect(a[0].changes).toEqual([{ key: 'fc.p_roll', from: 105, to: 74 }, { key: 'fc.d_roll', from: 8, to: 52 }]);
+    // a small push of feedforward is neither a missing brake nor stored I
+    expect(of({ axes: [{ ...axis, step: stepOf({ overshoot: 13, latencyMs: 4 }) }, axis, good.axes[2]] })[0].id).toBe('good');
   });
   it('writes lines for the Betaflight CLI', () => {
     const c = [{ key: 'fc.d_roll' as const, from: 30, to: 33 }, { key: 'fc.d_max_roll' as const, from: 40, to: 44 }, { key: 'motor.kv' as const, from: 1, to: 2 }];
@@ -500,6 +531,14 @@ describe.skipIf(!existsSync(WASM))('with the simulator', () => {
     expect(worst).toBeLessThan(25);
     const frame = analyse(log).axes[0].resonances[0];
     expect(Math.abs(frame.hz / toSimParams(vanta)[P['imu.frame_res_hz']] - 1)).toBeLessThan(0.06);
+  }, 60000);
+  it('gives advice that tames a rough tune in one go', () => {
+    const rough = { ...vanta, tune: { ...vanta.tune, 'fc.p_roll': 105, 'fc.p_pitch': 105, 'fc.d_roll': 8, 'fc.d_pitch': 8, 'fc.d_max_roll': 0, 'fc.d_max_pitch': 0 } };
+    const over = (d: DroneConfig) => { const r = analyse(refly(sim, sticks, toSimParams(d), 'x')); return { r, os: Math.max(r.axes[0].step!.flick.overshoot, r.axes[1].step!.flick.overshoot) }; };
+    const before = over(rough), after = over(applyChanges(rough, mergeChanges(advise(before.r, tuneReader(rough))), () => 'x'));
+    expect(before.os).toBeGreaterThan(40);
+    expect(after.os).toBeLessThan(8);
+    expect(after.r.propwash!).toBeGreaterThan(before.r.propwash! + 40);
   }, 60000);
   it('finds the physical numbers of another quad from its log', () => {
     const start = toSimParams(vanta);

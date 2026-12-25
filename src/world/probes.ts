@@ -27,6 +27,8 @@ export interface ProbeOptions {
   /** Where the objects are, if the caller knows. Otherwise it is measured from the collision meshes. `MapDef.probe` wins over both. */
   bounds?: { min: Vec3; max: Vec3 };
   onProgress?: (p: number) => void;
+  /** True once nobody wants the result any more. */
+  stop?: () => boolean;
 }
 export interface ProbeGrid { min: Vec3; cell: Vec3; dims: Vec3 }
 
@@ -254,7 +256,7 @@ export async function computeProbes(world: BuiltWorld, geometry: CollisionGeomet
   const key = bakeKey(still, request);
   const cached = await load(key);
   if (cached && finished(cached)) { opts.onProgress?.(1); return cached; }
-  const data = await tools.bake(still, request, opts.onProgress);
+  const data = await tools.bake(still, request, opts.onProgress, opts.stop);
   if (finished(data)) void store(key, data);
   else console.warn('probes inside walls were not filled, the volume is not cached: airmode_sim.wasm has no am_fix_invalid');
   return data;
@@ -263,16 +265,16 @@ export async function computeProbes(world: BuiltWorld, geometry: CollisionGeomet
 /** `computeProbes` with everything taken from the engine. A failed bake costs the bounce light, not the map. */
 export async function bakeProbes(
   world: BuiltWorld, geometry: CollisionGeometry, engine: Pick<Engine, 'sun' | 'environmentSh' | 'lampScale' | 'settings'>,
-  bounds?: { min: Vec3; max: Vec3 }, onProgress?: (p: number) => void,
+  bounds?: { min: Vec3; max: Vec3 }, onProgress?: (p: number) => void, stop?: () => boolean,
 ): Promise<ProbeVolumeData | null> {
   const { dir, color, visible } = engine.sun;
   const quality = engine.settings.quality === 'ultra' ? 'high' : engine.settings.quality;
   try {
     return await computeProbes(world, geometry, {
       sunDir: dir.toArray(), sunColor: visible ? (color.toArray() as Vec3) : [0, 0, 0], skySh: engine.environmentSh, lampScale: engine.lampScale,
-    }, simTools(), { quality, bounds, onProgress });
+    }, simTools(), { quality, bounds, onProgress, stop });
   } catch (e) {
-    console.warn('bounce light could not be baked', e);
+    if (!stop?.()) console.warn('bounce light could not be baked', e);
     return null;
   }
 }

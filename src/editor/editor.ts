@@ -10,7 +10,7 @@ import { getPrefab } from '../world/prefabs/registry';
 import type { MapProblem } from '../world/validate';
 import { EditorCamera, type CameraState, type FlyKey } from './camera';
 import { clipText, parseClip } from './codec';
-import { aimCourse, craftFor, estimateCourse, isCircuit, isGate, newCourse, patchCourse, type LineResult } from './course';
+import { aimCourse, craftFor, estimateCourse, isCircuit, isGate, newCourse, patchCourse, reverseCourse, type LineResult } from './course';
 import { Gizmo, type GizmoMode } from './gizmo';
 import { History } from './history';
 import * as ops from './ops';
@@ -223,7 +223,8 @@ export class Editor {
   }
   selectSame(): void {
     const kinds = new Set(this.selectedObjects().map((o) => o.prefab));
-    this.history.select(this.map.objects.filter((o) => kinds.has(o.prefab)).map((o) => X.refObject(o.id)));
+    const l = this.locked.peek(), h = this.hidden.peek();
+    this.history.select(this.map.objects.filter((o) => kinds.has(o.prefab) && !l.has(o.id) && !h.has(o.id)).map((o) => X.refObject(o.id)));
   }
   focusSelection(): void { this.cam.focus(this.selectionBox() ?? this.mapBox()); }
   mapBox(): THREE.Box3 {
@@ -343,10 +344,11 @@ export class Editor {
   }
   /** A row of the selection along a line, evenly spaced from the place where it stands. The line is a curve the user draws, or the racing line. */
   arrayAlong(count: number, along: 'curve' | 'line'): void {
-    const c = this.selectionCenter(), make = (line: readonly Vec3[], closed: boolean, level: boolean): void => this.array((xs) => X.pathArray(xs, count, c, line, closed, level));
-    if (along === 'curve') { this.path.ask(c, (line) => make(line, false, false)); return; }
+    const c = this.selectionCenter();
+    // What stands on the terrain follows it by itself, only free pieces take the height of the drawn curve
+    if (along === 'curve') { this.path.ask(c, (line) => this.array((xs, src) => X.pathArray(xs, count, c, line, false, (i) => !!src[i].snap && this.hasTerrain))); return; }
     const line = this.line.peek()?.points, course = this.course.peek();
-    if (line && course) make(line, isCircuit(course), true);
+    if (line && course) this.array((xs) => X.pathArray(xs, count, c, line, isCircuit(course), () => true));
   }
   group(): void { const ids = this.selectedIds(); if (ids.size > 1) this.edit(L('Group', 'Grupla'), (m) => ops.setGroup(m, ids, ops.newGroupId(m))); }
   ungroup(): void { this.edit(L('Ungroup', 'Grubu çöz'), (m) => ops.setGroup(m, this.selectedIds(), null)); }
@@ -395,7 +397,10 @@ export class Editor {
     return true;
   }
 
-  undo(): void { const e = this.history.undo(); if (e) this.notify(L(`Undone: ${e.label.en}`, `Geri alındı: ${e.label.tr}`)); }
+  /** A piece is on the hook or a brush is working: commands have to wait for the button. */
+  get handsFull(): boolean { return this.drag === 'tool'; }
+  /** In the middle of a drag or a brush stroke this takes back that one. */
+  undo(): void { if (this.handsFull && this.active.cancel?.()) { this.refreshHints(); return; } const e = this.history.undo(); if (e) this.notify(L(`Undone: ${e.label.en}`, `Geri alındı: ${e.label.tr}`)); }
   redo(): void { const e = this.history.redo(); if (e) this.notify(L(`Redone: ${e.label.en}`, `Yinelendi: ${e.label.tr}`)); }
 
   // ── courses
@@ -470,6 +475,14 @@ export class Editor {
       return (o.rot?.[1] ?? 0) + (g.rot?.[1] ?? 0);
     }));
     if (!done) this.notify(L('The gates face the right way already.', 'Kapılar zaten doğru yöne bakıyor.'));
+  }
+
+  /** The other way round. A start block that stood at gate 1 changes to its other side, otherwise the first gate would be flown from behind. */
+  reverseCourse(): void {
+    const c = this.course.peek(), s = this.stage.world.spawns[0], g = this.resolvedGates()[0]?.matrix.elements;
+    if (!c) return;
+    const near = !!s && !!g && Math.hypot(s.pos.x - g[12], s.pos.z - g[14]) < (this.map.scale === 'whoop' ? 8 : 40);
+    this.edit(L('Reverse the course', 'Parkuru ters çevir'), (m) => { const r = reverseCourse(m, c.id); return near && r !== m ? this.gate.placeStart(r, c.id, true) : r; });
   }
 
   /** First object that a flown line runs into. */

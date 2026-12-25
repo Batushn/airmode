@@ -65,7 +65,8 @@ export interface LiveWorld extends BuiltWorld {
   /** Sends the current geometry to the simulator. */
   syncPhysics(): void;
   /** Bakes bounce light for the current geometry. */
-  rebake(onProgress?: (p: number) => void): Promise<void>;
+  /** `stop` ends the calculation early, what was lit before stays then. A disposed world stops by itself. */
+  rebake(onProgress?: (p: number) => void, stop?: () => boolean): Promise<void>;
   problems(): MapProblem[];
 }
 
@@ -517,11 +518,13 @@ class World implements LiveWorld {
   }
   syncPhysics(): void { this.sim?.setWorld(this.collision()); }
 
-  async rebake(onProgress?: (p: number) => void): Promise<void> {
+  async rebake(onProgress?: (p: number) => void, stop?: () => boolean): Promise<void> {
     const probe = this.probeBounds();
     if (!probe) { this.engine.setProbes(null); return; }
-    const data = await bakeProbes(this, this.collision(), this.engine, probe, onProgress);
-    if (!this.disposed) this.engine.setProbes(data);
+    let over = false;
+    const late = (): boolean => (over ||= this.disposed || (stop?.() ?? false));
+    const data = await bakeProbes(this, this.collision(), this.engine, probe, onProgress, late);
+    if (!late()) this.engine.setProbes(data);
   }
   private probeBounds(): { min: Vec3; max: Vec3 } | undefined {
     const box = new THREE.Box3();
@@ -543,7 +546,7 @@ class World implements LiveWorld {
 
   update(dt: number, t: number, camera: THREE.Camera): void {
     const g = this.engine.settings;
-    this.instances.setLod(g.view_distance, g.quality === 'low' ? 2.2 : g.quality === 'medium' ? 1.5 : 1);
+    this.instances.setLod(g.view_distance * (g.quality === 'low' ? 0.7 : 1), g.quality === 'low' ? 2.2 : g.quality === 'medium' ? 1.5 : 1);
     EYE.setFromMatrixPosition(camera.matrixWorld);
     this.dt = dt;
     this.instances.update(t, EYE, this.moveBodies);

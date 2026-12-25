@@ -70,17 +70,17 @@ const map: MapDef = {
   ],
   courses: [
     {
-      id: 'ground', name: L('Ground Floor GP', 'Zemin Kat GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 52.5, silver: 39.5, gold: 32.7, author: 29.2 },
+      id: 'ground', name: L('Ground Floor GP', 'Zemin Kat GP'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 50, silver: 37.5, gold: 31, author: 27.6 },
       gates: [HATCH, door(GAP.denDoor, -3, 90), { object: 'box-hall' }, door(GAP.workshopHall, 2.8, 90), door(GAP.workshopKitchen, -1, 180), gap([5.38, 1.15, 4.45], 180, [1, 2.1]), { object: 'arch-deck' }, gap([-3.94, 1.3, 4.45], 0, [1.1, 2.3])],
       line: [[-4.6, 1.3, -2.1], [4.7, 1.1, -2.1], [4.7, 0.9, 6.3], [-3.6, 0.8, 6.6], [-4.6, 1.5, 1.5]],
     },
     {
-      id: 'stairs', name: L('Up the stairs', 'Merdiven turu'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 53, silver: 39.5, gold: 32.8, author: 29.3 },
+      id: 'stairs', name: L('Up the stairs', 'Merdiven turu'), kind: 'whoop', laps: 3, drone: 'whoop-65', medals: { bronze: 51, silver: 38, gold: 31.5, author: 28.1 },
       gates: [door(GAP.arch, -1, 0), gap([0, 2.35, STAIRS.z], 90, [0.84, 1.1]), door(GAP.bedroomDoor, -1, 180), gap([0, 4.56, mid(GAP.bedroomWindow.a)], 270, [1.9, 1.2]), { object: 'hoop-window' }],
       line: [[-2.35, 1.1, -3.1], [2.15, 3.95, -3.1], [1.3, 4.3, 1.4], [-2.9, 3.9, 1.5], [-4.6, 3.2, 1.6], [-5.0, 2.4, 2.7], [-4.1, 1.8, 3.6], [-1.0, 1.3, 2.4]],
     },
     {
-      id: 'house', name: L('Round the house', 'Bütün ev'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 26, silver: 19.5, gold: 16.1, author: 14.4 },
+      id: 'house', name: L('Round the house', 'Bütün ev'), kind: 'sprint', laps: 1, drone: 'whoop-75', medals: { bronze: 27.5, silver: 20.5, gold: 16.9, author: 15.1 },
       gates: [
         gap([mid(GAP.kidsWindow.a), 4.2, -1], 0, [1.5, 1.2]), door(GAP.kidsDoor, -3, 90), door(GAP.bathDoor, 2.8, 90), door(GAP.bathBedroom, -1, 180), gap([2.63, 4.12, 4.45], 180, [0.68, 1.8]), { object: 'hoop-garden' },
         gap([5.38, 1.15, 4.45], 0, [1, 2.1]), TUNNEL, KITCHEN, { object: 'hoop-living' }, HATCH, door(GAP.denDoor, -3, 90), { object: 'box-hall' },

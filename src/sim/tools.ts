@@ -62,7 +62,7 @@ class SimTools implements ISimTools {
   bench(params: Float32Array, throttles: number[], allFour = false): Promise<BenchPoint[]> { return this.lane().run({ kind: 'bench', params, throttles, allFour }); }
   performance(params: Float32Array): Promise<Performance> { return this.lane().run({ kind: 'performance', params }); }
 
-  async bake(geometry: CollisionGeometry, req: BakeRequest, onProgress?: (p: number) => void): Promise<ProbeVolumeData> {
+  async bake(geometry: CollisionGeometry, req: BakeRequest, onProgress?: (p: number) => void, stop?: () => boolean): Promise<ProbeVolumeData> {
     while (this.lanes.length < this.size) this.lanes.push(new Lane());
     const lanes = this.lanes;
     const total = req.dims[0] * req.dims[1] * req.dims[2];
@@ -71,9 +71,10 @@ class SimTools implements ISimTools {
     const chunk = Math.max(32, Math.ceil(total / (lanes.length * 12)));
     let next = 0;
     let done = 0;
+    let stopped = false;
     await Promise.all(lanes.map(async (lane) => {
       await lane.run({ kind: 'world', geometry });
-      while (next < total) {
+      while (next < total && !(stopped ||= stop?.() ?? false)) {
         const first = next;
         const count = Math.min(chunk, total - first);
         next += count;
@@ -83,6 +84,7 @@ class SimTools implements ISimTools {
       }
       await lane.run({ kind: 'world', geometry: null });
     }));
+    if (stopped) throw new Error('the bake was stopped');
     const fixed = await this.lane().run<Float32Array>({ kind: 'fix', dims: req.dims, data }, [data.buffer]);
     const r = new Uint16Array(total * 4), g = new Uint16Array(total * 4), b = new Uint16Array(total * 4);
     for (let i = 0; i < total; i++) for (let k = 0; k < 4; k++) {

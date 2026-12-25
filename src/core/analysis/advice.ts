@@ -58,7 +58,24 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
     const sure = s && x.step!.confidence > 0.6 && x.step!.segments >= 4;
     // The P term cannot answer before the motors have changed speed. A quad that is quicker than that is pushed by feedforward.
     const pushed = sure && s.latencyMs < 0.4 * lag && value(F) > 40;
-    if (pushed && s.overshoot > 14) {
+    // Without a brake the quad bounces whatever feedforward does, so this comes before every other reading of an overshoot.
+    const pNow = value(P), dNow = value(D), brake = Math.max(dNow, 0.8 * value(DMAX));
+    const loose = sure && a < 2 && s.overshoot > 12 && pNow > 0 && brake < 0.45 * pNow;
+    if (loose) {
+      const os = Math.round(s.overshoot);
+      // A P that no frame size needs comes down as well, otherwise D would have to follow it into the noise.
+      const p = pNow > 80 ? Math.round(pNow * 0.7) : pNow, d = Math.round(p * 0.7), most = value(DMAX);
+      washCured = true;
+      add({
+        id: `loose-${axis}`, level: 'bad', axis: a,
+        title: { en: `${cap(n.en)} D is far too low for this P`, tr: `${n.tr} D bu P için çok düşük` },
+        text: {
+          en: `P ${num(pNow)} pulls hard and D ${num(dNow)} hardly brakes, so the quad swings ${os}% past the target and back. On most quads D sits at about two thirds of P.`,
+          tr: `P ${num(pNow)} sert çekiyor, D ${num(dNow)} neredeyse hiç frenlemiyor: drone hedefi %${os} aşıp geri sallanıyor. Çoğu drone’da D, P’nin yaklaşık üçte ikisidir.`,
+        },
+        changes: list(set(P, p), set(D, d), most > 0 ? set(DMAX, Math.max(most, Math.round(d * 1.25))) : null),
+      });
+    } else if (pushed && s.overshoot > 14) {
       const os = Math.round(s.overshoot);
       const pct = os < 25 ? 15 : os < 40 ? 20 : 30;
       add({
@@ -94,7 +111,7 @@ export function advise(r: Report, value: (k: ParamKey) => number): Advice[] {
           changes: list(scaled(P, 1 - pct / 100)),
         });
       }
-    } else if (sure && s.overshoot > 12) {
+    } else if (sure && s.overshoot > 12 && s.peakMs >= 130) {
       add({
         id: `slow-overshoot-${axis}`, level: 'warn', axis: a,
         title: { en: `${cap(n.en)} I down 15%`, tr: `${n.tr} I %15 aşağı` },

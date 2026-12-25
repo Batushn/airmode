@@ -1,5 +1,6 @@
 // What is selected: place, size and options of the pieces, and commands for them.
 import { signal } from '@preact/signals';
+import { Fragment } from 'preact';
 import { L, t } from '../../core/i18n';
 import type { L10n, ObjectDef, Vec3 } from '../../core/types';
 import { getPrefab } from '../../world/prefabs/registry';
@@ -135,16 +136,17 @@ function GateUse({ object }: { object: ObjectDef }) {
   const at = c ? c.gates.flatMap((g, i) => (g.object === object.id ? [i] : [])) : [];
   if (!open && !at.length) return null;
   const add = (): void => {
+    // A tower is flown opening by opening
+    const used = new Set(at.map((i) => c!.gates[i].opening ?? 0)), opening = Array.from({ length: open }, (_, i) => i).find((i) => !used.has(i)) ?? 0;
     ed.history.begin(L('Add gate', 'Kapı ekle'));
     const id = ed.ensureCourse();
-    ed.history.preview(patchCourse(ed.map, id, (x) => ({ ...x, gates: [...x.gates, { object: object.id }], line: undefined })));
+    ed.history.preview(patchCourse(ed.map, id, (x) => ({ ...x, gates: [...x.gates, { object: object.id, ...(opening ? { opening } : {}) }], line: undefined })));
     ed.history.commit();
   };
   return (
     <Section id="gate" title={t(L('In the course', 'Parkurda'))}>
-      {at.length > 0 && c ? at.map((i) => <GateRow key={i} course={c.id} index={i} />) : <p class="ed-note">{t(L('This piece can be flown through.', 'Bu parçanın içinden uçulabilir.'))}</p>}
+      {at.length > 0 && c ? at.map((i) => <Fragment key={i}><GateRow course={c.id} index={i} /><GateBox course={c.id} index={i} openings={open} /></Fragment>) : <p class="ed-note">{t(L('This piece can be flown through.', 'Bu parçanın içinden uçulabilir.'))}</p>}
       {(open > 1 || !at.length) && <Button size="s" icon="plus" onClick={add}>{t(L('Add as next gate', 'Sıradaki kapı yap'))}</Button>}
-      {at.length > 0 && c && <GateBox course={c.id} index={at[0]} openings={open} />}
     </Section>
   );
 }

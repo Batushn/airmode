@@ -762,6 +762,7 @@ export class Session {
     sticks1[0] = f.roll; sticks1[1] = f.pitch; sticks1[2] = f.yaw; sticks1[3] = f.throttle;
     const mode = this.forcedMode ?? f.mode;
     this.deps.input.assist = mode !== ANGLE || sim.input[I.frozen] > 0.5 ? 'off' : sim.state[S.landed] > 0.5 || sim.state[S.in_contact] > 0.5 || sim.state[S.agl] < 0.12 ? 'ground' : 'air';
+    this.deps.input.climb = sim.state[S.vy];
     let left = dt;
     for (let guard = 0; left > 1e-7 && guard < 64; guard++) {
       let h = Math.min(left, slice + 1e-6);

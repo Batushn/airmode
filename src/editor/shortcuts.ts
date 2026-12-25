@@ -102,12 +102,17 @@ export function installKeys(ed: Editor, actions: EditorActions, active: () => bo
     if (arrow && !ctrl) {
       // With nothing selected the arrows belong to the focus navigation of the panels
       if (!ed.sel.length || (e.target instanceof HTMLElement && e.target.matches('input[type=range]'))) return;
-      take(); ed.nudge(arrow[0], arrow[1], 0, e.shiftKey); return;
+      take(); if (!ed.handsFull) ed.nudge(arrow[0], arrow[1], 0, e.shiftKey); return;
     }
     const key = `key:${e.key.toLowerCase()}`;
     for (const s of SHORTCUTS) {
       if (!s.run || !s.on || !!s.ctrl !== ctrl || !!s.shift !== e.shiftKey) continue;
-      if (s.on.includes(e.code) || s.on.includes(key)) { take(); if (!e.repeat || ['BracketLeft', 'BracketRight', 'PageUp', 'PageDown', 'KeyR'].includes(e.code) || s.on[0] === 'key:z') s.run(ed, actions); return; }
+      if (!s.on.includes(e.code) && !s.on.includes(key)) continue;
+      take();
+      // A command in the middle of a drag would change what the hand is holding. Undo lets go of it.
+      if (ed.handsFull && (s.group === 'edit' || s.group === 'place') && s.on[0] !== 'key:z') return;
+      if (!e.repeat || ['BracketLeft', 'BracketRight', 'PageUp', 'PageDown', 'KeyR'].includes(e.code) || s.on[0] === 'key:z') s.run(ed, actions);
+      return;
     }
   };
   const up = (e: KeyboardEvent): void => {

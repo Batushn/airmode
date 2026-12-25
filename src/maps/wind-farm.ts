@@ -96,7 +96,7 @@ const team = (i: number): { color: string; accent: string; sponsor: string } => 
 const arch = (id: string, at: XZ, heading: number, i: number, width = 7, height = 4.6, more: PrefabParams = {}): ObjectDef => put(id, 'gate_inflatable', at, heading, { width, height, ...team(i), ...more });
 const gates: ObjectDef[] = [
   put('arch', 'finish_arch', [48, 228], 270, { width: 8, height: 4, color: INK, accent: ORANGE }), put('podium', 'start_podium', [61, 228], 270, { count: 6, tilt: 30 }),
-  arch('g2', [0, 222.6], 278, 1, 6.4, 4.2), put('g3', 'gate_champ', [-64, 210.4], 285, { ...team(2), number: 3, width: 4.4, height: 2.8, raise: 0.5 }), put('f4', 'pylon_air', [-128, 186], 325, { height: 9, ...team(2), side: 'left' }),
+  arch('g2', [0, 222.6], 278, 1, 6.4, 4.2), arch('g3', [-64, 210.4], 285, 2, 6.4, 4.2), put('f4', 'pylon_air', [-128, 186], 325, { height: 9, ...team(2), side: 'left' }),
   put('g6', 'gate_champ', [-133, 126], 6, { ...team(0), number: 5, width: 3.2, height: 2.4 }), put('f7', 'pylon_air', [-116, 80], 52, { height: 9, ...team(1), side: 'left' }),
   put('g4', 'gate_7x6', [-74, 154], 346, { ...team(4), raise: 0.4 }), put('g5', 'gate_champ', [-28, 84], 90, { ...team(3), number: 7 }),
   put('dive', 'dive_table', [132, 140], 12, { size: 3, height: 8.2, ...team(1) }), put('g9', 'gate_champ', [130, 184], 190, { ...team(2), number: 11, width: 3.6, height: 2.4 }),
@@ -120,15 +120,17 @@ const paddock: ObjectDef[] = [
 
 const TOP = 116.6; // the roof of the nacelle of the hero
 const harvestGp: CourseDef = {
-  id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 138, silver: 103.5, gold: 85.8, author: 76.6 },
+  id: 'harvest', name: L('Harvest Grand Prix', 'Hasat Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 153.5, silver: 115, gold: 95.4, author: 85.2 },
   gates: [{ object: 'arch', kind: 'finish' }, { object: 'g2' }, { object: 'g3' }, { object: 'f4', kind: 'flag' }, { object: 'g6' }, { object: 'f7', kind: 'flag' }, { object: 'g5' }, { object: 'barn', opening: 2 }, { object: 'shed', opening: 0 }, { object: 'shed', opening: 1, rot: [0, 180, 0] }, { object: 'dive', kind: 'dive' }, { object: 'dive', opening: 4 }, { object: 'g9' }, { object: 'f10', kind: 'flag' }],
 };
 const ridgeRun: CourseDef = {
-  id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 107.5, silver: 81, gold: 66.9, author: 59.7 },
+  id: 'ridge', name: L('Ridge run', 'Sırt turu'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 108, silver: 81, gold: 67, author: 59.8 },
   gates: [{ object: 'go' }, { object: 'g4' }, { object: 'mill_arch' }, { object: 'r0' }, { object: 'r1' }, { object: 'r2' }, { object: 'r3' }, { object: 'r4' }, { object: 'tube1', opening: 0 }, { object: 'tube2', opening: 1 }, { object: 'r5' }, { object: 'end', kind: 'finish' }],
 };
 const drop: CourseDef = {
-  id: 'drop', name: L('Nacelle drop', 'Nasel dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 51.5, silver: 39, gold: 32, author: 28.6 },
+  id: 'drop', name: L('Nacelle drop', 'Nasel dalışı'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle',
+  // a wide berth around the turning sails
+  line: [[-180, 33.5, -4], [-206, 32.5, -14], [-229, 33.5, 8], [-236, 35, 50], [-229, 34, 90]], medals: { bronze: 53, silver: 40, gold: 32.9, author: 29.4 },
   gates: [{ pos: [207, TOP + 2.4, -14.8], rot: [0, 71, 0], size: [6, 5] }, { object: 'drop' }, { object: 'shed', opening: 1 }, { object: 'barn', opening: 0 }, { object: 'g5', rot: [0, 180, 0] }, { object: 'mill_arch' }, { object: 'mill_back' }, { object: 'g3', rot: [0, 180, 0] }, { object: 'g2', rot: [0, 180, 0] }, { object: 'arch', rot: [0, 180, 0], kind: 'finish' }] as GateDef[],
 };
 

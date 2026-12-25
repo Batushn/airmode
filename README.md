@@ -41,7 +41,7 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 | --- | --- |
 | **Radio** | Connect it over USB as a joystick (EdgeTX, OpenTX and most toy radios) and follow the calibration. This is how it is meant to be flown. |
 | **Gamepad** | Works after a one-minute setup. |
-| **Keyboard** | For looking around. `W A S D` throttle and yaw, arrows pitch and roll, `Space` arm, `R` reset, `Esc` menu. |
+| **Keyboard** | For looking around. `W A S D` throttle and yaw, arrows pitch and roll, `Space` arm, `R` reset, `Esc` menu. In Angle the throttle returns to hover when you let go, in Acro it stays where you left it, as on a radio. |
 | **Phone** | Two touch sticks. |
 
 Chromium based browsers have the lowest input latency. A dedicated GPU is good to have, the *low* preset is made for integrated ones.

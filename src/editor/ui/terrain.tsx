@@ -6,7 +6,7 @@ import type { L10n, MapDef, ScatterDef, TerrainDef, TerrainLayer, TerrainOp } fr
 import { Button, clickSound, ColorField, IconButton, SegmentedControl, Select, Slider, Toggle } from '../../ui/kit';
 import { getPrefab } from '../../world/prefabs/registry';
 import { decodePaint, decodeSculpt, encodePaint, encodeSculpt, resamplePaint, resampleSculpt, type SculptTool } from '../brush';
-import { GROUND, groundName, HORIZONS, mixes, PALETTES, SHAPES } from '../presets';
+import { GROUND, groundName, HORIZONS, mixes, PALETTES, SHAPES, withRoad } from '../presets';
 import { templateById } from '../templates';
 import { areaSize, patchRule, type ScatterMode } from '../tools/scatter';
 import { round } from '../xform';
@@ -53,11 +53,14 @@ const tidy = <T extends object>(o: T): T => { for (const k of Object.keys(o) as 
 // ───────────────────────── shape
 
 const SIZES = [64, 100, 150, 200, 300, 400, 600, 900, 1200, 1600], RESOLUTIONS = [129, 257, 513, 1025] as const;
-const height = signal(1), seedNo = signal(1), lastShape = signal('');
+const height = signal(1), seedNo = signal(1);
+/** The shape that was chosen last, as long as the map still has exactly its steps: with another map, after an undo or a step of one's own nothing is chosen. */
+const lastShape = signal<{ id: string; ops: TerrainOp[] } | null>(null);
 
 function ShapePart({ terrain: d }: { terrain: TerrainDef }) {
   const ed = useEditor(), edit = useTerrain();
-  const apply = (id: string, k = height.peek(), seed = seedNo.peek()): void => { lastShape.value = id; edit(L('Shape the terrain', 'Araziyi biçimlendir'), (x) => ({ ...x, ops: SHAPES.find((s) => s.id === id)!.ops(x.size, k, seed) }), 'shape'); };
+  const chosen = lastShape.value?.ops === d.ops ? lastShape.value.id : '';
+  const apply = (id: string, k = height.peek(), seed = seedNo.peek()): void => { const ops = SHAPES.find((s) => s.id === id)!.ops(d.size, k, seed); lastShape.value = { id, ops }; edit(L('Shape the terrain', 'Araziyi biçimlendir'), (x) => ({ ...x, ops }), 'shape'); };
   // Sculpting and paint stay at the same place on the ground when size or detail change
   const resize = (size: number, resolution: TerrainDef['resolution'], bounds?: MapDef['bounds']): void => { ed.edit(L('Size of the terrain', 'Arazi boyutu'), (m) => {
     const x = m.terrain!, sculpt = x.sculpt ? encodeSculpt(resampleSculpt(decodeSculpt(x.sculpt, x.resolution), { n: x.resolution, size: x.size }, { n: resolution, size })) : undefined;
@@ -71,10 +74,10 @@ function ShapePart({ terrain: d }: { terrain: TerrainDef }) {
   return (
     <>
       <Section title={t(L('Landscape', 'Yer şekli'))}>
-        <div class="ed-shapes">{SHAPES.map((s) => <button key={s.id} type="button" aria-pressed={lastShape.value === s.id} onClick={() => { clickSound(); apply(s.id); }}><Profile ops={s.id} /><span>{t(s.name)}</span></button>)}</div>
-        {lastShape.value && lastShape.value !== 'flat' && <>
-          <Slider compact label={t(L('Height', 'Yükseklik'))} min={0.1} max={2} step={0.05} default={1} value={height.value} onChange={(v) => { height.value = v; }} onCommit={(v) => apply(lastShape.peek(), v)} />
-          <Button size="s" icon="reset" onClick={() => { seedNo.value = 1 + Math.floor(Math.random() * 9999); apply(lastShape.peek()); }}>{t(L('Another one', 'Başka bir tane'))}</Button>
+        <div class="ed-shapes">{SHAPES.map((s) => <button key={s.id} type="button" aria-pressed={chosen === s.id} onClick={() => { clickSound(); apply(s.id); }}><Profile ops={s.id} /><span>{t(s.name)}</span></button>)}</div>
+        {chosen && chosen !== 'flat' && <>
+          <Slider compact label={t(L('Height', 'Yükseklik'))} min={0.1} max={2} step={0.05} default={1} value={height.value} onChange={(v) => { height.value = v; }} onCommit={(v) => apply(chosen, v)} />
+          <Button size="s" icon="reset" onClick={() => { seedNo.value = 1 + Math.floor(Math.random() * 9999); apply(chosen); }}>{t(L('Another one', 'Başka bir tane'))}</Button>
         </>}
       </Section>
       <Section id="t-size" title={t(L('Size and view', 'Boyut ve ufuk'))}>
@@ -137,7 +140,7 @@ function Ops({ ops }: { ops: TerrainOp[] }) {
         </li>
       ))}</ol>
       <Select label={t(L('Add a step', 'Adım ekle'))} value="" options={[{ value: '' as TerrainOp['op'] | '', label: t(L('Choose', 'Seç')) }, ...(Object.keys(OPS) as TerrainOp['op'][]).map((k) => ({ value: k as TerrainOp['op'] | '', label: t(OPS[k].name) }))]}
-        onChange={(k) => { if (k) { edit(L('Add terrain step', 'Arazi adımı ekle'), (x) => ({ ...x, ops: [...x.ops, OPS[k].make(size)] })); setOpen(ops.length); } }} />
+        onChange={(k) => { if (k) { edit(L('Add terrain step', 'Arazi adımı ekle'), (x) => { const n = { ...x, ops: [...x.ops, OPS[k].make(size)] }; return k === 'path' ? withRoad(n) : n; }); setOpen(ops.length); } }} />
     </>
   );
 }
@@ -197,7 +200,7 @@ function GroundPart({ terrain: d }: { terrain: TerrainDef }) {
         </div>
         <BrushSliders which="paint" />
       </Section>
-      <Section title={t(L('Look', 'Görünüm'))}><div class="ed-chips">{PALETTES.map((p) => <button key={p.id} type="button" class="ed-chip" onClick={() => { clickSound(); edit(L('Look of the ground', 'Zemin görünümü'), (x) => tidy({ ...x, layers: structuredClone(p.layers), grass: p.grass && { ...p.grass } })); }}>{t(p.name)}</button>)}</div></Section>
+      <Section title={t(L('Look', 'Görünüm'))}><div class="ed-chips">{PALETTES.map((p) => <button key={p.id} type="button" class="ed-chip" onClick={() => { clickSound(); edit(L('Look of the ground', 'Zemin görünümü'), (x) => tidy(withRoad({ ...x, layers: structuredClone(p.layers), grass: p.grass && { ...p.grass } }))); }}>{t(p.name)}</button>)}</div></Section>
       <Section id="t-layers" title={t(L('Materials', 'Malzemeler'))} end={d.layers.length < 6 && freeCh !== undefined ? <IconButton size="s" icon="plus" label={t(L('Add a material to paint with', 'Boyamak için malzeme ekle'))} onClick={() => { edit(L('Add material', 'Malzeme ekle'), (x) => ({ ...x, layers: [...x.layers, { texture: 'gravel_ground_01', mask: `paint${freeCh}` as TerrainLayer['mask'], material: 'dirt' as const, noise: 0.3 }] })); setOpen(d.layers.length); }} /> : undefined}>
         <ol class="ed-ops">{d.layers.map((l, i) => (
           <li key={i}>

@@ -55,6 +55,14 @@ export const PALETTES: { id: string; name: L10n; layers: TerrainLayer[]; grass?:
   { id: 'paved', name: N('Paved', 'Beton'), layers: [{ texture: 'concrete_pavers', material: 'concrete' }, ...paint(['asphalt_02', 'asphalt'], ['leafy_grass', 'grass'], ['gravel_floor', 'dirt'])] },
 ];
 
+/** A road step only levels the ground. This gives it a surface of its own, below everything that is painted. A full list gives up its last paint, as long as nothing is painted yet. */
+export function withRoad(x: TerrainDef): TerrainDef {
+  if (!x.ops.some((o) => o.op === 'path') || x.layers.some((l) => l.mask === 'path') || (x.layers.length >= 6 && x.paint)) return x;
+  const layers = x.layers.slice(0, 5), at = layers.findIndex((l) => l.mask?.startsWith('paint'));
+  layers.splice(at < 0 ? layers.length : at, 0, { texture: 'dirt_floor', mask: 'path', noise: 0.5, tint: '#bcdcfc', material: 'dirt' });
+  return { ...x, layers };
+}
+
 export const HORIZONS: Record<NonNullable<TerrainDef['horizon']>, L10n> = {
   none: N('Nothing', 'Boş'), plains: N('Plains', 'Ova'), hills: N('Hills', 'Tepeler'), mountains: N('Mountains', 'Dağlar'), sea: N('Sea', 'Deniz'), city: N('City', 'Şehir'), forest: N('Forest', 'Orman'),
 };

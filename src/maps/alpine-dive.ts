@@ -159,7 +159,7 @@ const scatter: ScatterDef[] = [
 // ───────── lines
 
 const dive: CourseDef = {
-  id: 'dive', name: L('The Dive', 'Büyük Dalış'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 69, silver: 52, gold: 43, author: 38.5 },
+  id: 'dive', name: L('The Dive', 'Büyük Dalış'), kind: 'sprint', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 79, silver: 59.5, gold: 49, author: 43.8 },
   gates: [
     { pos: atTop(19.6, DOCK + 2.3, -8.3), rot: [0, LINE_YAW - 45, 0], size: [6, 4.4] },
     { pos: [306, 565, -228], rot: [0, 72, 0], size: [14, 11], kind: 'checkpoint' },
@@ -172,12 +172,12 @@ const dive: CourseDef = {
   line: [[370, 602, -202], [334, 581.8, -216], [297, 566, -231], [258, 557.4, -241], [224, 526.8, -240], [198, 512.4, -226], [178, 505.8, -191], [153, 492.6, -159], [131, 480.3, -124], [124, 476.5, -83], [123, 458.3, -48], [110, 441.1, -15], [97, 405.8, 7], [87, 372.4, 36], [77, 343.3, 69], [65, 312.2, 98], [46, 280.4, 129], [28, 250.5, 157], [13, 226.9, 191], [-1, 211.4, 230], [-10, 203.1, 272]],
 };
 const summit: CourseDef = {
-  id: 'summit', name: L('Summit to ice', 'Zirveden buza'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 92, silver: 69, gold: 57, author: 51 },
+  id: 'summit', name: L('Summit to ice', 'Zirveden buza'), kind: 'freestyle_line', laps: 1, drone: 'vanta-5-freestyle', medals: { bronze: 102.5, silver: 77, gold: 63.6, author: 56.8 },
   gates: [{ pos: [-203.5, 856.5, -455], rot: [0, 200, 0], size: [9, 7] }, { object: 'arch' }, { object: 'couloir_gate' }, { object: 'finish', kind: 'finish' }],
   line: [[-202, 843.3, -447], [-196, 813.8, -427], [-191, 785.9, -412], [-185, 754.1, -395], [-179, 724.7, -377], [-173, 693.2, -360], [-166, 664.1, -343], [-159, 637.5, -325], [-150, 609.4, -305], [-142, 584.5, -287], [-132, 559.6, -265], [-117, 531, -229], [-106, 518.4, -200], [-95, 510.8, -169], [-84, 509.5, -138], [-76, 491.2, -112], [-69, 464.5, -90], [-72, 439.5, -65], [-82, 419.7, -39], [-92, 394.4, -15], [-96, 369.7, 5], [-95, 343.5, 29], [-91, 321.6, 54], [-87, 299, 77], [-81, 278.6, 103], [-70, 262, 130], [-60, 243, 156], [-48, 225.5, 183], [-38, 214.6, 212], [-28, 209, 244], [-19, 202.6, 276]],
 };
 const gp: CourseDef = {
-  id: 'ice-gp', name: L('Tarn Grand Prix', 'Buz Gölü Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 124, silver: 93, gold: 77, author: 69 },
+  id: 'ice-gp', name: L('Tarn Grand Prix', 'Buz Gölü Grand Prix'), kind: 'race', laps: 3, drone: 'race-5', medals: { bronze: 128, silver: 96, gold: 79.5, author: 71 },
   gates: [
     { object: 'gp_arch' }, { object: 'gp2' }, { object: 'support3', opening: 0 }, { object: 'gp4' }, { object: 'gallery', opening: 0 }, { object: 'gallery', opening: 1, kind: 'checkpoint' }, { object: 'gp6' }, { object: 'gp7' },
     { object: 'gp8' }, { object: 'gp9' }, { object: 'gp10', kind: 'flag' }, { object: 'gp11' },

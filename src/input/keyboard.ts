@@ -39,12 +39,15 @@ const HOVER_DOWN = 0.78;
 /** Seconds a key is held before it goes further, and how fast it does then. */
 const HOVER_HOLD = 1.2;
 const HOVER_MORE = 0.5;
+/** A released key takes the climb out as a thumb would: this share of the hover throttle per m/s, and never more than HOVER_CATCH_MAX. */
+const HOVER_CATCH = 0.06;
+const HOVER_CATCH_MAX = 0.16;
 /** Help for the keyboard throttle: none, or that of Angle mode on the ground and in the air. */
 export type ThrottleAssist = 'off' | 'ground' | 'air';
 
 /**
  * Keyboard pilot. Roll, pitch and yaw spring back. The throttle stays where it was left, as on a radio. In Angle mode, which is for the first
- * flights, it springs back to the hover point instead: a key has no feeling for the few millimetres that a hover takes.
+ * flights, it springs back to the hover point instead and catches the drone: a key has no feeling for the few millimetres that a hover takes.
  */
 export class KeySticks {
   roll = 0; pitch = 0; yaw = 0; throttle = 0;
@@ -59,8 +62,9 @@ export class KeySticks {
    * @param rate settings.controls.keyboard_rate: scales both how far and how fast the sticks go
    * @param full modifier key for full deflection (flips and rolls)
    * @param hover throttle that keeps the drone in the air; the throttle eases towards it when it was released close by
+   * @param climb climb speed in m/s, for the assist in the air
    */
-  update(dt: number, down: ReadonlySet<string>, rate: number, full: boolean, hover: number, assist: ThrottleAssist = 'off'): void {
+  update(dt: number, down: ReadonlySet<string>, rate: number, full: boolean, hover: number, assist: ThrottleAssist = 'off', climb = 0): void {
     const reach = full ? 1 : clamp(REACH * rate, 0.2, 1);
     const speed = clamp(rate, 0.3, 2);
     const dir = (plus: StickCommand, minus: StickCommand): number => (down.has(plus) ? 1 : 0) - (down.has(minus) ? 1 : 0);
@@ -71,7 +75,7 @@ export class KeySticks {
       this.r.step(roll, reach, speed, STEP);
       this.p.step(pitch, reach, speed, STEP);
       this.y.step(yaw, reach, speed, STEP);
-      if (assist === 'off' || full) this.stepThrottle(thr, speed, hover); else this.hoverThrottle(thr, speed, hover, assist === 'air');
+      if (assist === 'off' || full) this.stepThrottle(thr, speed, hover); else this.hoverThrottle(thr, speed, hover, assist === 'air', climb);
     }
     this.roll = expo(this.r.pos, 0.3);
     this.pitch = expo(this.p.pos, 0.3);
@@ -87,14 +91,14 @@ export class KeySticks {
     this.throttle = clamp(this.throttle, 0, 1);
   }
 
-  private hoverThrottle(dir: number, speed: number, hover: number, air: boolean): void {
+  private hoverThrottle(dir: number, speed: number, hover: number, air: boolean, climb: number): void {
     if (dir !== this.thrDir) { this.thrDir = dir; this.thrHeld = 0; }
     this.thrHeld += STEP;
     const t = this.throttle, more = Math.max(0, this.thrHeld - HOVER_HOLD) * HOVER_MORE;
     if (dir > 0) this.throttle = Math.max(t, Math.min(1, hover * HOVER_UP + more, t + 1.2 * speed * STEP));
     // In the air the motors keep pulling, on the ground the throttle closes
     else if (dir < 0) this.throttle = Math.min(t, Math.max(air ? hover * Math.max(0.55, HOVER_DOWN - more) : 0, t - (air && t < hover ? 1.2 : 2.4) * speed * STEP));
-    else if (air) this.throttle += clamp(hover - t, -0.6 * STEP, 0.6 * STEP);
+    else if (air) this.throttle += clamp(hover * (1 - clamp(climb * HOVER_CATCH, -HOVER_CATCH_MAX, HOVER_CATCH_MAX)) - t, -0.6 * STEP, 0.6 * STEP);
   }
 
   reset(): void {

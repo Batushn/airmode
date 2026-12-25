@@ -68,6 +68,8 @@ export class Stage {
   private baking: Promise<void> | null = null;
   private relit: ReturnType<typeof setTimeout> | undefined;
   private lent = false;
+  /** The bounce light was taken out because it belonged to another sky, and the new one is not there yet. */
+  private unlit = false;
   /** True once geometry or sky changed after the last bake. */
   lightStale = false;
   onBusy: (b: Busy | null) => void = () => undefined;
@@ -157,10 +159,10 @@ export class Stage {
   }
   /** Bounce light belongs to its sky: that of noon would glow in the night. The plain light of the new sky takes over at once, its bounce light follows. */
   private relight(): void {
-    this.lightStale = true;
+    this.lightStale = this.unlit = true;
     this.engine.setProbes(null);
     clearTimeout(this.relit);
-    if (!this.lent && this.engine.settings.probes && this.applied.objects.length > 0 && this.applied.objects.length <= RELIGHT) this.relit = setTimeout(() => { void this.bake(); }, 900);
+    if (!this.lent && this.engine.settings.probes && this.applied.objects.length <= RELIGHT) this.relit = setTimeout(() => { void this.bake(); }, 900);
   }
   /** Expensive parts wait until the user pauses. */
   private later(): void {
@@ -200,9 +202,14 @@ export class Stage {
     this.setGhost(null); this.flushGhost();
     const map = this.applied;
     this.onBusy({ label: LABEL.bake, p: 0 });
-    try { await this.world.rebake((p) => this.onBusy({ label: LABEL.bake, p })); } finally { this.onBusy(null); }
+    // Another sky while it runs: the light of the old one is worth nothing any more
+    let late = false;
+    const old = (): boolean => (late ||= lightOf(map.env) !== lightOf(this.applied.env));
+    try { await this.world.rebake((p) => { if (!this.dead) this.onBusy({ label: LABEL.bake, p }); }, old); } finally { this.onBusy(null); }
+    if (this.dead) return;
     // The map may have moved on in the meantime
-    if (lightOf(map.env) !== lightOf(this.applied.env)) { this.relight(); return; }
+    if (old()) { this.relight(); return; }
+    this.unlit = false;
     this.lightStale = map.objects !== this.applied.objects || map.terrain !== this.applied.terrain;
     this.onBusy(null);
   }
@@ -321,6 +328,7 @@ export class Stage {
     this.world.def.spawns = this.applied.spawns;
     this.world.refreshCourses();
     this.engine.setFeed({ style: 'clean', signal: 1, vignette: 0, grain: 0, sharpen: 0 });
+    if (this.unlit) this.relight(); // the sky was changed right before the take-off
     this.engine.cut();
     this.engine.invalidateShadows();
   }

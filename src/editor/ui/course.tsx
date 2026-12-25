@@ -5,7 +5,7 @@ import type { CourseDef, GateDef, L10n } from '../../core/types';
 import { Button, clickSound, confirm, Icon, IconButton, NumberField, Progress, SegmentedControl, Select, Specs, TextField, Toggle } from '../../ui/kit';
 import { speed } from '../../ui/lib/format';
 import { getPrefab } from '../../world/prefabs/registry';
-import { flipGate, isCircuit, moveGate, newCourse, patchCourse, reverseCourse } from '../course';
+import { flipGate, isCircuit, moveGate, newCourse, patchCourse } from '../course';
 import { withGates } from '../ops';
 import { gateChoices } from '../tools/gate';
 import { refGate, refObject } from '../xform';
@@ -60,7 +60,7 @@ function Gates({ course }: { course: CourseDef }) {
   const end = (): void => { if (drag) { const to = drag.to > drag.from ? drag.to - 1 : drag.to; if (to !== drag.from) ed.edit(L('Change the order', 'Sırayı değiştir'), (m) => patchCourse(m, course.id, (c) => moveGate(c, drag.from, to))); } setDrag(null); };
   if (!course.gates.length) return <p class="ed-none">{t(L('No gates yet. Pick one above and click into the scene.', 'Henüz kapı yok. Yukarıdan birini seç ve sahneye tıkla.'))}</p>;
   return (
-    <Section id="c-gates" title={t(L('Order of the gates', 'Kapı sırası'))} end={course.gates.length > 1 ? <span class="ed-inline"><ToolButton icon={{ ed: 'route' }} label={L('Turn all gates to the course', 'Tüm kapıları parkura göre döndür')} onClick={() => ed.aimGates()} /><ToolButton icon="reset" label={L('Fly the course the other way round', 'Parkuru ters yöne çevir')} onClick={() => ed.edit(L('Reverse the course', 'Parkuru ters çevir'), (m) => reverseCourse(m, course.id))} /></span> : undefined}>
+    <Section id="c-gates" title={t(L('Order of the gates', 'Kapı sırası'))} end={course.gates.length > 1 ? <span class="ed-inline"><ToolButton icon={{ ed: 'route' }} label={L('Turn all gates to the course', 'Tüm kapıları parkura göre döndür')} onClick={() => ed.aimGates()} /><ToolButton icon="reset" label={L('Fly the course the other way round', 'Parkuru ters yöne çevir')} onClick={() => ed.reverseCourse()} /></span> : undefined}>
       <ol class="ed-order" ref={list}>
         {course.gates.map((g, i) => {
           const ref = g.object ? refObject(g.object) : refGate(course.id, i);

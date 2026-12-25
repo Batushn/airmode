@@ -14,12 +14,12 @@ import { random } from './training.human';
 
 /** Seconds from the picture to the finger. */
 const DELAY = 0.28;
-/** `holds`: keeps W or S pressed until the picture says otherwise. `taps`: a short press, a look, the next press. */
-async function fly(id: string, style: 'holds' | 'taps', seed: number, max = 120) {
+/** `lets go`: holds W until the drone is in the air and then waits. `holds`: keeps W or S pressed until the picture says otherwise. `taps`: a short press, a look, the next press. */
+async function fly(id: string, style: 'holds' | 'taps' | 'lets go', seed: number, max = 120) {
   const def = lessonById(id)!, sim = await newSim(), craft = realCraft(sim, def), rnd = random(seed), keys = new KeySticks();
   const hover = hoverStick(sim, toSimParams(PRESETS.find((d) => d.id === lessonMeta(id)!.drone)!, { ...defaultSettings().gameplay, ...def.gameplay }))!;
   const seen: [t: number, h: number, vy: number][] = [];
-  let runner: LessonRunner | undefined, now = 0, key = 0, until = 0, look = 0, top = 0;
+  let runner: LessonRunner | undefined, now = 0, key = 0, until = 0, look = 0, top = 0, lifted = false;
   const r = flyLesson(def, {
     ground: trainingGround(def), ...demoSites(def), ...craft.options, max, watch: (x) => { runner = x; },
     human: {
@@ -33,12 +33,14 @@ async function fly(id: string, style: 'holds' | 'taps', seed: number, max = 120)
         const [, h, vy] = seen[0], goal = runner?.step.goal, [lo, hi] = goal?.type === 'hold' && goal.alt ? goal.alt : [1, 3], landing = goal?.type === 'land', down = landing && f.contact;
         if (now >= until && now >= look) {
           const off = (lo + hi) / 2 - h, more = (landing ? -0.7 : clamp(off * 0.7, -1, 1.2)) - vy;
-          key = down ? -1 : !landing && Math.abs(off) < (hi - lo) * 0.2 && Math.abs(vy) < 0.3 ? 0 : more > 0.35 ? 1 : more < -0.35 ? -1 : 0;
+          key = down ? -1 : style === 'lets go' && !landing ? (h < 0.8 && !lifted ? 1 : 0) : !landing && Math.abs(off) < (hi - lo) * 0.2 && Math.abs(vy) < 0.3 ? 0 : more > 0.35 ? 1 : more < -0.35 ? -1 : 0;
+          lifted ||= goal?.type === 'hold' && h >= 0.8 && h < 100;
           until = now + 0.08;
           if (key && style === 'taps' && !down) { until = now + 0.06 + rnd() * 0.05; look = until + 0.22 + rnd() * 0.1; }
         } else if (now >= until && style === 'taps') key = 0;
-        keys.update(dt, new Set(key > 0 ? ['throttle_up'] : key < 0 ? ['throttle_down'] : []), 1, false, hover, f.landed || f.contact || f.agl < 0.12 ? 'ground' : 'air');
-        return { ...want, throttle: keys.throttle };
+        keys.update(dt, new Set(key > 0 ? ['throttle_up'] : key < 0 ? ['throttle_down'] : []), 1, false, hover, f.landed || f.contact || f.agl < 0.12 ? 'ground' : 'air', f.vy);
+        // On the ground with the throttle closed: Space
+        return { ...want, throttle: keys.throttle, arm: want.arm && !(landing && f.landed && keys.throttle === 0) };
       },
     },
   });
@@ -50,6 +52,11 @@ describe.skipIf(!hasSim)('keyboard', () => {
     const r = await fly('first-arm', style, 1);
     expect(r.finished, r.fails.join(', ')).toBe(true);
     expect(r.top).toBeLessThan(6);
+  }, 120_000);
+  it('who lets go of the key after take-off stays at that height', async () => {
+    const r = await fly('first-arm', 'lets go', 1, 60);
+    expect(r.top).toBeLessThan(6);
+    expect(r.finished, r.fails.join(', ')).toBe(true);
   }, 120_000);
   it('the hover point is that of the stick, also behind a soft throttle curve', async () => {
     const sim = await newSim();

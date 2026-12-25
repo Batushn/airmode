@@ -15,7 +15,6 @@ const RATES: Record<Moves, [number, number]> = { all: [20, Infinity], small: [20
 /** The stick of a thumb needs 40 ms for a move; the ideal step is what tuning tools draw and what no stick can do. */
 type Move = 'flick' | 'step';
 const SHOW_MS = 300;
-const TOP = 1.5;
 
 export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [number, number] }) {
   const [moves, setMoves] = useState<Moves>('all');
@@ -26,6 +25,9 @@ export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [num
   const A = useJob(key(a, pa), () => job('steps', { id: a.log.id, t0: pa[0], t1: pa[1], lo, hi }));
   const B = useJob(b ? key(b, rangeB) : null, () => job('steps', { id: b!.log.id, t0: rangeB[0], t1: rangeB[1], lo, hi }));
   const [at, setAt] = useState<number | null>(null);
+  // One scale for all axes, and a wild tune still shows how far it swings.
+  const peaks = [...(A.data ?? []), ...((b && B.data) || [])].map((s) => { const c = pick(s, kind); return c ? c.curve.subarray(0, Math.ceil(SHOW_MS / c.dt)).reduce((m, v) => Math.max(m, v), 0) : 0; });
+  const top = Math.max(1.5, Math.min(3, Math.ceil(Math.max(0, ...peaks) * 2 + 0.1) / 2));
   return (
     <div class={`bb-steps ${A.stale || (b && B.stale) ? 'stale' : ''}`}>
       <div class="bb-tools" data-hit>
@@ -43,7 +45,7 @@ export function Step({ a, b, rangeB }: { a: Entry; b: Entry | null; rangeB: [num
         </ul>
       </div>
       <div class="bb-triple">
-        {AXIS_NAME.map((n, i) => <AxisStep key={i} name={n} a={A.data?.[i] ?? null} b={(b && B.data?.[i]) || null} ready={A.data !== null} kind={kind} compare={!!b} at={at} onAt={setAt} />)}
+        {AXIS_NAME.map((n, i) => <AxisStep key={i} name={n} a={A.data?.[i] ?? null} b={(b && B.data?.[i]) || null} ready={A.data !== null} kind={kind} compare={!!b} at={at} onAt={setAt} scale={top} />)}
       </div>
     </div>
   );
@@ -65,7 +67,7 @@ const pick = (s: StepResponse | null, kind: Move): Shown | null => s && (kind ==
 /** Stick of the test move, one value per millisecond. */
 const FLICK = (() => { let sum = 0; return Array.from(flickShape(1000), (v) => (sum += v)); })();
 
-function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt }: { name: L10n; a: StepResponse | null; b: StepResponse | null; ready: boolean; kind: Move; compare: boolean; at: number | null; onAt: (v: number | null) => void }) {
+function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt, scale }: { name: L10n; a: StepResponse | null; b: StepResponse | null; ready: boolean; kind: Move; compare: boolean; at: number | null; onAt: (v: number | null) => void; /** value at the upper edge */ scale: number }) {
   const a = useMemo(() => pick(ra, kind), [ra, kind]);
   const b = useMemo(() => pick(rb, kind), [rb, kind]);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -82,11 +84,11 @@ function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt }: { name
     const bottom = h - fs * 1.9;
     geo.current = [l, r];
     const X = (ms: number): number => l + (ms / SHOW_MS) * (r - l);
-    const Y = (v: number): number => bottom - ((v + 0.1) / (TOP + 0.1)) * (bottom - top);
+    const Y = (v: number): number => bottom - ((v + 0.1) / (scale + 0.1)) * (bottom - top);
     g.lineWidth = 1 / dpr;
     g.textBaseline = 'middle';
     g.textAlign = 'right';
-    for (const v of [0, 0.5, 1, 1.5]) {
+    for (let v = 0; v <= scale; v += 0.5) {
       const p = crisp(Y(v));
       g.strokeStyle = v === 0 ? COLOR.axis : COLOR.grid;
       g.beginPath(); g.moveTo(l, p); g.lineTo(r, p); g.stroke();
@@ -136,7 +138,7 @@ function AxisStep({ name, a: ra, b: rb, ready, kind, compare, at, onAt }: { name
         g.beginPath(); g.arc(X(at), Y(v), 4, 0, 7); g.fillStyle = color; g.fill(); g.lineWidth = 2; g.strokeStyle = COLOR.surface; g.stroke();
       }
     }
-  }, [a, b, kind, at, size]);
+  }, [a, b, kind, at, size, scale]);
   const val = (c: Shown | null): string => { const v = c && at !== null ? c.curve[Math.round(at / c.dt)] : undefined; return v === undefined ? '–' : percent(v * 100); };
   const flick = kind === 'flick';
   const rows: [L10n, (s: Shown) => string][] = [

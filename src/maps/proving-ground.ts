@@ -207,8 +207,8 @@ const map: MapDef = {
     { pos: [84, 0.05, 72], yaw: 0, snap: true },
   ],
   courses: [
-    { id: 'club', name: L('Club circuit', 'Kulüp parkuru'), kind: 'race', laps: 3, gates: club, medals: { bronze: 90, silver: 66, gold: 51, author: 43 }, drone: 'race-5' },
-    { id: 'tour', name: L('Obstacle tour', 'Engel turu'), kind: 'sprint', laps: 1, gates: tour, medals: { bronze: 42, silver: 28, gold: 20.5, author: 16.5 }, drone: 'race-5' },
+    { id: 'club', name: L('Club circuit', 'Kulüp parkuru'), kind: 'race', laps: 3, gates: club, medals: { bronze: 72, silver: 54, gold: 44.8, author: 40 }, drone: 'race-5' },
+    { id: 'tour', name: L('Obstacle tour', 'Engel turu'), kind: 'sprint', laps: 1, gates: tour, medals: { bronze: 29.5, silver: 22, gold: 18.3, author: 16.3 }, drone: 'race-5' },
   ],
   spots: [
     spot('Water tower', 'Su kulesi', [TOWER.at[0], TOWER.h + 3, TOWER.at[2] + 12], 0, -20),

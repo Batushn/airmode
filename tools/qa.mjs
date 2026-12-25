@@ -1,9 +1,10 @@
 // Checks maps in the real game: loads each one, lets the bot fly every course with collisions, measures the reference run, takes pictures.
 //
-//   node tools/qa.mjs [map ids, default all] [--quality high] [--url http://localhost:5199] [--out .cache/qa] [--write]
+//   node tools/qa.mjs [map ids, default all] [--quality high] [--url http://localhost:5199] [--out .cache/qa] [--write | --medals]
 //
 // Per map one JSON file with: load time, errors, triangles and draw calls, and per course the calm reference run (as the author ghost flies it) and a
-// flight at two levels in the wind of the map. --write puts the medals into src/maps/index.ts and src/maps/<id>.ts.
+// flight at two levels in the wind of the map. --write puts the medals into src/maps/index.ts and src/maps/<id>.ts;
+// --medals does only that, from the results of the last run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), ids = [], opt = { quality: 'high', url: 'http://localhost:5199', out: '.cache/qa' };
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--write') opt.write = true;
+  if (args[i] === '--write' || args[i] === '--medals') opt[args[i].slice(2)] = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
   else ids.push(args[i]);
 }
@@ -66,6 +67,7 @@ const check = async () => {
 
 let bad = 0;
 for (const id of ids.length ? ids : all) {
+  if (opt.medals) { const f = resolve(dir, `${id}.json`), r = existsSync(f) && JSON.parse(readFileSync(f, 'utf8')); if (r?.courses) write(id, r.courses); else console.log(`${id}: no result in ${opt.out}`); continue; }
   const t0 = Date.now(), jpg = `${opt.out}/${id}.jpg`;
   const r = spawnSync('node', [resolve(root, 'tools/shot.mjs'), '--url', `${opt.url}/?map=${id}&mode=race&autopilot=0.6&t=6&lang=en&quality=${opt.quality}`, '--out', jpg, '--w', '1600', '--h', '900', '--wait', '600', '--quality', '82', '--net', '1',
     '--shots', `chase=__app.session.setCamera('chase', true), __app.session.skip(3), undefined;;qa=(${check})()`], { cwd: root, encoding: 'utf8', timeout: 3600e3, maxBuffer: 1 << 26 });
@@ -79,7 +81,7 @@ for (const id of ids.length ? ids : all) {
 }
 process.exit(bad ? 1 : 0);
 
-/** The author medal is the reference run rounded up a little, the others are the same for all maps. */
+/** The author medal is the quickest clean run rounded up a little, the steps to the others are the same for all maps. */
 function write(id, courses) {
   const up = (v, step) => (Math.ceil(v / step) * step).toFixed(1).replace(/\.0$/, '');
   for (const file of [index, resolve(root, `src/maps/${id}.ts`)]) {
@@ -89,7 +91,8 @@ function write(id, courses) {
     let part = s.slice(from, to);
     for (const c of courses) {
       if (!c.time) continue;
-      const a = c.time * 1.01, m = `medals: { bronze: ${up(a * 1.8, 0.5)}, silver: ${up(a * 1.35, 0.5)}, gold: ${up(a * 1.12, 0.1)}, author: ${up(a, 0.1)} }`;
+      // A clean flight in the wind of the map may be quicker than the calm reference run.
+      const a = Math.min(c.time, ...c.flights.filter((f) => f.time && !f.crashes.length).map((f) => f.time)) * 1.01, m = `medals: { bronze: ${up(a * 1.8, 0.5)}, silver: ${up(a * 1.35, 0.5)}, gold: ${up(a * 1.12, 0.1)}, author: ${up(a, 0.1)} }`;
       const re = new RegExp(`(id: '${c.id}', name:[^\\n]*?(?:\\n[^\\n]*?){0,14}?)medals: \\{[^}]*\\}`);
       if (!re.test(part)) { console.log(`  no medals of ${id}/${c.id} in ${file}`); continue; }
       part = part.replace(re, (_, head) => head + m);

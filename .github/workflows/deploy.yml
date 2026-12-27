@@ -32,6 +32,11 @@ jobs:
       - name: Physics tests
         run: npm run sim:test
       - run: npm run build
+        env:
+          # Anonymous statistics (src/game/stats.ts). Empty in forks and pull requests from forks: then nothing is sent.
+          VITE_STATS_HOST: ${{ github.ref == 'refs/heads/main' && secrets.STATS_HOST || '' }}
+          VITE_STATS_KEY: ${{ github.ref == 'refs/heads/main' && secrets.STATS_KEY || '' }}
+          VITE_STATS_VERSION: ${{ github.sha }}
       - run: npm test
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'

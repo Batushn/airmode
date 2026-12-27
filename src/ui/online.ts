@@ -14,6 +14,7 @@ import { allMaps, currentDrone, infoOf, launch, mapInfo, type MapInfo } from './
 import { shareCode } from './garage/lib/share';
 import { hud, resetHud } from './hud-state';
 import { confirm, toast } from './kit';
+import { track } from '../game/stats';
 
 export const room = signal<Room | null>(null);
 export const me = computed(() => (room.value ? mine(room.value) : undefined));
@@ -102,7 +103,8 @@ export async function openRoom(o: { max: number; listed: boolean }): Promise<voi
     if (room.peek() !== r) { d.close(); return; }
     door = d;
     quiet.push(r.state.subscribe(() => d.changed()));
-  } catch (e) { console.error(e); r.leave(); toast(L('The room could not be opened.', 'Oda açılamadı.'), { kind: 'error' }); }
+    track('online_room', { action: 'open', listed: o.listed, max: o.max });
+  } catch (e) { console.error(e); track('online_room', { action: 'open_failed' }); r.leave(); toast(L('The room could not be opened.', 'Oda açılamadı.'), { kind: 'error' }); }
 }
 
 export async function enterRoom(code: string): Promise<void> {
@@ -122,9 +124,11 @@ export async function enterRoom(code: string): Promise<void> {
     if (ticket !== stop) { r.leave(); return; }
     entering.value = null;
     attach(r);
+    track('online_room', { action: 'join' });
   } catch (e) {
     if (ticket !== stop) return;
     const why = e instanceof KnockFailed ? e.why : 'unreachable';
+    if (why !== 'cancelled') track('online_room', { action: 'join_failed', why });
     batch(() => { entering.value = null; if (why !== 'cancelled') failed.value = { code, why }; });
   } finally { hold(); if (ticket === stop) ticket = null; }
 }

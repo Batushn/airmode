@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { app } from '../../../core/app';
 import { L, t } from '../../../core/i18n';
-import { bestTimes, go, progress, userDrones, userMaps } from '../../../core/store';
-import { Button, confirm, Specs, toast } from '../../kit';
+import { bestTimes, go, progress, setSetting, settings, userDrones, userMaps } from '../../../core/store';
+import { statsBuilt, statsRefused } from '../../../game/stats';
+import { Button, confirm, Specs, toast, Toggle } from '../../kit';
 import { bytes } from '../../lib/format';
 import { exportAll, importAll, resetAll, resetSettings, storageUse } from '../../lib/backup';
 import { Group, Page } from './index';
@@ -26,6 +27,11 @@ export function Data() {
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { void load(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
         </div>
       </Group>
+      {statsBuilt && <Group title={t(L('Anonymous statistics', 'Anonim istatistikler'))} note={t(L('To make the game better it counts which maps and modes are flown, how long, how smoothly it runs on which graphics chip, which controllers are used and which errors happen. Never your name, your rooms, your own maps or drones, and nothing that is kept in the browser to recognise you.', 'Oyunu iyileştirmek için hangi harita ve modların uçulduğunu, ne kadar sürdüğünü, hangi ekran kartında ne kadar akıcı çalıştığını, hangi kumandaların kullanıldığını ve hangi hataların çıktığını sayar. Adın, odaların, kendi haritaların ve drone’ların asla gönderilmez, seni tanımak için tarayıcıda hiçbir şey saklanmaz.'))}>
+        {statsRefused
+          ? <p class="t-small t-muted">{t(L('Your browser asks sites not to track, so nothing is sent.', 'Tarayıcın sitelerden izleme yapmamalarını istiyor, bu yüzden hiçbir şey gönderilmiyor.'))}</p>
+          : <Toggle label={t(L('Send anonymous statistics', 'Anonim istatistik gönder'))} value={settings.value.interface.stats} onChange={(v) => setSetting('interface', { stats: v })} />}
+      </Group>}
       <Group title={t(L('Start over', 'Baştan başla'))}>
         <div class="row">
           <Button icon="reset" onClick={async () => { if (await confirm({ title: L('Reset all settings?', 'Bütün ayarlar sıfırlansın mı?'), text: L('Controls, graphics, sound and OSD go back to default. Drones, maps and times stay.', 'Kontroller, grafik, ses ve OSD varsayılana döner. Drone’lar, haritalar ve süreler kalır.'), yes: L('Reset settings', 'Ayarları sıfırla') })) { resetSettings(); toast(L('Settings are back to default', 'Ayarlar varsayılana döndü'), { kind: 'ok' }); } }}>{t(L('Reset settings', 'Ayarları sıfırla'))}</Button>

@@ -98,6 +98,6 @@ export function defaultSettings(quality: QualityLevel = 'high'): Settings {
     pilot_name: 'Pilot',
     drone_id: 'vanta-5-freestyle',
     seen_intro: false,
-    interface: { scale: 1, motion: 'auto', hud: true, tips: true },
+    interface: { scale: 1, motion: 'auto', hud: true, tips: true, stats: true },
   };
 }

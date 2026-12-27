@@ -579,7 +579,7 @@ export interface ControlSettings {
   default_mode: number;
 }
 /** `scale` 0.8..1.4 sizes the whole interface, `motion` overrides the system preference for reduced motion. */
-export interface InterfaceSettings { scale: number; motion: 'auto' | 'full' | 'reduced'; /** Race clock, lap, delta */ hud: boolean; /** Loading tips and lesson advice */ tips: boolean }
+export interface InterfaceSettings { scale: number; motion: 'auto' | 'full' | 'reduced'; /** Race clock, lap, delta */ hud: boolean; /** Loading tips and lesson advice */ tips: boolean; /** Anonymous usage statistics, see game/stats.ts */ stats: boolean }
 export interface Settings {
   version: 1;
   language: 'en' | 'tr';

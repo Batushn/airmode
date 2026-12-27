@@ -2,6 +2,7 @@
 import { computed, signal } from '@preact/signals';
 import { app } from '../core/app';
 import { back, go, route, settings, userDrones, userMaps } from '../core/store';
+import { track } from '../game/stats';
 import { L, t } from '../core/i18n';
 import type { DroneConfig, DroneStats, MapDef, MapEntry, SessionRequest } from '../core/types';
 import type { Chapter, LessonMeta } from '../game/lessons/types';
@@ -52,7 +53,9 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     const map = 'load' in req.map ? await req.map.load() : req.map;
     const full: SessionRequest = { ...req, map };
     hud.loading.value = { req: full, map, progress: .02, label: L('Opening the map', 'Harita açılıyor') };
+    const t0 = performance.now();
     await app.start(full);
+    if (!req.autopilot) track('map_load', { map: 'load' in req.map && !req.map.user ? map.id : 'custom', seconds: Math.round((performance.now() - t0) / 100) / 10, quality: settings.peek().graphics.quality });
     if (req.autopilot || req.mode === 'editor_test' || req.online) return true; // a demonstration is nothing to continue, a test flight belongs to the designer, one with others to their room
     lastSession.value = { map: map.id, course: req.course, mode: req.mode };
     try { localStorage.setItem(LAST, JSON.stringify(lastSession.value)); } catch { /* private window: forgotten after this visit */ }
@@ -61,6 +64,7 @@ export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo |
     console.error('session failed to start', e);
     back();
     const why = e instanceof Error ? e.message : String(e), files = /fetch|network|load failed|dynamically imported|could not load/i.test(why);
+    track('map_load_failed', { map: 'load' in req.map && !req.map.user ? req.map.id : 'custom', reason: !navigator.onLine ? 'offline' : files ? 'files' : 'other' });
     toast(!navigator.onLine ? t(L('There is no connection and this map was never opened here. Maps you have flown before also work offline.', 'Bağlantı yok ve bu harita burada hiç açılmadı. Daha önce uçtuğun haritalar internetsiz de çalışır.'))
       : files ? t(L('Some files of this map did not arrive. Check the connection and try again, or load the page again.', 'Bu haritanın bazı dosyaları inmedi. Bağlantıyı kontrol edip tekrar dene ya da sayfayı yenile.'))
       : t(L('The map could not be loaded: {why}', 'Harita yüklenemedi: {why}'), { why }), { kind: 'error', time: 9000 });

@@ -8,6 +8,12 @@ const clean = (s: string) => {
   const m = /ANGLE \((?:[^,]+), (.+?)(?:,|\)$)/.exec(s);
   return (m?.[1] ?? s).replace(/\(R\)|\(TM\)|Direct3D.*|OpenGL.*|Vulkan [\d.]+|\((0x)?[0-9A-F]{4,}\)|vs_\d.*|\/PCIe\/SSE2/gi, '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(\w+) \1\b/i, '$1');
 };
+/** Readable name of the chip behind a context, null when the browser hides it. */
+export function gpuOf(gl: WebGLRenderingContext | WebGL2RenderingContext): string | null {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const raw = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+  return info && !/^(webkit webgl|mozilla)$/i.test(raw) ? clean(raw).slice(0, 60) : null;
+}
 export function rateGpu(name: string, cores: number, mobile: boolean): QualityLevel {
   const n = name.toLowerCase();
   const num = (re: RegExp) => Number(re.exec(n)?.[1] ?? 0);

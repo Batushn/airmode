@@ -23,6 +23,7 @@ import { toast } from '../ui/kit';
 import { loadingDone, loadingStarts, noteLost } from './trouble';
 import { Session, type ExtensionFactory } from './session';
 import { Stage } from './showroom';
+import { flushStats, track } from './stats';
 
 /** Whoever wants the whole picture for itself, e.g. the map designer. It draws with `engine.render(dt)` on its own. */
 export interface Takeover {
@@ -169,6 +170,7 @@ export class App implements AppApi {
     const g = settings.peek().graphics, lower = stepDown(g);
     if (!lower) return;
     this.sinceLowered = 0;
+    track('graphics_lowered', { from: g.quality, to: lower.quality, resolution: Math.round(lower.resolution_scale * 20) / 20, fps: Math.round(e.stats.fps) });
     settings.value = { ...settings.peek(), graphics: lower };
     const q = { low: L('Low', 'Düşük'), medium: L('Medium', 'Orta'), high: L('High', 'Yüksek'), ultra: L('Ultra', 'Ultra') }[lower.quality];
     toast(lower.quality !== g.quality
@@ -201,6 +203,8 @@ export class App implements AppApi {
     let times = Infinity;
     try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
     noteLost();
+    track('graphics_lost', { quality: settings.peek().graphics.quality });
+    flushStats();
     if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
     const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined, online: undefined } : null;
     try { sessionStorage.setItem(LOST, 'null'); if (flown) sessionStorage.setItem(LOST, JSON.stringify(flown)); } catch { /* the map is too large to keep: the start screen comes back instead */ }

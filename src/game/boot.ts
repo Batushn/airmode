@@ -27,7 +27,8 @@ import { presentable } from '../ui/garage/lib/fix';
 import { hud } from '../ui/hud-state';
 import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
 import { toast } from '../ui/kit';
-import { guessGpu } from '../ui/lib/gpu';
+import { gpuOf, guessGpu } from '../ui/lib/gpu';
+import { startStats } from './stats';
 import { App } from './app-impl';
 import { Attract } from './attract';
 import type { CameraMode } from './cameras';
@@ -97,6 +98,7 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     engine.applySettings(settings.value.graphics);
     audio.applySettings(settings.value.audio);
     osd.applySettings(settings.value.osd);
+    startStats({ engine, input, gpu: gpuOf(engine.renderer.getContext()), returning: known, trouble });
     await follow(app, query, told, trouble === 'lost');
     hintHomeScreen();
     const attract = new Attract(app);

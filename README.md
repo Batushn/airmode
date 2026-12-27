@@ -93,6 +93,17 @@ feel the same as alone. Worth knowing:
 - There is no relay for the traffic itself, so some mobile and company networks cannot connect to each other. Another host usually helps.
 - Drones do not collide, and times are taken as each browser reports them.
 
+## Anonymous statistics
+
+The site at batushn.github.io counts how the game is used, to see what to improve: which maps and modes are flown and for how long, crashes and
+race times, frame rate and graphics settings next to the name of the graphics chip, which controllers connect, how long maps take to load and
+which errors happen. It never sends your pilot name, room codes, your own maps or drones, or anything stored in the browser to recognise you
+again. The server ([Aptabase](https://aptabase.com), run by the project) reads the country from the request and does not keep the IP address.
+
+Switch it off under *Settings, Data*. It is off by itself when the browser sends Global Privacy Control or Do Not Track, and builds of your own
+send nothing: the server is only set in the deploy workflow (`STATS_HOST` and `STATS_KEY` secrets). The code is in
+[src/game/stats.ts](src/game/stats.ts).
+
 ## Build it yourself
 
 Needs Node 22 or newer and Rust with the `wasm32-unknown-unknown` target.

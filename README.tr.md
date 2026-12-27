@@ -91,6 +91,17 @@ stickler tek başına uçarken nasılsa öyledir. Bilmekte fayda var:
 - Trafiğin kendisi için aracı yok, bu yüzden bazı mobil ve iş yeri ağları birbirine bağlanamaz. Odayı başkasının kurması çoğu zaman çözer.
 - Drone'lar birbirine çarpmaz, süreler her tarayıcının bildirdiği gibi kabul edilir.
 
+## Anonim istatistikler
+
+batushn.github.io'daki site, neyin iyileştirileceğini görmek için oyunun nasıl kullanıldığını sayar: hangi harita ve modların ne kadar uçulduğu,
+kazalar ve yarış süreleri, ekran kartının adıyla birlikte kare hızı ve grafik ayarları, bağlanan kumandalar, haritaların ne kadar sürede yüklendiği
+ve çıkan hatalar. Pilot adın, oda kodları, kendi haritaların ve drone’ların, seni tekrar tanımak için tarayıcıda saklanan hiçbir şey gönderilmez.
+Sunucu ([Aptabase](https://aptabase.com), proje tarafından çalıştırılır) isteğin geldiği ülkeyi okur, IP adresini saklamaz.
+
+*Ayarlar, Veri* bölümünden kapatabilirsin. Tarayıcı Global Privacy Control veya Do Not Track gönderiyorsa kendiliğinden kapalıdır. Kendi
+derlediğin sürümler hiçbir şey göndermez: sunucu yalnızca yayın iş akışında tanımlı (`STATS_HOST` ve `STATS_KEY` secret'ları). Kodu
+[src/game/stats.ts](src/game/stats.ts) içinde.
+
 ## Kendin derle
 
 Node 22 veya üstü ve `wasm32-unknown-unknown` hedefli Rust gerekir.

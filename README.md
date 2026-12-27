@@ -14,6 +14,21 @@ Rust and WebAssembly for the physics, WebGL2 for the picture. No install, no acc
 
 ![AIRMODE](docs/img/hero.jpg)
 
+<table>
+<tr>
+<td width="50%"><img src="docs/img/gap-loop.gif" alt="Power loop through a sea arch, Lighthouse Cape" width="100%"><br><sub>Power loop through a sea arch, Lighthouse Cape</sub></td>
+<td width="50%"><img src="docs/img/canyon-dive.gif" alt="Dive between the towers, Rooftops" width="100%"><br><sub>Dive between the towers, Rooftops</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/power-loop.gif" alt="Power loop through a ring, Iron Bridge" width="100%"><br><sub>Power loop through a ring, Iron Bridge</sub></td>
+<td width="50%"><img src="docs/img/race.gif" alt="Racing the pack, Night Circuit" width="100%"><br><sub>Racing the pack, Night Circuit</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/slowmo-spin.gif" alt="Replay in slow motion, any camera" width="100%"><br><sub>Replay in slow motion, any camera</sub></td>
+<td width="50%"><img src="docs/img/workshop.gif" alt="Build your quad in the workshop" width="100%"><br><sub>Build your quad in the workshop</sub></td>
+</tr>
+</table>
+
 ## What it is
 
 AIRMODE is made for practice. The drone in it is a motor, propeller, battery and frame model checked against thrust-stand tables, and it is

@@ -13,6 +13,21 @@ Fizik Rust ve WebAssembly, görüntü WebGL2. Kurulum yok, hesap yok.
 
 ![AIRMODE](docs/img/hero.jpg)
 
+<table>
+<tr>
+<td width="50%"><img src="docs/img/gap-loop.gif" alt="Deniz kemerinin içinden power loop, Fener Burnu" width="100%"><br><sub>Deniz kemerinin içinden power loop, Fener Burnu</sub></td>
+<td width="50%"><img src="docs/img/canyon-dive.gif" alt="Gökdelenlerin arasına dalış, Çatılar" width="100%"><br><sub>Gökdelenlerin arasına dalış, Çatılar</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/power-loop.gif" alt="Halkanın içinden power loop, Demir Köprü" width="100%"><br><sub>Halkanın içinden power loop, Demir Köprü</sub></td>
+<td width="50%"><img src="docs/img/race.gif" alt="Rakiplerle yarış, Gece Pisti" width="100%"><br><sub>Rakiplerle yarış, Gece Pisti</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/img/slowmo-spin.gif" alt="Ağır çekim tekrar, istediğin kameradan" width="100%"><br><sub>Ağır çekim tekrar, istediğin kameradan</sub></td>
+<td width="50%"><img src="docs/img/workshop.gif" alt="Atölyede kendi droneunu kur" width="100%"><br><sub>Atölyede kendi droneunu kur</sub></td>
+</tr>
+</table>
+
 ## Nedir
 
 AIRMODE antrenman için yapıldı. İçindeki drone; itki standı ölçümleriyle karşılaştırılmış motor, pervane, batarya ve gövde modelinden oluşur ve

@@ -14,7 +14,9 @@ type Cat = 'all' | MapDef['category'] | 'turkiye' | 'mine';
 /** Real places carry the tag. */
 const inCat = (m: MapInfo, c: Cat): boolean => c === 'all' || (c === 'mine' ? !!m.user : c === 'turkiye' ? m.tags.includes(c) : m.category === c);
 /** Stands for a freestyle run in place of a course id, '' for free flight. */
-const FREESTYLE = '~';
+export const FREESTYLE = '~';
+/** What to fly when the screen opens: set by Fly on the home screen to the last choice, then used once. */
+export const preselect = signal<string | null>(null);
 /** Filters survive a flight. */
 const cat = signal<Cat>('all'), scale = signal<'any' | MapDef['scale']>('any'), level = signal(0);
 
@@ -37,7 +39,11 @@ export function Maps() {
   const map = list.find((m) => m.id === id) ?? list[0];
   const first = (m: MapInfo | undefined) => (m?.category === 'race' ? m.courses[0]?.id ?? '' : m?.category === 'freestyle' ? FREESTYLE : '');
   const [course, setCourse] = useState<string>(() => first(map));
-  useEffect(() => { setCourse(first(map)); }, [map?.id]);
+  useEffect(() => {
+    const p = preselect.peek();
+    preselect.value = null;
+    setCourse(p !== null && (p === '' || p === FREESTYLE || map?.courses.some((c) => c.id === p)) ? p : first(map));
+  }, [map?.id]);
   useEffect(() => { app.showroom(null, 'hidden'); }, []);
   const def = useMapDef(map);
   const drawn = def?.courses.find((c) => c.id === course) ?? def?.courses[0];

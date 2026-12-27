@@ -14,6 +14,7 @@ import { int, speed, weight } from '../lib/format';
 import { StickView } from '../lib/sticks';
 import { Wordmark } from '../logo';
 import { Hints } from '../shell';
+import { FREESTYLE, preselect } from './maps';
 import { deviceIcon } from '../lib/device';
 import { canFill, filled, toggleFull } from '../lib/fullscreen';
 
@@ -27,7 +28,10 @@ function useItems(): Item[] {
   const courses = allMaps.value.reduce((n, m) => n + m.courses.length, 0);
   const daily = dailyFor(builtinMaps.value), today = mapInfo(daily?.map), done = (day: string) => progress.value[`daily/${day}`]?.stars ?? 0;
   return [
-    { id: 'fly', label: L('Fly', 'Uç'), note: () => (map ? `${t(map.name)}${course ? `, ${t(course.name)}` : last?.mode === 'freestyle' ? ', freestyle' : ''}${drone ? t(L(' with {d}', ', {d} ile'), { d: drone.name }) : ''}` : ''), run: () => { if (last && last.mode !== 'training' && map && drone) void launch({ map, drone, mode: course ? 'race' : last.mode === 'freestyle' ? 'freestyle' : 'free', course: course?.id }); else go('maps', map?.id); } },
+    { id: 'fly', label: L('Fly', 'Uç'), note: () => {
+      const was = last && last.mode !== 'training' && map ? `${t(map.name)}${course ? `, ${t(course.name)}` : last.mode === 'freestyle' ? ', freestyle' : ''}` : '';
+      return was ? t(L('Pick a map and what to fly. Last time: {w}', 'Harita ve ne uçacağını seç. Son seferki: {w}'), { w: was }) : t(L('Pick a map and what to fly', 'Harita ve ne uçacağını seç'));
+    }, run: () => { preselect.value = last && last.mode !== 'training' ? (course ? course.id : last.mode === 'freestyle' ? FREESTYLE : '') : null; go('maps', map?.id); } },
     { id: 'train', label: L('Training', 'Eğitim'), note: () => (lessons.value.length ? (nextLesson ? t(L('Next: {l}. {s} of {m} stars', 'Sırada: {l}. {m} yıldızdan {s}'), { l: t(nextLesson.title), s: stars, m: lessons.value.length * 3 }) : t(L('All lessons done, {s} of {m} stars', 'Bütün dersler bitti, {m} yıldızdan {s}'), { s: stars, m: lessons.value.length * 3 })) : t(L('From first hover to freestyle', 'İlk hover’dan freestyle’a'))), run: () => go('train') },
     ...(daily && today && drone ? [{ id: 'daily', label: L('Daily challenge', 'Günün görevi'), note: () => {
       const n = done(daily.day), row = dailyStreak((x) => done(x) > 0);

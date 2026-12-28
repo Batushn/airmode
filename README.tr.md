@@ -102,6 +102,9 @@ Sunucu ([Aptabase](https://aptabase.com), proje tarafından çalıştırılır) 
 derlediğin sürümler hiçbir şey göndermez: sunucu yalnızca yayın iş akışında tanımlı (`STATS_HOST` ve `STATS_KEY` secret'ları). Kodu
 [src/game/stats.ts](src/game/stats.ts) içinde.
 
+Hata mı buldun, fikrin mi var? Ana ekrandaki ve duraklatma menüsündeki *Geri bildirim* butonu hesap gerektirmeden gönderir, teknik bilgileri
+göndermeden önce gösterir. Cevap almak istersen dolu bir [GitHub kaydı](https://github.com/Batushn/airmode/issues/new/choose) açar.
+
 ## Kendin derle
 
 Node 22 veya üstü ve `wasm32-unknown-unknown` hedefli Rust gerekir.

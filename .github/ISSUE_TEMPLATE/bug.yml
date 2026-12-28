@@ -1,0 +1,25 @@
+name: Something is wrong
+description: A bug, a crash, a controller that does not work, a map that does not load, or flying that feels wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead? Where was it (map, menu)?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: "1. Open Container Port\n2. Start freestyle\n3. ..."
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: Filled in when you report from inside the game (Feedback button). Otherwise browser, graphics card and controller.
+      render: text
+  - type: markdown
+    attributes:
+      value: For flight physics a Blackbox log or a replay (`.airmode-run`, from the replay screen) helps most. Drop it into the text above.

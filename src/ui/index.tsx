@@ -13,6 +13,7 @@ import { back, booted, route, settings, userMaps } from '../core/store';
 import { mapInfo } from './content';
 import { GameLayer } from './hud';
 import { inputDevice, installNav, KitHost, toast } from './kit';
+import { FeedbackHost } from './feedback';
 import { Blackbox, Garage, Tune } from './lib/modules';
 import { Boot, bootFailed } from './screens/boot';
 import { Credits } from './screens/credits';
@@ -48,6 +49,7 @@ function Root() {
   return (
     <div class="am" data-nav={d === 'mouse' || d === 'touch' ? 'pointer' : 'pad'} data-screen={r.screen}>
       {!booted.value || bootFailed() ? <Boot /> : !s.seen_intro && r.screen !== 'game' ? <Setup /> : <View key={r.screen} screen={r.screen} />}
+      <FeedbackHost />
       <KitHost />
     </div>
   );

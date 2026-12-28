@@ -19,7 +19,7 @@ type Props = Record<string, Value>;
 
 const HOST = String(import.meta.env.VITE_STATS_HOST ?? '').replace(/\/+$/, '');
 const KEY = String(import.meta.env.VITE_STATS_KEY ?? '');
-const VERSION = String(import.meta.env.VITE_STATS_VERSION ?? 'dev').slice(0, 7);
+export const VERSION = String(import.meta.env.VITE_STATS_VERSION ?? 'dev').slice(0, 7);
 const nav = (typeof navigator === 'undefined' ? {} : navigator) as Navigator & { globalPrivacyControl?: boolean };
 /** The browser asked sites not to track. */
 export const statsRefused = nav.globalPrivacyControl === true || nav.doNotTrack === '1';
@@ -38,22 +38,38 @@ function sessionId(now: number): string {
   return session;
 }
 
-/** Aptabase takes strings and numbers. */
+/** Aptabase takes strings and numbers. Written feedback may be long, everything else is short. */
+const LONG: Record<string, number> = { message: 1500, details: 800 };
 function clean(p: Props): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(p)) {
     if (v === undefined || v === null) continue;
-    out[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : v.slice(0, 120);
+    out[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : typeof v === 'number' ? (Number.isFinite(v) ? v : 0) : v.slice(0, LONG[k] ?? 120);
   }
   return out;
+}
+const event = (name: string, props: Props): object => {
+  const now = Date.now();
+  return { timestamp: new Date(now).toISOString(), sessionId: sessionId(now), eventName: name, systemProps: { locale: settings.peek().language, isDebug: !!import.meta.env.DEV, appVersion: VERSION, sdkVersion: 'airmode-web@1' }, props: clean(props) };
+};
+
+/** Graphics chip and the last flight, for the details of a bug report. */
+export const known: { gpu: string | null; flight: { map?: string; mode: string; fps: number; fps_low: number } | null } = { gpu: null, flight: null };
+
+/** Written feedback. The pilot sends it on purpose, so it goes even with the statistics switched off. True when it arrived. */
+export async function sendFeedback(props: Props): Promise<boolean> {
+  if (!statsBuilt) return false;
+  try {
+    const r = await fetch(`${HOST}/api/v0/events`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'App-Key': KEY }, body: JSON.stringify([event('feedback', props)]) });
+    return r.ok;
+  } catch { return false; }
 }
 
 /** Records one event. Sent in small batches. */
 export function track(name: string, props: Props = {}): void {
   if (!allowed() || sent >= MAX_EVENTS) return;
   sent++;
-  const now = Date.now();
-  queue.push({ timestamp: new Date(now).toISOString(), sessionId: sessionId(now), eventName: name, systemProps: { locale: settings.peek().language, isDebug: !!import.meta.env.DEV, appVersion: VERSION, sdkVersion: 'airmode-web@1' }, props: clean(props) });
+  queue.push(event(name, props));
   if (queue.length >= 20) flushStats();
   else timer ??= setTimeout(flushStats, 5000);
 }
@@ -81,6 +97,7 @@ export interface StatsContext { engine: Engine; input: Input; gpu: string | null
 
 /** Starts listening. Called once the stored settings are known, so a pilot who switched it off is never counted. */
 export function startStats(c: StatsContext): void {
+  known.gpu = c.gpu;
   if (!statsBuilt) return;
   const g = settings.peek().graphics;
   track('app_start', {
@@ -139,6 +156,7 @@ export function startStats(c: StatsContext): void {
     if (!flight) return;
     const f = flight, g = settings.peek().graphics, s = c.engine.stats;
     flight = null;
+    known.flight = { map: f.map, mode: f.mode, fps: round(median(f.fps)), fps_low: round(f.fps.length ? [...f.fps].sort((x, y) => x - y)[Math.floor(f.fps.length * 0.05)]! : 0) };
     track('flight_end', {
       map: f.map, mode: f.mode, course: f.course, online: f.online, seconds: round((performance.now() - f.t0) / 1000),
       crashes: f.crashes, resets: f.resets, tricks: f.tricks,

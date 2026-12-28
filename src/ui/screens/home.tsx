@@ -15,6 +15,7 @@ import { StickView } from '../lib/sticks';
 import { Wordmark } from '../logo';
 import { Hints } from '../shell';
 import { FREESTYLE, preselect } from './maps';
+import { openFeedback } from '../feedback';
 import { deviceIcon } from '../lib/device';
 import { canFill, filled, toggleFull } from '../lib/fullscreen';
 
@@ -63,6 +64,7 @@ export function Home() {
       </nav>
       <div class="home-top">
         <DeviceStatus />
+        <Button icon="chat" onClick={() => openFeedback()}>{t(L('Feedback', 'Geri bildirim'))}</Button>
         <Button icon="replay" onClick={() => go('replays')}>{t(L('Replays', 'Tekrarlar'))}</Button>
         <Button icon="settings" onClick={() => go('settings')}>{t(L('Settings', 'Ayarlar'))}</Button>
         {canFill && <IconButton icon="fullscreen" label={t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))} variant="solid" onClick={toggleFull} />}

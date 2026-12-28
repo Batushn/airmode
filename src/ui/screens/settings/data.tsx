@@ -7,6 +7,7 @@ import { Button, confirm, Specs, toast, Toggle } from '../../kit';
 import { bytes } from '../../lib/format';
 import { exportAll, importAll, resetAll, resetSettings, storageUse } from '../../lib/backup';
 import { Group, Page } from './index';
+import { openFeedback } from '../../feedback';
 
 export function Data() {
   const file = useRef<HTMLInputElement>(null);
@@ -38,7 +39,7 @@ export function Data() {
           <Button variant="danger" icon="trash" onClick={async () => { if (await confirm({ title: L('Delete everything?', 'Her şey silinsin mi?'), text: L('Your drones, maps, best times, stars and replays are deleted. Without a backup they cannot come back.', 'Drone’ların, haritaların, en iyi sürelerin, yıldızların ve tekrarların silinir. Yedeğin yoksa geri gelmez.'), yes: L('Delete everything', 'Her şeyi sil'), danger: true })) { await resetAll(); app.quit(); go('home'); } }}>{t(L('Delete everything', 'Her şeyi sil'))}</Button>
         </div>
       </Group>
-      <Group title={t(L('About', 'Hakkında'))}><div class="row"><Button icon="info" onClick={() => go('credits')}>{t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))}</Button></div></Group>
+      <Group title={t(L('About', 'Hakkında'))}><div class="row"><Button icon="chat" onClick={() => openFeedback()}>{t(L('Report a problem or idea', 'Sorun ya da fikir bildir'))}</Button><Button icon="info" onClick={() => go('credits')}>{t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))}</Button></div></Group>
     </Page>
   );
 }

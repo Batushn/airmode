@@ -1,0 +1,15 @@
+name: I have an idea
+description: A feature, a map, a drone part, or anything that would make AIRMODE better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would help
+      description: What would you do with it, and what do you do now without it?

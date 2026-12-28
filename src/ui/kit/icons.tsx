@@ -58,6 +58,7 @@ const icons = {
   menu: () => <path d="M4 7h16M4 12h16M4 17h16" />,
   graph: () => <><path d="M4 4v16h16" /><path d="m7 16 4-6 3 3 5-7" /></>,
   link: () => <><path d="M10 14 20 4M14 4h6v6" /><path d="M10 5H4v15h15v-6" /></>,
+  chat: () => <><path d="M4 5h16v11H10l-5 4v-4H4z" /><path d="M8 9.5h8M8 12.5h5" /></>,
   user: () => <><circle cx="12" cy="8" r="4" /><path d="M4 21c.6-4.5 3.6-7 8-7s7.4 2.5 8 7" /></>,
 } satisfies Record<string, () => ComponentChildren>;
 

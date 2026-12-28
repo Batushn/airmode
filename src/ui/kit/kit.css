@@ -91,6 +91,11 @@
   .k-select > .k-icon { position: absolute; right: .75rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
   .k-text { display: flex; align-items: center; gap: .5rem; height: var(--control); padding: 0 .75rem; border-radius: var(--r-control); background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
   .k-text:focus-within { box-shadow: inset 0 0 0 2px var(--focus); }
+  .fb { display: flex; flex-direction: column; gap: .75rem; }
+  .am .fb-text { width: 100%; min-height: 8rem; resize: vertical; padding: .65rem .75rem; border: 0; border-radius: var(--r-control); background: var(--well); box-shadow: inset 0 0 0 1px var(--line); color: inherit; font: inherit; line-height: 1.4; }
+  .am .fb-text:focus { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+  .fb-count { align-self: flex-end; margin-top: -.5rem; }
+  .fb-info { margin: 0; padding: .5rem .75rem; max-height: 9rem; overflow: auto; border-radius: var(--r-control); background: var(--well); font-size: .78rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; opacity: .8; }
   .am .k-text input { flex: 1; min-width: 0; background: none; border: 0; padding: 0; height: 100%; }
   .am .k-text input:focus { outline: none; box-shadow: none; }
   .am .k-text input::placeholder { color: var(--g5); opacity: .8; }

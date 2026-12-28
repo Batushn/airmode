@@ -18,6 +18,7 @@ import { room, toRoom } from '../online';
 import { startLesson } from '../screens/train';
 import { quitRoom } from './together';
 import { KeyList } from './action-hint';
+import { openFeedback } from '../feedback';
 
 export function leave(): void { if (hud.together.peek() && room.peek()) { toRoom(); return; } paused.value = false; app.quit(); resetHud(); back(); }
 /** Out of a replay: to the result it was opened from, or to the menu. */
@@ -52,6 +53,7 @@ export function PauseMenu() {
     ...(tune ? [{ id: 'tune', label: L('Tune the drone', 'Drone’u ayarla'), run: () => setView('tune') }] : []),
     { id: 'blackbox', label: L('Blackbox', 'Blackbox'), run: () => setView('blackbox') },
     { id: 'settings', label: L('Settings', 'Ayarlar'), run: () => setView('settings') },
+    { id: 'feedback', label: L('Report a problem or idea', 'Sorun ya da fikir bildir'), run: () => openFeedback() },
     { id: 'photo', label: L('Photo mode', 'Fotoğraf modu'), run: () => { paused.value = false; hud.photo.value = true; app.photo(true); } },
     ...(shared ? [{ id: 'room', label: L('Back to the room', 'Odaya dön'), run: toRoom, sound: 'back' as const }] : []),
     { id: 'quit', label: shared ? (shared.host ? L('Close the room', 'Odayı kapat') : L('Leave the room', 'Odadan çık')) : route.value.mode === 'editor_test' ? L('Back to the designer', 'Tasarıma dön') : L('Leave', 'Çık'), run: shared ? () => void quitRoom() : leave, sound: 'back' },

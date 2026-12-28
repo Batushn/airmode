@@ -104,6 +104,9 @@ Switch it off under *Settings, Data*. It is off by itself when the browser sends
 send nothing: the server is only set in the deploy workflow (`STATS_HOST` and `STATS_KEY` secrets). The code is in
 [src/game/stats.ts](src/game/stats.ts).
 
+Found a bug or have an idea? The *Feedback* button on the main screen and in the pause menu sends it without an account, with the technical
+details shown before they go, or opens a prefilled [GitHub issue](https://github.com/Batushn/airmode/issues/new/choose) if you want an answer.
+
 ## Build it yourself
 
 Needs Node 22 or newer and Rust with the `wasm32-unknown-unknown` target.

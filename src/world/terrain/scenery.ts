@@ -50,7 +50,7 @@ export class Scenery {
     this.root.name = 'scenery';
     if (ground.wide.town && !ground.def.bare_town) {
       const { count, reach } = TOWN[engine.settings.quality], { wide } = ground;
-      const town = this.town = new Town({ half: ground.size / 2, density: (x, z) => wide.townAt(x, z), height: (x, z) => ground.height(x, z), core: wide.core, old: ground.def.old_town }, engine, count, reach);
+      const town = this.town = new Town({ half: ground.size / 2, density: (x, z) => wide.townAt(x, z), height: (x, z) => ground.height(x, z), core: wide.core, old: ground.def.old_town, low: ground.def.skyline === false, white: ground.def.whitewash }, engine, count, reach);
       this.owned.push(town);
       if (town.mesh.count) this.root.add(town.mesh);
     }

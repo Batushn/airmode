@@ -250,6 +250,14 @@ export interface TerrainDef {
   old_town?: boolean;
   /** The map brings its own city: the ground beyond the square looks built up, but no houses stand there. */
   bare_town?: boolean;
+  /** false: the town of the horizon 'city' has no towers in its centre (an old city without a skyline of high-rises). */
+  skyline?: boolean;
+  /** Houses of the town beyond the square are whitewashed under terracotta roofs (Portugal, Andalusia, the Aegean). */
+  whitewash?: boolean;
+  /** Beyond the square, ground higher than this many metres is wooded whatever the country: a forested range above a dry coast. */
+  wooded_above?: number;
+  /** The town of the horizon 'city' fills every direction and climbs the slopes, without fields between (a big city on hills). */
+  dense_town?: boolean;
   /** What grows beyond the square, when the ground of the map alone gives the wrong idea: olives and pines instead of a green country for example. */
   country?: 'lush' | 'dry' | 'arid' | 'snow';
   grass?: { density: number; height: number; color?: string; dry?: number };

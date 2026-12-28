@@ -30,7 +30,7 @@ const light = (id: string, of: string, near: number, coarse: (b: Build, p: Prefa
   const base = (): PrefabDef => getPrefab(of)!, far = def(id, ['', ''], 'urban', [], (b, p) => b.ghost(() => coarse(b, p)));
   return {
     get name() { return base().name; }, get category() { return base().category; }, get params() { return base().params; }, id, tags: ['city'], needs: (p) => { const a = base().needs?.(p) ?? {}, c = far.needs!(p); return { models: a.models, textures: [...new Set([...(a.textures ?? []), ...(c.textures ?? [])])] }; },
-    build(ctx, p) { const r = base().build(ctx, p), c = far.build(ctx, p), n = r.nodes?.length ?? 0; return { ...r, parts: [...r.parts.map((q) => ({ ...q, range: [q.range?.[0] ?? 0, Math.min(q.range?.[1] ?? 1e9, near)] as [number, number] })), ...c.parts.map((q) => ({ ...q, range: [near, 1e9] as [number, number], ...(n ? { node: 0 } : {}) }))] }; },
+    build(ctx, p) { const r = base().build(ctx, p), c = far.build(ctx, p), n = r.nodes?.length ?? 0; return { ...r, parts: [...r.parts.filter((q) => (q.range?.[0] ?? 0) < near).map((q) => ({ ...q, range: [q.range?.[0] ?? 0, Math.min(q.range?.[1] ?? 1e9, near)] as [number, number] })), ...c.parts.map((q) => ({ ...q, range: [near, 1e9] as [number, number], ...(n ? { node: 0 } : {}) }))] }; },
   };
 };
 /** The closest shape throws the shadow of the next one: a shadow map does not show balusters, bevels and wheel nuts. */

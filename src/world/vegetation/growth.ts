@@ -2,7 +2,7 @@
 import { Rng, clamp, lerp } from './rand';
 import { Plant, type Sample, type V3, add, clumpTargets, colonize, cross, len, norm, side, sub } from './skeleton';
 
-export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow' | 'palm' | 'hedge' | 'cypress' | 'redpine';
+export type Habit = 'pine' | 'spruce' | 'birch' | 'oak' | 'poplar' | 'olive' | 'acacia' | 'dead' | 'snag' | 'bush' | 'hazel' | 'willow' | 'palm' | 'hedge' | 'cypress' | 'redpine' | 'stonepine';
 
 const UP: V3 = [0, 1, 0];
 const rad = Math.PI / 180;
@@ -415,6 +415,17 @@ function redpine(rng: Rng, h: number): Plant {
   return p;
 }
 
+/** Stone pine (umbrella pine): a bare stem, often leaning, that forks high up into a few limbs under a broad crown with a flat top. */
+function stonepine(rng: Rng, h: number): Plant {
+  const p = new Plant(rng);
+  p.flexLength = 3.6;
+  const trunkH = h * rng.range(0.56, 0.66), s = stem(rng, trunkH, rng.range(0.1, 0.22), 0.035, 0.5), top = s[s.length - 1]!, R = h * rng.range(0.44, 0.52), cy = h * 0.85;
+  const targets = clumpTargets(rng, [top[0] * 1.15, cy, top[2] * 1.15], [R, h * 0.11, R * rng.range(0.86, 1.02)], 28, 22, h * 0.1, 130, (q) => q[1] > trunkH + Math.hypot(q[0] - top[0], q[2] - top[2]) * 0.14 && q[1] < h * 0.97);
+  colonize(p, { targets, step: h * 0.036, reach: h * 0.46, kill: h * 0.06, stem: s, up: 0.03, gnarl: 0.18, tip: 0.006, pipe: 2.3, trunk: h * rng.range(0.019, 0.024), maxNodes: 1200 });
+  leafOut(p, { maxR: 0.045, every: 0.12, size: [0.7, 1], up: 0.85, roll: 1.5, from: 0, tip: 6 });
+  return p;
+}
+
 export function growPlant(habit: Habit, seed: number, height: number): Plant {
   const rng = new Rng(seed);
   let p: Plant;
@@ -434,6 +445,7 @@ export function growPlant(habit: Habit, seed: number, height: number): Plant {
     case 'palm': p = palm(rng, height); break;
     case 'cypress': p = cypress(rng, height); break;
     case 'redpine': p = redpine(rng, height); break;
+    case 'stonepine': p = stonepine(rng, height); break;
     case 'hedge': return growHedge(seed, height, 2, 0.6);
   }
   // cards face up, so that snow and the glossy side of leaves are on top

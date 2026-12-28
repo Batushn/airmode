@@ -7,6 +7,8 @@ import { brand, fontPx } from './lib/art';
 
 interface Hull { L: number; W: number; free: number; draft: number; /** Extra height of the bow, share of the freeboard. */ sheer: number; /** Beam at the transom, share of the beam. */ stern: number; /** How far the stem leans forward, metres. */ rake: number; /** 1: flat floor, 0: deep V. */ full: number; /** Where the full beam starts, 0..1. */ shoulder: number }
 const top = (h: Hull, u: number): number => h.free * (1 + h.sheer * (1 - u) ** 2.2 + 0.08 * u ** 3);
+/** Fishing and rowing boats beyond this distance (m) are a hull of a few strips and boxes: a harbour beach holds many of them. */
+const FAR_BOAT = 120;
 const keel = (h: Hull, u: number): number => -h.draft * (0.25 + 0.75 * Math.min(1, u * 5) ** 0.6) * (1 - 0.35 * Math.max(0, (u - 0.7) / 0.3) ** 2);
 const beam = (h: Hull, u: number): number => (h.W / 2) * (u < h.shoulder ? Math.sin(((u / h.shoulder) ** 0.82 * Math.PI) / 2) ** 0.9 : 1 - (1 - h.stern) * ((u - h.shoulder) / (1 - h.shoulder)) ** 2);
 /** Point of the skin: u bow to stern, y height, g side. */
@@ -62,9 +64,12 @@ function pier(b: Build, p: PrefabParams): void {
 }
 
 function sailing(b: Build, p: PrefabParams): void {
+  const NEAR = 70;
   const L = num(p, 'length', 10), k = L / 10, sails = str(p, 'sails', 'furled'), col = { navy: '#1d3557', white: '#dfe0dc', red: '#8f2720', green: '#1f4a3c' }[str(p, 'color', 'white')] ?? '#dfe0dc', h: Hull = { L: 10, W: 3.2, free: 1.05, draft: 0.75, sheer: 0.22, stern: 0.72, rake: 0.9, full: 0.62, shoulder: 0.58 };
   const gel = b.pal(col, 0.16), white = b.pal('#e2e2dd', 0.25), teak = b.tuv('weathered_planks', { tint: '#d8b98c' }), alu = b.pal('#c3c7c9', 0.3, 0.85), steel = b.pal('#d3d6d8', 0.18, 1), dark = b.pal('#14181b', 0.08, 0.3), rope = b.pal('#d8d4c6', 0.85), cover = b.pal('#22395c', 0.8), black = b.pal('#1a1b1c', 0.5);
-  const body = (): void => b.at([0, 0, 0], () => {
+  const mainArt = (flip: boolean): Surf => b.art(`sail-main-${flip}`, 512, 1024, (g, w, H2) => { g.save(); if (flip) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#eceae2'; g.fillRect(0, 0, w, H2); g.strokeStyle = 'rgba(120,125,130,.45)'; g.lineWidth = 2; for (let i = 1; i < 11; i++) { g.beginPath(); g.moveTo(0, (i * H2) / 11); g.quadraticCurveTo(w / 2, (i * H2) / 11 - 30, w, (i * H2) / 11 - 8); g.stroke(); } g.fillStyle = 'rgba(90,96,104,.35)'; for (let i = 1; i < 5; i++) g.fillRect(w * 0.35, (i * H2) / 5, w * 0.65, 6); g.restore(); g.fillStyle = '#b8402a'; g.font = '700 92px Arial, sans-serif'; g.fillText('AM 41', w * 0.5, H2 * 0.62); });
+  const jibArt = (): Surf => b.art('sail-jib', 384, 768, (g, w, H2) => { g.fillStyle = '#ebe9e1'; g.fillRect(0, 0, w, H2); g.strokeStyle = 'rgba(120,125,130,.45)'; g.lineWidth = 2; for (let i = 1; i < 9; i++) { g.beginPath(); g.moveTo(0, (i * H2) / 9 + 16); g.lineTo(w, (i * H2) / 9 - 12); g.stroke(); } g.fillStyle = '#22395c'; g.fillRect(w - 26, 0, 26, H2); });
+  const near = (): void => b.at([0, 0, 0], () => {
     hull(b, h, gel, b.pal('#7c2a22', 0.8), b.pal(col === '#dfe0dc' ? '#1d3557' : '#e2e2dd', 0.2), { deckS: white, cap: teak, capW: 0.07, n: 34 });
     b.extrude(b.pal('#7c2a22', 0.8), [[-0.5, -0.5], [1.1, -0.5], [1.3, -1.9], [0.2, -1.9]], 0.16, [0, 0, 0], { rot: [0, -90, 0], bevel: 0.05 }); b.box(b.pal('#7c2a22', 0.8), [0.06, 1.25, 0.45], [0, -0.75, 4.35], { bevel: 0.02 });
     // coach roof with a rounded front, cockpit well behind it
@@ -76,7 +81,7 @@ function sailing(b: Build, p: PrefabParams): void {
     // mast, boom, rigging
     const mz = -1.05, my = 1.5, H = 12.6; b.extrude(alu, arcPts(0, 0, 0.075, 0, 360, 14).slice(0, 14).map(([x, y]): P2 => [x * 0.75, y * 1.25]), H - my, [0, (H + my) / 2, mz], { rot: [-90, 0, 0] }); for (const [y, w] of [[5.4, 0.95], [9, 0.7]] as P2[]) for (const g of [-1, 1]) b.box(alu, [w, 0.03, 0.09], [(g * w) / 2, y, mz + 0.05], { bevel: 0.01, rot: [0, -g * 8, 0] });
     b.cyl(alu, 0.055, 3.9, [0, 2.35, mz + 2.05], { rot: [90, 0, 0], seg: 12, bevel: 0.01 }); b.tube(steel, [[0, 1.6, mz + 0.1], [0, 2.28, mz + 1.2]], 0.02, { seg: 6 }); b.tube(rope, [[0, 2.3, mz + 3.4], [0.05, 1.4, mz + 3.6]], 0.008, { seg: 5 }); b.tube(rope, [[0, 2.3, mz + 3.4], [-0.05, 1.4, mz + 3.6]], 0.008, { seg: 5 });
-    b.lod(0, 90, () => b.shadow(false, () => {
+    b.lod(0, NEAR, () => b.shadow(false, () => {
       const stay = (a: P3, c: P3, r = 0.0055): void => b.tube(steel, [a, c], r, { seg: 4, caps: false }); stay([0, H - 0.1, mz], [0, 1.25, -4.85]); stay([0, H, mz], [0, 1.2, 4.9]); for (const g of [-1, 1]) { stay([0, H - 0.2, mz], [g * 0.7, 9, mz]); stay([g * 0.7, 9, mz], [g * 0.95, 5.4, mz]); stay([g * 0.95, 5.4, mz], [g * 1.42, 1.15, mz + 0.05]); stay([0, 5.3, mz], [g * 1.38, 1.15, mz + 0.5]); stay([0, 5.3, mz], [g * 1.3, 1.17, mz - 0.55]); }
       for (const g of [-1, 1]) { const at = [0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 0.97].map((u) => skin(h, u, top(h, u), g)); at.forEach((q, i) => { if (i > 0) b.tube(steel, [[q[0] * 0.97, q[1], q[2]], [q[0] * 0.97, q[1] + 0.62, q[2]]], 0.012, { seg: 6 }); }); for (const y of [0.32, 0.6]) b.tube(steel, at.map((q): P3 => [q[0] * 0.97, q[1] + y, q[2]]), 0.004, { seg: 4 }); }
     }));
@@ -84,13 +89,21 @@ function sailing(b: Build, p: PrefabParams): void {
     b.box(steel, [0.14, 0.06, 0.6], [0, 1.27, -4.95], { bevel: 0.02 }); b.tube(b.pal('#777b7d', 0.45, 0.85), [[0, 1.18, -5.4], [0, 1.24, -4.9]], 0.03, { seg: 8 });
     for (const g of [-1, 1]) for (const u of [0.45, 0.68]) { const q = skin(h, u, 0.55, g); b.cyl(cover, 0.12, 0.6, [q[0] + g * 0.11, 0.5, q[2]], { seg: 12, bevel: 0.08 }); b.tube(rope, [[q[0] + g * 0.11, 0.8, q[2]], [skin(h, u, 1.1, g)[0], 1.3, q[2]]], 0.006, { seg: 4 }); }
     if (sails === 'up') {
-      const mainArt = (flip: boolean) => b.art(`sail-main-${flip}`, 512, 1024, (g, w, H2) => { g.save(); if (flip) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#eceae2'; g.fillRect(0, 0, w, H2); g.strokeStyle = 'rgba(120,125,130,.45)'; g.lineWidth = 2; for (let i = 1; i < 11; i++) { g.beginPath(); g.moveTo(0, (i * H2) / 11); g.quadraticCurveTo(w / 2, (i * H2) / 11 - 30, w, (i * H2) / 11 - 8); g.stroke(); } g.fillStyle = 'rgba(90,96,104,.35)'; for (let i = 1; i < 5; i++) g.fillRect(w * 0.35, (i * H2) / 5, w * 0.65, 6); g.restore(); g.fillStyle = '#b8402a'; g.font = '700 92px Arial, sans-serif'; g.fillText('AM 41', w * 0.5, H2 * 0.62); });
       for (const flip of [false, true]) b.grid(mainArt(flip), 12, 18, (U, v) => { const u = flip ? 1 - U : U, e = 3.75 * (1 - v) ** 0.86 + 0.12, camber = 0.34 * (1 - v * 0.6); return [camber * Math.sin(u ** 0.75 * Math.PI) + 0.35 * u * v, 2.45 + v * (H - 2.75) + 0.1 * u * (1 - v), mz + 0.12 + u * e]; }, { uv: (U, v) => (flip ? [1 - (1 - U) * (1 - v * 0.55), v] : [U * (1 - v * 0.55), v]) });
-      const jib = b.art('sail-jib', 384, 768, (g, w, H2) => { g.fillStyle = '#ebe9e1'; g.fillRect(0, 0, w, H2); g.strokeStyle = 'rgba(120,125,130,.45)'; g.lineWidth = 2; for (let i = 1; i < 9; i++) { g.beginPath(); g.moveTo(0, (i * H2) / 9 + 16); g.lineTo(w, (i * H2) / 9 - 12); g.stroke(); } g.fillStyle = '#22395c'; g.fillRect(w - 26, 0, 26, H2); });
-      b.grid(jib, 10, 16, (u, v) => { const t = v * 0.93 + 0.02, a: P3 = [0, 1.25 + (H - 1.35) * t, -4.85 + (mz + 4.85) * t], e = 3.7 * (1 - v) ** 0.95; return [0.42 * (1 - v * 0.5) * Math.sin(u ** 0.7 * Math.PI) + 0.25 * u, a[1] + 0.35 * u * (1 - v), a[2] + u * e]; }, { double: true });
+      b.grid(jibArt(), 10, 16, (u, v) => { const t = v * 0.93 + 0.02, a: P3 = [0, 1.25 + (H - 1.35) * t, -4.85 + (mz + 4.85) * t], e = 3.7 * (1 - v) ** 0.95; return [0.42 * (1 - v * 0.5) * Math.sin(u ** 0.7 * Math.PI) + 0.25 * u, a[1] + 0.35 * u * (1 - v), a[2] + u * e]; }, { double: true });
     } else { b.lathe(cover, [[0.02, 0], [0.14, 0.05], [0.19, 0.5], [0.16, 2], [0.1, 3.6], [0.02, 3.72]], [0, 2.52, mz + 0.12], { rot: [90, 0, 0], seg: 14, sharp: 80 }); b.tube(b.pal('#dcd9cf', 0.75), [[0, 1.55, -4.72], [0, 11.6, mz - 0.38]], 0.045, { seg: 8 }); }
     b.cyl(b.pal('#e8e8e4', 0.4), 0.17, 0.16, [0, 5.5, mz - 0.22], { seg: 16, bevel: 0.04 });
   }, undefined, k);
+  // Farther off the boat keeps its outline and colours with a tenth of the triangles: a marina holds dozens of them
+  const far = (): void => b.at([0, 0, 0], () => {
+    hull(b, h, gel, b.pal('#7c2a22', 0.8), b.pal(col === '#dfe0dc' ? '#1d3557' : '#e2e2dd', 0.2), { deckS: white, cap: teak, capW: 0.07, n: 12 });
+    b.box(white, [1.8, 0.45, 3.6], [0, 1.25, -0.55]); b.box(dark, [1.84, 0.13, 2.4], [0, 1.3, -0.75]); b.box(teak, [1.0, 0.03, 2.9], [0, 1.03, 2.9]); b.box(alu, [0.12, 11.1, 0.17], [0, 7.05, -1.05]); b.box(alu, [0.1, 0.1, 3.9], [0, 2.35, 1.0]);
+    if (sails === 'up') {
+      for (const flip of [false, true]) b.grid(mainArt(flip), 3, 5, (U, v) => { const u = flip ? 1 - U : U, e = 3.75 * (1 - v) ** 0.86 + 0.12, camber = 0.34 * (1 - v * 0.6); return [camber * Math.sin(u ** 0.75 * Math.PI) + 0.35 * u * v, 2.45 + v * 9.85 + 0.1 * u * (1 - v), -0.93 + u * e]; }, { uv: (U, v) => (flip ? [1 - (1 - U) * (1 - v * 0.55), v] : [U * (1 - v * 0.55), v]) });
+      b.grid(jibArt(), 3, 5, (u, v) => { const t = v * 0.93 + 0.02, e = 3.7 * (1 - v) ** 0.95; return [0.42 * (1 - v * 0.5) * Math.sin(u ** 0.7 * Math.PI) + 0.25 * u, 1.25 + 11.25 * t + 0.35 * u * (1 - v), -4.85 + 3.8 * t + u * e]; }, { double: true });
+    } else { b.box(cover, [0.34, 0.34, 3.6], [0, 2.52, 0.95]); b.tube(b.pal('#dcd9cf', 0.75), [[0, 1.55, -4.72], [0, 11.6, -1.43]], 0.06, { seg: 4 }); }
+  }, undefined, k);
+  const body = (): void => { b.lod(0, NEAR, near); b.lod(NEAR, Infinity, far); };
   afloat(b, p, L, body); b.at([0, 0, 0], () => { solid(b, h, 'plastic', 0); b.cbox('plastic', [1.8, 0.5, 3.6], [0, 1.25, -0.55]); b.cbox('metal', [0.14, 11.2, 0.18], [0, 7, -1.05]); b.cbox('metal', [0.16, sails === 'up' ? 0.16 : 0.5, 3.9], [0, 2.45, 1]); if (sails === 'up') b.cmesh('fabric', (m) => { const f = m.pal('#fff'); m.grid(f, 2, 3, (u, v) => [0.2 * Math.sin(u * 3), 2.45 + v * 9.8, -0.93 + u * (3.75 * (1 - v) + 0.1)]); m.grid(f, 2, 3, (u, v) => [0.3 * Math.sin(u * 3), 1.4 + v * 10.4, -4.8 + v * 3.6 + u * 3.6 * (1 - v)]); }); }, undefined, k);
 }
 
@@ -117,19 +130,27 @@ function fishing(b: Build, p: PrefabParams): void {
     for (const g of [-1, 1]) for (const u of [0.3, 0.48, 0.66, 0.84]) { const y = top(h, u) - 0.55, q = skin(h, u, y, g); ring(b, tyre, 0.23, 0.085, [q[0] + g * 0.17, y, q[2]], [0, 90 - g * (0.5 - u) * 26, 0], 16); b.tube(rope, [[q[0] + g * 0.17, y + 0.22, q[2]], [skin(h, u, top(h, u), g)[0], top(h, u) + 0.05, q[2]]], 0.01, { seg: 4 }); }
     const at = [0.05, 0.12, 0.2, 0.28].map((u) => { const q = skin(h, u, top(h, u), 1); return [q[0] * 0.95, q[1], q[2]] as P3; }), rl = [...[...at].reverse(), ...at.map((q): P3 => [-q[0], q[1], q[2]])]; for (const q of rl) b.tube(steel, [q, [q[0], q[1] + 0.55, q[2]]], 0.016, { seg: 6 }); b.tube(steel, rl.map((q): P3 => [q[0], q[1] + 0.55, q[2]]), 0.018, { seg: 7 });
   }, undefined, k);
-  afloat(b, p, L, body); b.wear = undefined; b.at([0, 0, 0], () => { solid(b, h, 'wood', dk); b.cbox('wood', [2.2, 2.25, 2.7], [0, 2.0, -0.7]); b.cbox('metal', [0.1, 2.6, 0.1], [0, 4.5, -0.3]); for (const x of [-1.05, 1.05]) b.cbox('metal', [0.12, 2.8, 0.14], [x, 2.1, 3.7]); b.cbox('metal', [2, 0.12, 0.12], [0, 3.55, 3.85]); b.cbox('metal', [1.7, 0.9, 0.9], [0, 1.25, 1.9]); }, undefined, k);
+  const far = (): void => b.at([0, 0, 0], () => {
+    const d = (u: number): number => top(h, u) - dk;
+    hull(b, h, paint, b.pal('#6e2a22', 0.85), b.pal('#e6e2d6', 0.5), { deck: dk, deckS: wood, inner: cabin, cap: trim, capW: 0.14, n: 10 });
+    b.box(cabin, [1.9, 2.15, 2.3], [0, d(0.42) + 1.075, -0.7]); b.box(glass, [1.93, 0.6, 2.33], [0, d(0.42) + 1.52, -0.7]); b.box(trim, [2.26, 0.11, 2.95], [0, d(0.42) + 2.2, -0.7]); b.box(steel, [0.09, 2.6, 0.09], [0, d(0.42) + 3.55, -0.3]);
+    for (const x of [-1, 1]) b.box(rust, [0.1, 2.8, 0.1], [x, d(0.9) + 1.4, 3.7]); b.box(rust, [1.9, 0.1, 0.1], [0, d(0.9) + 2.8, 3.85]); b.box(b.pal('#2f6f6a', 0.95), [1.3, 0.7, 0.7], [0, d(0.74) + 0.53, 1.9]);
+  }, undefined, k);
+  afloat(b, p, L, () => { b.lod(0, FAR_BOAT, body); b.lod(FAR_BOAT, Infinity, far); }); b.wear = undefined; b.at([0, 0, 0], () => { solid(b, h, 'wood', dk); b.cbox('wood', [2.2, 2.25, 2.7], [0, 2.0, -0.7]); b.cbox('metal', [0.1, 2.6, 0.1], [0, 4.5, -0.3]); for (const x of [-1.05, 1.05]) b.cbox('metal', [0.12, 2.8, 0.14], [x, 2.1, 3.7]); b.cbox('metal', [2, 0.12, 0.12], [0, 3.55, 3.85]); b.cbox('metal', [1.7, 0.9, 0.9], [0, 1.25, 1.9]); }, undefined, k);
   b.opening([0, 2.2 * k, 3.75 * k], [1.7 * k, 2 * k]);
 }
 
 function rowing(b: Build, p: PrefabParams): void {
   const c = { blue: '#2c6a8f', green: '#46705a', red: '#a8442c', white: '#dedbd0' }[str(p, 'color', 'green')] ?? '#46705a', h: Hull = { L: 3.8, W: 1.45, free: 0.42, draft: 0.16, sheer: 0.55, stern: 0.68, rake: 0.4, full: 0.75, shoulder: 0.5 }, wood = b.tuv('weathered_planks', { tint: '#e3c79c' }), paint = b.pal(c, 0.55), iron = b.pal('#4c4f51', 0.5, 0.7);
-  afloat(b, p, 4, () => {
+  const near = (): void => {
     hull(b, h, paint, b.pal('#3b2c22', 0.8), b.pal('#e4e0d4', 0.5), { deck: 0.36, deckS: wood, inner: wood, cap: wood, capW: 0.06, n: 22 }); for (const g of [-1, 1]) for (const f of [0.3, 0.62]) b.sweep(paint, [[-0.01, -0.012], [0.012, -0.012], [0.004, 0.012], [-0.01, 0.012]], Array.from({ length: 18 }, (_, i): P3 => { const u = 0.02 + (i / 17) * 0.98, y = 0.04 + (top(h, u) - 0.04) * f, q = skin(h, u, y, g); return [q[0] + g * 0.004, y, q[2]]; }), { caps: true });
     for (const [u, w] of [[0.3, 0.24], [0.56, 0.28], [0.9, 0.36]] as P2[]) { const q = skin(h, u, top(h, u) - 0.12, 1); b.box(wood, [q[0] * 2 - 0.05, 0.03, w], [0, top(h, u) - 0.13, q[2]], { bevel: 0.008, grain: 0 }); }
     for (let i = 0; i < 9; i++) { const u = 0.14 + i * 0.095, n = 12; b.tube(wood, Array.from({ length: n + 1 }, (_, j): P3 => { const g = j < n / 2 ? -1 : 1, y = 0.07 + (top(h, u) - 0.09) * Math.abs((j - n / 2) / (n / 2)), q = skin(h, u, y, g); return [j === n / 2 ? 0 : q[0] * 0.95, y + 0.01, q[2]]; }), 0.014, { seg: 5, tone: 0.8 }); }
     for (const g of [-1, 1]) { const q = skin(h, 0.62, top(h, 0.62), g); b.tube(iron, [[q[0], q[1], q[2]], [q[0], q[1] + 0.1, q[2]]], 0.012, { seg: 6 }); ring(b, iron, 0.04, 0.008, [q[0], q[1] + 0.13, q[2]], [90, 0, 0], 12); b.at([g * 0.24, 0.41, 0.0], () => { b.cyl(wood, 0.022, 1.7, [0, 0, 0.1], { rot: [90, 0, 0], seg: 8 }); b.extrude(wood, [[-0.02, 0], [0.02, 0], [0.075, 0.18], [0.07, 0.6], [-0.07, 0.6], [-0.075, 0.18]], 0.016, [0, 0, -0.7], { rot: [-90, 0, 0], bevel: 0.004 }); }, [2, g * 5, 0]); }
     b.tube(b.pal('#cbbf9c', 0.9), [[0, 0.62, -1.75], [0.1, 0.35, -1.6], [0.02, 0.12, -1.35], [-0.12, 0.1, -1.2], [-0.02, 0.11, -1.05], [0.12, 0.1, -1.18], [0, 0.13, -1.3]], 0.012, { seg: 6 });
-  }); solid(b, h, 'wood', 0.36);
+  };
+  const far = (): void => { hull(b, h, paint, b.pal('#3b2c22', 0.8), b.pal('#e4e0d4', 0.5), { deck: 0.36, deckS: wood, inner: wood, cap: wood, capW: 0.06, n: 8 }); for (const [u, w] of [[0.3, 0.24], [0.56, 0.28], [0.9, 0.36]] as P2[]) { const q = skin(h, u, top(h, u) - 0.12, 1); b.box(wood, [q[0] * 2 - 0.05, 0.03, w], [0, top(h, u) - 0.13, q[2]]); } };
+  afloat(b, p, 4, () => { b.lod(0, FAR_BOAT, near); b.lod(FAR_BOAT, Infinity, far); }); solid(b, h, 'wood', 0.36);
 }
 
 /** Closed container body with real corrugation; only the asked sides are drawn. */

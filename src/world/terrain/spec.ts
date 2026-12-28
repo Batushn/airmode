@@ -89,6 +89,8 @@ export function encodeHorizon(def: TerrainDef): HorizonSpec {
     if (o.op === 'canyon') late.push({ ...o, path: extend(o.path, half, size * 0.45), noise: (o.noise ?? 0.5) });
     else if (o.op === 'coast') late.push(o);
     else if (o.op === 'flat' || o.op === 'fbm' || o.op === 'ridged' || o.op === 'billow') write(w, o, def.size);
+    // a mound that cannot reach the square is a hill of the horizon: a range or a peak the place is known for
+    else if (o.op === 'mound' && Math.hypot(o.x, o.z) - o.radius * 1.35 > half * 1.42) write(w, o, def.size);
   }
   // relief: r0, r1, base, amp, freq, octaves, gain, sharpness, seed, warp
   switch (kind) {

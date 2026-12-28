@@ -230,8 +230,8 @@ export function voussoirs(k: Kit, cx: number, cy: number, r0: number, r1: number
   }
 }
 /** Robed figure without arms and often without a head, 1 = life size (1.75 m). */
-export function statue(k: Kit, x: number, y: number, z: number, h: number, yaw = 0, o: { head?: boolean; shade?: number | P3; seed?: number; far?: number } = {}): void {
-  const s = h / 1.8, p = (o.seed ?? 1) * 1.7, e0 = Math.sin(p * 3) > 0 ? 1 : -1;
+export function statue(k: Kit, x: number, y: number, z: number, h: number, yaw = 0, o: { head?: boolean; shade?: number | P3; seed?: number; far?: number; /** Mesh density of the near level, 1 by default. */ fine?: number } = {}): void {
+  const s = h / 1.8, p = (o.seed ?? 1) * 1.7, e0 = Math.sin(p * 3) > 0 ? 1 : -1, near = o.fine ?? 1;
   let fine = 1;
   const ball = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, n = 14): void => { k.grid(Math.round(n * fine), Math.round(8 * fine), (u, v) => { const a = -u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [(cx + Math.cos(a) * Math.cos(b) * rx) * s, (cy + Math.sin(b) * ry) * s, (cz + Math.sin(a) * Math.cos(b) * rz) * s]; }); };
   k.at(x, y, z, () => {
@@ -239,9 +239,9 @@ export function statue(k: Kit, x: number, y: number, z: number, h: number, yaw =
     const at = (yy: number): [number, number] => { let i = 0; while (i < R.length - 2 && R[i + 1]![0] < yy) i++; const a = R[i]!, b = R[i + 1]!, f = Math.min(1, (yy - a[0]) / (b[0] - a[0])), g = f * f * (3 - 2 * f); return [lerp(a[1], b[1], (f + g) / 2), lerp(a[2], b[2], (f + g) / 2)]; };
     const old = k.range, far = o.far ?? 26, thin = 0.96; for (const lod of old ? [1] : [1, 0, -1, -2]) k.hit(null, () => {
       // 1 near, 0 from `far` on, -1 the shadow of the near one, -2 a robe and a head some pixels high
-      if (!old) k.range = lod === 1 ? [0, far] : lod === 0 ? [far, REMOTE] : lod === -1 ? [far, far] : [REMOTE, 1e5]; fine = lod === 1 ? 1 : lod === -2 ? 0.4 : 0.55;
+      if (!old) k.range = lod === 1 ? [0, far] : lod === 0 ? [far, REMOTE] : lod === -1 ? [far, far] : [REMOTE, 1e5]; fine = lod === 1 ? near : lod === -2 ? 0.4 : 0.55;
       // Tunic in deep vertical folds, over it a mantle drawn from one hip across the breast to the other shoulder, the weight on one leg
-      k.grid(lod === 1 ? 44 : lod === -2 ? 7 : 14, lod === 1 ? 36 : lod === -2 ? 5 : 10, (u, v) => {
+      k.grid(lod === 1 ? Math.round(44 * near) : lod === -2 ? 7 : 14, lod === 1 ? Math.round(36 * near) : lod === -2 ? 5 : 10, (u, v) => {
         const a = -u * Math.PI * 2, yy = 1.6 * v, [rx, rz] = at(yy), c = Math.cos(a), f = Math.sin(a), hem = 0.62 + 0.2 * c * e0 + 0.05 * Math.sin(a * 3 + p), over = Math.min(1, Math.max(0, (yy - hem) / 0.035)), low = 1 - over, top = Math.max(0, 1 - Math.max(0, yy - 1.36) / 0.08);
         const pleat = 0.030 * Math.sin(a * 13 + p + 0.5 * Math.sin(yy * 5)) + 0.014 * Math.sin(a * 22 + p * 2), drape = 0.013 * Math.sin((yy * 1.0 + c * e0 * 0.42) * 34 + p) + 0.007 * Math.sin((yy + c * e0 * 0.6) * 61);
         const knee = 0.055 * Math.exp(-(((yy - 0.52) / 0.2) ** 2)) * Math.max(0, Math.cos(a - Math.PI / 2 + 0.55 * e0)) ** 6, bust = 0.028 * Math.exp(-(((yy - 1.24) / 0.07) ** 2)) * Math.max(0, f) * Math.abs(Math.sin(a * 2)) ** 1.5;

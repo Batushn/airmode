@@ -284,6 +284,38 @@ export const MAPS: MapEntry[] = [
     ],
     load: () => import('./sumela').then((m) => m.default),
   },
+  {
+    id: 'strasbourg', name: L('Strasbourg', 'Strazburg'),
+    blurb: L('December on the Grande Île. Dive the single spire of the cathedral down its west front, run Rue Mercière under the garlands and follow the Ill under the low bridges to Petite France and the Barrage Vauban. From 1647 to 1874 this spire of 142 m was the tallest building in the world.', 'Aralıkta Grande Île. Katedralin tek sivri kulesinden batı cephesi boyunca dal, ışık zincirlerinin altından Rue Mercière’de gazla, alçak köprülerin altından Ill’i takip edip Petite France’a ve Vauban Barajı’na in. 142 metrelik bu kule 1647’den 1874’e kadar dünyanın en yüksek yapısıydı.'),
+    category: 'freestyle', scale: 'normal', difficulty: 4, tags: ['world', 'city', 'old town', 'dive', 'gaps', 'water', 'winter'], drone: 'vanta-5-freestyle', size_m: 800,
+    courses: [
+      { id: 'fleche', name: L('The spire dive', 'Sivri kule dalışı'), kind: 'freestyle_line', laps: 1, medals: { bronze: 23.5, silver: 17.5, gold: 14.4, author: 12.9 }, drone: 'vanta-5-freestyle' },
+      { id: 'ill', name: L('Down the Ill', 'Ill boyunca'), kind: 'sprint', laps: 1, medals: { bronze: 27, silver: 20.5, gold: 16.8, author: 15 }, drone: 'race-5' },
+      { id: 'tour', name: L('Around the cathedral', 'Katedral turu'), kind: 'race', laps: 2, medals: { bronze: 123, silver: 92.5, gold: 76.4, author: 68.2 }, drone: 'race-5' },
+    ],
+    load: () => import('./strasbourg').then((m) => m.default),
+  },
+  {
+    id: 'lisbon', name: L('Lisbon', 'Lizbon'),
+    blurb: L('A clear Atlantic afternoon over the Baixa. Fly the arch into Rua Augusta, under the bridge of the iron lift to the roofless church of Carmo, chase tram 28 past the Sé up to the castle and dive back to the river between the columns. The whole quarter was rebuilt to one plan after the earthquake of 1755, the first in Europe with houses braced against the next one.', 'Baixa’nın üstünde berrak bir Atlantik öğleden sonrası. Kemerden Rua Augusta’ya gir, demir asansörün köprüsünün altından tavanı olmayan Carmo kilisesine geç, 28 numaralı tramvayı Sé’nin önünden kaleye kadar kovala, sütunların arasından nehre dal. 1755 depreminden sonra bütün semt tek bir planla yeniden kuruldu; evleri bir sonraki depreme karşı ahşap iskeletle güçlendirilen ilk semt Avrupa’da burasıydı.'),
+    category: 'freestyle', scale: 'large', difficulty: 4, tags: ['world', 'city', 'landmark', 'river', 'gaps', 'dive', 'race'], drone: 'vanta-5-freestyle', size_m: 880,
+    courses: [
+      { id: 'praca', name: L('Praça circuit', 'Praça turu'), kind: 'race', laps: 2, medals: { bronze: 86.5, silver: 65, gold: 53.6, author: 47.8 }, drone: 'race-5' },
+      { id: 'carmo', name: L('Up to Carmo', 'Carmo’ya tırmanış'), kind: 'sprint', laps: 1, medals: { bronze: 62.5, silver: 47, gold: 38.9, author: 34.8 }, drone: 'vanta-5-freestyle' },
+      { id: 'tram28', name: L('Tram 28 to the river', '28’le nehre'), kind: 'sprint', laps: 1, medals: { bronze: 75, silver: 56.5, gold: 46.5, author: 41.6 }, drone: 'vanta-5-freestyle' },
+    ],
+    load: () => import('./lisbon').then((m) => m.default),
+  },
+  {
+    id: 'cascais', name: L('Cascais', 'Cascais'),
+    blurb: L('A clear Atlantic morning west of Lisbon. Skim the swell into the Boca do Inferno and pull up through its spray, carve around the striped lighthouse of Santa Marta, shoot under the bridge of the cove past the palace tower, slalom the masts of the marina. In 1930 the occultist Aleister Crowley faked his own death at the Boca, helped by the poet Fernando Pessoa.', 'Lizbon\'un batısında açık bir Atlantik sabahı. Dalgaları sıyırarak Boca do Inferno\'ya gir, serpintinin içinden yukarı çek, çizgili Santa Marta fenerinin etrafında dön, saray kulesinin yanından koyun köprüsünün altından geç, marinadaki direklerin arasında slalom at. 1930\'da okültist Aleister Crowley, şair Fernando Pessoa\'nın yardımıyla burada kendi ölümünü sahnelemişti.'),
+    category: 'cinematic', scale: 'large', difficulty: 3, tags: ['world', 'sea', 'cliffs', 'town', 'surf', 'gaps', 'race'], drone: 'vanta-5-freestyle', size_m: 860,
+    courses: [
+      { id: 'boca', name: L('Hell\'s Mouth to the cove', 'Boca\'dan koya'), kind: 'sprint', laps: 1, medals: { bronze: 59.5, silver: 45, gold: 37, author: 33 }, drone: 'vanta-5-freestyle' },
+      { id: 'marina', name: L('Marina circuit', 'Marina turu'), kind: 'race', laps: 2, medals: { bronze: 115.5, silver: 86.5, gold: 71.7, author: 64 }, drone: 'race-5' },
+    ],
+    load: () => import('./cascais').then((m) => m.default),
+  },
 ];
 
 // Maps by players, see src/maps/community/README.md

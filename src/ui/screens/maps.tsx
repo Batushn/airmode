@@ -10,9 +10,9 @@ import { CoursePlan, Difficulty, MapPicture, MedalMark } from '../lib/course';
 import { CATEGORY, DIFFICULTY, int, medalFor, SCALE, size, time } from '../lib/format';
 import { Screen } from '../shell';
 
-type Cat = 'all' | MapDef['category'] | 'turkiye' | 'mine';
+type Cat = 'all' | MapDef['category'] | 'turkiye' | 'world' | 'mine';
 /** Real places carry the tag. */
-const inCat = (m: MapInfo, c: Cat): boolean => c === 'all' || (c === 'mine' ? !!m.user : c === 'turkiye' ? m.tags.includes(c) : m.category === c);
+const inCat = (m: MapInfo, c: Cat): boolean => c === 'all' || (c === 'mine' ? !!m.user : c === 'turkiye' || c === 'world' ? m.tags.includes(c) : m.category === c);
 /** Stands for a freestyle run in place of a course id, '' for free flight. */
 export const FREESTYLE = '~';
 /** What to fly when the screen opens: set by Fly on the home screen to the last choice, then used once. */
@@ -48,7 +48,7 @@ export function Maps() {
   const def = useMapDef(map);
   const drawn = def?.courses.find((c) => c.id === course) ?? def?.courses[0];
   const filtered = cat.value !== 'all' || scale.value !== 'any' || level.value > 0;
-  const cats: Cat[] = ['all', 'training', 'race', 'freestyle', 'cinematic', 'indoor', ...(['turkiye', 'mine'] as const).filter((c) => all.some((m) => inCat(m, c)))];
+  const cats: Cat[] = ['all', 'training', 'race', 'freestyle', 'cinematic', 'indoor', ...(['turkiye', 'world', 'mine'] as const).filter((c) => all.some((m) => inCat(m, c)))];
   return (
     <Screen section="maps" scrim="none" class="maps">
       <div class="maps-photo" key={map?.id} aria-hidden="true">{map && <MapPicture id={map.id} />}</div>
@@ -59,7 +59,7 @@ export function Maps() {
       <div class="maps-strip">
         <div class="maps-filters">
           <Tabs shoulder label={t(L('Category', 'Kategori'))} value={cat.value} onChange={(v) => { cat.value = v; }} size="s"
-            tabs={cats.map((c) => ({ id: c, label: c === 'all' ? t(L('All', 'Hepsi')) : c === 'mine' ? t(L('My maps', 'Haritalarım')) : c === 'turkiye' ? 'Türkiye' : t(CATEGORY[c]) }))} />
+            tabs={cats.map((c) => ({ id: c, label: c === 'all' ? t(L('All', 'Hepsi')) : c === 'mine' ? t(L('My maps', 'Haritalarım')) : c === 'turkiye' ? 'Türkiye' : c === 'world' ? t(L('World', 'Dünya')) : t(CATEGORY[c]) }))} />
           <Select hideLabel label={t(L('Size', 'Boyut'))} value={scale.value} onChange={(v) => { scale.value = v; }}
             options={[{ value: 'any', label: t(L('Any size', 'Her boyut')) }, ...(['whoop', 'normal', 'large'] as const).map((s) => ({ value: s, label: t(SCALE[s]) }))]} />
           <Select hideLabel label={t(L('Difficulty', 'Zorluk'))} value={level.value} onChange={(v) => { level.value = v; }}

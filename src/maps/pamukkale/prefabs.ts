@@ -54,7 +54,9 @@ const boat: PrefabDef = {
     }
     { const a = at(4, 1, null), b = at(4, -1, null), c = at(4, 1, -0.12), d = at(4, -1, -0.12); tri(paint, a, b, c, b, d, c); }
     const shell = (V: number[]): THREE.BufferGeometry => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
-    const node = r.parts[0]!.node; for (const q of r.parts) q.range ??= [0, end];
+    const node = r.parts[0]!.node;
+    // the far level of the library boat is replaced by the shell here
+    for (let i = r.parts.length - 1; i >= 0; i--) { const q = r.parts[i]!; if ((q.range?.[0] ?? 0) >= end) r.parts.splice(i, 1); else q.range = [q.range?.[0] ?? 0, Math.min(q.range?.[1] ?? end, end)]; }
     for (const [V, c] of [[paint, color], [wood, '#8a6a48']] as const) r.parts.push({ geometry: shell(V), material: ctx.plain({ color: c, roughness: 0.7, doubleSide: true }), ...(node === undefined ? {} : { node }), receiveShadow: true, range: [end, 1e5] });
     return r;
   },

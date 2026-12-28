@@ -85,7 +85,7 @@ export function townTree(x: number, z: number, half: number, density: (x: number
   return kind === Block.Slabs && Math.abs(v - (j + 0.5) * V) > 21 && b > FRONT ? 0.12 : 0;
 }
 
-export interface TownGround { readonly half: number; density(x: number, z: number): number; height(x: number, z: number): number; core: { x: number; z: number } | null; /** Rows of houses in place of slab blocks. */ old?: boolean }
+export interface TownGround { readonly half: number; density(x: number, z: number): number; height(x: number, z: number): number; core: { x: number; z: number } | null; /** Rows of houses in place of slab blocks. */ old?: boolean; /** No towers in the centre. */ low?: boolean; /** Whitewashed walls under terracotta roofs. */ white?: boolean }
 const enum Style { House, Old, Slab, Hall, Tower, Hut, Car }
 
 /** Buildings around the square, the nearest first. */
@@ -94,6 +94,7 @@ export class Town {
   private readonly info: Float32Array;
   /** 0 by day, 1 when the windows are lit. */
   private readonly night = { value: 0 };
+  private readonly white = { value: 0 };
   private readonly far: number[] = [];
   private n = 0;
   private readonly m = new THREE.Matrix4();
@@ -103,7 +104,8 @@ export class Town {
 
   constructor(private readonly ground: TownGround, engine: Engine, private readonly max: number, reach: number) {
     this.info = new Float32Array(max * 4);
-    this.mesh = new THREE.InstancedMesh(shape(), facade(engine, this.night), max);
+    this.white.value = ground.white ? 1 : 0;
+    this.mesh = new THREE.InstancedMesh(shape(), facade(engine, this.night, this.white), max);
     const { half, core } = ground, r = rng(4711), blocks: { i: number; j: number; d: number; od: number }[] = [];
     const R = Math.ceil(((half + reach) * 1.45) / V);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
@@ -113,7 +115,7 @@ export class Town {
       if (d >= BUILT) blocks.push({ i, j, d, od });
     }
     // towers of the centre belong to the skyline wherever they stand, so they come before the ordinary houses use up the budget
-    if (core) for (const b of blocks) {
+    if (core && !ground.low) for (const b of blocks) {
       const [x, z] = fromGrid((b.i + 0.5) * U, (b.j + 0.5) * V), near = Math.exp(-((Math.hypot(x - core.x, z - core.z) / 520) ** 2));
       if (b.od < 120 || r() > near * 0.8 || this.n > max * 0.1) continue;
       const h = 38 + 120 * near * r() ** 1.5, w = 19 + 9 * r(), l = 17 + 7 * r(), u = (b.i + 0.5) * U + (r() - 0.5) * 24, v = (b.j + 0.5) * V;
@@ -243,6 +245,7 @@ const FRAGMENT = /* glsl */ `
   if (kind > 2.5 && kind < 3.5) wall = mix(vec3(0.42, 0.44, 0.46), wall, 0.3);
   if (kind > 3.5) wall = mix(vec3(0.34, 0.35, 0.36), wall, 0.25);
   wall *= 0.78 + 0.3 * Q;
+  wall = mix(wall, vec3(0.74, 0.72, 0.67) * (0.9 + 0.12 * Q), townWhite * step(R, 0.86));
   vec3 col = wall * (0.86 + 0.28 * dirt.r);
   if (kind > 5.5) {
     // cars: paint, dark glass around the cabin, wheels in the shadow below the sills
@@ -255,7 +258,7 @@ const FRAGMENT = /* glsl */ `
   } else if (vRoof > 0.75) {
     float worn = texture(amNoise, vAt.xz / 9.0 + Q * 5.0).g;
     if (vHouse.w > 0.5) {
-      col = (R < 0.55 ? vec3(0.225, 0.105, 0.068) : R < 0.80 ? vec3(0.150, 0.095, 0.072) : vec3(0.098, 0.098, 0.105)) * (0.55 + 0.8 * worn) * (0.8 + 0.4 * Q);
+      col = (R < mix(0.55, 0.85, townWhite) ? vec3(0.225, 0.105, 0.068) : R < 0.80 ? vec3(0.150, 0.095, 0.072) : vec3(0.098, 0.098, 0.105)) * (0.55 + 0.8 * worn) * (0.8 + 0.4 * Q);
       float rows = abs(fract(vAt.y * 3.4) - 0.5) * 2.0, wr = fwidth(vAt.y * 3.4);
       col *= 1.0 - 0.28 * smoothstep(0.55, 1.0, rows) * smoothstep(1.0, 0.3, wr);
     } else {
@@ -308,14 +311,14 @@ const FRAGMENT = /* glsl */ `
 }
 `;
 
-function facade(engine: Engine, night: THREE.IUniform<number>): THREE.MeshStandardMaterial {
+function facade(engine: Engine, night: THREE.IUniform<number>, white: THREE.IUniform<number>): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ name: 'town', roughness: 0.85, flatShading: true });
   const swap = (s: string, a: string, b: string) => { if (!s.includes(a)) throw new Error(`town shader: ${a} is missing`); return s.replace(a, () => b); };
   const pars = 'flat varying vec4 vHouse; varying highp vec3 vAt; flat varying vec3 vSide; flat varying vec3 vDim; flat varying float vRoof;';
   m.onBeforeCompile = (s) => {
-    s.uniforms.townNight = night;
+    s.uniforms.townNight = night; s.uniforms.townWhite = white;
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', `#include <common>\nattribute vec4 house; attribute vec2 part; ${pars}`), '#include <begin_vertex>', VERTEX);
-    let c = swap(s.fragmentShader, '#include <common>', `#include <common>\n${pars} float skyGlass = 0.0; float skyLit = 0.0; uniform float townNight;`);
+    let c = swap(s.fragmentShader, '#include <common>', `#include <common>\n${pars} float skyGlass = 0.0; float skyLit = 0.0; uniform float townNight; uniform float townWhite;`);
     c = swap(c, '#include <map_fragment>', FRAGMENT);
     c = swap(c, '#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.88, 0.10, skyGlass);');
     // at dusk the windows are lit

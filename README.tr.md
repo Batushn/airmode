@@ -42,13 +42,13 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
   hesaplanır, uydurulmaz. 27 gramlık whoop'tan 10 inç taşıyıcıya 14 hazır drone.
 - **Ayar**: bir tuner'ın beklediği her değer, uçarken canlı; basamak yanıtı tezgâhı, CLI içe ve dışa aktarma, spektrumlu ve öneri veren blackbox görüntüleyici.
 - **Eğitim**: ilk hover'dan matty flip'e uzanan müfredat, çubukları gösteren hayalet, neyi yanlış yaptığını söyleyen geri bildirim.
-- **26 harita**: yarış pistleri, bandolar, liman, kanyon, dağlar, gerçek ölçekli whoop evi ve Türkiye'den altı gerçek yer: İzmir Saat Kulesi, Efes, Galata Kulesi, Kapadokya, Pamukkale ve Sümela.
+- **29 harita**: yarış pistleri, bandolar, liman, kanyon, dağlar, gerçek ölçekli whoop evi, Türkiye'den altı gerçek yer (İzmir Saat Kulesi, Efes, Galata Kulesi, Kapadokya, Pamukkale ve Sümela) ve Avrupa'dan üç yer daha: Strazburg, Lizbon ve Cascais.
 - **Çevrimiçi**: bir oda aç, linki gönder ya da herkese açık listede göster; 8 pilota kadar yarışın veya serbest uçun, kendi haritanda da olur.
   Hesap ve oyun sunucusu yok, tarayıcılar birbirine doğrudan bağlanır.
 - **Harita tasarımcısı**: arazi, nesneler, parkurlar, ışık ve hava. Haritanı bağlantı ya da dosya olarak paylaş.
 - **Yarış, freestyle, hayaletler, tekrarlar**, OSD düzenleyici, Türkçe ve İngilizce arayüz.
 
-![26 harita](docs/img/maps.jpg)
+![29 harita](docs/img/maps.jpg)
 
 ![Drone dizmek ve ayarlamak](docs/img/workshop.jpg)
 

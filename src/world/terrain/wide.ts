@@ -106,6 +106,7 @@ export class Wide {
       w -= Math.max(0, slope - 0.75) * 3.5;
       w -= Math.max(0, (h - treeLine) / 70 + (n - 0.5) * 2);
       if (theme === 'dry') w -= 0.5;
+      if (def.wooded_above !== undefined) w += 1.8 * Math.min(1, Math.max(0, (h - def.wooded_above) / 70));
       // The edge of the woods runs in bays and spurs, it does not follow the border of the map
       const od = Math.hypot(Math.max(Math.abs(x) - this.half, 0), Math.max(Math.abs(z) - this.half, 0));
       const back = od > 140 ? 0 : 6 + Math.max(0, fbmNoise(x - 250, z + 610, 105) * 2.6 - 0.75) * 62;
@@ -115,8 +116,9 @@ export class Wide {
       if (this.core) {
         const d = Math.hypot(x - this.core.x, z - this.core.z);
         town = ((fbmNoise(x + 70, z + 810, 1100) - 0.52) * 2 + 0.42 * Math.exp(-((od / 520) ** 2)) + 0.95 * Math.exp(-((d / 850) ** 2)) + 0.12) * Math.min(1, od / 14);
+        if (def.dense_town) town = Math.max(town, (0.62 + (fbmNoise(x - 410, z + 230, 700) - 0.5) * 0.6) * Math.min(1, od / 14));
       } else if (this.town) town = Math.min(0.5, (fbmNoise(x + 2000, z - 900, 900) - 0.70) * 7) * Math.min(1, Math.max(0, (od - 380) / 60));
-      town = Math.min(1, Math.max(0, town)) * Math.min(1, flat * 1.6) * Math.min(1, Math.max(0, h - shore));
+      town = Math.min(1, Math.max(0, town)) * Math.min(1, flat * 1.6 + (def.dense_town ? 0.65 : 0)) * Math.min(1, Math.max(0, h - shore));
       const open = 1 - Math.min(1, Math.max(0, (town - 0.18) / 0.1));
       s[o] = (this.forest && (!coast || h > shore) ? forest : 0) * open * 255;
       s[o + 2] = town * 255;

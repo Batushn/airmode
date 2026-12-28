@@ -31,6 +31,9 @@ Every map needs: a strong first view from the spawn, one clear landmark visible 
 | 24 | `cappadocia` | Cappadocia / Kapadokya | freestyle | 860 m | dawn | Fairy chimneys and tuff valleys with carved rooms and dovecotes, the rock castle, dozens of hot air balloons in the first light |
 | 25 | `pamukkale` | Pamukkale / Pamukkale | cinematic | 830 m | autumn | White travertine terraces with turquoise pools falling 80 m down to a small lake and the hazy plain; above them Hierapolis: Frontinus Gate, street of the pillars, necropolis, theatre with its stage, antique pool with sunken columns |
 | 26 | `sumela` | Sümela / Sümela | cinematic | 700 m | misty or autumn | A monastery under an overhang in a cliff, 170 m above a mountain stream (300 m in reality), spruce woods, waterfalls and drifting cloud |
+| 27 | `strasbourg` | Strasbourg / Strazburg | freestyle | 800 m | golden_hour (winter) | The Grande Île in late December an hour before sunset: the pink sandstone cathedral with its 142 m openwork spire, the harp strings of the west front and the platform at 66 m, Rue Mercière under garlands, Maison Kammerzell, Palais Rohan on the Ill, low bridges and tour boats, Petite France with the covered bridges' towers and the Barrage Vauban, frost and snow on the roofs |
+| 28 | `lisbon` | Lisbon / Lizbon | freestyle | 880 m | summer_field (afternoon) | The Baixa on a clear Atlantic afternoon: Praça do Comércio with its yellow arcades, King José I and the Cais das Colunas, the Rua Augusta Arch into the Pombaline grid, the iron Santa Justa lift and its bridge to the roofless Carmo church, tram 28 up past the Sé to Alfama and the castle, ferries on the Tagus, the bridge and Cristo Rei as silhouettes |
+| 29 | `cascais` | Cascais / Cascais | cinematic | 860 m | clear_morning | The coast west of Lisbon on a clear Atlantic morning: the blue and white striped Santa Marta lighthouse on its fort, the cove with its bridge, beach and the palace tower, the Boca do Inferno chasm with spray, the citadel walls by the marina full of masts, the fishing beach and the white town |
 
 Course conventions: 5 inch race gates 1.5-2.1 m, freestyle gaps 1.5-4 m, whoop gaps 0.3-0.7 m, whoop maps are built at real scale. Lap length 20-45 s for 5 inch, 12-25 s for whoops.
 
@@ -42,10 +45,10 @@ Course conventions: 5 inch race gates 1.5-2.1 m, freestyle gaps 1.5-4 m, whoop g
 
 ## Real places
 
-Maps 21 to 26 stand for real places in Türkiye. Somebody who has been there has to recognise the place at once and find the way around.
+Maps 21 to 26 stand for real places in Türkiye, maps 27 and up for real places elsewhere in the world. Somebody who has been there has to recognise the place at once and find the way around.
 
 - The landmark has its real proportions: measure from published dimensions, plans and photographs, state the numbers and the sources (address, what was taken from it) in the header of `src/maps/<id>/plan.ts`. What was simplified, moved closer or invented is written there as well.
 - The surroundings keep the real layout (which building stands where, where the hill, the street and the sea are, where the sun stands), distances may shrink so that the map can be flown well.
 - Everything is modelled in code or comes from the CC0 library. Photographs are for looking only: no picture, map tile, scan or model of others goes into the repository. No brands, no real shop names.
 - These are monuments and places of worship. No advertising, race gear or graffiti on them, no gates inside prayer rooms, no gag at their cost. Race gates stand on the open ground, courses pass monuments through openings that are really there or fly around them.
-- They carry the tag `turkiye`, the map screen lists them under it.
+- They carry the tag `turkiye` or `world`, the map screen lists them under it.

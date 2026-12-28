@@ -129,6 +129,16 @@ export const SPECIES: Record<string, Species> = {
       return bakeSheet(sheet, [1024, 1024], () => 1, 0);
     },
   },
+  stonepine: {
+    id: 'stonepine', name: { en: 'Stone pine', tr: 'Fıstıkçamı' }, habit: 'stonepine', bark: { texture: 'pine_bark' }, barkFar: [0.15, 0.095, 0.055], height: [14, 6, 22], variants: 3, seasons: false, snow: false, repeat: 0.9, sway: 0.0014, flare: 0.4,
+    leaf: { through: [0.42, 0.56, 0.18], round: 0.62, roughness: 0.62, self: 0.55, area: 0.34, droop: 0.04, segments: 1 }, mid: 0.4, tile: [160, 160],
+    twig: () => () => {
+      const sheet = new TwigSheet('leaf', 2, 2);
+      const rng = new Rng(23);
+      for (let i = 0; i < 4; i++) pineTwig(sheet, i, rng, 1, [0.64, 0.8, 0.42]);
+      return bakeSheet(sheet, [1024, 1024], () => 1, 0);
+    },
+  },
   cypress: {
     id: 'cypress', name: { en: 'Cypress', tr: 'Servi' }, habit: 'cypress', bark: { texture: 'bark_brown_02', tint: '#d4c6ba' }, barkFar: [0.12, 0.09, 0.065], height: [13, 5, 24], variants: 3, seasons: false, snow: false, repeat: 0.9, sway: 0.001, flare: 0.3,
     leaf: { through: [0.2, 0.28, 0.1], round: 0.5, roughness: 0.66, self: 0.7, area: 0.42, droop: 0.02, segments: 1 }, mid: 0.42, tile: [64, 320],

@@ -17,7 +17,7 @@ import { Hints } from '../shell';
 import { FREESTYLE, preselect } from './maps';
 import { openFeedback } from '../feedback';
 import { deviceIcon } from '../lib/device';
-import { canFill, filled, toggleFull } from '../lib/fullscreen';
+import { filled, offerFull, toggleFull } from '../lib/fullscreen';
 
 interface Item { id: string; label: L10n; note: () => string; run: () => void }
 
@@ -67,7 +67,7 @@ export function Home() {
         <Button icon="chat" onClick={() => openFeedback()}>{t(L('Feedback', 'Geri bildirim'))}</Button>
         <Button icon="replay" onClick={() => go('replays')}>{t(L('Replays', 'Tekrarlar'))}</Button>
         <Button icon="settings" onClick={() => go('settings')}>{t(L('Settings', 'Ayarlar'))}</Button>
-        {canFill && <IconButton icon="fullscreen" label={t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))} variant="solid" onClick={toggleFull} />}
+        {offerFull && <IconButton icon="fullscreen" label={t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))} variant="solid" onClick={toggleFull} />}
         <IconButton icon="info" label={t(L('Credits and licences', 'Emeği geçenler ve lisanslar'))} variant="solid" onClick={() => go('credits')} />
       </div>
       <DronePlate />

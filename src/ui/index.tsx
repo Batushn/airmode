@@ -15,6 +15,7 @@ import { GameLayer } from './hud';
 import { inputDevice, installNav, KitHost, toast } from './kit';
 import { FeedbackHost } from './feedback';
 import { ControllerSetup } from './controller-setup';
+import { HomeScreenHelp } from './home-screen-help';
 import { Blackbox, Garage, Tune } from './lib/modules';
 import { Boot, bootFailed } from './screens/boot';
 import { Credits } from './screens/credits';
@@ -52,6 +53,7 @@ function Root() {
       {!booted.value || bootFailed() ? <Boot /> : !s.seen_intro && r.screen !== 'game' ? <Setup /> : <View key={r.screen} screen={r.screen} />}
       <FeedbackHost />
       <ControllerSetup />
+      <HomeScreenHelp />
       <KitHost />
     </div>
   );

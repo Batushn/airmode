@@ -18,7 +18,7 @@ import { download } from '../ui/lib/backup';
 import { FrameClock, FramePace } from './clock';
 import { device } from '../core/device';
 import { stepDown } from '../core/defaults';
-import { canFill } from '../ui/lib/fullscreen';
+import { canFill, enterFull, fullElement, onFullChange } from '../ui/lib/fullscreen';
 import { toast } from '../ui/kit';
 import { loadingDone, loadingStarts, loadingStep, noteLost } from './trouble';
 import { Session, type ExtensionFactory } from './session';
@@ -86,7 +86,7 @@ export class App implements AppApi {
     // The drone would fly blind while another window has the keyboard, a radio keeps working.
     on(window, 'blur', () => { if (this.input.activeDevice.peek().source === 'keyboard') this.interrupt(); });
     // Escape that ends the full screen never reaches the page.
-    on(document, 'fullscreenchange', () => { if (!document.fullscreenElement) { this.interrupt(); this.ownScreen = true; } });
+    this.off.push(onFullChange(() => { if (!fullElement()) { this.interrupt(); this.ownScreen = true; } }));
     // Phones: the first touch of a flight takes the whole screen, turned sideways. Only a touch may ask for that.
     if (device.mobile && canFill) on(window, 'pointerup', () => this.fill(), { passive: true });
     on(window, 'resize', () => this.resize());
@@ -180,9 +180,9 @@ export class App implements AppApi {
       : L('The frame rate stayed too low: shadows and effects are off now. Settings, Graphics brings them back.', 'Kare hızı çok düşük kaldı: gölgeler ve efektler kapatıldı. Ayarlar, Grafik\'ten geri açabilirsin.'), { kind: 'warn', time: 8000 });
   }
   private fill(): void {
-    if (this.ownScreen || document.fullscreenElement || route.peek().screen !== 'game' || !this.session) return;
+    if (this.ownScreen || fullElement() || route.peek().screen !== 'game' || !this.session) return;
     type Turn = ScreenOrientation & { lock?(o: string): Promise<void> };
-    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as Turn | undefined)?.lock?.('landscape')).catch(() => undefined);
+    enterFull(() => (screen.orientation as Turn | undefined)?.lock?.('landscape'));
   }
   /** The screen stays on while a flight runs: sticks on glass are not touches the system counts. */
   private keepAwake(): void {

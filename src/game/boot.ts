@@ -27,6 +27,7 @@ import { presentable } from '../ui/garage/lib/fix';
 import { hud } from '../ui/hud-state';
 import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
 import { toast } from '../ui/kit';
+import { homeOnly } from '../ui/lib/fullscreen';
 import { gpuOf, guessGpu, isSoftwareGpu } from '../ui/lib/gpu';
 import { startStats } from './stats';
 import { App } from './app-impl';
@@ -119,7 +120,7 @@ const QUALITY_NAME: Record<QualityLevel, L10n> = { low: L('Low', 'Düşük'), me
 
 /** iPhones have no full screen for pages: an icon on the home screen opens the game without the bars of Safari. Said once. */
 function hintHomeScreen(): void {
-  if (!device.ios || device.installed || document.fullscreenEnabled) return;
+  if (!homeOnly) return;
   try { if (localStorage.getItem('airmode.home-hint')) return; localStorage.setItem('airmode.home-hint', '1'); } catch { return; }
   toast(L('For the whole screen: Share, then Add to Home Screen, and start AIRMODE from there.', 'Tam ekran için: Paylaş, sonra Ana Ekrana Ekle, ve AIRMODE\'u oradan aç.'), { time: 9000 });
 }

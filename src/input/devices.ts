@@ -14,6 +14,8 @@ export interface DeviceInfo {
   product: string;
   axes: number;
   buttons: number;
+  /** The browser knows the layout (Gamepad.mapping is "standard"): buttons and sticks sit where a pad has them. */
+  standard: boolean;
   /** A stored profile exists. Otherwise the mapping is a guess and the UI should offer the calibration. */
   calibrated: boolean;
   profile: ControllerProfile;
@@ -113,6 +115,9 @@ export function describe(gp: GamepadLike, key: string, stored: ControllerProfile
   const type = stored?.type ?? deviceType(gp);
   return {
     key, id: gp.id, index: gp.index, name: stored?.name ?? name, type, vendor, product,
-    axes: gp.axes.length, buttons: gp.buttons.length, calibrated: !!stored, profile: stored ?? defaultProfile(gp, type),
+    axes: gp.axes.length, buttons: gp.buttons.length, standard: gp.mapping === 'standard', calibrated: !!stored, profile: stored ?? defaultProfile(gp, type),
   };
 }
+
+/** Radios, flight sticks and pads the browser does not know only work with a guessed layout until they are calibrated once. */
+export const needsSetup = (d: Pick<DeviceInfo, 'calibrated' | 'type' | 'standard'>): boolean => !d.calibrated && (d.type === 'radio' || !d.standard);

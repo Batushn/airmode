@@ -4,7 +4,7 @@ import { CONTROLS_DEFAULT } from '../src/core/defaults';
 import type { ControllerProfile, ControlSettings, SessionRequest } from '../src/core/types';
 import { deflection, expo, switchOn, throttleValue, type GamepadLike } from '../src/input/axis';
 import { CalibrationWizard, SwitchWatcher } from '../src/input/calibration';
-import { defaultProfile, deviceType, parseId, withThrottleOn } from '../src/input/devices';
+import { defaultProfile, describe as describeDevice, deviceType, needsSetup, parseId, withThrottleOn } from '../src/input/devices';
 import { Input, type InputEnv } from '../src/input/index';
 import { KeySticks } from '../src/input/keyboard';
 
@@ -123,6 +123,14 @@ describe('device detection', () => {
     expect(deviceType(new FakePad('Unknown (Vendor: aaaa Product: bbbb)', 0, new Array(8).fill(0), 24))).toBe('radio');
     expect(deviceType(new FakePad('OpenTX radio (STANDARD GAMEPAD Vendor: 0483 Product: 5710)', 0, [0, 0, 0, 0], 4, 'standard'))).toBe('radio');
     expect(deviceType(new FakePad('054c-0ce6-Wireless Controller', 0, new Array(8).fill(0), 13))).toBe('gamepad');
+  });
+  it('asks for the setup of radios, flight sticks and unknown pads until they are calibrated, never of a standard pad', () => {
+    const stick = new FakePad('Thrustmaster SOL-R2 (Vendor: 044f Product: 0422)', 0, [0, 0, 0], 16);
+    expect(needsSetup(describeDevice(radio(), RADIO, undefined))).toBe(true);
+    expect(needsSetup(describeDevice(stick, stick.id, undefined))).toBe(true);
+    expect(needsSetup(describeDevice(new FakePad('054c-0ce6-Wireless Controller', 0, new Array(8).fill(0), 13), 'ds', undefined))).toBe(true);
+    expect(needsSetup(describeDevice(gamepad(), PAD, undefined))).toBe(false);
+    expect(needsSetup(describeDevice(radio(), RADIO, defaultProfile(radio())))).toBe(false);
   });
   it('guesses AETR and recognises TAER by the resting throttle', () => {
     const aetr = defaultProfile(radio());

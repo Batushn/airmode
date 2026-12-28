@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { detectDevice } from '../src/core/device';
 import { GRAPHICS_PRESETS, presetFor, safeGraphics, stepDown } from '../src/core/defaults';
 import type { GraphicsSettings } from '../src/core/types';
-import { afterTrouble, lastTrouble, loadingDone, loadingStarts, noteLost } from '../src/game/trouble';
+import { afterTrouble, crashedDuring, lastTrouble, loadingDone, loadingStarts, loadingStep, noteLost } from '../src/game/trouble';
 
 describe('kind of device', () => {
   it.each([
@@ -74,6 +74,11 @@ describe('trouble of the last visit', () => {
     expect(lastTrouble(false, 60_000)).toBe(null);
     loadingStarts('red-canyon', 0);
     expect(lastTrouble(true, 3_600_000)).toBe(null);
+  });
+  it('remembers the step a crash interrupted', () => {
+    loadingStarts('konak', 0); loadingStep('68% Building shaders'); loadingStep('95% Preparing the picture');
+    expect(lastTrouble(true, 1000)).toBe('crashed');
+    expect(crashedDuring()).toBe('95% Preparing the picture');
   });
   it('forgets a map that was shown', () => {
     loadingStarts('konak', 0); loadingDone();

@@ -177,6 +177,8 @@ const AXES: Record<keyof Sticks, { name: L10n; keys: [string, string]; upright: 
   throttle: { name: L('Throttle', 'Gaz'), keys: ['throttle_up', 'throttle_down'], upright: true }, yaw: { name: L('Yaw', 'Yaw'), keys: ['yaw_left', 'yaw_right'], upright: false },
   pitch: { name: L('Pitch', 'Pitch'), keys: ['pitch_forward', 'pitch_back'], upright: true }, roll: { name: L('Roll', 'Roll'), keys: ['roll_left', 'roll_right'], upright: false },
 };
+/** A button of the card clicked in flight must not keep the focus: Enter, and in some browsers Space (the arm key), would press it again, and a focused Skip skipped the steps after it too. */
+const tap = (run: () => void) => (e: { currentTarget: HTMLButtonElement }): void => { e.currentTarget.blur(); run(); };
 const keyOf = (command: string): string | null => { const code = Object.entries(settings.value.controls.keyboard).find(([, c]) => c === command)?.[0]; return code ? t(keyName(code)) : null; };
 /** Which hand does what, below the two sticks: with a radio or a pad the axes, on the keyboard the keys. */
 function StickLegend({ anim, l }: { anim: StickAnim; l: LessonView }) {
@@ -222,14 +224,14 @@ export function LessonPanel() {
       {l.last && <p class="lesson-tip" role="status"><b>{t(L('Last try', 'Son deneme'))}</b>{t(l.last)}</p>}
       {l.tip && <p class="lesson-tip" role="status">{t(l.tip)}</p>}
       {showing && <footer>
-        <Button size="s" variant="primary" onClick={l.stop}>{t(L('My turn', 'Sıra bende'))}{enter}</Button>
+        <Button size="s" variant="primary" onClick={tap(() => l.stop?.())}>{t(L('My turn', 'Sıra bende'))}{enter}</Button>
         <span class="lesson-time">{showing.slow ? t(L('Half speed', 'Yarı hızda')) : ''}</span>
       </footer>}
       {!showing && (l.next || l.skip || l.demo || l.timeLeft !== undefined) && <footer>
-        {l.waiting && l.next && <Button size="s" variant="primary" onClick={l.next}>{t(L('Got it', 'Anladım'))}{enter}</Button>}
-        {l.demo && <Button size="s" icon="ghost" variant={!l.waiting && (l.attempt ?? 1) > 2 ? 'primary' : undefined} onClick={l.demo}>{t(L('Show me', 'Göster'))}</Button>}
-        {l.slowmo && !l.waiting && <Button size="s" variant="ghost" icon="timer" onClick={l.slowmo}>{t(l.slow ? L('Full speed', 'Tam hız') : L('Half speed', 'Yarı hız'))}{!small && !pad && keyOf('slowmo') && <kbd>{keyOf('slowmo')}</kbd>}</Button>}
-        {l.skip && <Button size="s" variant="ghost" onClick={l.skip}>{t(L('Skip', 'Atla'))}</Button>}
+        {l.waiting && l.next && <Button size="s" variant="primary" onClick={tap(l.next)}>{t(L('Got it', 'Anladım'))}{enter}</Button>}
+        {l.demo && <Button size="s" icon="ghost" variant={!l.waiting && (l.attempt ?? 1) > 2 ? 'primary' : undefined} onClick={tap(l.demo)}>{t(L('Show me', 'Göster'))}</Button>}
+        {l.slowmo && !l.waiting && <Button size="s" variant="ghost" icon="timer" onClick={tap(l.slowmo)}>{t(l.slow ? L('Full speed', 'Tam hız') : L('Half speed', 'Yarı hız'))}{!small && !pad && keyOf('slowmo') && <kbd>{keyOf('slowmo')}</kbd>}</Button>}
+        {l.skip && <Button size="s" variant="ghost" onClick={tap(l.skip)}>{t(L('Skip', 'Atla'))}</Button>}
         {l.timeLeft !== undefined && <span class="t-num lesson-time">{time(l.timeLeft, 1)}</span>}
         {l.waiting && pad && <small>{t(L('or close the throttle and open it again', 'ya da gazı kapatıp yeniden aç'))}</small>}
       </footer>}

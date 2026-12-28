@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { CourseDef, MapDef, Vec3 } from '../src/core/types';
 import { coursePlan, gatePoints } from '../src/ui/lib/course';
 import { delta, medalFor, parsePct, time } from '../src/ui/lib/format';
-import { rateGpu } from '../src/ui/lib/gpu';
+import { isSoftwareGpu, rateGpu } from '../src/ui/lib/gpu';
 
 describe('times', () => {
   it('shows minutes only when there are any', () => {
@@ -54,4 +54,14 @@ describe('plan of a course', () => {
     expect(p.length).toBeCloseTo(180);
   });
   it('has nothing to draw for a single gate', () => expect(coursePlan(map, { ...course, gates: course.gates.slice(0, 1) })).toBeNull());
+});
+
+describe('software drawing', () => {
+  it('knows the renderers that draw on the processor, as gpuOf() names them', () => {
+    for (const n of ['SwiftShader Device Subzero', 'Google SwiftShader', 'llvmpipe LLVM 15.0.7, 256 bits', 'Microsoft Basic Render Driver', 'Software Adapter']) expect(isSoftwareGpu(n), n).toBe(true);
+  });
+  it('leaves real chips alone, also behind a hidden name', () => {
+    for (const n of ['Generic Renderer', 'NVIDIA GeForce RTX 3060', 'Apple GPU', 'AMD Radeon Graphics', 'Intel UHD Graphics 620']) expect(isSoftwareGpu(n), n).toBe(false);
+    expect(isSoftwareGpu(null)).toBe(false);
+  });
 });

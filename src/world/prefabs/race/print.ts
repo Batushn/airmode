@@ -1,5 +1,6 @@
 // Printed graphics of the race equipment. Sponsors are invented. Lettering is drawn from strokes so that it looks the same on every computer.
 import * as THREE from 'three';
+import { device } from '../../../core/device';
 import type { WorldPrefabContext } from '../context';
 import type { PrefabContext } from '../../../core/types';
 
@@ -235,6 +236,9 @@ export function canvasTexture(key: string, pxW: number, pxH: number, w: number, 
   if (typeof document === 'undefined') t = new THREE.DataTexture(new Uint8Array([200, 200, 200, 255]), 1, 1);
   else {
     const el = document.createElement('canvas');
+    // A phone keeps every texture in the memory the system takes the tab away for. Half the side is a quarter of it, and on a small
+    // screen the prints still have more pixels than they cover.
+    if (device.mobile && pxW * pxH > 512 * 512) { pxW = Math.max(4, Math.round(pxW / 8) * 4); pxH = Math.max(4, Math.round(pxH / 8) * 4); }
     el.width = pxW; el.height = pxH;
     const c = el.getContext('2d')!;
     c.scale(pxW / w, pxH / h);

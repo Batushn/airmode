@@ -1,11 +1,12 @@
 // A lesson as part of a session: feeds the lesson runner, shows its marks and its ghost, and turns its state into the panel of the interface.
 import { Quaternion, Vector3 } from 'three';
 import { L, lang } from '../core/i18n';
-import { go, progress } from '../core/store';
-import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Vec3 } from '../core/types';
+import { go, progress, settings } from '../core/store';
+import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Sticks, Vec3 } from '../core/types';
 import { I } from '../sim/gen';
 import { demoSticks, hud, note, type LessonGoalView } from '../ui/hud-state';
 import { inUnits, mph, speed } from '../ui/lib/format';
+import { keyName } from '../ui/lib/commands';
 import { gateAt } from './gate-math';
 import { courseGates, courseLine, courseRoute } from './lesson-course';
 import { LessonMarkers } from './lesson-markers';
@@ -36,6 +37,8 @@ interface Show { ghost: StepGhost; t: number; round: 0 | 1; rounds: 1 | 2; speed
 const row = new Float32Array(GHOST_STRIDE), later = new Float32Array(GHOST_STRIDE);
 /** Moves that are over in a second are shown at half speed. */
 const QUICK = ['trick', 'recover', 'freefall', 'snaps', 'propwash', 'punch'];
+/** The key of a move of the stick tour: towards `to`, or back to zero for the throttle. */
+const MOVE_KEY: Record<keyof Sticks, [plus: string, minus: string]> = { throttle: ['throttle_up', 'throttle_down'], yaw: ['yaw_right', 'yaw_left'], pitch: ['pitch_forward', 'pitch_back'], roll: ['roll_right', 'roll_left'] };
 
 export class Training implements SessionExtension {
   readonly ownsReset = true;
@@ -94,12 +97,22 @@ export class Training implements SessionExtension {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, goals: [], progress: h.progress, anim: h.sticks, showing: { slow: show.speed < 1, onboard: show.guest.camera === 'fpv' }, stop: this.stop,
       text: show.guest.camera === 'fpv' ? L('Once more through the goggles. Watch the sticks and the horizon together.', 'Bir kez daha, gözlükten. Stick’leri ve ufku birlikte izle.') : L('This is how the step is flown. Watch which stick moves, and when.', 'Adım böyle uçulur. Hangi stick’in ne zaman oynadığını izle.'),
     };
-    const tip = h.level === 'fail' && h.message ? (h.tip ? { en: `${h.message.en}. ${h.tip.en}`, tr: `${h.message.tr}. ${h.tip.tr}` } : h.message) : h.message && h.phase !== 'praise' ? h.message : h.tip;
+    const said = h.message && h.message === runner.goal.note ? this.withKey(h.message) : h.message;
+    const tip = h.level === 'fail' && said ? (h.tip ? { en: `${said.en}. ${h.tip.en}`, tr: `${said.tr}. ${h.tip.tr}` } : said) : said && h.phase !== 'praise' ? said : h.tip;
     return {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: inUnits(h.text), focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
       waiting: h.confirm, angle: runner.mode === 1, tip: tip && inUnits(tip), last: h.last && inUnits(h.last), attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),
       next: h.confirm ? this.next : undefined, skip: h.phase === 'fly' || h.phase === 'fail' || h.phase === 'ready' ? this.skip : undefined, demo: this.hasDemo ? this.demo : undefined,
     };
+  }
+  /** On the keys a move of the stick tour names its key: a pilot without a radio knows the throttle as W, not as the left stick. */
+  private withKey(text: L10n): L10n {
+    const g = this.runner.step?.goal, source = this.s.deps.input.activeDevice.peek().source, m = g?.type === 'sticks' ? g.moves[this.runner.goal.index] : undefined;
+    if (!m || (source !== 'keyboard' && source !== 'mouse')) return text;
+    const command = MOVE_KEY[m.axis][m.to > 0 ? 0 : 1], code = Object.entries(settings.peek().controls.keyboard).find(([, c]) => c === command)?.[0];
+    if (!code) return text;
+    const key = keyName(code);
+    return { en: `${text.en}. Hold ${key.en}`, tr: `${text.tr}. ${key.tr} tuşunu basılı tut` };
   }
   private readonly slowmo = (): void => { this.s.deps.input.trigger('slowmo'); };
   private readonly next = (): void => this.runner.next();

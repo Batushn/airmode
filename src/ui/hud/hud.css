@@ -104,7 +104,7 @@
   /* ── over the flight ── */
   .over { position: absolute; inset: 0; z-index: var(--z-overlay); pointer-events: auto; animation: k-fade var(--t) var(--ease); }
   .pause { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2rem; padding: var(--edge); background: linear-gradient(90deg, rgb(13 18 20 / .9), rgb(13 18 20 / .72) 45%, rgb(13 18 20 / .55)); }
-  .pause-main { display: grid; gap: .375rem; } .pause-sub { font-size: var(--fs-l); font-weight: 600; color: var(--g6); } .pause .home-menu { margin-top: 1.5rem; width: min(34rem, 60vw); }
+  .pause-main { display: grid; gap: .375rem; } .pause-sub { font-size: var(--fs-l); font-weight: 600; color: var(--g6); } .pause .home-menu { margin-top: 1.5rem; width: min(34rem, 60vw); } .pause-camera { margin-top: 1rem; width: min(34rem, 60vw); }
   .am .home-menu.small > button, .am .home-menu.small > button.on { min-height: 3.5rem; } .home-menu.small .home-label { font-size: 2rem; }
   .pause-keys { display: grid; gap: .5rem; min-width: 17rem; } .pause-keys > div { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; }
   .pause-wide { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: stretch; gap: 1.25rem; background: rgb(17 23 26 / .82); padding-block: 1.5rem; }
@@ -135,7 +135,7 @@
     .countdown { height: 7rem; min-width: 7rem; } .countdown b { font-size: 5.5rem; }
     .lesson:not(.lesson-touch) { width: 15rem; top: 3.5rem; transform: none; max-height: calc(100% - 4rem); overflow: auto; padding: 0 .75rem .75rem; font-size: var(--fs-s); gap: .375rem; } .lesson h2 { font-size: var(--fs-l); } .lesson-steps { margin: 0 -.75rem .25rem; } .lesson-sticks { height: 4.5rem; } .lesson-focus { display: none; }
     .banner { min-height: 2.5rem; padding: .375rem .75rem; } .hud-sticks { width: 9rem; height: 4rem; }
-    .pause { padding-block: .75rem; } .pause .home-menu { margin-top: .5rem; } .pause-sub { font-size: var(--fs-m); } .am .home-menu.small > button, .am .home-menu.small > button.on { min-height: 2.5rem; } .home-menu.small .home-label { font-size: 1.375rem; } .pause-keys { font-size: var(--fs-s); gap: .125rem; min-width: 13rem; }
+    .pause { padding-block: .75rem; } .pause .home-menu { margin-top: .5rem; } .pause-camera { margin-top: .25rem; } .pause-camera .k-hint { display: none; } .pause-sub { font-size: var(--fs-m); } .am .home-menu.small > button, .am .home-menu.small > button.on { min-height: 2.5rem; } .home-menu.small .home-label { font-size: 1.375rem; } .pause-keys { font-size: var(--fs-s); gap: .125rem; min-width: 13rem; }
     .result { padding-block: .75rem; } .result-in { gap: .75rem; } .result .t-title { font-size: 1.5rem; } .result-cols { gap: 1.25rem; } .board { min-height: 4.5rem; } .result .plan { display: none; } .result .k-btn-l { min-height: var(--control); font-size: var(--fs-m); padding-inline: .875rem; }
     .over-bar { bottom: .5rem; gap: .5rem; } .photo-bar > span { display: none; } .replay-bar { flex-wrap: wrap; justify-content: space-between; } .replay-scrub { flex: 1 0 60%; }
     .free-hud { grid-auto-flow: column; align-items: center; gap: .875rem; padding: .125rem .875rem; } .free-score { min-width: 0; } .free-combo i { width: auto; }

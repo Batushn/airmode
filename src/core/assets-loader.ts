@@ -9,6 +9,7 @@
 // Decoding runs in workers. Uploads to the GPU are spread over time slices so that the main thread never stalls for long, and the CPU
 // copy is dropped afterwards. Loaded textures are shared by everybody: do not change their parameters and do not clone them.
 import * as THREE from 'three';
+import { device } from './device';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -187,7 +188,8 @@ export class Assets {
     const response = await fetch(folder + 'manifest.json');
     if (!response.ok) throw new Error(`assets/manifest.json: HTTP ${response.status}`);
     const manifest = await response.json() as Manifest;
-    const cores = navigator.hardwareConcurrency || 4;
+    // Every worker holds its own transcoder heap. An iPhone closes the tab at a memory limit well below what it has, so it gets one.
+    const cores = device.ios ? 1 : navigator.hardwareConcurrency || 4;
     const makeKtx2 = (workers: number) => new KTX2Loader().setTranscoderPath(new URL('basis/', app).href).setWorkerLimit(workers).detectSupport(renderer);
     const ktx2 = makeKtx2(cores >= 8 ? 4 : cores >= 4 ? 2 : 1);
     // With BC7 around, everything becomes BC7. Otherwise a Mac gets ETC2 for ETC1S files and ASTC for UASTC files, which cannot share an array.

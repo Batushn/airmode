@@ -1,6 +1,6 @@
 // Runs one lesson: cards, goals, retries, tips, stars. The session loop owns the simulator and calls update() once per frame after stepping it.
 import { signal } from '@preact/signals';
-import type { L10n, Quat, Sticks, TuneParams, Vec3 } from '../../core/types';
+import type { InputFrame, L10n, Quat, Sticks, TuneParams, Vec3 } from '../../core/types';
 import { bus } from '../../core/events';
 import { L } from '../../core/i18n';
 import { setProgress } from '../../core/store';
@@ -230,10 +230,11 @@ export class LessonRunner {
   /** The drone hangs in the air where the last step ended, so that the next task can be read in peace. */
   private rest = false;
 
-  /** Call after the simulator has stepped. Returns the phase. */
-  update(k: Sticks, dt: number): LessonPhase {
+  /** Call after the simulator has stepped. Returns the phase. `source` comes with the sticks of the game, the autopilot of the tests flies without. */
+  update(k: Sticks & { source?: InputFrame['source'] }, dt: number): LessonPhase {
     const f = this.flight, inp = this.host.sim.input;
     f.update(this.host.sim.state, k, dt);
+    this.env.keys = k.source === 'keyboard' || k.source === 'mouse';
     this.phaseT += dt;
     const hold = this.phase === 'card' || this.phase === 'ready';
     const air = this.rest || ((this.retryPose ?? this.step?.start ?? this.def.start).air ?? false);

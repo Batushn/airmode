@@ -168,12 +168,30 @@ export function Tune() {
   );
 }
 
+/** Puts the drone in the air on the bench while a panel of the pause menu is open: it gets every change at once, and it is saved when the panel goes. */
+function useFlyingDrone(ready: boolean): void {
+  // A lesson may lend a drone, so ask the flight first which one is in the air.
+  useEffect(() => { if (ready) { const id = (app as { session?: { drone?: DroneConfig } | null }).session?.drone?.id; open(allDrones.peek().some((x) => x.id === id) ? id : settings.peek().drone_id); } live.value = true; return () => { live.value = false; flush(); }; }, [ready]);
+}
+
 /** The same bench inside the pause menu. The drone in the air gets every change at once. */
 export function TunePanel() {
   const ready = contentReady.value, d = draft.value;
-  // A lesson may lend a drone, so ask the flight first which one is in the air.
-  useEffect(() => { if (ready) { const id = (app as { session?: { drone?: DroneConfig } | null }).session?.drone?.id; open(allDrones.peek().some((x) => x.id === id) ? id : settings.peek().drone_id); } live.value = true; return () => { live.value = false; flush(); }; }, [ready]);
+  useFlyingDrone(ready);
   useUndoKeys();
   if (!d) return null;
   return <div class="g-tuning g-inflight"><div class="g-inflight-bar"><p><Icon name="drone" size={1.2} /><b>{d.name}</b><span>{t(L('Changes are on the drone as soon as you make them.', 'Değişiklikler yaptığın anda drone’da.'))}</span></p><Tools drone={d} /></div><Bench drone={d} /></div>;
+}
+
+/**
+ * The camera angle alone, on the first page of the pause menu: pilots look for it before anything else and did not find it in the garage.
+ * A factory drone becomes the pilot's own copy on the first change, as everywhere in the garage.
+ */
+export function CameraAngle() {
+  const ready = contentReady.value, d = draft.value;
+  useFlyingDrone(ready);
+  if (!d) return null;
+  const tilt = d.camera_tilt_deg;
+  return <Slider label={t(L('Camera angle', 'Kamera açısı'))} hint={tilt < 20 ? t(L('Slow flying, filming and learning.', 'Yavaş uçuş, çekim ve öğrenme için.')) : tilt < 36 ? t(L('Freestyle. Comfortable at medium speed.', 'Freestyle. Orta hızda rahat.')) : t(L('Race. Below this speed you look into the sky.', 'Yarış. Bu hızın altında gökyüzüne bakarsın.'))}
+    value={tilt} min={0} max={65} step={1} unit="°" onChange={(x) => edit((c) => ({ ...c, camera_tilt_deg: x }), 'tilt')} />;
 }

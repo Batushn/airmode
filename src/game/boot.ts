@@ -27,14 +27,14 @@ import { presentable } from '../ui/garage/lib/fix';
 import { hud } from '../ui/hud-state';
 import { bootError, bootProgress, mountUi, type BootError } from '../ui/index';
 import { toast } from '../ui/kit';
-import { gpuOf, guessGpu } from '../ui/lib/gpu';
+import { gpuOf, guessGpu, isSoftwareGpu } from '../ui/lib/gpu';
 import { startStats } from './stats';
 import { App } from './app-impl';
 import { Attract } from './attract';
 import type { CameraMode } from './cameras';
 import type { ExtensionFactory } from './session';
 import { followInvite, room } from '../ui/online';
-import { afterTrouble, lastTrouble } from './trouble';
+import { afterTrouble, crashedDuring, lastTrouble } from './trouble';
 
 export interface BootOptions {
   /** Maps besides the built-in ones, for dev pages. */
@@ -98,9 +98,11 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
     engine.applySettings(settings.value.graphics);
     audio.applySettings(settings.value.audio);
     osd.applySettings(settings.value.osd);
-    startStats({ engine, input, gpu: gpuOf(engine.renderer.getContext()), returning: known, trouble });
+    const gpu = gpuOf(engine.renderer.getContext());
+    startStats({ engine, input, gpu, returning: known, trouble, step: crashedDuring() });
     await follow(app, query, told, trouble === 'lost');
     hintHomeScreen();
+    warnSoftware(gpu);
     const attract = new Attract(app);
     app.watcher = (dt, input) => attract.update(dt, input);
     expose.__ready = true;
@@ -120,6 +122,22 @@ function hintHomeScreen(): void {
   if (!device.ios || device.installed || document.fullscreenEnabled) return;
   try { if (localStorage.getItem('airmode.home-hint')) return; localStorage.setItem('airmode.home-hint', '1'); } catch { return; }
   toast(L('For the whole screen: Share, then Add to Home Screen, and start AIRMODE from there.', 'Tam ekran için: Paylaş, sonra Ana Ekrana Ekle, ve AIRMODE\'u oradan aç.'), { time: 9000 });
+}
+
+/** Without the graphics card every picture is drawn by the processor, and no setting of the game makes that fast. Said once, in a menu. */
+function warnSoftware(gpu: string | null): void {
+  if (!isSoftwareGpu(gpu)) return;
+  try { if (localStorage.getItem('airmode.software-hint')) return; } catch { return; }
+  let told = false;
+  // A link straight into a flight: the notice waits for the first menu.
+  const off = route.subscribe((r) => {
+    if (told || r.screen === 'game') return;
+    told = true;
+    queueMicrotask(() => off());
+    try { localStorage.setItem('airmode.software-hint', '1'); } catch { /* private window: said again next time */ }
+    toast(L('Your browser is drawing without the graphics card, so the game will be slow. Turn on hardware acceleration in the settings of the browser and start it again.', 'Tarayıcın ekran kartını kullanmadan çiziyor, bu yüzden oyun yavaş çalışacak. Tarayıcı ayarlarından donanım hızlandırmayı aç ve tarayıcıyı yeniden başlat.'),
+      { kind: 'warn', time: 0, action: { label: L('Got it', 'Anladım'), run: () => {} } });
+  });
 }
 
 function explain(e: unknown): BootError {

@@ -14,6 +14,7 @@ import { mapInfo } from './content';
 import { GameLayer } from './hud';
 import { inputDevice, installNav, KitHost, toast } from './kit';
 import { FeedbackHost } from './feedback';
+import { ControllerSetup } from './controller-setup';
 import { Blackbox, Garage, Tune } from './lib/modules';
 import { Boot, bootFailed } from './screens/boot';
 import { Credits } from './screens/credits';
@@ -50,6 +51,7 @@ function Root() {
     <div class="am" data-nav={d === 'mouse' || d === 'touch' ? 'pointer' : 'pad'} data-screen={r.screen}>
       {!booted.value || bootFailed() ? <Boot /> : !s.seen_intro && r.screen !== 'game' ? <Setup /> : <View key={r.screen} screen={r.screen} />}
       <FeedbackHost />
+      <ControllerSetup />
       <KitHost />
     </div>
   );

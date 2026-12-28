@@ -12,7 +12,7 @@ import { bus } from '../core/events';
 import { device } from '../core/device';
 import { route, settings, userDrones, userMaps } from '../core/store';
 import type { Engine } from '../render/engine';
-import type { Input } from '../input/index';
+import type { Input, InputSource } from '../input/index';
 
 type Value = string | number | boolean | null | undefined;
 type Props = Record<string, Value>;
@@ -90,10 +90,24 @@ const droneId = (id: string): string => (userDrones.peek().some((d) => d.id === 
 const courseOf = (map: string, course: string | undefined): string | undefined => (course && mapId(map) === 'custom' ? 'custom' : course);
 const round = (x: number, step = 1): number => Math.round(x / step) * step;
 const median = (a: number[]): number => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]!; };
+/** What flew most of the time. The device is only known after the first stick or key, so the one at the start is mostly 'none'. */
+export const mostUsed = (counts: Partial<Record<InputSource, number>>): InputSource => {
+  let best: InputSource = 'none', n = 0;
+  for (const [k, v] of Object.entries(counts) as [InputSource, number][]) if (k !== 'none' && v > n) { best = k; n = v; }
+  return best;
+};
+/** Cross-origin scripts and browser extensions report every error like this, without anything to learn from it. */
+const NOISE = /^Script error\.?$/i;
 /** Error text without addresses, which can carry a path of the machine. */
 const scrub = (s: string): string => s.replace(/(https?|file|blob|chrome-extension):\/\/\S+/g, '<url>').replace(/\s+/g, ' ').trim();
 
-export interface StatsContext { engine: Engine; input: Input; gpu: string | null; returning: boolean; trouble: string | null }
+export interface StatsContext { engine: Engine; input: Input; gpu: string | null; returning: boolean; trouble: string | null; /** The step of the loading a crash interrupted. */ step?: string | null }
+
+/** How a flight ended: back to the menu, the tab closed, or the graphics context was lost and the page starts again. */
+export type FlightEnd = 'menu' | 'closed' | 'lost';
+let endFlight: ((how: FlightEnd) => void) | null = null;
+/** Ends the running flight for the statistics when the page goes away under it, and sends at once: there may be no next batch. */
+export function cutFlight(how: 'closed' | 'lost'): void { endFlight?.(how); flushStats(); }
 
 /** Starts listening. Called once the stored settings are known, so a pilot who switched it off is never counted. */
 export function startStats(c: StatsContext): void {
@@ -106,7 +120,7 @@ export function startStats(c: StatsContext): void {
     screen: `${screen.width}x${screen.height}`, pixel_ratio: round(devicePixelRatio, 0.25), cores: navigator.hardwareConcurrency || 0, memory: device.memory,
     pilot: c.returning ? 'returning' : 'new', language: settings.peek().language,
   });
-  if (c.trouble) track('graphics_trouble', { kind: c.trouble, quality: g.quality, gpu: c.gpu ?? 'unknown' });
+  if (c.trouble) track('graphics_trouble', { kind: c.trouble, quality: g.quality, gpu: c.gpu ?? 'unknown', step: c.step ?? undefined });
 
   // Menu screens: the way through the game. Only the settings tab goes along as detail.
   let lastScreen = '';
@@ -128,19 +142,22 @@ export function startStats(c: StatsContext): void {
   });
 
   // One flight: from the start to leaving it. Demonstrations of the bot are not flights.
-  let flight: { map: string | undefined; mode: string; course?: string; lesson?: string; online: boolean; t0: number; crashes: number; resets: number; tricks: number; fps: number[]; gpuMs: number[] } | null = null;
+  let flight: { map: string | undefined; mode: string; course?: string; lesson?: string; online: boolean; t0: number; crashes: number; resets: number; tricks: number; fps: number[]; gpuMs: number[]; inputs: Partial<Record<InputSource, number>> } | null = null;
   let sampler: ReturnType<typeof setInterval> | null = null;
   bus.on('session:start', (req) => {
     if (req.autopilot) { flight = null; return; }
     const map = mapId(req.map.id);
-    flight = { map, mode: req.mode, course: courseOf(req.map.id, req.course), lesson: req.lesson, online: !!req.online, t0: performance.now(), crashes: 0, resets: 0, tricks: 0, fps: [], gpuMs: [] };
-    track('flight_start', { map, mode: req.mode, course: flight.course, lesson: req.lesson, drone: droneId(req.drone.id), input: c.input.activeDevice.peek().source, online: !!req.online });
+    flight = { map, mode: req.mode, course: courseOf(req.map.id, req.course), lesson: req.lesson, online: !!req.online, t0: performance.now(), crashes: 0, resets: 0, tricks: 0, fps: [], gpuMs: [], inputs: {} };
+    // The warm-up in steps runs where the first picture of a map used to take the graphics context away (Windows): what it costs there.
+    const w = c.engine.warmup ?? { steps: 0, ms: 0, slowest: 0 };
+    track('flight_start', { map, mode: req.mode, course: flight.course, lesson: req.lesson, drone: droneId(req.drone.id), input: c.input.activeDevice.peek().source, online: !!req.online, warm_steps: w.steps || undefined, warm_ms: w.steps ? w.ms : undefined, warm_slowest: w.steps ? w.slowest : undefined });
     if (sampler) clearInterval(sampler);
     sampler = setInterval(() => {
       if (!flight || document.hidden || route.peek().screen !== 'game') return;
-      const s = c.engine.stats;
+      const s = c.engine.stats, src = c.input.activeDevice.peek().source;
       if (s.fps > 0) flight.fps.push(s.fps);
       if (s.gpuMs > 0) flight.gpuMs.push(s.gpuMs);
+      flight.inputs[src] = (flight.inputs[src] ?? 0) + 1;
     }, 1000);
   });
   bus.on('drone:crash', () => { if (flight) flight.crashes++; });
@@ -151,33 +168,35 @@ export function startStats(c: StatsContext): void {
     track('race_finish', { map: flight.map, course: flight.course, time: round(r.time, 0.1), medal: r.medal ?? 'none', personal_best: r.best, online: flight.online });
   });
   bus.on('lesson:done', (l) => { if (flight) track('lesson_done', { lesson: flight.lesson, stars: l.stars }); });
-  bus.on('session:end', () => {
+  // Once per flight, whichever way it ends first: a closed tab or a lost graphics context never reach the menu.
+  const end = (ended: FlightEnd): void => {
     if (sampler) { clearInterval(sampler); sampler = null; }
     if (!flight) return;
     const f = flight, g = settings.peek().graphics, s = c.engine.stats;
     flight = null;
-    known.flight = { map: f.map, mode: f.mode, fps: round(median(f.fps)), fps_low: round(f.fps.length ? [...f.fps].sort((x, y) => x - y)[Math.floor(f.fps.length * 0.05)]! : 0) };
+    const fps = round(median(f.fps)), low = round(f.fps.length ? [...f.fps].sort((x, y) => x - y)[Math.floor(f.fps.length * 0.05)]! : 0);
+    known.flight = { map: f.map, mode: f.mode, fps, fps_low: low };
     track('flight_end', {
       map: f.map, mode: f.mode, course: f.course, online: f.online, seconds: round((performance.now() - f.t0) / 1000),
-      crashes: f.crashes, resets: f.resets, tricks: f.tricks,
-      fps: round(median(f.fps)), fps_low: round(f.fps.length ? [...f.fps].sort((x, y) => x - y)[Math.floor(f.fps.length * 0.05)]! : 0), gpu_ms: round(median(f.gpuMs), 0.1),
-      quality: g.quality, resolution: round(s.scale || g.resolution_scale, 0.05), gpu: c.gpu ?? 'unknown',
+      crashes: f.crashes, resets: f.resets, tricks: f.tricks, fps, fps_low: low, gpu_ms: round(median(f.gpuMs), 0.1),
+      quality: g.quality, resolution: round(s.scale || g.resolution_scale, 0.05), gpu: c.gpu ?? 'unknown', input: mostUsed(f.inputs), ended,
     });
-    flushStats();
-  });
+  };
+  endFlight = end;
+  bus.on('session:end', () => { end('menu'); flushStats(); });
 
   // What goes wrong. Five different errors per visit are enough to see a pattern.
   const errors = new Set<string>();
   const report = (kind: string, e: unknown): void => {
     const msg = scrub(e instanceof Error ? `${e.name}: ${e.message}` : String(e ?? 'unknown'));
-    if (errors.size >= 5 || errors.has(msg)) return;
+    if (NOISE.test(msg) || errors.size >= 5 || errors.has(msg)) return;
     errors.add(msg);
     track('error', { kind, message: msg, where: route.peek().screen });
   };
   window.addEventListener('error', (e) => report('error', e.error ?? e.message));
   window.addEventListener('unhandledrejection', (e) => report('promise', e.reason));
 
-  // Leaving: what waits goes now.
-  window.addEventListener('pagehide', flushStats);
+  // Leaving: a flight under way ends here, and what waits goes now.
+  window.addEventListener('pagehide', () => { end('closed'); flushStats(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushStats(); });
 }

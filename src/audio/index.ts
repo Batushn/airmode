@@ -29,6 +29,11 @@ const TRIM: Record<Bus, number> = { motors: 0.85, wind: 0.8, ambience: 2.3, ui: 
 const CUE = 2.3;
 /** Sliders feel linear when the amplitude grows faster than the slider. */
 const fader = (v: number): number => Math.pow(Math.min(1.5, Math.max(0, v)), 1.5);
+/**
+ * The audio device may refuse to start or wake, an iPhone does that during a call or while another app holds the sound ("InvalidStateError: Failed
+ * to start the audio device"). The game stays silent then, and the next tap or key asks again.
+ */
+const refused = (): void => {};
 
 const K = Object.fromEntries(ROTOR_PARAMS.map((n, i) => [n, i])) as Record<(typeof ROTOR_PARAMS)[number], number>;
 const MATERIAL_NAMES = Object.keys(MATERIAL_ID) as SurfaceMaterial[];
@@ -100,8 +105,8 @@ export class GameAudio {
   /** Creates or wakes the audio context. Has to run inside a user gesture once; the class also does that by itself on the first click or key. */
   resume(): void {
     if (this.disposed || typeof AudioContext === 'undefined') return;
-    if (!this.ctx) this.starting ??= this.start();
-    else if (this.ctx.state === 'suspended' && !document.hidden) void this.ctx.resume();
+    if (!this.ctx) this.starting ??= this.start().catch((e: unknown) => this.failed(e));
+    else if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume().catch(refused);
   }
   /** Resolves when all nodes exist (test pages). */
   async ready(): Promise<void> { this.resume(); await this.starting; }
@@ -109,6 +114,13 @@ export class GameAudio {
   /** Output delay of the browser and the sound card in ms, for the statistics page. */
   get latencyMs(): number { return this.ctx ? (this.ctx.baseLatency + (this.ctx.outputLatency || 0)) * 1000 : 0; }
 
+  /** A context that did not come up is thrown away, so that the next gesture starts a new one. */
+  private failed(e: unknown): void {
+    console.warn('the audio did not start', e);
+    this.ctx?.close().catch(refused);
+    this.ctx = this.nodes = this.master = this.flight = null;
+    this.starting = null;
+  }
   private async start(): Promise<void> {
     const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     const master = (this.master = ctx.createGain()), flight = (this.flight = ctx.createGain());
@@ -116,7 +128,7 @@ export class GameAudio {
     flight.connect(master);
     this.levels(0);
     const nodes = await createNodes(ctx);
-    if (this.disposed) { void ctx.close(); return; }
+    if (this.disposed) { ctx.close().catch(refused); return; }
     this.nodes = nodes;
     nodes.motors.connect(this.bus.motors!);
     nodes.wind.connect(this.bus.wind!);
@@ -126,7 +138,7 @@ export class GameAudio {
     nodes.setSpec(this.spec);
     this.sendAmbience();
     this.prerender(ctx);
-    if (document.hidden) void ctx.suspend();
+    if (document.hidden) ctx.suspend().catch(refused);
   }
 
   private prerender(ctx: AudioContext): void {
@@ -433,11 +445,11 @@ export class GameAudio {
     for (const t of ['pointerdown', 'keydown', 'touchend'] as const) { window.addEventListener(t, wake, { passive: true, capture: true }); this.off.push(() => window.removeEventListener(t, wake, { capture: true })); }
     const visibility = (): void => {
       if (!this.ctx) return;
-      if (!document.hidden) { void this.ctx.resume(); return; }
+      if (!document.hidden) { this.ctx.resume().catch(refused); return; }
       hush();
       // A short fade first, cutting a running sound is audible as a click.
       this.master!.gain.setTargetAtTime(0, this.ctx.currentTime, 0.012);
-      setTimeout(() => { if (document.hidden) void this.ctx?.suspend(); this.levels(0); }, 70);
+      setTimeout(() => { if (document.hidden) this.ctx?.suspend().catch(refused); this.levels(0); }, 70);
     };
     document.addEventListener('visibilitychange', visibility);
     this.off.push(() => document.removeEventListener('visibilitychange', visibility));
@@ -449,7 +461,7 @@ export class GameAudio {
     clearTimeout(this.lapTimer);
     this.worker?.terminate();
     hush();
-    void this.ctx?.close();
+    this.ctx?.close().catch(refused);
     this.ctx = null;
     this.nodes = null;
   }

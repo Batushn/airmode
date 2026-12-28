@@ -20,10 +20,10 @@ import { device } from '../core/device';
 import { stepDown } from '../core/defaults';
 import { canFill } from '../ui/lib/fullscreen';
 import { toast } from '../ui/kit';
-import { loadingDone, loadingStarts, noteLost } from './trouble';
+import { loadingDone, loadingStarts, loadingStep, noteLost } from './trouble';
 import { Session, type ExtensionFactory } from './session';
 import { Stage } from './showroom';
-import { flushStats, track } from './stats';
+import { cutFlight, flushStats, track } from './stats';
 
 /** Whoever wants the whole picture for itself, e.g. the map designer. It draws with `engine.render(dt)` on its own. */
 export interface Takeover {
@@ -68,6 +68,8 @@ export class App implements AppApi {
   private failures = 0;
   /** Seconds since the settings were lowered because the frame rate stayed too low. */
   private sinceLowered = 1e9;
+  /** When the current flight began, for the report of a lost context. */
+  private startedAt = 0;
   private wake: { release(): Promise<void> } | null = null;
   /** The pilot left the full screen on a phone: it is not forced on them again. */
   private ownScreen = false;
@@ -203,7 +205,10 @@ export class App implements AppApi {
     let times = Infinity;
     try { times = Number(sessionStorage.getItem('airmode.lost') ?? 0); sessionStorage.setItem('airmode.lost', String(times + 1)); } catch { times = Infinity; }
     noteLost();
-    track('graphics_lost', { quality: settings.peek().graphics.quality });
+    // When it happens says the most about why: while loading (programs being built), right after it, or in the middle of a flight.
+    const w = this.engine.warmup;
+    track('graphics_lost', { quality: settings.peek().graphics.quality, during: this.loading ? 'loading' : this.session ? 'flight' : 'menu', seconds: this.session ? Math.round((performance.now() - this.startedAt) / 1000) : undefined, warm_steps: w.steps, warm_ms: w.ms, warm_slowest: w.slowest });
+    cutFlight('lost');
     flushStats();
     if (!(times < 2)) { bootError({ kind: 'driver' }); return; }
     const s = this.session, flown = s && !this.replayer && !s.demo ? { ...s.req, world: undefined, online: undefined } : null;
@@ -237,6 +242,7 @@ export class App implements AppApi {
       const session = await Session.create({ engine: this.engine, sim: this.sim, input: this.input, audio: this.audio, osd: this.osd, osdCanvas: this.osdCanvas, view: this.view }, req, (p, label) => {
         const l = hud.loading.peek();
         if (l && ticket === this.ticket) hud.loading.value = { ...l, req, map: req.map, progress: p, label };
+        loadingStep(`${Math.round(p * 100)}% ${label.en}`);
       }, factory);
       if (ticket !== this.ticket) { session.dispose(); return; }
       this.session = session;
@@ -244,6 +250,11 @@ export class App implements AppApi {
       bus.emit('session:start', req);
       this.clock.reset();
       this.keepAwake();
+      this.startedAt = performance.now();
+      loadingStep('first pictures');
+      // The loading itself was slow: that must not count as a machine too weak for the preset. A few seconds of flight first.
+      this.engine.relax();
+      this.sinceLowered = Math.min(this.sinceLowered, 20);
       // The first pictures of a map upload most of its textures: a phone that is short of memory closes the tab here.
       setTimeout(() => { if (this.session === session) loadingDone(); }, 5000);
       // Only a flight that lasts shows that the graphics driver is well again. Forgotten any earlier, a map that kills it would reload forever.

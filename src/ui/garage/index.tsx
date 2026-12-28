@@ -1,4 +1,4 @@
-// Garage and tuning. Loaded on first use by src/ui/lib/modules.tsx, which knows these three names.
+// Garage and tuning. Loaded on first use by src/ui/lib/modules.tsx, which knows these names.
 import { useEffect } from 'preact/hooks';
 import { route, setSetting, settings } from '../../core/store';
 import { contentReady } from '../content';
@@ -7,7 +7,7 @@ import { Builder } from './views/builder';
 import { Hangar } from './views/hangar';
 import './garage.css';
 
-export { Tune, TunePanel } from './views/tune';
+export { CameraAngle, Tune, TunePanel } from './views/tune';
 
 /** `go('garage')` opens the hangar, `go('garage', 'build')` the workbench with the current drone, any other argument is the id of a drone. */
 export function Garage() {

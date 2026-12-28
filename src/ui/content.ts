@@ -2,7 +2,7 @@
 import { computed, signal } from '@preact/signals';
 import { app } from '../core/app';
 import { back, go, route, settings, userDrones, userMaps } from '../core/store';
-import { track } from '../game/stats';
+import { flushStats, track } from '../game/stats';
 import { L, t } from '../core/i18n';
 import type { DroneConfig, DroneStats, MapDef, MapEntry, SessionRequest } from '../core/types';
 import type { Chapter, LessonMeta } from '../game/lessons/types';
@@ -43,6 +43,8 @@ let launching = false;
 export async function launch(req: Omit<SessionRequest, 'map'> & { map: MapInfo | MapDef }): Promise<boolean> {
   if (launching) return false;
   launching = true;
+  // Sent before anything is loaded: a tab that the system closes for lack of memory while the map loads sends nothing after this.
+  if (!req.autopilot) { track('map_open', { map: 'load' in req.map && !req.map.user ? req.map.id : 'custom', quality: settings.peek().graphics.quality }); flushStats(); }
   try {
     resetHud();
     const def = 'load' in req.map ? null : req.map;

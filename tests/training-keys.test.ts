@@ -4,6 +4,8 @@ import { defaultSettings } from '../src/core/defaults';
 import { PRESETS, toSimParams } from '../src/drone/index';
 import { lessonById, lessonMeta } from '../src/game/lessons/index';
 import type { LessonRunner } from '../src/game/lessons/engine';
+import { makeGoal, Metrics, type GoalEnv } from '../src/game/lessons/goals';
+import { Flight } from '../src/game/lessons/flight';
 import { flyLesson } from '../src/game/lessons/ghost';
 import { clamp } from '../src/game/lessons/flight';
 import { hoverStick } from '../src/game/params';
@@ -141,4 +143,42 @@ describe.skipIf(!hasSim)('keyboard', () => {
       expect(Math.abs(sum - hover), `${id}: ${sum.toFixed(3)} holds the height, ${hover.toFixed(3)} was said`).toBeLessThan(0.012);
     }
   }, 120_000);
+});
+
+describe('the stick tour of the first lesson', () => {
+  const goal = lessonById('first-arm')!.steps.find((x) => x.id === 'tour')!.goal;
+  if (goal.type !== 'sticks') throw new Error('the first step is no longer the stick tour');
+  const KEY = { throttle: ['throttle_up', 'throttle_down'], yaw: ['yaw_right', 'yaw_left'], pitch: ['pitch_forward', 'pitch_back'], roll: ['roll_right', 'roll_left'] } as const;
+  const env = (keys: boolean): GoalEnv => ({ f: new Flight(), metrics: new Metrics(), ground: () => 0, slack: 1, courses: {}, spots: [], place() {}, tick() {}, keys });
+  /** Holds the key of each move until it counts, as the panel says, and returns how long each one took. The drone is held on the pad, the throttle has no help. */
+  function tour(rate: number) {
+    const e = env(true), g = makeGoal(goal, e), keys = new KeySticks(), dt = 1 / 60, took: number[] = [];
+    for (const m of goal.type === 'sticks' ? goal.moves : []) {
+      const i = g.index, down = new Set([KEY[m.axis][m.to > 0 ? 0 : 1]]);
+      let t = 0;
+      for (; g.index === i && t < 5; t += dt) {
+        keys.update(dt, down, rate, false, 0.3, 'off');
+        Object.assign(e.f, { roll: keys.roll, pitch: keys.pitch, yaw: keys.yaw, throttle: keys.throttle });
+        g.update(e, dt);
+      }
+      took.push(t);
+      // Lets go and reads the next line
+      for (let r = 0; r < 0.4; r += dt) { keys.update(dt, new Set(), rate, false, 0.3, 'off'); Object.assign(e.f, { roll: keys.roll, pitch: keys.pitch, yaw: keys.yaw, throttle: keys.throttle }); g.update(e, dt); }
+    }
+    return { done: g.done, took };
+  }
+  for (const rate of [0.3, 1, 2]) it(`counts every key that is held for a moment, also at a stick speed of ${rate * 100} %`, () => {
+    const r = tour(rate);
+    expect(r.done, r.took.map((x) => x.toFixed(2)).join(' ')).toBe(true);
+    expect(Math.max(...r.took)).toBeLessThan(0.7);
+  });
+  it('still asks a radio for the end of the travel', () => {
+    const e = env(false), g = makeGoal(goal, e);
+    e.f.throttle = 0.4;
+    for (let t = 0; t < 3; t += 0.02) g.update(e, 0.02);
+    expect(g.index).toBe(0);
+    e.f.throttle = 0.95;
+    for (let t = 0; t < 0.3; t += 0.02) g.update(e, 0.02);
+    expect(g.index).toBe(1);
+  });
 });

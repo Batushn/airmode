@@ -14,6 +14,8 @@ export function gpuOf(gl: WebGLRenderingContext | WebGL2RenderingContext): strin
   const raw = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
   return info && !/^(webkit webgl|mozilla)$/i.test(raw) ? clean(raw).slice(0, 60) : null;
 }
+/** The browser draws on the processor: no driver, graphics acceleration switched off or blocked. "Generic Renderer" is a real chip behind a hidden name. */
+export const isSoftwareGpu = (name: string | null): boolean => !!name && /SwiftShader|llvmpipe|Basic Render|Software/i.test(name);
 export function rateGpu(name: string, cores: number, mobile: boolean): QualityLevel {
   const n = name.toLowerCase();
   const num = (re: RegExp) => Number(re.exec(n)?.[1] ?? 0);

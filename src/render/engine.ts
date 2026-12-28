@@ -94,6 +94,8 @@ export class Engine {
   /** Size the scene is drawn at before it is enlarged to `size`: smaller with a resolution below 100 % and while the automatic resolution saves. */
   readonly drawn = new THREE.Vector2(1, 1);
   contextLost = false;
+  /** How the last warm-up of a map went: for the statistics, which want to know what costs a slow driver the most. */
+  warmup = { steps: 0, ms: 0, slowest: 0 };
 
   /**
    * Called right before a picture is drawn with the cameras that draw it: `camera`, or the two turned views behind a wide lens. What is culled by hand
@@ -150,6 +152,10 @@ export class Engine {
   private tmp = new THREE.Vector3();
   /** Draws without instances are left out. Off for still pictures: the one behind the loading screen compiles every program of the map. */
   private skipEmpty = false;
+  /** While warming up only these objects are drawn, see warm(). */
+  private gate: Set<THREE.Object3D> | null = null;
+  /** Materials whose programs have been drawn once. Forgotten with the context. */
+  private warmed = new WeakSet<THREE.Material>();
 
   /** Creates the renderer on a canvas and loads the asset manifest. */
   static async create(canvas: HTMLCanvasElement, settings: GraphicsSettings, o: { mobile?: boolean } = {}): Promise<Engine> {
@@ -175,7 +181,7 @@ export class Engine {
     // setup before it finds no instances to draw. A third of all draws in a city.
     const direct = r.renderBufferDirect.bind(r);
     r.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-      if (this.skipEmpty && isEmpty(object, geometry)) return;
+      if ((this.skipEmpty && isEmpty(object, geometry)) || (this.gate && !this.gate.has(object))) return;
       direct(camera, scene, geometry, material, object, group);
     };
     this.scene.matrixWorldAutoUpdate = false;
@@ -549,8 +555,50 @@ export class Engine {
     const job = r.compileAsync(root, this.camera, this.scene);
     r.setRenderTarget(null);
     await job;
+    if (!this.sky.state || this.contextLost) return;
+    if (stepwise()) await this.warm(root);
     // One picture brings in the rest: shadow passes, post, feed, and the upload of textures and buffers.
-    if (root === this.scene && this.sky.state && !this.contextLost) { this.shadows.invalidate(); this.draw(0, 'still'); }
+    if (root === this.scene && !this.contextLost) { this.shadows.invalidate(); this.draw(0, 'still'); }
+  }
+
+  /**
+   * The first pictures, drawn a few materials at a time. compileAsync() leaves work for the first draw: the shadow programs, and on Windows the
+   * variants that Direct3D builds for each vertex layout and target. In one picture that work blocks the GPU process for tens of seconds on a
+   * cold shader cache, its watchdog takes the context away, and Chrome then blocks WebGL for the page. In steps that each end with a fence, no
+   * single task of the GPU process runs long. Players saw this on new and old cards alike, and a retry with a warm cache worked.
+   * The world is warmed before its light probes are baked, the whole scene before the first picture. Objects out of view are drawn too.
+   */
+  private async warm(root: THREE.Object3D): Promise<void> {
+    const t0 = performance.now(), byMaterial = new Map<THREE.Material, THREE.Object3D[]>();
+    if (root !== this.scene) this.warmup = { steps: 0, ms: 0, slowest: 0 };
+    root.traverseVisible((o) => {
+      const m = (o as THREE.Mesh).material;
+      const key = Array.isArray(m) ? m[0] : m;
+      if (!key || this.warmed.has(key)) return;
+      const list = byMaterial.get(key);
+      if (list) list.push(o); else byMaterial.set(key, [o]);
+    });
+    const lists = [...byMaterial.entries()];
+    let steps = 0, slowest = this.warmup.slowest;
+    for (let i = 0; i < lists.length && !this.contextLost; i += WARM_STEP) {
+      const s0 = performance.now(), step = lists.slice(i, i + WARM_STEP), objects = step.flatMap(([, l]) => l);
+      const culled = objects.map((o) => o.frustumCulled);
+      this.gate = new Set(objects);
+      try {
+        for (const o of objects) o.frustumCulled = false;
+        this.shadows.invalidate();
+        this.draw(0, 'still');
+      } finally {
+        this.gate = null;
+        objects.forEach((o, k) => { o.frustumCulled = culled[k]!; });
+      }
+      for (const [m] of step) this.warmed.add(m);
+      await settle(this.renderer.getContext() as WebGL2RenderingContext);
+      steps++;
+      slowest = Math.max(slowest, performance.now() - s0);
+    }
+    this.shadows.invalidate();
+    this.warmup = { steps: this.warmup.steps + steps, ms: this.warmup.ms + Math.round(performance.now() - t0), slowest: Math.round(slowest) };
   }
 
   /** Picture of the current view, without HUD. Optional size in pixels. */
@@ -569,6 +617,7 @@ export class Engine {
   private onLost = (e: Event): void => {
     e.preventDefault();
     this.contextLost = true;
+    this.warmed = new WeakSet();
     this.views.splice(0).forEach(free);
     this.lightMeter.lost();
     this.meterBusy = false;
@@ -613,6 +662,34 @@ export class Engine {
 }
 
 function free(t: THREE.WebGLRenderTarget): void { t.depthTexture?.dispose(); t.dispose(); }
+
+/** Materials per step of the warm-up. Each one may cost a slow driver a second on a cold cache. */
+const WARM_STEP = 3;
+/**
+ * Windows draws WebGL through Direct3D, where the first use of a program is expensive. Elsewhere the steps only make the loading longer.
+ * `?warm=steps` or `?warm=one` decides for tests.
+ */
+function stepwise(): boolean {
+  const q = new URLSearchParams(location.search).get('warm');
+  if (q) return q === 'steps';
+  // After a lost context anywhere, the careful way: the page reloaded itself because the driver gave up.
+  let lost = false;
+  try { lost = Number(sessionStorage.getItem('airmode.lost') ?? 0) > 0; } catch { /* storage is blocked */ }
+  return lost || /Windows/.test(navigator.userAgent);
+}
+/** Waits until the GPU has done all that was sent, without blocking: every wait is its own task, in the page and in the GPU process. */
+async function settle(gl: WebGL2RenderingContext): Promise<void> {
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  if (!sync) { await new Promise((r) => setTimeout(r, 0)); return; }
+  try {
+    for (let i = 0; i < 2000; i++) {
+      const s = gl.clientWaitSync(sync, 0, 0);
+      if (s !== gl.TIMEOUT_EXPIRED) return;
+      await new Promise((r) => setTimeout(r, 2));
+    }
+  } finally { gl.deleteSync(sync); }
+}
 /** True for a draw that three.js would set up completely and then give no instances: a batch without visible parts, an empty instanced mesh. */
 export function isEmpty(object: THREE.Object3D, geometry: THREE.BufferGeometry): boolean {
   const o = object as THREE.Object3D & { isBatchedMesh?: boolean; _multiDrawCount?: number; isInstancedMesh?: boolean; count?: number };

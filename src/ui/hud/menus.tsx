@@ -36,9 +36,12 @@ function BigMenu({ items, label }: { items: MenuItem[]; label: string }) {
 
 export function PauseMenu() {
   const [view, setView] = useState<'menu' | 'settings' | 'tune' | 'blackbox'>('menu'), [tab, setTab] = useState('controls');
-  // The garage may bring a panel that tunes the drone in the air.
-  const [tune, setTune] = useState<(() => ComponentChildren) | null>(null);
-  useEffect(() => { moduleExport('garage', 'TunePanel').then((P) => { if (P) setTune(() => () => <P />); }, (e) => console.error('tune panel failed to load', e)); }, []);
+  // The garage may bring a panel that tunes the drone in the air, and the camera angle, which pilots look for first.
+  const [tune, setTune] = useState<(() => ComponentChildren) | null>(null), [camera, setCamera] = useState<(() => ComponentChildren) | null>(null);
+  useEffect(() => {
+    moduleExport('garage', 'TunePanel').then((P) => { if (P) setTune(() => () => <P />); }, (e) => console.error('tune panel failed to load', e));
+    moduleExport('garage', 'CameraAngle').then((P) => { if (P) setCamera(() => () => <P />); }, (e) => console.error('camera angle failed to load', e));
+  }, []);
   const root = useRef<HTMLElement>(null), state = useRef(view); state.current = view;
   const resume = () => { paused.value = false; app.resume(); };
   useLayoutEffect(() => pushLayer(root.current!, () => { if (state.current === 'menu') resume(); else setView('menu'); }), []);
@@ -65,6 +68,7 @@ export function PauseMenu() {
           <h2 class="t-title">{map ? t(map.name) : t(L('Paused', 'Duraklatıldı'))}</h2>
           <p class="pause-sub">{hud.lesson.value ? t(hud.lesson.value.title) : course ? t(course.name) : t(L('Free flight', 'Serbest uçuş'))}</p>
           <BigMenu items={items} label={t(L('Pause menu', 'Duraklatma menüsü'))} />
+          {camera && <div class="pause-camera">{camera()}</div>}
         </div>
         {hud.source.value !== 'touch' && <KeyList class="pause-keys">{canFill && <Button size="s" icon="fullscreen" onClick={toggleFull}>{t(filled.value ? L('Leave full screen', 'Tam ekrandan çık') : L('Full screen', 'Tam ekran'))}</Button>}</KeyList>}
       </> : <>

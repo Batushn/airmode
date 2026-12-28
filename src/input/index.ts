@@ -18,7 +18,7 @@ import { TouchSticks } from './touch';
 
 export { BUTTON_AXIS, deflection, expo, stickValue, throttleValue, type GamepadLike } from './axis';
 export { CALIBRATION_STEPS, type Calibration, type CalibrationState, type CalibrationStep, type CalibrationAxis, type StickAxis } from './calibration';
-export { defaultProfile, deviceType, parseId, withThrottleOn, type DeviceInfo, type ThrottleLayout } from './devices';
+export { defaultProfile, deviceType, needsSetup, parseId, withThrottleOn, type DeviceInfo, type ThrottleLayout } from './devices';
 export { STICK_COMMANDS, type StickCommand } from './keyboard';
 export { STICK_MODES, TouchSticks, type GimbalState } from './touch';
 

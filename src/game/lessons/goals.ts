@@ -50,6 +50,8 @@ export interface GoalEnv {
   ground: GroundFn;
   /** Tolerance factor: 1, more with the assist. */
   slack: number;
+  /** The sticks are keys (or keys and mouse): a key says which way, how far it goes depends on the stick speed setting and on Shift. */
+  keys?: boolean;
   courses: Record<string, GateSpec[]>;
   spots: Vec3[];
   /** Teleports for the recovery drill. */
@@ -158,17 +160,24 @@ class AckGoal extends Base {
   update(_e: GoalEnv, dt: number): void { if (this.after > 0) { this.held += dt; this.progress = clamp(this.held / this.after, 0, 1); if (this.held >= this.after) this.done = true; } }
 }
 
+/**
+ * Share of the travel that counts as a move of a key. The slowest keyboard setting brings the stick to 14 % without Shift, and a key has no
+ * noise: any clear move to the asked side means the pilot found the right key, which is what the tour is about.
+ */
+const KEY_MOVE = 0.12;
+/** Seconds a key move has to last: a short press that was meant, not a key brushed on the way to another. */
+const KEY_HOLD = 0.12;
 class SticksGoal extends Base {
   private hold = 0; private half = 0;
   constructor(private readonly moves: { axis: keyof Sticks; to: number; text: L10n }[]) { super(); this.count = moves.length; this.note = moves[0]?.text ?? null; }
   update(e: GoalEnv, dt: number): void {
     const m = this.moves[this.index];
     if (!m) { this.done = true; return; }
-    const v = e.f[m.axis], out = v * Math.sign(m.to), ok = m.to === 0 ? Math.abs(v) < 0.06 : out >= Math.abs(m.to) * 0.9;
+    const v = e.f[m.axis], out = v * Math.sign(m.to), ok = m.to === 0 ? Math.abs(v) < 0.06 : out >= (e.keys ? KEY_MOVE : Math.abs(m.to) * 0.9);
     this.hold = ok ? this.hold + dt : 0;
-    // A key moves the stick only part of the way without the modifier: holding it there counts as well
+    // Gimbals that were never calibrated may stop short of the end: most of the way, held a little longer, counts as well
     this.half = m.to !== 0 && out > 0.45 ? this.half + dt : 0;
-    if (this.hold > 0.25 || this.half > 0.55) { this.index++; this.hold = this.half = 0; e.tick(); this.note = this.moves[this.index]?.text ?? null; }
+    if (this.hold > (e.keys ? KEY_HOLD : 0.25) || this.half > 0.55) { this.index++; this.hold = this.half = 0; e.tick(); this.note = this.moves[this.index]?.text ?? null; }
     this.progress = this.index / this.moves.length;
     this.done = this.index >= this.moves.length;
   }

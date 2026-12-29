@@ -67,7 +67,9 @@ void windowRoom(out vec3 alb, out vec3 glow, out float day) {
   vec3 p = vec3(vIn, 0.0);
   float kind = floor(vOpt.w + 0.5), lit = vOpt.x;
   float tx = ((rd.x > 0.0 ? R.x : 0.0) - p.x) / rd.x, ty = ((rd.y > 0.0 ? R.y : 0.0) - p.y) / rd.y, tz = -R.z / rd.z;
-  float t = min(min(tx, ty), tz); vec3 h = p + rd * t, n = t == tz ? vec3(0, 0, 1) : t == tx ? vec3(-sign(rd.x), 0, 0) : vec3(0, -sign(rd.y), 0);
+  // ANGLE/D3D11 can lose the context compiling scalar sign() calls inside these branches.
+  vec2 face = -sign(rd.xy);
+  float t = min(min(tx, ty), tz); vec3 h = p + rd * t, n = t == tz ? vec3(0, 0, 1) : t == tx ? vec3(face.x, 0, 0) : vec3(0, face.y, 0);
   if (kind > 2.5) { windowCabin(kind > 3.5, lit, R, p, rd, t, h, n, alb, glow, day); return; }
   vec3 wall = wpal(wh(1.0)); bool office = kind > 0.5 && kind < 1.5, shop = kind > 1.5;
   if (office) wall = vec3(0.6, 0.61, 0.6);

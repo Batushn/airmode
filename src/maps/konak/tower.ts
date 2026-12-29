@@ -6,7 +6,8 @@ import type { AtlasDraw } from '../../world/prefabs/urban/lib/atlas';
 import type { Build, P2, P3, Surf } from '../../world/prefabs/urban/lib/build';
 import { masonry } from './stone';
 
-const R2 = Math.SQRT2, STONE = '#d0c5b0', PALE = '#dbd3c3', MARBLE = '#efede8', ROSE = '#d3b0a2', ONYX = '#ab9068', BRONZE = '#3d4a42', DARK = '#15120e';
+// The marble and the pale stone stand 10 to 15 % darker than they look in fresh photographs: a century of sea air and traffic sits on them, and the carving has to read
+const R2 = Math.SQRT2, STONE = '#c6baa3', PALE = '#cdc4b2', MARBLE = '#d6d2ca', ROSE = '#d3b0a2', ONYX = '#ab9068', BRONZE = '#3d4a42', DARK = '#15120e';
 
 /** Heights above the paving. */
 export const Y = { top: 0.6, wall: 5.3, cornice: 5.75, plinth: 6.95, caps: 8.35, arcade: 9.2, roof: 9.75, shaft: 17.6, clock: 18.5, clockTop: 20.55, belfry: 21.0, belfryTop: 23.05, dome: 23.35, tip: 25 } as const;
@@ -104,7 +105,7 @@ function bar(b: Build, s: Surf, a: P2, c: P2, w: number, d: number): void {
   const l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 0.02) return;
   const u = -(c[1] - a[1]) / l, v = (c[0] - a[0]) / l, W = w / 2, T = W * 0.62, P = (p: P2, k: number, z: number): P3 => [p[0] + u * k, p[1] + v * k, z];
   if (plain) { b.quad(s, P(a, -W, d), P(c, -W, d), P(c, W, d), P(a, W, d)); return; }
-  b.quad(s, P(a, -T, d), P(c, -T, d), P(c, T, d), P(a, T, d)); b.quad(s, P(a, -W, 0), P(c, -W, 0), P(c, -T, d), P(a, -T, d), { tone: 0.94 }); b.quad(s, P(a, T, d), P(c, T, d), P(c, W, 0), P(a, W, 0), { tone: 0.94 });
+  b.quad(s, P(a, -T, d), P(c, -T, d), P(c, T, d), P(a, T, d)); b.quad(s, P(a, -W, 0), P(c, -W, 0), P(c, -T, d), P(a, -T, d), { tone: 0.8 }); b.quad(s, P(a, T, d), P(c, T, d), P(c, W, 0), P(a, W, 0), { tone: 0.8 });
 }
 interface Hole2 { x0: number; x1: number; y0: number; y1: number }
 /** Net of lozenges with a four-pointed star in each, the skin of the shaft. */
@@ -136,6 +137,8 @@ function mould(b: Build, s: Surf, x: number, y: number, w: number, h: number, t 
   if (!open) b.box(s, [w + t, t, d], [x, y - h / 2, d / 2], { skip: 'z', bevel: 0 }); b.box(s, [w + t, t, d], [x, y + h / 2, d / 2], { skip: 'z' });
   for (const q of [-1, 1]) b.box(s, [t, h - t, d], [x + (q * w) / 2, y, d / 2], { skip: 'zyY' });
 }
+/** The ground of a carved panel: dust and shadow collect between the relief, so it is darker than the face of the wall. */
+function recess(b: Build, s: Surf, x: number, y: number, w: number, h: number, tone = 0.7): void { b.quad(s, [x - w / 2, y - h / 2, 0.004], [x + w / 2, y - h / 2, 0.004], [x + w / 2, y + h / 2, 0.004], [x - w / 2, y + h / 2, 0.004], { tone }); }
 /** Arabesque: a stem of scrolls with leaves inside w x h. */
 function vine(b: Build, s: Surf, x: number, y: number, w: number, h: number, seed = 0): void {
   const up = h > w, L = up ? h : w, S = up ? w : h, n = Math.max(1, Math.round(L / (S * 0.95))), cell = L / n, r = Math.min(S, cell) * 0.42, put = (p: P2): P2 => (up ? [x + p[1], y + p[0]] : [x + p[0], y + p[1]]);
@@ -166,7 +169,7 @@ function crest(b: Build, s: Surf, w: number, y: number, unit: number, h: number,
 // ───────── the building, used for the picture (fine and far) and for collisions
 
 interface Set { stone: Surf; pale: Surf; marble: Surf; rose: Surf; onyx: Surf; dark: Surf; bronze: Surf }
-const looks = (b: Build): Set => ({ stone: masonry(b, 'ashlar', STONE), pale: masonry(b, 'ashlar', PALE), marble: masonry(b, 'marble', MARBLE), rose: masonry(b, 'marble', ROSE), onyx: masonry(b, 'marble', ONYX), dark: b.pal(DARK, 0.9), bronze: b.pal(BRONZE, 0.5, 0.55) });
+const looks = (b: Build): Set => ({ stone: masonry(b, 'aged', STONE), pale: masonry(b, 'aged', PALE), marble: masonry(b, 'worn', MARBLE), rose: masonry(b, 'marble', ROSE), onyx: masonry(b, 'marble', ONYX), dark: b.pal(DARK, 0.9), bronze: b.pal(BRONZE, 0.5, 0.55) });
 
 const SHAFT: [number, number] = [2.5, 1.55], CLOCK: [number, number] = [3.0, 1.74], HALL: [number, number] = [5.8, 3.74], BELL: [number, number] = [2.1, 1.16];
 
@@ -218,14 +221,16 @@ function structure(b: Build, s: Set, fine: boolean): void {
   const shaft = oct(...SHAFT);
   sides(b, shaft, (w, i) => {
     const card = i % 2 === 0, win: [number, number] = [13.2, 14.05];
-    if (!card) { b.quad(s.stone, [-w / 2, Y.plinth, 0], [w / 2, Y.plinth, 0], [w / 2, Y.shaft, 0], [-w / 2, Y.shaft, 0]); return; }
+    // Behind the lattice the wall lies in shadow and dust: darker close by, where the lattice stands in front of it, a mean tone far away
+    const deep = fine ? 0.74 : 0.88;
+    if (!card) { b.quad(s.stone, [-w / 2, Y.plinth, 0], [w / 2, Y.plinth, 0], [w / 2, Y.shaft, 0], [-w / 2, Y.shaft, 0], { tone: deep }); return; }
     // Doors to the gallery and the windows behind the small balconies
-    b.box(s.stone, [w, win[0] - Y.arcade, 0.3], [0, (win[0] + Y.arcade) / 2, -0.15], { skip: 'yYz' });
+    b.box(s.stone, [w, win[0] - Y.arcade, 0.3], [0, (win[0] + Y.arcade) / 2, -0.15], { skip: 'yYz', tone: deep });
     for (const [y0, y1, arch, n] of [[Y.plinth, 8.35, Y.arcade, 0.4], [win[0], win[1], 14.9, 0.29]] as [number, number, number, number][]) {
-      for (const q of [-1, 1]) b.box(s.stone, [w / 2 - n, y1 - y0, 0.3], [q * (n + (w / 2 - n) / 2), (y0 + y1) / 2, -0.15], { skip: 'yYz' });
+      for (const q of [-1, 1]) b.box(s.stone, [w / 2 - n, y1 - y0, 0.3], [q * (n + (w / 2 - n) / 2), (y0 + y1) / 2, -0.15], { skip: 'yYz', tone: y0 > 10 ? deep : 1 });
       arcade(b, s.stone, w, y1, arch, 0.3, [{ x: 0, n, h: 0.62, kind: 'lobed' }], fine ? 12 : 6, false); b.quad(s.dark, [-0.6, y0, -0.32], [0.6, y0, -0.32], [0.6, arch, -0.32], [-0.6, arch, -0.32]);
     }
-    b.box(s.stone, [w, Y.shaft - 14.9, 0.3], [0, (Y.shaft + 14.9) / 2, -0.15], { skip: 'yYz' });
+    b.box(s.stone, [w, Y.shaft - 14.9, 0.3], [0, (Y.shaft + 14.9) / 2, -0.15], { skip: 'yYz', tone: deep });
     b.box(s.marble, [0.86, 0.5, 0.34], [0, 12.92, 0.17], { skip: 'z', bevel: fine ? 0.02 : 0 }); b.box(s.marble, [0.94, 0.07, 0.38], [0, 13.18, 0.19], { skip: 'z' }); b.box(s.marble, [0.7, 0.1, 0.26], [0, 12.62, 0.13], { skip: 'z' }); b.box(s.marble, [0.5, 0.1, 0.16], [0, 12.53, 0.08], { skip: 'z' });
   });
   // The head grows out over two rows of niches
@@ -266,8 +271,8 @@ function detail(b: Build, s: Set): void {
     mould(b, s.pale, 0, 4.1, 2.7, 1.8, 0.045, 0.035, true);
     for (const q of [-1, 1]) {
       b.lathe(s.pale, [[0.31, 0], [0.31, 0.035], [0.27, 0.035], [0.25, 0.012]], [q * 1.06, 4.52, 0], { rot: [90, 0, 0], seg: 28 }); crescent(b, s.pale, q * 1.06, 4.49, 0.15);
-      vine(b, s.pale, q * 1.13, 3.7, 0.34, 0.96, i + q); star4(b, s.pale, q * 0.72, 4.8, 0.09, 0.09);
-      mould(b, s.pale, q * 1.63, 4.1, 0.26, 1.8, 0.035); for (let k = 0; k < 5; k++) star4(b, s.pale, q * 1.63, 3.4 + k * 0.35, 0.08, 0.14);
+      recess(b, s.stone, q * 1.13, 3.7, 0.4, 1.02); vine(b, s.pale, q * 1.13, 3.7, 0.34, 0.96, i + q); star4(b, s.pale, q * 0.72, 4.8, 0.09, 0.09);
+      recess(b, s.stone, q * 1.63, 4.1, 0.26, 1.8, 0.74); mould(b, s.pale, q * 1.63, 4.1, 0.26, 1.8, 0.035); for (let k = 0; k < 5; k++) star4(b, s.pale, q * 1.63, 3.4 + k * 0.35, 0.08, 0.14);
     }
     // Wrought iron
     for (let k = -4; k <= 4; k++) { const x = k * 0.165, r = 0.84, top = HEAD.y + 0.39 + Math.sqrt(Math.max(0, r * r - x * x)) * 1.05; b.box(iron, [0.022, top - Y.top, 0.022], [x, (top + Y.top) / 2, -0.2], { skip: 'yY' }); if (k % 2 === 0) for (const y of [0.85, 1.7, 2.9, 3.7]) star4(b, b.pal('#a9a69c', 0.4, 0.7), x, y, 0.035, 0.035); }
@@ -276,8 +281,8 @@ function detail(b: Build, s: Set): void {
   });
   for (let q = 0; q < 4; q++) b.at([0, 0, 0], () => {
     const w = BASE.hw * 2, z0 = BASE.d0, z1 = BASE.D, zm = (z0 + z1) / 2;
-    b.at([0, 0, z1], () => { mould(b, s.pale, 0, 4.36, w - 0.24, 1.56, 0.035, 0.025, true); for (const x of [-1, 1]) vine(b, s.pale, x * 0.62, 4.98, 0.5, 0.22, q); vine(b, s.pale, 0, 5.08, 0.6, 0.14, 1); star4(b, s.pale, -0.86, 4.5, 0.06, 0.16); star4(b, s.pale, 0.86, 4.5, 0.06, 0.16); });
-    for (const x of [-1, 1]) b.at([(x * w) / 2, 0, zm - 0.13], () => { mould(b, s.pale, 0, 4.36, 1.5, 1.56, 0.035, 0.025, true); for (const u of [-1, 1]) vine(b, s.pale, u * 0.5, 4.98, 0.42, 0.22, q); }, [0, x * 90, 0]);
+    b.at([0, 0, z1], () => { mould(b, s.pale, 0, 4.36, w - 0.24, 1.56, 0.035, 0.025, true); for (const x of [-1, 1]) { recess(b, s.stone, x * 0.62, 4.98, 0.54, 0.26); vine(b, s.pale, x * 0.62, 4.98, 0.5, 0.22, q); } recess(b, s.stone, 0, 5.08, 0.64, 0.17); vine(b, s.pale, 0, 5.08, 0.6, 0.14, 1); star4(b, s.pale, -0.86, 4.5, 0.06, 0.16); star4(b, s.pale, 0.86, 4.5, 0.06, 0.16); });
+    for (const x of [-1, 1]) b.at([(x * w) / 2, 0, zm - 0.13], () => { mould(b, s.pale, 0, 4.36, 1.5, 1.56, 0.035, 0.025, true); for (const u of [-1, 1]) { recess(b, s.stone, u * 0.5, 4.98, 0.46, 0.26); vine(b, s.pale, u * 0.5, 4.98, 0.42, 0.22, q); } }, [0, x * 90, 0]);
     // Scales of the dome
     b.at([0, Y.cornice, zm - 0.05], () => { for (let j = 0; j < 6; j++) { const a = 0.12 + j * 0.235, r = 0.885 * Math.cos(a), y = 0.08 + 0.85 * Math.sin(a) ** 1.05, n = Math.max(6, Math.round((r * 6.3) / 0.24)); for (let i = 0; i < n; i++) { const t = ((i + (j % 2) / 2) / n) * 360; b.at([0, 0, 0], () => b.box(s.stone, [0.17, 0.2, 0.05], [0, y, r - 0.01], { rot: [(-a * 180) / Math.PI, 0, 0], ...(plain ? { skip: 'zyY' } : { bevel: 0.024 }) }), [0, t, 0]); } } });
     // Backsplash and taps
@@ -287,7 +292,7 @@ function detail(b: Build, s: Set): void {
     b.at([0, Y.top, z1 + 0.3], () => { for (let i = 0; i < 9; i++) b.box(s.marble, [0.07, 0.2, 0.04], [-0.44 + i * 0.11, 0.24, 0.255], { rot: [12, 0, 0], ...(plain ? { skip: 'zyY' } : { bevel: 0.018 }) }); });
   }, [0, 45 + q * 90, 0]);
   // Gallery: carved band above the arches
-  sides(b, oct(...HALL, 0.005), (w, i) => { if (i % 2 === 0) for (const q of [-1, 1]) vine(b, s.pale, q * (w / 2 - 0.16), 8.82, 0.24, 0.62, i); for (let k = 0; k < Math.round(w / 0.16); k++) star4(b, s.pale, -w / 2 + 0.08 + k * 0.16, Y.arcade - 0.07, 0.055, 0.035); });
+  sides(b, oct(...HALL, 0.005), (w, i) => { if (i % 2 === 0) for (const q of [-1, 1]) { recess(b, s.stone, q * (w / 2 - 0.16), 8.82, 0.28, 0.66); vine(b, s.pale, q * (w / 2 - 0.16), 8.82, 0.24, 0.62, i); } for (let k = 0; k < Math.round(w / 0.16); k++) star4(b, s.pale, -w / 2 + 0.08 + k * 0.16, Y.arcade - 0.07, 0.055, 0.035); });
   // Skin of the shaft
   sides(b, oct(...SHAFT), (w, i) => {
     const card = i % 2 === 0, m = 0.1; for (const q of [-1, 1]) b.box(s.pale, [m, Y.shaft - Y.plinth, 0.05], [q * (w / 2 - m / 2), (Y.shaft + Y.plinth) / 2, 0.025], { skip: 'zyY' });
@@ -297,16 +302,16 @@ function detail(b: Build, s: Set): void {
     for (const q of [-1, 1]) column(b, s.rose, s.marble, q * 0.35, 0.05, 13.22, 14.05, 0.045, true);
     mould(b, s.pale, 0, 12.92, 0.6, 0.3, 0.03, 0.36); b.at([0, 0, 0.34], () => star4(b, s.marble, 0, 12.92, 0.12, 0.12));
     // Shield with crescent and star, where the arms and the signature of the sultan were until the republic
-    mould(b, s.pale, 0, 16.78, 1.14, 1.32, 0.06, 0.05); for (const q of [-1, 1]) for (const v of [-1, 1]) b.box(s.pale, [0.2, 0.2, 0.04], [q * 0.5, 16.78 + v * 0.6, 0.02], { skip: 'z', rot: [0, 0, 45] });
+    recess(b, s.stone, 0, 16.78, 1.14, 1.32, 0.86); mould(b, s.pale, 0, 16.78, 1.14, 1.32, 0.06, 0.05); for (const q of [-1, 1]) for (const v of [-1, 1]) b.box(s.pale, [0.2, 0.2, 0.04], [q * 0.5, 16.78 + v * 0.6, 0.02], { skip: 'z', rot: [0, 0, 45] });
     crescent(b, s.pale, 0, 16.68, 0.31);
   });
   // Clock faces in a star of two squares
   sides(b, oct(...CLOCK, 0.002), (w, i) => {
-    const y = 19.5; if (i % 2) { mould(b, s.pale, 0, y, w - 0.18, 1.4, 0.04); vine(b, s.pale, 0, y, w - 0.32, 1.2, i); return; }
+    const y = 19.5; if (i % 2) { recess(b, s.stone, 0, y, w - 0.2, 1.38); mould(b, s.pale, 0, y, w - 0.18, 1.4, 0.04); vine(b, s.pale, 0, y, w - 0.32, 1.2, i); return; }
     mould(b, s.pale, 0, y, 1.5, 1.5, 0.05); for (const a of [0, 45]) for (let k = 0; k < 4; k++) b.box(s.pale, [1.02, 0.045, 0.04], [Math.sin(((a + k * 90) * Math.PI) / 180) * 0.56, y + Math.cos(((a + k * 90) * Math.PI) / 180) * 0.56, 0.02], { rot: [0, 0, -(a + k * 90)], skip: 'z' });
-    for (const [u, v] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as P2[]) vine(b, s.pale, u * 0.6, y + v * 0.6, 0.24, 0.24, i);
+    for (const [u, v] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as P2[]) { recess(b, s.stone, u * 0.6, y + v * 0.6, 0.27, 0.27); vine(b, s.pale, u * 0.6, y + v * 0.6, 0.24, 0.24, i); }
   });
-  sides(b, oct(...BELL), (w, i) => { if (i % 2) { mould(b, s.pale, 0, 21.95, w - 0.14, 1.5, 0.03); lattice(b, s.pale, w - 0.2, 21.25, 22.65, [], 0.2, 0.26); } else vine(b, s.pale, 0, 22.93, 0.8, 0.12, i); });
+  sides(b, oct(...BELL), (w, i) => { if (i % 2) { recess(b, s.stone, 0, 21.95, w - 0.16, 1.48); mould(b, s.pale, 0, 21.95, w - 0.14, 1.5, 0.03); lattice(b, s.pale, w - 0.2, 21.25, 22.65, [], 0.2, 0.26); } else vine(b, s.pale, 0, 22.93, 0.8, 0.12, i); });
   // Bell on its yoke, the arms with lamps on the finial
   b.lathe(s.bronze, [[0.27, 21.55], [0.24, 21.62], [0.17, 21.85], [0.14, 22.05], [0.06, 22.12], [0, 22.13]], [0, 0, 0], { seg: 18 }); for (const a of [0, 90]) b.box(iron, [1.5, 0.06, 0.06], [0, 22.2, 0], { rot: [0, a, 0] });
 }

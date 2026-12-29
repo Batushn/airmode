@@ -6,7 +6,6 @@ import { column, entablature, loft, marble, only, pedestal, statue, TEX, thrifty
 
 /** Lioz, the cream limestone of Lisbon, a little warmer than the marble of Ephesus. */
 export const LIOZ: P3 = [0.96, 0.92, 0.84], LIOZ_DARK: P3 = [0.86, 0.82, 0.74];
-const BRONZE = '#3f5a4c';
 
 // ───────── Arco da Rua Augusta
 
@@ -174,62 +173,7 @@ const arch = thrifty(prefab({
 
 // ───────── King José I
 
-/** Horse and rider in bronze, walking south (+Z), hooves on y = 0 of the plinth. */
-function rider(k: Kit): void {
-  const ell = (c: P3, r: P3, n = 14, m = 9, rot = 0): void => void k.at(c[0], c[1], c[2], () => void k.grid(n, m, (u, v) => { const a = -u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [Math.cos(a) * Math.cos(b) * r[0], Math.sin(b) * r[1], Math.sin(a) * Math.cos(b) * r[2]]; }), 0, rot);
-  k.steel(BRONZE, 0.05);
-  // Barrel, chest, haunches
-  ell([0, 3.05, 0.1], [0.78, 0.82, 1.75], 18, 11); ell([0, 3.05, 1.45], [0.72, 0.85, 0.7]); ell([0, 3.25, -1.3], [0.74, 0.85, 0.8]);
-  // Neck arched up and the head lowered a little
-  k.tube([[0, 3.5, 1.6], [0, 4.4, 2.15], [0, 4.85, 2.35]], 0.38, 12); ell([0, 4.75, 2.65], [0.24, 0.3, 0.55], 12, 8, -35); k.tube([[0, 5.05, 2.25], [0, 5.45, 2.2]], 0.07, 5);
-  // Mane
-  k.box(0, 4.55, 1.95, 0.12, 0.9, 0.9, { bevel: 0.05 });
-  // Legs: the right foreleg raised over the snakes
-  const leg = (x: number, z: number, up: boolean, raised: boolean): void => {
-    const top: P3 = [x, up ? 2.7 : 2.6, z], knee: P3 = raised ? [x, 2.25, z + 0.55] : [x, 1.35, z + (up ? 0.05 : -0.1)], hoof: P3 = raised ? [x, 1.6, z + 0.35] : [x, 0.08, z + (up ? 0.1 : -0.15)];
-    k.tube([top, knee, hoof], 0.16, 9); ell([hoof[0], hoof[1] + 0.06, hoof[2] + 0.04], [0.15, 0.1, 0.17], 8, 5);
-  };
-  leg(-0.38, 1.45, true, false); leg(0.38, 1.45, true, true); leg(-0.38, -1.35, false, false); leg(0.38, -1.25, false, false);
-  k.tube([[0, 3.6, -1.95], [0, 3.1, -2.35], [0, 1.9, -2.4]], 0.2, 8);
-  // Rider: saddle cloth, thighs, torso in armour, cape, the plumed helmet, the baton in the right hand
-  k.box(0, 3.85, -0.1, 1.75, 0.18, 1.5, { bevel: 0.06 });
-  for (const e of [-1, 1]) k.tube([[e * 0.32, 4.1, -0.15], [e * 0.72, 3.65, 0.35], [e * 0.72, 2.75, 0.3]], 0.17, 8);
-  ell([0, 4.75, -0.1], [0.42, 0.75, 0.32], 14, 9);
-  k.grid(10, 6, (u, v) => { const a = (u - 0.5) * 2.6; return [Math.sin(a) * (0.5 + v * 0.35), 5.3 - v * 1.5, -0.2 - Math.cos(a) * (0.35 + v * 0.55) - v * 0.2]; });
-  ell([0, 5.75, -0.05], [0.2, 0.25, 0.22], 10, 7); k.cyl([0, 5.85, -0.05], [0, 6.1, -0.05], 0.22, 0.2, 10, { caps: true });
-  for (let i = 0; i < 5; i++) k.tube([[0, 6.08, -0.05], [(i - 2) * 0.12, 6.6, -0.25 - i * 0.04], [(i - 2) * 0.2, 6.85, -0.55]], 0.06, 5);
-  k.tube([[0.4, 5.15, 0], [0.62, 4.7, 0.35], [0.7, 4.9, 0.8]], 0.1, 7); k.cyl([0.7, 4.7, 0.7], [0.72, 5.35, 1.05], 0.045, 0.04, 6);
-  k.tube([[-0.4, 5.15, 0], [-0.5, 4.6, 0.3], [-0.2, 4.35, 0.55]], 0.1, 7);
-  // Snakes under the raised hoof
-  for (let i = 0; i < 3; i++) k.tube(Array.from({ length: 7 }, (_, j): P3 => [-0.6 + j * 0.25, 0.12 + 0.05 * Math.sin(j + i), 1.1 + i * 0.3 + 0.18 * Math.sin(j * 1.7 + i)]), 0.07, 6);
-}
-const king = thrifty(prefab({
-  id: 'lx_king', en: 'Statue of King José I', tr: 'Kral I. José heykeli', cat: 'structure', tags: ['lisbon', 'landmark'], tex: TEX,
-  build(k) {
-    k.solid = 'concrete';
-    // Platform of three steps, pedestal with its side groups, die with arms and medallion on the south face
-    marble(k, 'paving', LIOZ_DARK); for (let i = 0; i < 3; i++) k.box(0, 0.2 + i * 0.4, 0, 19 - i * 1.6, 0.4, 15 - i * 1.6, { bevel: 0.03, skip: '-y' });
-    const y0 = 1.2;
-    pedestal(k, 0, y0, 0, 8.6, 1.4, 11.6, LIOZ);
-    marble(k, 'ashlar', LIOZ); k.box(0, y0 + 1.4 + 2.0, 0, 6.6, 4.0, 9.4, { bevel: 0.08 });
-    marble(k, 'plain', LIOZ); loft(k, [-3.3, -4.7, 3.3, 4.7], y0 + 5.4, [[0, 0], [0.3, 0.25], [0.3, 0.45], [0.1, 0.6]], {});
-    pedestal(k, 0, y0 + 6.0, 0, 5.4, 2.2, 7.6, LIOZ);
-    // Arms and the medallion of Pombal
-    k.hit(null, () => { marble(k, 'plain', [0.95, 0.92, 0.85]); k.at(0, y0 + 3.6, 4.72, () => { k.poly([[-1, 1.2], [1, 1.2], [1, -0.2], [0, -1.2], [-1, -0.2]], [], 0.2, { bevel: 0.04 }); }); });
-    k.steel(BRONZE, 0.05).at(0, y0 + 6.9, 3.85, () => { k.cyl([0, 0, 0], [0, 0, 0.15], 0.7, 0.7, 16, { caps: true }); }, 0, 0, 0);
-    // Groups on the east and west sides: a horse trampling enemies, a figure holding the reins
-    for (const e of [-1, 1]) k.at(e * 4.9, y0 + 1.4, 0, () => {
-      k.steel(BRONZE, 0.05);
-      k.grid(14, 8, (u, v) => { const a = -u * Math.PI * 2, b = (v - 0.5) * Math.PI; return [Math.cos(a) * Math.cos(b) * 0.7, 1.8 + Math.sin(b) * 0.65, Math.sin(a) * Math.cos(b) * 1.6]; });
-      k.tube([[0, 2.0, 1.4], [e * 0.2, 2.9, 1.9]], 0.32, 9); k.tube([[e * 0.2, 2.9, 1.9], [e * 0.3, 2.8, 2.4]], 0.2, 7);
-      for (const [lz, up] of [[1.0, 1], [-1.0, 0], [0.9, 0], [-0.9, 1]] as const) k.tube([[0, 1.4, lz], [e * 0.1, up ? 1.1 : 0.7, lz + 0.3], [0, 0.05, lz + 0.2]], 0.13, 6);
-      statue(k, e * 0.9, 0, -1.8, 2.6, e * -40, { seed: 7, far: 40 }); k.steel(BRONZE, 0.05).box(e * 0.3, 0.3, 0.6, 1.4, 0.5, 1.0, { bevel: 0.1 });
-    }, e > 0 ? 0 : 180);
-    // Horse and king
-    k.at(0, y0 + 8.2, 0, () => rider(k));
-    k.cbox(0, y0 + 8.2 + 3.2, 0, 1.6, 6.4, 5.2);
-  },
-}));
+// The statue of King José I is in king.ts.
 
 // ───────── Cais das Colunas
 
@@ -240,9 +184,25 @@ const cais = thrifty(prefab({
     k.solid = 'concrete';
     // Marble steps from the quay into the river, front +Z, top step at y = 0 (the quay), water at -2.6
     const W = 34, n = 16, rise = 0.22, run = 0.62;
-    for (let i = 0; i < n; i++) { const y = -i * rise, z = i * run; marble(k, i > 11 ? 'plain' : 'paving', i > 11 ? [0.66, 0.68, 0.64] : [0.9, 0.88, 0.82]).box(0, y - 0.6, z + run / 2, W - i * 0.6, 1.2, run, { bevel: 0.03, skip: '-y' }); }
+    // The lowest steps stay wet with the tide and turn green-black with weed
+    const WET: [number, number, number][] = [[0.82, 0.81, 0.75], [0.68, 0.7, 0.6], [0.5, 0.56, 0.44], [0.4, 0.47, 0.36]];
+    for (let i = 0; i < n; i++) { const y = -i * rise, z = i * run; marble(k, i > 11 ? 'plain' : 'paving', i > 11 ? [0.36, 0.42, 0.33] : i >= 8 ? WET[i - 8]! : [0.9, 0.88, 0.82]).box(0, y - 0.6, z + run / 2, W - i * 0.6, 1.2, run, { bevel: 0.03, skip: '-y' }); }
     // Low walls at both sides of the flight
     for (const e of [-1, 1]) { marble(k, 'ashlar', LIOZ_DARK); k.box(e * (W / 2 + 0.6), -1.6, n * run / 2, 1.2, 4.0, n * run + 0.6, { bevel: 0.04 }); }
+    // Weed and the wet band at the waterline round the side walls (water at -2.6), inside only where the steps are under water
+    k.hit(null, () => {
+      const y0 = -2.62, y1 = -1.95, zF = n * run + 0.3 + 0.01, zW = 7.2, o = 0.012;
+      for (const [c, a, b2] of [['#34432f', y0, y1 - 0.25], ['#5a5f4c', y1 - 0.25, y1]] as const) {
+        k.matte(c);
+        for (const e of [-1, 1]) {
+          const xo = e * (W / 2 + 1.2 + o), xi = e * (W / 2 - o);
+          if (e > 0) { k.quad([xo, a, zF], [xo, a, -0.3], [xo, b2, -0.3], [xo, b2, zF]); k.quad([xi, a, zW], [xi, a, zF], [xi, b2, zF], [xi, b2, zW]); }
+          else { k.quad([xo, a, -0.3], [xo, a, zF], [xo, b2, zF], [xo, b2, -0.3]); k.quad([xi, a, zF], [xi, a, zW], [xi, b2, zW], [xi, b2, zF]); }
+          const x0 = Math.min(e * (W / 2), e * (W / 2 + 1.2)), x1 = Math.max(e * (W / 2), e * (W / 2 + 1.2));
+          k.quad([x0, a, zF], [x1, a, zF], [x1, b2, zF], [x0, b2, zF]);
+        }
+      }
+    });
     // The two columns stand on the last landing, a ball on each
     for (const e of [-1, 1]) {
       const x = e * 8.2, z = n * run - 1.3, y = -n * rise;
@@ -270,4 +230,4 @@ const quay = prefab({
   },
 });
 
-export const MONUMENT_PREFABS = [arch, king, cais, quay];
+export const MONUMENT_PREFABS = [arch, cais, quay];

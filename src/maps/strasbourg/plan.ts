@@ -20,10 +20,14 @@
 // - Rue Mercière is 11 m wide (about 9 m in reality) and the lanes of Petite France up to 2 m wider, so that a drone passes the garlands. The arches of the
 //   Barrage Vauban are open: in reality sluices and grilles close part of them. The lock of Petite France stands open with both gates against the walls.
 // - The quays are vertical walls of sandstone that stand 1.9 m out from the edge of the ground into the water (the ground of the map cannot be vertical);
-//   the houses of Petite France stand in the water on their own stone feet.
+//   the houses of Petite France stand in the water on their own stone feet. The map has one water level: the Ill and the canals of Petite France lie at the
+//   same height, and Petite France is lowered around its canals instead (quays 1.5-1.8 m over the water, the rest of the island 3 m). The swing bridge
+//   stands swung open along its quay, as it does for every tour boat.
+// - Courtyards, back wings, workshops and sheds fill the blocks behind the street fronts; their places are invented.
 // - The Vosges (west) and the Black Forest (east) lie 20-50 km away; here they are a ring of hazy ridges 3.2-3.85 km out, as high as they look from the
 //   city (1-2 degrees, Champ du Feu, Donon and Hornisgrinde a little higher), the Rhine plain to the north and south flat.
 // - All houses are free inventions in the manner of the old town; shops carry plain words, no names. The keepers' house on the platform is simplified.
+// - The fence and the pile of presents round the Christmas tree on Place Kléber, the café terraces and the people are invented for the season.
 import type { Vec3 } from '../../core/types';
 
 export type XZ = [x: number, z: number];
@@ -67,10 +71,18 @@ export function wet(x: number, z: number): number { let d = rectDist(BASIN, x, z
 
 // ───────── ground
 
+/**
+ * Petite France lies low by its water: the islands and the banks of the three channels drop towards the canals, so that the quays and the stone feet of the
+ * tanners' houses stand 1.5-1.8 m over the water instead of 3 m. The Ponts Couverts and the quays of the Ill keep the height of the rest of the island.
+ */
+export function sink(x: number, z: number): number {
+  const wx = clamp((x + 240) / 10) * clamp((-110 - x) / 10), wz = clamp((z - 92) / 8) * clamp((204 - z) / 8);
+  return wx * wz ? wx * wz * (1.2 + 0.25 * clamp(1 - Math.max(0, wet(x, z)) / 5)) : 0;
+}
 function shape(x: number, z: number): number {
-  const d = wet(x, z);
-  if (d >= 0) return G;
-  return lerp(G, BED, clamp(-d / 1.7)) - 0.6 * clamp((-d - 4) / 10);
+  const d = wet(x, z), g = G - sink(x, z);
+  if (d >= 0) return g;
+  return lerp(g, BED, clamp(-d / 1.7)) - 0.6 * clamp((-d - 4) / 10);
 }
 let grid: Float32Array | undefined;
 const CELL = SIZE / (RES - 1);
@@ -147,11 +159,13 @@ const dirOf = (yaw: number): { f: XZ; r: XZ } => ({ f: [Math.sin(yaw * RAD), Mat
 export const onLot = (l: Lot, u: number, v: number): XZ => { const { f, r } = dirOf(l.yaw); return [l.x + r[0] * u - f[0] * v, l.z + r[1] * u - f[1] * v]; };
 /** Does the point lie on the plot, with a margin? */
 export const onPlot = (l: Lot, x: number, z: number, m = 0): boolean => { const { f, r } = dirOf(l.yaw), dx = x - l.x, dz = z - l.z, u = dx * r[0] + dz * r[1], v = -(dx * f[0] + dz * f[1]); return Math.abs(u) <= l.w / 2 + m && v >= -m && v <= l.d + m; };
+/** Floor of a house on its plot: the lowest ground under it, on the water only the part on land. */
+export const base = (l: Lot): number => { let y = 1e9; for (const u of [-0.45, 0, 0.45]) for (const v of l.water ? [0.55, 0.8, 0.97] : [0.05, 0.5, 0.95]) { const [x, z] = onLot(l, u * l.w, v * l.d); if (!l.water || wet(x, z) > 0.5) y = Math.min(y, ground(x, z)); } return y > 100 ? G : Math.round(y * 100) / 100; };
 const corners = (l: Lot, m: number): XZ[] => [onLot(l, -l.w / 2 + m, m), onLot(l, l.w / 2 - m, m), onLot(l, l.w / 2 - m, l.d - m), onLot(l, -l.w / 2 + m, l.d - m)];
 const apart = (A: XZ[], B: XZ[]): boolean => { for (const P of [A, B]) for (let i = 0; i < 4; i++) { const a = P[i]!, b = P[(i + 1) % 4]!, nx = b[1] - a[1], nz = a[0] - b[0], pa = A.map((p) => p[0] * nx + p[1] * nz), pb = B.map((p) => p[0] * nx + p[1] * nz); if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return true; } return false; };
 /** Near the lines that are flown low: here every house is a house of its own, further away whole rows are one piece. */
 export const core = (x: number, z: number): boolean => (x > -270 && x < 120 && z > 60 && z < 215) || (x > -75 && x < 240 && z > -75 && z < 180) || Math.hypot(x - TREE[0], z - TREE[1]) < 75 || (x > -170 && x < -30 && z > -40 && z < 120);
-export function layout(): { lots: Lot[]; rows: Lot[] } {
+export function layout(): { lots: Lot[]; rows: Lot[]; backs: Back[]; yards: XZ[] } {
   const lots: Lot[] = [], rows: Lot[] = [], r = seeded(1277);
   const cells = new Map<number, XZ[][]>(), cell = (v: number): number => Math.floor(v / 45), add = (q: XZ[]): void => { const k = cell((q[0]![0] + q[2]![0]) / 2) * 1000 + cell((q[0]![1] + q[2]![1]) / 2), l = cells.get(k); if (l) l.push(q); else cells.set(k, [q]); };
   const free = (l: Lot): boolean => {
@@ -185,5 +199,42 @@ export function layout(): { lots: Lot[]; rows: Lot[] } {
   walk('kleber', [[-126, -112.5], [-46, -112.5]], 0, [10, 12, 9], [13, 11], lots, near, [1]); walk('kleber-n', [[-46, -172.4], [-126, -172.4]], 0, [10, 12, 9], [13, 11], lots, near, [1]);
   walk('gutenberg', [[-20, 24.5], [-66, 24.5]], 0, [9, 10.5, 8], [12, 10], lots, near, [-1]); walk('chateau-e', [[206.5, 20], [206.5, 58]], 0, [9, 11], [12], lots, near, [-1]);
   for (const s of STREETS) walk(s.id, s.pts, s.half, [30, 24, 18, 12], [14, 12, 10], rows, far);
-  return { lots, rows };
+  // The insides of the blocks: a wing behind most houses, back houses across the end of the yards, workshops and sheds in what is left, so that the
+  // blocks seen from above are full of roofs and small yards instead of rings of fronts around an empty square
+  const backs: Back[] = [], yards: XZ[] = [], rb = seeded(1584);
+  const put = (l: Lot, u: number, v: number, w: number, d: number, kind: Back['kind'], floors: number): boolean => {
+    for (const k of [1, 0.7, 0.5]) { const [x, z] = onLot(l, u, v), c: Back = { x, z, yaw: l.yaw, w, d: d * k, street: l.street, water: false, kind, floors }; if (c.d >= 3 && free(c)) { backs.push(c); add(corners(c, 0.3)); return true; } }
+    return false;
+  };
+  for (const l of [...lots.filter((q) => !q.water), ...rows]) {
+    // a row stands for several houses: a wing every nine metres or so
+    const n = Math.max(1, Math.round(l.w / 9)), pw = l.w / n;
+    for (let i = 0; i < n; i++) {
+      const u0 = -l.w / 2 + pw * (i + 0.5), side = rb() < 0.5 ? -1 : 1, ww = Math.min(pw - 1, 3.6 + rb() * 2.6), len = 5 + rb() * 9;
+      if (rb() < 0.72 && ww >= 3) put(l, u0 + side * (pw / 2 - ww / 2), l.d, ww, len, 'wing', 1 + Math.floor(rb() * 2.6));
+      if (rb() < 0.45) { const gap = 4.5 + rb() * 6; put(l, u0, l.d + gap, Math.max(4, pw - 0.6 - rb() * 2), 5 + rb() * 4, rb() < 0.3 ? 'shed' : 'house', 1 + Math.floor(rb() * 2.4)); }
+    }
+  }
+  // Views and starts that must stay open: the spots of the map and the spawns
+  const KEEP: [number, number, number][] = [[-226, 190, 10], [-272, 210, 12], [-150, 148, 8], [226, 122, 8], [-121, -126, 8], [10, 0, 8], [76, -20, 8], [-36, -124, 12]];
+  // and the line of the race around the cathedral, which cuts across some yards
+  const TOUR: XZ[] = [[70, 0], [10, 0], [-34, -6], [-40, -70], [-60, -126], [-10, -43], [150, -37], [220, -37], [220, 2], [203, 31], [150, 44], [110, 34], [70, 0]];
+  const seg = (x: number, z: number, a: XZ, c: XZ): number => { const dx = c[0] - a[0], dz = c[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz); };
+  const kept = (c: Lot): boolean => KEEP.some(([x, z, r]) => Math.hypot(c.x - x, c.z - z) < r + Math.max(c.w, c.d) / 2) || TOUR.some((a, i) => i > 0 && seg(c.x, c.z, TOUR[i - 1]!, a) < 9 + Math.max(c.w, c.d) / 2);
+  for (let i = backs.length - 1; i >= 0; i--) if (kept(backs[i]!)) backs.splice(i, 1);
+  // What is still empty: workshops and sheds turned like the nearest house, every other place stays a yard, some with a tree
+  const all = [...lots, ...rows];
+  for (let z = -SIZE / 2 + 8; z < SIZE / 2 - 8; z += 6.5) for (let x = -SIZE / 2 + 8; x < SIZE / 2 - 8; x += 6.5) {
+    const jx = x + (rb() - 0.5) * 2.5, jz = z + (rb() - 0.5) * 2.5;
+    if (closed(jx, jz) || street(jx, jz) < 2.5) continue;
+    let near: Lot | null = null, best = 30; for (const l of all) { const d = Math.hypot(l.x - jx, l.z - jz); if (d < best) { best = d; near = l; } }
+    if (!near) continue;
+    const roll = rb(), w = 4 + rb() * 5, d = 4 + rb() * 5;
+    const c: Back = { ...near, x: jx, z: jz, w, d, kind: roll < 0.45 ? 'shed' : 'house', floors: 1 + Math.floor(rb() * 2), water: false };
+    const { f } = dirOf(near.yaw); c.x += f[0] * d / 2; c.z += f[1] * d / 2;
+    if (roll < 0.62 && !kept(c) && free(c)) { backs.push(c); add(corners(c, 0.3)); }
+    else if (roll > 0.8 && free({ ...c, w: 5, d: 5 })) yards.push([jx, jz]);
+  }
+  return { lots, rows, backs, yards };
 }
+export interface Back extends Lot { kind: 'wing' | 'house' | 'shed'; floors: number }

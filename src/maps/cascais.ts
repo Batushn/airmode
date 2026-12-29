@@ -3,7 +3,8 @@
 // The drawing with its sources is in cascais/plan.ts, the monuments in cascais/landmarks.ts, the houses in cascais/town.ts.
 import { L } from '../core/i18n';
 import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
-import { BOCA, BRIDGE, CASA, CASA_Y, CIT_Y, CITADEL, facing, FORT_Y, ground, HALL, land, LH, MOLE, MOLE_Y, onRoad, OPS, over, paint, PALACE, PALACE_Y, polyDist, QUAY_Y, QUAY, ROADS, sculpt, SIZE, SPAWN, SPAWN_YAW, SQUARE_Y, TOWER, type XZ } from './cascais/plan';
+import { BOCA, BRIDGE, CASA, CASA_Y, CIT_Y, facing, FORT, FORT_Y, ground, HALL, LH, MOLE, MOLE_Y, OPS, over, PALACE, PALACE_Y, QUAY_Y, QUAY, ROADS, sculpt, SIZE, SPAWN, SPAWN_YAW, SQUARE_Y, type XZ } from './cascais/plan';
+import { paint, town, ZONES } from './cascais/lots';
 import './cascais/prefabs';
 import './lighthouse-cape/prefabs';
 
@@ -43,38 +44,46 @@ const inner: ObjectDef[] = [
   ...([[150, -50, 15], [176, -46, 13], [212, -58, 14], [262, -112, 12], [236, -140, 13], [118, -60, 12], [190, -112, 11]] as const).map(([x, z, h], i) => fix(`cpine${i}`, 'tree_stonepine', [x, CIT_Y, z], i * 47, { variant: 1 + (i % 3), height: h })),
   ...([[-6, 24], [-4, -24], [30, -16], [24, 14], [-18, -2]] as const).map(([x, z], i) => put(`fpalm${i}`, 'tree_palm', [lx + x, lz + z], i * 71, { variant: 1 + (i % 3), height: 11 + (i % 3) * 1.5 })),
   ...([[74, -8], [92, 4], [70, 22], [100, 26], [88, -22], [110, -6], [64, 4]] as const).map(([x, z], i) => put(`ppine${i}`, i % 3 === 2 ? 'tree_cypress' : 'tree_stonepine', [x, z], i * 53, { variant: 1 + (i % 3), height: i % 3 === 2 ? 13 : 15 })),
+  // On the lawn of the palace: two more pines and a cypress, flowering shrubs along the house
+  ...([[40, 24, 'tree_stonepine', 13], [66, 58, 'tree_stonepine', 12], [50, 58, 'tree_cypress', 11]] as const).map(([x, z, k, h], i) => put(`plawn${i}`, k, [x, z], 40 + i * 77, { variant: 1 + i, height: h })),
+  ...([[50, 29.5], [65, 29.5], [45, 36], [45, 43], [56, 46.6], [64, 46.8]] as const).map(([x, z], i) => put(`pbush${i}`, 'bush_flower', [x, z], i * 61, { variant: 1 + (i % 3), height: 1.1 })),
   ...([[24, 6], [36, 12], [62, 66], [78, 72], [120, -240], [124, -284], [146, -230], [146, -296]] as const).map(([x, z], i) => put(`palm${i}`, 'tree_palm', [x, z], i * 37, { variant: 1 + (i % 3), height: 10 + (i % 4) })),
 ];
 
-// ───────── houses along the streets
+// ───────── the quarter of the lighthouse: rocks at the foot of the fort, things in the courtyard
 
-const r = seeded(1867);
-const ZONES: [number, number, number][] = [[lx, lz, 36], [CASA[0], CASA[1], 16], [PALACE[0] - 6, PALACE[1] + 2, 28], [84, 10, 36], [BOCA.x + 6, BOCA.z - 18, 48], [HALL[0] + 10, HALL[1], 30], [172, -262, 40], [TOWER[0], TOWER[1], 12], [BRIDGE.x, BRIDGE.z, 24]];
-type Box = { x: number; z: number; yaw: number; w: number; d: number };
-const boxes: Box[] = [];
-const corners = (b: Box, m = 0): XZ[] => { const a = (b.yaw * Math.PI) / 180, fx = -Math.sin(a), fz = -Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [b.x + rx * u * (b.w / 2 + m) + fx * v * (b.d / 2 + m), b.z + rz * u * (b.w / 2 + m) + fz * v * (b.d / 2 + m)] as XZ); };
-const apart = (A: XZ[], B: XZ[]): boolean => { for (const P of [A, B]) for (let i = 0; i < 4; i++) { const a = P[i]!, c = P[(i + 1) % 4]!, nx = c[1] - a[1], nz = a[0] - c[0], pa = A.map((p) => p[0] * nx + p[1] * nz), pb = B.map((p) => p[0] * nx + p[1] * nz); if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return true; } return false; };
-const PAINTS = ['white', 'white', 'white', 'cream', 'white', 'ochre', 'white', 'pink', 'white', 'white', 'blue', 'cream', 'white'], TRIMS = ['stone', 'stone', 'ochre', 'grey', 'blue', 'stone', 'green'], TILES = ['none', 'none', 'none', 'none', 'blue', 'none', 'green', 'none', 'yellow', 'none', 'none', 'white'];
-const houses: ObjectDef[] = [];
-for (const [ri, road] of ROADS.entries()) for (const side of [1, -1]) for (const deep of [0, 1, 2]) {
-  const pts = road.pts;
-  for (let s = 0; s + 1 < pts.length; s++) {
-    const a = pts[s]!, b = pts[s + 1]!, len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, nx = -uz * side, nz = ux * side, villa = (a[0] + b[0]) / 2 < -150 && (a[1] + b[1]) / 2 > -100;
-    if (villa && deep === 2) continue;
-    for (let t = 2; t < len - 2;) {
-      const w = villa ? 11 + Math.floor(r() * 3) * 2 : [7, 8, 9, 10, 12][Math.floor(r() * 5)]!, d = villa ? 10 + Math.floor(r() * 3) * 2 : [9, 10, 12][Math.floor(r() * 3)]!, back = road.w / 2 + (villa ? 6 + r() * 6 : 1.6) + deep * (villa ? 24 : 12.5), m = t + w / 2;
-      const box: Box = { x: a[0] + ux * m + nx * (back + d / 2), z: a[1] + uz * m + nz * (back + d / 2), yaw: facing(-nx, -nz), w, d };
-      const cs = corners(box), hs = cs.map(([x, z]) => ground(x, z)), lo = Math.min(...hs), hi = Math.max(...hs);
-      const ok = hi - lo < 1.6 && [...cs, [box.x, box.z] as XZ].every(([x, z]) => land(x, z, 2.5) && !onRoad(x, z, 0.4) && polyDist(CITADEL, x, z) > 8 && !ZONES.some(([zx, zz, zr]) => Math.hypot(x - zx, z - zz) < zr)) && Math.hypot(box.x, box.z) < 372 && boxes.every((o) => apart(corners(o, villa ? 2.5 : 0.3), corners(box, villa ? 2.5 : 0.3)));
-      if (!ok) { t += 1.5; continue; }
-      boxes.push(box);
-      const k = houses.length, floors = villa ? 2 : 2 + Math.floor(r() * 2.2), paintId = PAINTS[Math.floor(r() * PAINTS.length)]!;
-      houses.push(fix(`h${k}`, 'cs_house', [box.x, lo + 0.15, box.z], box.yaw, { width: w, depth: d, floors, paint: paintId, trim: TRIMS[Math.floor(r() * TRIMS.length)]!, tiles: villa ? 'none' : TILES[Math.floor(r() * TILES.length)]!, roof: r() < 0.82 ? 'hip' : 'flat', balcony: r() < 0.6, seed: 1 + (k % 9) }));
-      if (villa && r() < 0.8) { const g = r() < 0.5 ? 1 : -1; houses.push(put(`vp${k}`, r() < 0.7 ? 'tree_stonepine' : 'tree_palm', [box.x + ux * g * (w / 2 + 4), box.z + uz * g * (w / 2 + 4)], r() * 360, { variant: 1 + Math.floor(r() * 3), height: 11 + r() * 5 })); }
-      t += w + (villa ? 8 + r() * 10 : 0.2) + (deep && !villa ? r() * 4 : 0);
+const fortOut: ObjectDef[] = [];
+{
+  const F = FORT.map(([x, z]): XZ => [x + lx, z + lz]), cx = F.reduce((a, p) => a + p[0], 0) / F.length, cz = F.reduce((a, p) => a + p[1], 0) / F.length, fr = seeded(73);
+  // Blocks fallen from the cliff and the walls pile up at the foot of every wall towards the sea
+  for (let i = 2; i < F.length; i++) {
+    const p = F[i]!, q = F[(i + 1) % F.length]!, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    for (let t = 0.12; t < 1; t += 6 / L) {
+      const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t, ox = x - cx, oz = z - cz, l = Math.hypot(ox, oz), d = 2.6 + fr() * 3;
+      fortOut.push(put(`frock${i}_${Math.round(t * 100)}`, 'rock_cluster', [x + (ox / l) * d, z + (oz / l) * d], fr() * 360, { variant: 1 + Math.floor(fr() * 6), kind: 'limestone', size: 2.2 + fr() * 1.6, count: 5 + Math.floor(fr() * 5) }, -0.6));
     }
   }
-  void ri;
+  for (const [i, [x, z]] of ([[-0.8, 12.3], [2.6, 11.6], [-8.4, -0.8], [-8.7, 2.9]] as const).entries()) fortOut.push(fix(`fbush${i}`, i % 2 ? 'bush_flower' : 'bush_dry', [lx + x, FORT_Y + 0.42, lz + z], i * 97, { variant: 1 + (i % 3), height: i % 2 ? 1.0 : 0.8 }));
+  // The little square between the Casa and the gate of the fort
+  fortOut.push(fix('lbench0', 'bench', [72, ground(72, 129), 129], 180, { kind: 'plain', length: 2 }), fix('lbench1', 'bench', [67.5, ground(67.5, 125), 125], 120, { kind: 'plain', length: 2 }), put('llamp', 'street_lamp', [74, 121], 0, { style: 'lantern', height: 3.8 }), put('lbin', 'bin', [74.6, 129.6], 0, { kind: 'street', color: '#3b4a40' }));
+  // The palace tower stands on a spur of rock at the head of the cove: fallen blocks round its foot
+  for (const [i, [x, z, sz]] of ([[28.6, 46.5, 2.4], [29.2, 52.8, 2.0], [31, 43.6, 1.8], [36.8, 54.4, 1.6]] as const).entries()) fortOut.push(put(`trock${i}`, 'rock_cluster', [x, z], i * 83, { variant: 1 + i, kind: 'limestone', size: sz, count: 5 + i }, -0.3));
+  // Benches under the palms, lanterns, a bin (the cabinet and the pots are part of the fort)
+  fortOut.push(
+    fix('fbench0', 'bench', [lx - 4, FORT_Y, lz + 18], 200, { kind: 'plain', length: 1.8 }), fix('fbench1', 'bench', [lx + 6, FORT_Y, lz + 22], 160, { kind: 'plain', length: 1.8 }), fix('fbench2', 'bench', [lx + 21, FORT_Y, lz - 2], 260, { kind: 'plain', length: 2.2 }),
+    fix('flamp0', 'street_lamp', [lx - 13.5, FORT_Y, lz - 3], 0, { style: 'lantern', height: 3.6 }), fix('flamp1', 'street_lamp', [lx + 14, FORT_Y, lz + 14], 0, { style: 'lantern', height: 3.6 }),
+    fix('fbin', 'bin', [lx - 1, FORT_Y, lz + 20.5], 0, { kind: 'street', color: '#3b4a40' }),
+  );
+}
+
+// ───────── houses along the streets (the plan of terraces, yards and lanes is in cascais/lots.ts)
+
+const r = seeded(1867);
+const houses: ObjectDef[] = [];
+for (const h of town().lots) {
+  houses.push(fix(h.id, 'cs_house', [h.x, h.y, h.z], h.yaw, { width: h.w, depth: h.d, floors: h.floors, paint: h.paint, trim: h.trim, tiles: h.tiles, roof: h.roof, balcony: h.balcony, seed: h.seed, party: h.party, yard: h.yard, wing: h.wing, tower: h.tower, g0: h.g0, gx: h.gx, gz: h.gz, age: h.age, shutters: h.shutters }));
+  // Villas keep a stone pine or a palm in the garden
+  if (h.villa && r() < 0.8) { const a = (h.yaw * Math.PI) / 180, g = r() < 0.5 ? 1 : -1, ox = Math.cos(a) * g * (h.w / 2 + 3), oz = -Math.sin(a) * g * (h.w / 2 + 3); houses.push(put(`vp${h.id}`, r() < 0.7 ? 'tree_stonepine' : 'tree_palm', [h.x + ox, h.z + oz], r() * 360, { variant: 1 + Math.floor(r() * 3), height: 11 + r() * 5 })); }
 }
 
 // ───────── the Boca terraces, the coast road, the beaches, the marina
@@ -98,12 +107,20 @@ const shore: ObjectDef[] = [
 const marina: ObjectDef[] = [];
 {
   const PONTOONS = [150, 190, 230], z0 = QUAY.z1 + 3, z1 = z0 + 128, mr = seeded(99);
+  // The gates of the marina circuit over the basin (see marinaRace below)
+  const LINE: XZ[] = [[138, 183.5], [210, 132], [170, 80], [210, 28], [238, -12], [306, -20]], seg = (px: number, pz: number, a: XZ, b: XZ): number => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t); };
+  const lineDist = (px: number, pz: number): number => Math.min(...LINE.slice(1).map((b, i) => seg(px, pz, LINE[i]!, b)), seg(px, pz, [118, 40], [138, 183.5]));
   for (const [i, x] of PONTOONS.entries()) {
     for (let k = 0; k < 3; k++) marina.push(fix(`pontoon${i}_${k}`, 'cs_pontoon', [x, 0, z0 + 21 + k * 44], 0, { length: 44, width: 2.4 }));
+    // Stern to the pontoon: mostly sloops, some motor cruisers, small launches and inflatables in the short berths, about a third of the berths empty
     for (const side of [-1, 1]) for (let z = z0 + 4; z < z1; z += 5.4) {
-      if (mr() < 0.6) continue;
-      const len = 9 + Math.floor(mr() * 8) * 0.5;
-      marina.push(fix(`yacht_${i}_${side}_${Math.round(z)}`, 'sailing_boat', [x + side * (1.6 + len / 2), 0, z], side > 0 ? -90 : 90, { length: len, sails: 'furled', color: mr() < 0.78 ? 'white' : mr() < 0.5 ? 'navy' : 'red', seed: 1 + Math.floor(mr() * 9) }));
+      if (mr() < 0.36) continue;
+      const t = mr(), tall = t < 0.78, lo = 4.5 + Math.floor(mr() * 5) * 0.5, hi = (t < 0.58 ? 8 : 9) + Math.floor(mr() * (t < 0.58 ? 10 : 8)) * 0.5;
+      // Masts and flybridges keep clear of the line of the marina circuit: there the berths hold open boats
+      const clear = tall && lineDist(x + side * (1.6 + hi / 2), z) > 11, kind = clear ? (t < 0.58 ? 'sloop' : 'cruiser') : (tall ? t < 0.32 : t < 0.9) ? 'launch' : 'rib', len = clear ? hi : lo;
+      if (tall && !clear && t > 0.5) continue;
+      const c = mr(), color = c < 0.62 ? 'white' : c < 0.72 ? 'cream' : c < 0.8 ? 'navy' : c < 0.86 ? 'green' : c < 0.9 ? 'red' : c < 0.95 ? 'blue' : 'grey';
+      marina.push(fix(`yacht_${i}_${side}_${Math.round(z)}`, 'cs_boat', [x + side * (1.6 + len / 2), 0, z], side > 0 ? -90 : 90, { kind, length: len, color, cover: (['navy', 'blue', 'green', 'cream', 'grey', 'navy', 'red'] as const)[Math.floor(mr() * 7)]!, lines: true, seed: 1 + Math.floor(mr() * 99) }));
     }
   }
   const [a, b] = [MOLE[1]!, MOLE[2]!];
@@ -136,7 +153,9 @@ const race: ObjectDef[] = [
 
 const scatter: ScatterDef[] = [
   // Limestone blocks at the foot of the cliffs and on the shelves
-  { items: [1, 2, 3].map((i) => ({ prefab: 'rock_cluster', params: { variant: i, kind: 'limestone', size: 1.6 + i * 0.6, count: 3 + i } })), count: 130, seed: 21, area: { shape: 'rect', x: -170, z: 110, hx: 260, hz: 70 }, height: [-1.4, 3], slope_max: 55, min_distance: 4, scale: [0.6, 1.5], cluster: 0.6, align: 0.3, sink: 0.4, exclude: [{ x: bx, z: bz + 20, r: 12 }, { x: 18, z: 60, r: 26 }] },
+  { items: [1, 2, 3].map((i) => ({ prefab: 'rock_cluster', params: { variant: i, kind: 'limestone', size: 1.6 + i * 0.6, count: 3 + i } })), count: 260, seed: 21, area: { shape: 'rect', x: -170, z: 110, hx: 260, hz: 70 }, height: [-1.6, 3], slope_max: 58, min_distance: 3.2, scale: [0.6, 1.5], cluster: 0.6, align: 0.3, sink: 0.4, exclude: [{ x: bx, z: bz + 20, r: 12 }, { x: 18, z: 60, r: 26 }] },
+  // The rocky shore under the peninsula on the side of the marina and the shelves at the mouth of the cove
+  { items: [1, 2, 3, 4].map((i) => ({ prefab: 'rock_cluster', params: { variant: i + 2, kind: 'limestone', size: 1.4 + i * 0.5, count: 4 + i } })), count: 70, seed: 24, area: { shape: 'rect', x: 92, z: 140, hx: 22, hz: 40 }, height: [-1.4, 3.2], slope_max: 60, min_distance: 3, scale: [0.6, 1.4], cluster: 0.5, align: 0.4, sink: 0.4, exclude: [{ x: 96, z: 176, r: 9 }] },
   // Scrub on the cliff tops, bent by the north wind
   { items: [1, 2, 3].flatMap((i) => [{ prefab: 'bush_dry', params: { variant: i, height: 0.8 } }, { prefab: 'bush_flower', weight: 0.7, params: { variant: i, height: 1.0 } }]), count: 300, seed: 22, area: { shape: 'rect', x: -200, z: 40, hx: 250, hz: 90 }, height: [5, 40], slope_max: 32, min_distance: 2.4, scale: [0.6, 1.3], cluster: 0.8, exclude: [{ x: bx + 10, z: bz - 20, r: 40 }, ...ZONES.map(([x, z, rr]) => ({ x, z, r: rr }))] },
   { items: [1, 2, 3].map((i) => ({ prefab: 'tree_stonepine', params: { variant: i, height: 14 } })), count: 95, seed: 23, area: { shape: 'rect', x: -190, z: -20, hx: 240, hz: 90 }, height: [8, 60], slope_max: 25, min_distance: 12, scale: [0.8, 1.2], cluster: 0.7, sink: 0.1, exclude: ZONES.map(([x, z, rr]) => ({ x, z, r: rr })) },
@@ -169,21 +188,23 @@ const map: MapDef = {
   env: {
     // Sun in the east-south-east over the bay, a fresh wind from the north
     sky: 'clear_morning', sky_rotation: 18, exposure: 0.3, fog: { density: 0.0005, height_falloff: 0.011, base_y: 0 },
-    grade: { contrast: 1.05, saturation: 1.08, temperature: -0.04 }, bloom: 0.35, wind: { x: 0.6, z: 4.2, turbulence: 0.35, gust: 0.45 }, temperature_c: 19, ambience: ['sea', 'wind', 'city'],
+    grade: { contrast: 1.06, saturation: 1.03, temperature: -0.02 }, bloom: 0.35, wind: { x: 0.6, z: 4.2, turbulence: 0.35, gust: 0.45 }, temperature_c: 19, ambience: ['sea', 'wind', 'city'],
   },
   terrain: {
-    size: SIZE, resolution: 1025, horizon: 'city', skyline: false, whitewash: true, wooded_above: 120, country: 'dry', ops: OPS, sculpt: sculpt(), paint: paint(), grass: { density: 0.6, height: 0.16, dry: 0.45 },
+    size: SIZE, resolution: 1025, horizon: 'city', skyline: false, whitewash: true, wooded_above: 120, country: 'dry', ops: OPS, sculpt: sculpt(), paint: paint(), grass: { density: 0.55, height: 0.15, dry: 0.75 },
     layers: [
-      { texture: 'sparse_grass', albedo: '#6a6a45', grass: 0.7, cover: 'meadow' },
+      // Dry coastal grass, the limestone of the cliffs in thin beds, dark wet rock along the waterline and on the shelves the sea washes over
+      { texture: 'sparse_grass', albedo: '#7b7450', grass: 0.7, cover: 'meadow' },
       { texture: 'rock_wall_10', slope: [30, 42, 90, 91], noise: 0.5, scale: 4, albedo: '#8a8070', material: 'rock' },
-      { texture: 'rock_face_03', height: [-60, -59, 0.8, 2.6], slope: [18, 30, 90, 91], noise: 0.4, scale: 3, albedo: '#5a5246', roughness: 0.7, material: 'rock' },
-      { texture: 'sand_01', mask: 'paint0', noise: 0.3, albedo: '#d9c8a0', material: 'sand' },
-      { texture: 'cobblestone_floor_04', mask: 'paint1', noise: 0, albedo: '#cfcabd', material: 'concrete' },
-      { texture: 'sparse_grass', mask: 'paint2', noise: 0.3, albedo: '#5c7a3a', grass: 0.9, cover: 'lawn' },
+      { texture: 'rock_face_03', height: [-60, -59, 0.9, 2.4], noise: 0.45, scale: 3, albedo: '#433e36', roughness: 0.5, material: 'rock' },
+      { texture: 'sand_01', mask: 'paint0', noise: 0.3, albedo: '#d6c49c', material: 'sand' },
+      // The white and grey limestone setts of streets and squares, the worn slabs of the yards
+      { texture: 'cobblestone_floor_04', mask: 'paint1', noise: 0, albedo: '#b8b09f', material: 'concrete' },
+      { texture: 'concrete_floor_worn_001', mask: 'paint2', noise: 0.35, albedo: '#a99c84', material: 'concrete' },
     ],
   },
   water: { y: 0, kind: 'sea', wave: 0.7, clarity: 8, color: '#0f5f74' },
-  objects: [...landmarks, ...inner, ...houses, ...shore, ...marina, ...race],
+  objects: [...landmarks, ...inner, ...fortOut, ...houses, ...shore, ...marina, ...race],
   scatter,
   spawns: [
     { pos: [SPAWN[0], MOLE_Y + 0.17, SPAWN[1]], yaw: SPAWN_YAW },

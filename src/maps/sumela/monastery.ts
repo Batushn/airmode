@@ -1,7 +1,7 @@
 // The buildings on the ledge. Local frames: x runs north along the facade, z out of the mountain, y = 0 is the courtyard, 170 m above the stream.
 import { num, prefab, seed } from '../../world/prefabs/industrial/define';
 import { lerp, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
-import { arched, chimney, fresco, hewn, hip, plank, plaster, rail, rowOf, rubble, setts, voussoirs, wall, WALL_TEX, white, wood, type Win } from './masonry';
+import { arched, chimney, coursed, fresco, hewn, hip, plank, plaster, rail, rowOf, rubble, setts, voussoirs, wall, WALL_TEX, white, wood, type Win } from './masonry';
 import { clamp } from './plan';
 
 /** Every block of the front: along the facade from-to, front and depth, foot, eaves, height where the plaster begins. */
@@ -27,6 +27,34 @@ function shell(k: Kit, b: Block, W: number, paint: (k: Kit) => Kit, n: number, b
 const cornice = (k: Kit, x0: number, x1: number, y: number, z: number): void => { k.hit(null, () => { for (const [o, h, w] of [[0, 0.16, 0.14], [0.16, 0.1, 0.24]] as const) hewn(k, 0.92).box((x0 + x1) / 2, y + o + h / 2, z, x1 - x0, h, w * 2, { bevel: 0.03 }); }); };
 const courtSide = (doors: number, y = 0.1) => (W: number): Win[] => [...rowOf(Math.max(2, Math.round(W / 2.7)), -W / 2, W / 2, 3.4, 0.75, 1.25), ...rowOf(doors, -W / 2, W / 2, y, 1, 2.1, { kind: 'door' })];
 
+/** Per block: top of the blank substructure under its lowest windows, top of its highest opening, and heights the levelling courses keep clear of. */
+const BLANK = [5, 2.6, -2.5, -4.4, -9.4, -9.8, -9], HIGHEST = [11.45, 9.45, 8.4, 4.9, 5.3, 5.6, 5.4], CLEAR_OF: [number, number][][] = [[], [], [], [[-14.9, -12]], [], [[-14.5, -13.2]], [[-8.6, -7.3]]];
+/** Where the house meets the mountain and how the weather has worked on it (the rock climbing over the foot is in rock.ts): a stepped footing, buttresses at the corners,
+ *  quoins, levelling courses with putlog holes in the blank substructure, damp rising from the rock, plaster lost at its foot, soot under the eaves, runoff. */
+function weathered(k: Kit, n: number, b: Block, W: number): void {
+  const L = -W / 2, R = W / 2, ft = b.foot, lime = b.lime < 50 ? b.lime : 99;
+  k.hit(null, () => {
+    // Stepped footing, each piece set on what the rock offered
+    const cut = [L, ...(W > 9 ? [lerp(L, R, k.r(0.28, 0.42)), lerp(L, R, k.r(0.6, 0.74))] : [lerp(L, R, k.r(0.38, 0.62))]), R];
+    for (let i = 0; i + 1 < cut.length; i++) { const a = cut[i]!, c = cut[i + 1]!, h = k.r(0.6, 2.4), d = k.r(0.28, 0.55); rubble(k, k.r(0.6, 0.7)).box((a + c) / 2, ft - 3 + (h + 3) / 2, d / 2, c - a + 0.04, h + 3, d, { skip: '-y' }); hewn(k, 0.62).box((a + c) / 2, ft + h + 0.05, d / 2 + 0.02, c - a + 0.08, 0.1, d + 0.1, { bevel: 0.03 }); k.decal('grime', (a + c) / 2, ft + h * 0.55, c - a, h * 1.1 + 0.4, { z: d + 0.012, alpha: 0.9 }); }
+    // Buttresses at the corners, battered in three steps
+    for (const [x, sd] of [[L, 1], [R, -1]] as const) { if ((n === 5 && sd > 0) || !k.chance(0.75)) continue; const top = ft + (Math.min(b.eave - 1, BLANK[n]! + 1) - ft) * k.r(0.5, 0.85); let y = ft - 3; for (const [w, d, f] of [[1.5, 1.4, 0.42], [1.2, 1.0, 0.33], [0.9, 0.62, 0.25]] as const) { const h = (top - ft + 3) * f; rubble(k, k.r(0.66, 0.78)).box(x + (sd * w) / 2, y + h / 2, d / 2, w, h, d, { skip: '-y' }); hewn(k, 0.66).box(x + (sd * w) / 2, y + h + 0.04, d / 2 + 0.03, w + 0.06, 0.08, d + 0.06, { bevel: 0.02 }); y += h; } }
+    k.detail(220, () => {
+      // Quoins of hewn stone up the corners of the rubble
+      for (const [x, sd] of [[L, 1], [R, -1]] as const) for (let y = ft + 0.2, i = 0; y < Math.min(b.eave, lime) - 0.45; y += 0.42, i++) { const w = i % 2 ? 0.42 : 0.74; hewn(k, k.r(0.6, 0.8)).box(x + (sd * w) / 2, y + 0.19, 0.025, w, 0.38, 0.06, { bevel: 0.02, skip: '-z' }); }
+      // Levelling courses, with the holes of the scaffold above them
+      const clear = (y: number): boolean => CLEAR_OF[n]!.every(([a, c]) => y < a || y > c);
+      for (let y = ft + k.r(1.4, 2.2); y < Math.min(BLANK[n]!, lime) - 0.4; y += k.r(2.3, 3.1)) { if (!clear(y) || !clear(y + 0.5)) continue; if (n === 0 || n === 2) hewn(k, k.r(0.44, 0.56)).box(0, y, 0.02, W - 0.1, 0.17, 0.05, { skip: '-z' }); for (let x = L + k.r(0.8, 1.6); x < R - 0.6; x += k.r(1.6, 2.4)) k.matte('#100d0b').quad([x - 0.08, y + 0.3, 0.006], [x + 0.08, y + 0.3, 0.006], [x + 0.08, y + 0.46, 0.006], [x - 0.08, y + 0.46, 0.006]); }
+    });
+    // Damp rising from the rock, and plaster lost at its foot
+    k.decal('grime', 0, ft + 1.6, W, 3.2, { alpha: 0.75 }); if (lime < 50) { k.decal('grime', 0, lime + 0.7, W, 1.4, { alpha: 0.55 }); for (let x = L + k.r(0.5, 2); x < R - 0.8; x += k.r(2.2, 4.4)) k.decal(k.chance(0.5) ? 'spall0' : 'spall1', x, lime + k.r(0.5, 0.9), k.r(1, 2.1), k.r(0.7, 1.2), { alpha: 0.85, rot: k.r(-8, 8) }); }
+    // Soot and shade under the eaves, runoff where the roof drips
+    k.decal('grime', 0, b.eave - 0.32, W, 0.7, { alpha: 0.95, z: 0.01 }); const room = b.eave - HIGHEST[n]! - 0.25;
+    if (room > 0.5) for (let x = L + k.r(0.4, 1.4); x < R - 0.4; x += k.r(1.4, 2.6)) { const h = k.r(0.6, 1) * room; k.decal(k.chance(0.5) ? 'streak0' : 'streak1', x, b.eave - h / 2 - 0.05, k.r(0.5, 1), h, { alpha: k.r(0.35, 0.6), z: 0.011 }); }
+    for (const x of [L + 0.55, R - 0.55]) { const h = k.r(3, 6); k.decal('streak1', x, b.eave - h / 2, 0.9, h, { alpha: 0.5, z: 0.012 }); }
+  });
+}
+
 function front(k: Kit, n: number): void {
   const b = BLOCKS[n]!, W = b.s1 - b.s0, L = -W / 2, R = W / 2;
   const upper = b.lime < 50 ? (q: Kit): Kit => plaster(q, 0.86) : (q: Kit): Kit => rubble(q, 0.84);
@@ -34,26 +62,27 @@ function front(k: Kit, n: number): void {
   if (n === 0) {
     wall(k, L, R, b.foot - 2, b.eave, [...rowOf(5, L + 0.7, R - 0.9, 10.5, 0.62, 0.95), ...rowOf(2, L + 3.2, R - 0.6, 5.6, 0.62, 0.95)], (q) => rubble(q, 0.84)); shell(k, b, W, (q) => rubble(q, 0.8), n, () => rowOf(3, L, R, 10.4, 0.7, 1.1));
   } else if (n === 1) {
-    wall(k, L, R, b.lime, b.eave, rowOf(2, L + 0.5, R - 0.5, 7.9, 0.95, 1.55), upper); wall(k, L, R, b.foot - 2, b.lime, rowOf(2, L + 0.8, R - 0.8, 3.1, 0.72, 0.95), (q) => rubble(q, 0.8)); shell(k, b, W, (q) => rubble(q, 0.8), n, () => rowOf(2, L, R, 8, 0.7, 1.2));
+    wall(k, L, R, b.lime, b.eave, rowOf(2, L + 0.5, R - 0.5, 7.9, 0.95, 1.55), upper); wall(k, L, R, b.foot - 2, b.lime, rowOf(2, L + 0.8, R - 0.8, 3.1, 0.72, 0.95), (q) => coursed(q, 0.8)); shell(k, b, W, (q) => rubble(q, 0.8), n, () => rowOf(2, L, R, 8, 0.7, 1.2));
   } else if (n === 2) tower(k, b, W);
   else if (n === 3) {
     const vault = [arched(5, -14.6, 1.5, 2.1), arched(7.5, -14.6, 1.5, 2.1)];
-    wall(k, L, R, b.foot - 2, b.eave, [3.6, -0.1, -3.9].flatMap((y, i) => rowOf(i === 2 ? 8 : 9, L + 0.3, R - 0.5, y, 0.86, 1.3)), (q) => rubble(q, 0.88), vault);
+    wall(k, L, R, -5, b.eave, [3.6, -0.1, -3.9].flatMap((y, i) => rowOf(i === 2 ? 8 : 9, L + 0.3, R - 0.5, y, 0.86, 1.3)), (q) => rubble(q, 0.88)); wall(k, L, R, b.foot - 2, -5, [], (q) => coursed(q, 0.84), vault);
     k.hit(null, () => { for (const x of [5, 7.5]) { voussoirs(k, x, -13.25, 0.75, 0, 0.12, 0.3); k.matte('#14110e').quad([x - 0.8, -14.6, -0.56], [x + 0.8, -14.6, -0.56], [x + 0.8, -12.3, -0.56], [x - 0.8, -12.3, -0.56]); } });
     shell(k, b, W, (q) => rubble(q, 0.8), n, courtSide(3));
   } else if (n === 4) {
     const two = (y: number, w: number, h: number, more: Partial<Win> = {}): Win[] => rowOf(2, L + 0.7, R - 0.4, y, w, h, more);
-    wall(k, L, R, b.lime, b.eave, [...two(3.8, 0.92, 1.5), ...two(-0.3, 1, 1.5), ...two(-4.6, 0.72, 1.05), ...two(-8.9, 0.7, 1.05, { arch: true })], upper); wall(k, L, R, b.foot - 2, b.lime, [], (q) => rubble(q, 0.88)); shell(k, b, W, upper, n, courtSide(1));
+    wall(k, L, R, b.lime, b.eave, [...two(3.8, 0.92, 1.5), ...two(-0.3, 1, 1.5), ...two(-4.6, 0.72, 1.05), ...two(-8.9, 0.7, 1.05, { arch: true })], upper); wall(k, L, R, b.foot - 2, b.lime, [], (q) => coursed(q, 0.86)); shell(k, b, W, upper, n, courtSide(1));
   } else if (n === 5) wing(k, b, W);
   else {
-    wall(k, L, R, b.foot - 2, 1.6, [{ x: 0.4, y: -8.4, w: 0.6, h: 0.9 }, { x: 0.4, y: -3.6, w: 0.6, h: 0.9 }], (q) => rubble(q, 0.8)); wall(k, L, R, 1.6, b.eave, [], (q) => plaster(q, 0.8), [arched(0, 2, 2.2, 3.4)]); voussoirs(k, 0, 4.3, 1.1, 0, 0.12, 0.26);
+    wall(k, L, R, b.foot - 2, 1.6, [{ x: 0.4, y: -8.4, w: 0.6, h: 0.9 }, { x: 0.4, y: -3.6, w: 0.6, h: 0.9 }], (q) => coursed(q, 0.8)); wall(k, L, R, 1.6, b.eave, [], (q) => plaster(q, 0.8), [arched(0, 2, 2.2, 3.4)]); voussoirs(k, 0, 4.3, 1.1, 0, 0.12, 0.26);
     // The gallery runs out into this open room
     k.hit(null, () => plank(k, 0.6).box(0, 1.85, -b.deep / 2, W - 0.2, 0.12, b.deep - 0.4)); k.cbox(0, (b.foot + 1.9) / 2 - 1, -b.deep / 2, W, 1.9 - b.foot + 2, b.deep - 0.1, 'rock'); k.cbox(0, 4.2, 3 - b.deep, W, 4.6, 5.6, 'rock'); k.at(0, 0, -b.deep, () => wall(k, L, R, -1, b.eave, [{ x: 0, y: 3.4, w: 0.7, h: 1.2 }], (q) => white(q, 0.8)), 180); k.at(R, 0, -b.deep / 2, () => wall(k, -b.deep / 2, b.deep / 2, b.foot - 2, b.eave, [{ x: 2, y: 2.9, w: 0.8, h: 1.3 }], (q) => rubble(q, 0.78)), 90); k.cbox(R - 0.2, 4.2, -b.deep / 2, 0.4, 4.6, b.deep, 'rock');
   }
   // Eaves meet: only the outer ends of a row of houses have hips
   const flat = n === 3 || n > 4 ? '-' : '';
-  hip(k, L, R, -b.deep, 0, b.eave, b.rise, n === 6 ? 0.8 : 1, flat);
+  hip(k, L, R, -b.deep, 0, b.eave, b.rise, n === 6 ? 0.95 : 1.25, flat);
   const top = (z: number): number => { const half = b.deep / 2 + 1; return b.eave + b.rise * clamp(1 - Math.abs(z + b.deep / 2) / half); };
+  weathered(k, n, b, W);
   if (n === 5) for (let i = 0; i < 9; i++) chimney(k, L + 5.6 + i * 2.35, top(-1.6), -1.6, 0.95);
   else if (n < 5) for (const [x, z] of ([[0.2, -4], [0.72, -7.4]] as const).slice(0, n === 1 ? 1 : 2)) chimney(k, lerp(L, R, x), top(z), z, 1.2, n < 4);
 }
@@ -87,7 +116,7 @@ function wing(k: Kit, b: Block, W: number): void {
   const L = -W / 2, R = W / 2, A = L + 5, n = 9, top = b.eave, spring = 4.35, pitch = (R - A - 0.6) / n, r = pitch / 2 - 0.2, x = (i: number): number => A + 0.45 + (i + 0.5) * pitch;
   // Lower wall with its rows of windows
   wall(k, A, R, b.lime, GALLERY - 0.3, [...rowOf(8, A + 0.4, R - 0.5, -1.4, 0.95, 1.55), ...rowOf(8, A + 0.4, R - 0.5, -5.3, 0.62, 0.95), ...rowOf(8, A + 0.4, R - 0.5, -9.3, 0.66, 1, { arch: true })], (q) => plaster(q, 0.9));
-  wall(k, A, R, b.foot - 2, b.lime, rowOf(5, A + 6.6, R - 0.8, -14.2, 0.45, 0.7, { kind: 'slit' }), (q) => rubble(q, 0.9)); cornice(k, A, R, GALLERY - 0.3, 0);
+  wall(k, A, R, b.foot - 2, b.lime, rowOf(5, A + 6.6, R - 0.8, -14.2, 0.45, 0.7, { kind: 'slit' }), (q) => coursed(q, 0.88)); cornice(k, A, R, GALLERY - 0.3, 0);
   // Arcade: spandrels on slender white columns
   const lower: P2[] = [[R, 1.6], [R, top], [A, top], [A, 1.6], [A + 0.25, 1.6], [A + 0.25, spring]], arcs: P2[] = []; for (let i = 0; i < n; i++) for (let j = 0; j <= 10; j++) { const a = Math.PI * (1 - j / 10); arcs.push([x(i) + r * Math.cos(a), spring + r * Math.sin(a)]); }
   k.hit(null, () => { plaster(k, 0.94).poly([...lower, ...arcs, [R - 0.25, spring], [R - 0.25, 1.6]], [], 0.4, { z: -0.24 }); for (let i = 0; i < n; i++) voussoirs(k, x(i), spring, r, -0.2, 0.42, 0.17); });
@@ -139,7 +168,7 @@ export const aqueduct = prefab({
     const S = STAIR, n = 100, len = S.to - S.from, rise = S.high - S.low, y = (x: number): number => S.low + rise * clamp((x - S.from) / len), zf = -3.5, t = 1.9, w = 4.35, r = w / 2, spring = CROWN - 2.1 - r;
     k.solid = 'rock';
     // Stair: solid masonry, worn steps, a wall towards the drop
-    k.hit(null, () => rubble(k, 0.82).poly([[-1, -11], [S.to + 3, -4], [S.to + 3, S.high], [S.to, S.high], [S.from, S.low], [-1, S.low]], [], 0.4, { z: -0.2 }));
+    k.hit(null, () => coursed(k, 0.8).poly([[-1, -11], [S.to + 3, -4], [S.to + 3, S.high], [S.to, S.high], [S.from, S.low], [-1, S.low]], [], 0.4, { z: -0.2 }));
     k.collide([[-1, S.low, 0], [S.from, S.low, 0], [S.to, S.high, 0], [S.to + 3, S.high, 0], [-1, S.low, -S.wide - 0.8], [S.from, S.low, -S.wide - 0.8], [S.to, S.high, -S.wide - 0.8], [S.to + 3, S.high, -S.wide - 0.8], [-1, -11, 0], [S.to + 3, -4, 0]], [0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 8, 9, 3, 8, 3, 2, 8, 2, 1, 8, 1, 0]);
     k.hit(null, () => {
       for (let i = 0; i < n; i++) hewn(k, k.r(0.55, 0.78)).box(S.from + ((i + 0.5) * len) / n + 0.06, S.low + ((i + 0.5) * rise) / n - 0.03, -S.wide / 2 - 0.5, len / n + 0.12, rise / n + 0.05, S.wide, { bevel: 0.02, skip: '-x' });
@@ -150,14 +179,25 @@ export const aqueduct = prefab({
     // Arches: piers that step up with the stair, barrel vaults, voussoirs, tie beams
     const holes: P2[][] = Array.from({ length: PIERS }, (_, i) => { const a = archOf(i), x0 = a.x - r, f = a.y - a.h / 2 - 1.5; return arched(x0 + r, f, w, a.h + 1.5, 18); }), foot = (x: number): number => Math.min(y(x), lerp(6.4, 10.4, clamp((x - 7) / 40))) - 3, x0 = P0 - 1, x1 = P0 + PIERS * PITCH + 1.6;
     k.at(0, 0, zf - t / 2, () => {
-      rubble(k, 0.9).poly([[x0, foot(x0)], [x1, foot(x1)], [x1, CROWN], [x0, CROWN]], holes, t, { bevel: 0.03 });
+      coursed(k, 0.88).poly([[x0, foot(x0)], [x1, foot(x1)], [x1, CROWN], [x0, CROWN]], holes, t, { bevel: 0.03 });
       for (let i = 0; i < PIERS; i++) { const a = archOf(i); for (const s of [1, -1]) k.at(0, 0, (s * t) / 2, () => voussoirs(k, a.x, spring, r, 0, 0.1, 0.36)); k.hit('wood', () => wood(k, k.r(0.8, 1.05)).box(a.x, spring + 0.1, t / 2 - 0.3, w + 0.5, 0.2, 0.2, { bevel: 0.015 })); k.opening(a.x, spring - 1.9, 0, w - 0.3, 3.5); k.opening(a.x, spring + 1.05, 0, w - 1.4, 1.5); }
       // Channel on top, covered with slabs, grass between them
       k.hit(null, () => { for (let q = x0, i = 0; q < x1; q += 0.95, i++) hewn(k, k.r(0.5, 0.72)).box(q + 0.47, CROWN + 0.08, k.r(-0.04, 0.04), 0.92, 0.17, t + 0.24, { bevel: 0.03 }); });
       k.cbox((x0 + x1) / 2, CROWN + 0.08, 0, x1 - x0, 0.17, t + 0.2);
+      // Damp at the foot, runoff from the channel down the piers, dirt washed out under each arch
+      k.hit(null, () => {
+        const f = t / 2 + 0.012;
+        for (let x = x0; x < x1 - 0.5; x += 3.6) k.decal('grime', x + 1.8, foot(x + 1.8) + 3 + k.r(1, 1.8), 3.9, k.r(2.6, 4), { z: f, alpha: k.r(0.6, 0.85) });
+        for (let i = 0; i <= PIERS; i++) { const px = P0 + i * PITCH + 0.6, h = k.r(3.5, 8); k.decal(k.chance(0.5) ? 'streak0' : 'streak1', px + k.r(-0.4, 0.4), CROWN - h / 2 - 0.1, k.r(0.8, 1.4), h, { z: f + 0.002, alpha: k.r(0.45, 0.7) }); }
+        for (let i = 0; i < PIERS; i++) { const a = archOf(i), sill = a.y - a.h / 2 - 1.5, h = k.r(1.4, 3.2); k.decal('streak0', a.x + k.r(-0.6, 0.6), sill - h / 2, k.r(1.2, 2), h, { z: f + 0.004, alpha: k.r(0.35, 0.6) }); if (k.chance(0.5)) k.decal('moss', a.x + k.r(-1.4, 1.4), CROWN - 0.5, k.r(1.2, 2.4), 0.8, { z: f + 0.006, alpha: 0.8 }); }
+      });
+    });
+    // The stair wall: dark where the steps drain through it, streaks below the parapet
+    k.hit(null, () => {
+      for (let x = 0; x < S.to + 2; x += 3.4) { const top = y(x + 1.7); k.decal('grime', x + 1.7, lerp(-11, -4, (x + 1.7) / (S.to + 4)) + 2.2, 3.7, 4.4, { z: 0.012, alpha: 0.75 }); const h = k.r(1.4, 3.6); k.decal(k.chance(0.5) ? 'streak0' : 'streak1', x + k.r(0.6, 2.8), top - 0.3 - h / 2, k.r(0.7, 1.3), h, { z: 0.014, alpha: k.r(0.35, 0.6) }); }
     });
     // Struts of masonry tie the piers to the rock behind
-    for (const i of [0, 3, 8]) rubble(k, 0.8).box(P0 + i * PITCH + 0.6, CROWN - 1.3, zf - t - 3.8, 1.1, 1.1, 7.8);
+    for (const i of [0, 3, 8]) coursed(k, 0.8).box(P0 + i * PITCH + 0.6, CROWN - 1.3, zf - t - 3.8, 1.1, 1.1, 7.8);
     // Gate wall at the head of the stair with the narrow door, a ruined flank climbs up the rock
     const g = S.to + 2.2;
     k.at(g, 0, 0, () => rubble(k, 0.86).poly([[-1.6, -5], [12, 4], [12, 26], [10.4, 25.4], [9.6, 23.2], [8.2, 22.6], [7.3, 20.9], [5.2, 20.5], [4.6, 19.1], [2.6, 18.9], [1.4, 18.2], [0.6, 17], [-0.5, 16.9], [-1.6, 15.6]], [arched(1.95, S.high + 0.05, 1.5, 2.45)], 1.1, { bevel: 0.03 }), 90);

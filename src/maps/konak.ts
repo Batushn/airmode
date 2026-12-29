@@ -2,7 +2,7 @@
 // are in konak/plan.ts. +X points inland, -X out to sea, -Z up the coast.
 import { L } from '../core/i18n';
 import type { GateDef, MapDef, ObjectDef, PrefabParams, ScatterDef, Vec3 } from '../core/types';
-import { ALLEY, BACK, BRIDGE, LANE, MANSION, MOSQUE, paint, PARTERRE, PIER, PITS, QUAY, ROAD_X, SIZE, SQUARE, TRAM_X, WATER_Y, YARDS } from './konak/plan';
+import { ALLEY, BACK, BED_PALMS, BEDS, BRIDGE, LANE, MANSION, MOSQUE, paint, PARTERRE, PIER, PITS, QUAY, ROAD_X, SIZE, SQUARE, TRAM_X, WATER_Y, YARDS } from './konak/plan';
 import { farParts } from './konak/far';
 import { SIT, STAND } from './konak/people';
 import './konak/prefabs';
@@ -21,13 +21,22 @@ const heart: ObjectDef[] = [
   put('jets', 'kk_jets', -44.6, 0, 0, undefined, 0.2),
   put('flag0', 'kk_flag', 67.5, -9, 0, { height: 13, size: 2.2, turn: 6 }), put('flag1', 'kk_flag', 67.5, 19, 0, { height: 13, size: 2.2, turn: -8 }),
   // Palms: one tall and one young on every lawn, placed so that mosque and mansion show beside the tower from the sea side, a few in rings of stone, two rows between square and road
-  ...([[-1, -1, 14.5, 4.2], [-1, 1, 13.4, 4.6], [1, -1, 11, 4], [1, 1, 12.2, 4.4]] as const).flatMap(([a, c, h0, h1], i) => [palm(`bed_a${i}`, a * 7.4, c * 10.2, i, h0), palm(`bed_b${i}`, a > 0 && c < 0 ? 10.6 : a * 4.9, a > 0 && c < 0 ? -6.4 : c * 12.2, i + 1, h1)]),
+  ...([[14.5, 4.2], [13.4, 4.6], [11, 4], [12.2, 4.4]] as const).flatMap(([h0, h1], i) => [palm(`bed_a${i}`, ...BED_PALMS[i * 2]!, i, h0), palm(`bed_b${i}`, ...BED_PALMS[i * 2 + 1]!, i + 1, h1)]),
   ...PITS.map(([x, z], i) => palm(`pit${i}`, x, z, i + 5, 8 + ((i * 5) % 4) * 1.3)),
+  // Low clumps in the lawns: where each quarter ends at a path and one in the middle against the inner kerb, never against a trunk
+  ...[0, 1, 2, 3].flatMap((q) => ([[13.7, 17], [13.7, 73], [10.7, 45]] as const).flatMap(([r, deg], c) => row(4, (k): ObjectDef => { const i = q * 12 + c * 4 + k, t = ((q * 90 + deg + jit(i, 31) * 3) * Math.PI) / 180, u = (k * 2.4 + q), d = k ? 0.35 + 0.4 * Math.abs(jit(i, 32)) : 0;
+    return put(`clump${i}`, k % 3 === 1 ? 'bush_a' : 'bush_flower', Math.cos(t) * r + Math.cos(u) * d, Math.sin(t) * r + Math.sin(u) * d, i * 47, { variant: 1 + (i % 2), height: 0.6 + 0.25 * Math.abs(jit(i, 33)) }, 0); }))).filter((o) => BED_PALMS.every(([x, z]) => Math.hypot(o.pos[0] - x, o.pos[2] - z) > 0.9)),
   ...row(22, (i) => { const k = Math.floor(i / 2); return palm(`alley${i}`, (i % 2 ? ALLEY.x1 : ALLEY.x0) + jit(i, 3) * 0.3, -47.5 + k * ALLEY.step, i, 9.5 + 2 * jit(i, 4)); }),
   ...([[-27, 15, W], [-27, -13, W], [-20.6, -19.3, -45 + S], [19.7, -20.3, -135 + S], [20, 19.6, -45], [-20.6, 19.8, 45], [34, -28, N], [44.4, 40, S], [-30, 30, W], [-30, -30, W], [10, 48.6, S], [-4, 48.6, S], [12, -46.4, N], [-2, -46.4, N], [52, -10, E], [52, 20, E]] as const).map(([x, z, yaw], i) => put(`bench${i}`, 'kk_bench', x, z, yaw + S, { kind: 'park' })),
   ...([[-28, 20], [-28, -20], [22, 26], [22, -26], [-6, 38], [-6, -46], [40, 24], [40, -44], [-38, 0], [66, 6], [50, -4], [32, 52], [-38, 50], [-38, -50], [70, 40]] as const).map(([x, z], i) => put(`lamp${i}`, 'kk_lamp', x, z, i * 40)),
   ...([[-29.4, 17], [21, -22.4], [53, 23.4], [-4, -47]] as const).map(([x, z], i) => put(`bin${i}`, 'bin', x, z, i * 90, { kind: 'street' })),
   put('gevrek0', 'kk_cart', -20.6, 10, 28), put('gevrek1', 'kk_cart', 58, 36.4, 100), put('chestnut', 'kk_cart', 28.6, 13, 160, { tea: true }), put('balloons', 'kk_balloons', 11, 24.6, 30),
+  // Groups by use. North edge, by the path from the mosque: a kiosk with a bin and seats. North-west corner: bicycles. South edge, clear of the start
+  // straight: a shaded shelter beside the paper kiosk. West of the tower, among the pigeons: the seed seller. All of it lies 9 m or more off every course line.
+  put('kiosk0', 'kk_kiosk', 30, -50.4, 0, { word: 'BÜFE', color: '#2e6b57' }), put('kbin0', 'bin', 27.2, -49.2, 0, { kind: 'street' }), put('kbench0', 'kk_bench', 35.6, -47.8, S, { kind: 'park' }), put('kbench1', 'kk_bench', 24.2, -47.8, S, { kind: 'park' }),
+  put('bikes0', 'kk_bikes', -24, -51.6, 0, { count: 8 }), put('kbin1', 'bin', -29.4, -51, 0, { kind: 'street' }),
+  put('shelter', 'kk_canopy', -25, 52.6, 0, { length: 7.2 }), put('kiosk1', 'kk_kiosk', -35.6, 53.2, S, { word: 'GAZETE', color: '#7a2a24' }), put('kbin2', 'bin', -20.2, 51.4, 0, { kind: 'street' }),
+  put('feed', 'kk_feed', -16, -9, 30), put('feeder', 'kk_person', -16.5, -9.7, 30 + S, { look: 9, pose: 'stand' }), put('kbin3', 'bin', -13.6, -11, 0, { kind: 'street' }),
   put('birds0', 'kk_pigeons', -19, -3.6, 0, { count: 70, radius: 6, seed: 1 }), put('birds1', 'kk_pigeons', 24, 3, 0, { count: 36, radius: 4.4, seed: 2 }), put('birds2', 'kk_pigeons', 38, -18.6, 0, { count: 26, radius: 3, seed: 3 }), put('flock', 'kk_flock', 4, -4, 0, { count: 22, radius: 26, height: 15, speed: 9, seed: 4 }),
 ];
 
@@ -88,11 +97,11 @@ const TOWN = ['#efe0c0', '#e2b49c', '#cfd6cf', '#f3e8d2', '#e3cfa9', '#d8cfc0'] 
 /** Balconies are three quarters of the triangles of a block, so only the fronts next to the open places have them. */
 const FRONT = new Set(['n1', 's0', 's5', 's7', 'e1']);
 const flats = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'plaster' | 'panel' | 'old' | 'brick', seed: number, more?: PrefabParams): ObjectDef => put(id, 'kk_flats', x, z, face(side), { floors, bays, side_bays: 3, style, color: TOWN[seed % 6]!, seed, scans: false, detail: 16, ...(FRONT.has(id) ? {} : { balconies: false }), ...more }, 0);
-const slab = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'ribbon' | 'brick', color: string, seed: number): ObjectDef => put(id, 'kk_office', x, z, face(side), { floors, bays, side_bays: 4, style, color, sign: false, scans: false, seed }, 0);
+const slab = (id: string, x: number, z: number, side: Side, floors: number, bays: number, style: 'ribbon' | 'piers', color: string, seed: number): ObjectDef => put(id, 'kk_slab', x, z, face(side), { floors, bays, side_bays: 4, style, color, seed }, 0);
 const town: ObjectDef[] = [
   // North of the square, behind the mosque
   slab('n_slab', 52, -70, 's', 11, 12, 'ribbon', '#eeece6', 3), flats('n1', 92, -70, 's', 7, 8, 'plaster', 4), flats('n2', 121, -70, 's', 6, 8, 'panel', 5), flats('n3', 150, -70, 's', 7, 8, 'plaster', 6), flats('n4', 180, -70, 's', 5, 8, 'old', 7),
-  slab('n_tower', 20, -160, 's', 18, 8, 'ribbon', '#e6e4de', 5), flats('n5', 62, -104, 'w', 8, 8, 'panel', 8), flats('n6', 100, -104, 's', 8, 8, 'plaster', 9), flats('n7', 134, -104, 's', 9, 8, 'panel', 10), flats('n8', 168, -104, 's', 7, 8, 'plaster', 11), flats('n9', -14, -168, 's', 7, 7, 'plaster', 12), flats('n10', -44, -172, 's', 8, 7, 'panel', 13), flats('n11', 66, -140, 'w', 9, 8, 'plaster', 14), flats('n12', -48, -204, 'w', 7, 8, 'plaster', 15), flats('n13', -48, -234, 'w', 8, 8, 'panel', 16), flats('n14', 110, -138, 's', 10, 8, 'panel', 17),
+  slab('n_tower', 20, -160, 's', 18, 8, 'piers', '#cbc4b8', 5), flats('n5', 62, -104, 'w', 8, 8, 'panel', 8), flats('n6', 100, -104, 's', 8, 8, 'plaster', 9), flats('n7', 134, -104, 's', 9, 8, 'panel', 10), flats('n8', 168, -104, 's', 7, 8, 'plaster', 11), flats('n9', -14, -168, 's', 7, 7, 'plaster', 12), flats('n10', -44, -172, 's', 8, 7, 'panel', 13), flats('n11', 66, -140, 'w', 9, 8, 'plaster', 14), flats('n12', -48, -204, 'w', 7, 8, 'plaster', 15), flats('n13', -48, -234, 'w', 8, 8, 'panel', 16), flats('n14', 110, -138, 's', 10, 8, 'panel', 17),
   // The blocks between the lanes
   ...row(8, (i) => put(`house_n${i}`, 'kk_house', 98.6 + i * 8.05, -41.4, S, { floors: 3 + (i % 3 === 1 ? 1 : 0), width: 8, color: TOWN[(i * 2) % 6]!, style: 'plaster', seed: i + 2 }, 0)), flats('in0', 136, -17, 's', 5, 8, 'plaster', 18, { shops: false }), flats('in1', 156.4, 6, 'e', 5, 6, 'old', 19, { shops: false, balconies: false }),
   // South of the square and of the bazaar
@@ -153,7 +162,7 @@ const map: MapDef = {
     ops: [{ op: 'flat', height: 0 }, { op: 'coast', angle: 270, offset: -QUAY - 4, width: 2, depth: 9, cliff: 0, noise: 0 },
       // The beach that comes with every coast stays below the paving
       { op: 'mask_rect', x: -104, z: 0, hx: 8, hz: 256, falloff: 1.5, target: -0.3 }],
-    layers: [{ texture: 'leafy_grass', grass: 1, cover: 'lawn', tint: '#b4cf98' }, { texture: 'concrete_pavers', mask: 'paint0', noise: 0.12, material: 'concrete', albedo: '#8f8472' }, { texture: 'asphalt_02', mask: 'paint2', noise: 0.2, material: 'asphalt' }],
+    layers: [{ texture: 'leafy_grass', grass: 1, cover: 'lawn', tint: '#b4cf98' }, { texture: 'concrete_pavers', mask: 'paint0', noise: 0.12, material: 'concrete', albedo: '#8f8472' }, { texture: 'dirt_floor', mask: 'paint1', noise: 0.35, material: 'dirt', albedo: '#6b5a46', grass: 0.08, cover: 'lawn' }, { texture: 'asphalt_02', mask: 'paint2', noise: 0.2, material: 'asphalt' }],
     paint: paint(),
   },
   water: { y: WATER_Y, kind: 'sea', wave: 0.32, clarity: 2.2, color: '#1f4a52' },

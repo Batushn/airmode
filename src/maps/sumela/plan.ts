@@ -13,6 +13,8 @@
 // What is not true to the place: the ledge lies 170 m above the stream and not 300, the slope below is shorter. The aqueduct has eight arches and not ten, and the
 // rock behind it is hollowed out so that a drone fits between.
 // The shoulder with the viewing deck is nearer than the real viewpoints, both waterfalls, the stream meadow and the tea house beside the bridge are arranged freely.
+// Weathering and the meeting with the rock are drawn freely after the photographs: stepped footings, corner buttresses, quoins, coursed stone in the substructures, shutters, streaks
+// and damp patches, the rock that climbs over the foot of the walls. Their places are not measured.
 export type XZ = [x: number, z: number];
 
 export const SIZE = 1024, RES = 1025, BASE = 150;

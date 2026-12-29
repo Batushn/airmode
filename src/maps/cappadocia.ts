@@ -5,7 +5,7 @@ import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabParams, ScatterDef, V
 import paint from './cappadocia/data/paint.txt?raw';
 import places from './cappadocia/data/places.json';
 import sculpt from './cappadocia/data/sculpt.txt?raw';
-import { CASTLE, CHURCH, CLEAR, facing, FIELDS, FIN, HOTEL, HOUSE, LIMIT, SIZE, SPAWN, SPAWN_YAW, SUN, TUNNEL, VALLEY, VILLAGE, type XZ } from './cappadocia/plan';
+import { CASTLE, CHURCH, CLEAR, facing, FAR, FIELDS, FIN, HOTEL, HOUSE, houseKind, houseYaw, LANES, LIMIT, SIZE, SPAWN, SPAWN_YAW, SUN, TUNNEL, VALLEY, VILLAGE, type XZ } from './cappadocia/plan';
 import { rockTiles, SINK } from './cappadocia/prefabs';
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
@@ -27,19 +27,21 @@ const horizon: ObjectDef[] = [
   distant('ridge_n', 8, 980, 0, { kind: 'ridge', length: 820, height: 58, pink: 0.35, seed: 7 }), distant('ridge_nw', 324, 1050, 0, { kind: 'ridge', length: 900, height: 70, pink: 0.15, seed: 9 }), distant('ridge_w', 277, 1100, 0, { kind: 'ridge', length: 1000, height: 84, pink: 0.1, seed: 11 }),
   distant('ridge_sw', 226, 1000, 0, { kind: 'ridge', length: 880, height: 66, pink: 0.2, seed: 13 }), distant('ridge_s', 178, 980, 0, { kind: 'ridge', length: 820, height: 52, pink: 0.3, seed: 15 }), distant('ridge_se', 140, 1080, 0, { kind: 'ridge', length: 700, height: 40, pink: 0.5, seed: 17 }), distant('ridge_e', 98, 1250, 0, { kind: 'ridge', length: 640, height: 34, pink: 0.6, seed: 19 }),
   distant('mesa_n', 20, 1900, 0, { kind: 'mesa', length: 1300, height: 150, pink: 0.5, seed: 21 }), distant('mesa_w', 300, 2000, 0, { kind: 'mesa', length: 1500, height: 170, pink: 0.2, seed: 23 }),
+  // A nearer row of low folds in front of the ridges, so that the land steps back in layers
+  distant('fold_ne', 32, 690, 0, { kind: 'ridge', length: 520, height: 24, pink: 0.5, seed: 31 }), distant('fold_n', 350, 650, 0, { kind: 'ridge', length: 470, height: 20, pink: 0.3, seed: 33 }), distant('fold_w', 252, 700, 0, { kind: 'ridge', length: 560, height: 28, pink: 0.15, seed: 35 }),
+  distant('fold_s', 200, 660, 0, { kind: 'ridge', length: 520, height: 22, pink: 0.25, seed: 37 }), distant('fold_e', 124, 760, 0, { kind: 'ridge', length: 480, height: 18, pink: 0.55, seed: 39 }),
 ];
 const dovecotes: ObjectDef[] = (places.places as [string, number, number, number, number, number, number, number][]).map(([, x, y, z, yaw, width, height, seed], i) => {
   const a = (yaw * Math.PI) / 180;
   return fix(`dovecote${i}`, 'cappa_dovecote', [Math.round((x - Math.sin(a) * 0.1) * 100) / 100, y, Math.round((z - Math.cos(a) * 0.1) * 100) / 100], yaw, { width, height, seed: 1 + (seed % 4) }, { group: 'dovecotes' });
 });
+/** Blocks that came down from the spires, each set on its own low mound of debris: rough rock, not the smooth skin of the ground. The smallest stay mounds only. */
+const fallen: ObjectDef[] = ((places as { blocks?: number[][] }).blocks ?? []).filter((b) => b[3]! >= 0.85).map(([x, y, z, s, seed], i) => fix(`fall${i}`, 'cappa_blocks', [x!, r1(y! - 0.2 * s!), z!], (seed! * 37) % 360, { variant: 4 + (seed! % 5), size: 2, count: seed! % 3 ? 1 : 2 }, { scale: [r1(s! * 0.95), r1(s! * 0.75), r1(s! * 0.95)], group: 'stone' }));
 
 // ───────── village and hotel
 
-const HOUSES: PrefabParams[] = [
-  { width: 9, depth: 8, floors: 2, seed: 1 }, { width: 11, depth: 8, floors: 2, roof: 'tile', seed: 2 }, { width: 7.5, depth: 8, floors: 1, seed: 3 }, { width: 10, depth: 9, floors: 2, lit: true, seed: 4 }, { width: 8, depth: 7, floors: 2, roof: 'tile', lit: true, seed: 5 },
-  { width: 9, depth: 9, floors: 3, seed: 6 }, { width: 8.5, depth: 8, floors: 1, lit: true, seed: 7 }, { width: 10.5, depth: 7.5, floors: 1, roof: 'tile', seed: 8 }, { width: 8, depth: 8.5, floors: 2, lit: true, seed: 9 },
-];
-const village: ObjectDef[] = VILLAGE.map(([x, z, yaw, y], i) => put(`house${i}`, 'cappa_house', [x, z], yaw + ((i * 7) % 5) * 3 - 6, HOUSES[(i * 5 + (i >> 3)) % HOUSES.length], y, { group: 'village' }));
+const village: ObjectDef[] = VILLAGE.map(([x, z, , y], i) => put(`house${i}`, 'cappa_house', [x, z], houseYaw(i), { ...houseKind(i) }, y, { group: 'village' }));
+village.push(fix('terrace_walls', 'cappa_walls', [0, 0, 0], 0, undefined, { group: 'village' }));
 const hotel: ObjectDef[] = [fix('terrace', 'cappa_terrace', [HOTEL.x, HOTEL.y, HOTEL.z], HOTEL.yaw)];
 
 // ───────── balloons
@@ -141,9 +143,7 @@ const exclude = [...CLEAR.map(([x, z, r]) => ({ x, z, r })), { x: RACE[0], z: RA
 /** Nothing grows in the carved rooms or right in front of their doors. */
 const rooms = [{ x: CHURCH.x, z: CHURCH.z, r: 20 }, { x: CHURCH.x + 20, z: CHURCH.z - 4, r: 12 }, { x: CHURCH.x + 34, z: CHURCH.z - 7, r: 10 }, { x: CHURCH.x + 47, z: CHURCH.z - 11, r: 8 }, { x: HOUSE.x, z: HOUSE.z, r: 17 }, { x: HOTEL.x, z: HOTEL.z, r: 25 }];
 /** The line of the race through the stream bed stays open. */
-const lanes = [[29, -150], [24, -190], [21, -227], [18, -250], [15, -275], [20, -295], [26, -312], [35, -340], [36, -368], [16, -382], [6, -355], [0, -330], [-1, -309], [-12, -285], [-21, -264], [-28, -240], [-30, -214], [-24, -196], [-14, -174], [-5, -150], [6, -132], [16, -112], [28, -110], [44, -24], [40, -40], [28, -90], [42, -280], [70, -293], [104, -297], [140, -282], [10, 168], [42, 154], [52, 138], [-16, -60], [-14, -90],
-  // Between the points above, where the bot cuts a corner or drifts wide
-  [17, -264], [33.5, -325], [-15, -278], [-23.5, -252], [-25.5, -204.5], [-11.5, -165], [31, -268], [-29, 194.5], [-6, -302], [-17.5, -181], [-9, -155]].map(([x, z]) => ({ x: x!, z: z!, r: 7.5 }));
+const lanes = [...LANES, [-29.5, -227] as XZ].map(([x, z]) => ({ x, z, r: 7.5 }));
 const scatter: ScatterDef[] = [
   // Poplars and willows of the stream bed, yellow ones among them
   { items: three.map((variant) => ({ prefab: 'tree_poplar', weight: 3 - variant * 0.6, params: { variant, height: 14, season: variant === 2 ? 'autumn' : 'summer' } })), count: 120, seed: 11, area: { shape: 'path', points: bed, width: 46 }, height: [-4, 14], slope_max: 16, min_distance: 3, cluster: 0.8, scale: [0.6, 1.25], exclude: [...exclude, ...rooms, ...lanes] },
@@ -151,11 +151,13 @@ const scatter: ScatterDef[] = [
   { items: three.map((variant) => ({ prefab: 'tree_linden', params: { variant, height: 7, season: variant === 2 ? 'autumn' : 'summer' } })), count: 190, seed: 13, area: { shape: 'path', points: bed, width: 70 }, height: [-4, 16], slope_max: 22, min_distance: 4.5, cluster: 0.55, scale: [0.5, 0.95], exclude: [...exclude, ...rooms, ...lanes] },
   { items: three.map((variant) => ({ prefab: 'tree_linden', params: { variant, height: 7, season: variant === 2 ? 'autumn' : 'summer' } })), count: 260, seed: 17, area: { shape: 'circle', x: 0, z: 0, r: 440 }, height: [14, 60], slope_max: 14, min_distance: 6, cluster: 0.75, scale: [0.5, 0.95], exclude },
   { items: three.map((variant) => ({ prefab: 'tree_poplar', params: { variant, height: 14, season: variant === 2 ? 'autumn' : 'summer' } })), count: 60, seed: 19, area: { shape: 'circle', x: -96, z: 118, r: 170 }, height: [22, 60], slope_max: 16, min_distance: 5, cluster: 0.7, scale: [0.5, 0.9], exclude: [...exclude, { x: CLIFF[0], z: CLIFF[1] - 20, r: 24 }] },
+  // Copses and scrub in the hollows of the plateau, seen from the air as dark threads
+  ...FAR.map((f, i): ScatterDef => ({ items: [...three.map((variant) => ({ prefab: 'tree_linden', weight: 2, params: { variant, height: 7, season: variant === 2 ? 'autumn' : 'summer' } })), ...three.map((variant) => ({ prefab: 'tree_poplar', params: { variant, height: 12, season: 'summer' } }))], count: 26, seed: 61 + i, area: { shape: 'path', points: f.map(([x, z]) => [x, z] as [number, number]), width: 26 }, slope_max: 24, min_distance: 4, cluster: 0.9, scale: [0.55, 1], exclude })),
   // Thorn and dry scrub
   { items: [...three.map((variant) => ({ prefab: 'bush_dry', weight: 2, params: { variant, height: 0.9 } })), ...three.map((variant) => ({ prefab: 'bush_a', params: { variant, height: 1.4, season: variant === 3 ? 'autumn' : 'summer' } }))], count: 560, seed: 23, area: { shape: 'path', points: bed, width: 92 }, height: [-4, 16], slope_max: 34, min_distance: 1.6, cluster: 0.7, scale: [0.6, 1.4], exclude: [...exclude.slice(0, 5), ...rooms, { x: 19.2, z: -289.8, r: 3.5 }, { x: -26, z: -240, r: 2 }, { x: 51.5, z: -286, r: 2 }] },
   { items: three.map((variant) => ({ prefab: 'bush_dry', params: { variant, height: 0.8 } })), count: 640, seed: 29, area: { shape: 'circle', x: 0, z: 0, r: 430 }, height: [14, 60], slope_max: 24, min_distance: 2, cluster: 0.6, scale: [0.6, 1.5], exclude },
   // Blocks that fell from the hats and the rims
-  { items: [1, 2, 3].map((variant) => ({ prefab: 'rock_cluster', params: { variant, kind: 'limestone', size: 0.9 + variant * 0.35, count: 2 + variant * 2 } })), count: 230, seed: 31, area: { shape: 'path', points: bed, width: 96 }, height: [-4, 16], slope_max: 40, min_distance: 4, cluster: 0.5, scale: [0.6, 1.5], sink: 0.35, align: 0.4, exclude: [...exclude.slice(0, 5), ...rooms, ...lanes] },
+  { items: [1, 2, 3].map((variant) => ({ prefab: 'cappa_blocks', params: { variant, size: 0.9 + variant * 0.35, count: 2 + variant * 2 } })), count: 50, seed: 31, area: { shape: 'path', points: bed, width: 96 }, height: [-4, 16], slope_max: 40, min_distance: 4, cluster: 0.5, scale: [0.6, 1.5], sink: 0.35, align: 0.4, exclude: [...exclude.slice(0, 5), ...rooms, ...lanes] },
 ];
 
 const spot = (en: string, tr: string, pos: Vec3, to: Vec3): NonNullable<MapDef['spots']>[number] => ({ name: L(en, tr), pos, yaw: r1(facing(to[0] - pos[0], to[2] - pos[2])), pitch: r1((Math.atan2(to[1] - pos[1], Math.hypot(to[0] - pos[0], to[2] - pos[2])) * 180) / Math.PI) });
@@ -166,7 +168,7 @@ const map: MapDef = {
   category: 'freestyle', scale: 'large', difficulty: 3, tags: ['turkiye', 'canyon', 'landmark', 'dawn', 'dive', 'gaps', 'surf', 'race'], drone: 'vanta-5-freestyle',
   env: {
     sky: 'dawn', sky_rotation: 10, exposure: 0.2, floodlight: { azimuth: SUN.azimuth, elevation: SUN.elevation, lux: 760, radius: 4000, color: '#ffc99a', glow: 1.5 },
-    fog: { density: 0.0046, height_falloff: 0.075, base_y: -2 }, grade: { contrast: 1.1, saturation: 1.1 }, bloom: 1,
+    fog: { density: 0.0051, height_falloff: 0.075, base_y: -2 }, grade: { contrast: 1.1, saturation: 1.1 }, bloom: 1,
     wind: { x: -1.2, z: -0.7, turbulence: 0.14, gust: 0.25 }, temperature_c: 9, ambience: ['wind', 'meadow'],
   },
   terrain: {
@@ -185,7 +187,7 @@ const map: MapDef = {
       { texture: 'sand_01', scale: 3, mask: 'paint0', noise: 0.35, albedo: '#d2c0a0', material: 'dirt' },
     ],
   },
-  objects: [...stone, ...horizon, ...dovecotes, ...village, ...hotel, ...balloons, ...fields, ...pilots, ...gates],
+  objects: [...stone, ...fallen, ...horizon, ...dovecotes, ...village, ...hotel, ...balloons, ...fields, ...pilots, ...gates],
   scatter,
   spawns: [
     { pos: [SPAWN[0], 0.08, SPAWN[1]], yaw: r1(SPAWN_YAW), snap: true }, { pos: [RACE[0], 0.08, RACE[1]], yaw: 0, snap: true }, { pos: [VALLEY_HEAD[0], 0.08, VALLEY_HEAD[1]], yaw: r1(facing(48, -33)), snap: true }, { pos: [CLIFF[0], 0.08, CLIFF[1]], yaw: r1(CLIFF_YAW), snap: true },

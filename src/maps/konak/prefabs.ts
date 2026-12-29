@@ -10,6 +10,8 @@ import { def, pBool, pColor, pNum, pSeed, pSel } from '../../world/prefabs/urban
 import { entrance, shade, shops, string, teaTable } from './bazaar';
 import { mansion, mosque, wing } from './buildings';
 import { far } from './far';
+import { bikes, canopy, feed, kiosk } from './furniture';
+import { slab, type SlabStyle } from './offices';
 import { person, type Pose } from './people';
 import { balloons, cart, ferry, flock, footbridge, jets, lamp, pierHall, pigeons, square, tram, tramLine } from './square';
 import { clockTower, slimShadow } from './tower';
@@ -39,12 +41,25 @@ const calm = (parts: PrefabPart[]): PrefabPart[] => {
   if (second >= 1e9) return parts;
   return [...parts.map((q) => (q.range && !q.range[0] && q.range[1] <= second ? { ...q, castShadow: false } : q)), ...parts.filter((q) => q.range?.[0] === second && (q.castShadow ?? !q.material.transparent)).map((q) => ({ ...q, shadowOnly: true, range: [0, second] as [number, number] }))];
 };
-/** A piece of the library whose simpler shapes come earlier, for places with dozens of them. */
-const closer = (id: string, of: string, k: number): PrefabDef => {
+/** Blocks of flats throw their shadow as one box around their farthest shape: roof plant and balconies cost every cascade and show in none. */
+const CASTER = new THREE.MeshBasicMaterial();
+const boxed = (parts: PrefabPart[]): PrefabPart[] => {
+  const all = new THREE.Box3(), one = new THREE.Box3();
+  for (const q of parts) {
+    if (q.shadowOnly || (q.range && q.range[1] < 1e8) || q.node !== undefined) continue;
+    if (!q.geometry.boundingBox) q.geometry.computeBoundingBox();
+    all.union(one.copy(q.geometry.boundingBox!).applyMatrix4(q.matrix ?? new THREE.Matrix4()));
+  }
+  if (all.isEmpty()) return parts;
+  const size = all.getSize(new THREE.Vector3()), mid = all.getCenter(new THREE.Vector3());
+  return [...parts.filter((q) => !q.shadowOnly).map((q) => ({ ...q, castShadow: false })), { geometry: new THREE.BoxGeometry(size.x, size.y, size.z).translate(mid.x, mid.y, mid.z), material: CASTER, shadowOnly: true, castShadow: true }];
+};
+/** A piece of the library whose simpler shapes come earlier, for places with dozens of them; `box` throws its shadow as a box. */
+const closer = (id: string, of: string, k: number, box = false): PrefabDef => {
   const base = (): PrefabDef => getPrefab(of)!;
   return {
     get name() { return base().name; }, get category() { return base().category; }, get params() { return base().params; }, id, tags: ['city'], needs: (p) => base().needs?.(p) ?? {},
-    build(ctx, p) { const r = base().build(ctx, p); return { ...r, parts: calm(r.parts.map((q) => (q.range ? { ...q, range: [q.range[0] * k, q.range[1] < 1e8 ? q.range[1] * k : q.range[1]] as [number, number] } : q))) }; },
+    build(ctx, p) { const r = base().build(ctx, p), parts = r.parts.map((q) => (q.range ? { ...q, range: [q.range[0] * k, q.range[1] < 1e8 ? q.range[1] * k : q.range[1]] as [number, number] } : q)); return { ...r, parts: box ? boxed(parts) : calm(parts) }; },
   };
 };
 const PAINT: Record<string, string> = { white: '#dfe1e0', silver: '#9ea3a8', graphite: '#3b4046', black: '#0d0e10', red: '#8f1016', blue: '#143a72', green: '#27483a', sand: '#a4917a' };
@@ -79,7 +94,7 @@ const hull = (b: Build, L: number, W: number, y: number, color: string): void =>
 };
 
 registerPrefabs([
-  flag, distant(closer('kk_car', 'car', 0.5)), distant(closer('kk_van', 'van', 0.5)), closer('kk_house', 'townhouse', 0.7), closer('kk_arch', 'finish_arch', 0.6), closer('kk_flats', 'apartment_block', 1), closer('kk_office', 'office_block', 0.45),
+  flag, distant(closer('kk_car', 'car', 0.5)), distant(closer('kk_van', 'van', 0.5)), closer('kk_house', 'townhouse', 0.7, true), closer('kk_arch', 'finish_arch', 0.6), closer('kk_flats', 'apartment_block', 0.6, true), closer('kk_office', 'office_block', 0.45),
   light('kk_bench', 'bench', 26, (b) => { const w = b.pal('#6f553c', 0.8), i = b.pal('#23282a', 0.5, 0.5); b.box(w, [1.8, 0.035, 0.44], [0, 0.45, 0.03], { skip: 'xX' }); b.box(w, [1.8, 0.34, 0.03], [0, 0.72, -0.28], { rot: [-14, 0, 0], skip: 'xXyY' }); for (const x of [-0.7, 0.7]) for (const z of [-0.18, 0.21]) b.box(i, [0.04, 0.44, 0.04], [x, 0.22, z], { skip: 'yY' }); }),
   light('kk_fishing', 'fishing_boat', 30, (b, p) => { const L = num(p, 'length', 11), k = L / 11, c = HULLS[str(p, 'color', 'blue')]!, cabin = b.pal('#e4e0d4', 0.42), dark = b.pal('#10171a', 0.1, 0.2), steel = b.pal('#8d9294', 0.42, 0.85); hull(b, L, 3.9 * k, 1.15 * k, c); b.box(cabin, [1.9 * k, 2.15 * k, 2.3 * k], [0, 2.05 * k, -0.7 * k], { skip: 'y' }); b.box(dark, [1.94 * k, 0.6 * k, 1.9 * k], [0, 2.55 * k, -0.74 * k], { skip: 'yY' }); b.box(b.pal(c, 0.4), [2.26 * k, 0.1, 2.9 * k], [0, 3.17 * k, -0.7 * k]); b.box(steel, [0.09, 2.6 * k, 0.09], [0, 4.4 * k, -0.3 * k], { skip: 'yY' }); }),
   light('kk_sailing', 'sailing_boat', 45, (b, p) => { const L = num(p, 'length', 10), k = L / 10, sail = b.pal('#e9e6dc', 0.8), alu = b.pal('#c3c7c9', 0.3, 0.85); hull(b, L, 3.2 * k, 1.05 * k, HULLS[str(p, 'color', 'white')] ?? '#dfe0dc'); b.box(b.pal('#e2e2dd', 0.25), [1.7 * k, 0.5 * k, 3.6 * k], [0, 1.2 * k, -0.5 * k], { skip: 'y' }); for (const [y0, y1, z0, z1, top] of [[2.45, 12.25, -0.93, 2.82, -0.83], [1.4, 11.8, -4.8, -1.2, -1.2]] as const) for (const [u, v] of [[z0, z1], [z1, z0]] as const) b.quad(sail, [0.1, y0 * k, u * k], [0.1, y0 * k, v * k], [0, y1 * k, top * k], [0, y1 * k, top * k - 0.01 * Math.sign(v - u)]); b.box(alu, [0.12, 12 * k, 0.12], [0, 7 * k, -0.9 * k], { skip: 'yY' }); }),
@@ -105,5 +120,10 @@ registerPrefabs([
   def('kk_balloons', ['Balloon seller', 'Baloncu'], 'urban', [], (b) => balloons(b)),
   def('kk_pigeons', ['Pigeons', 'Güvercinler'], 'urban', [pNum('count', ['Birds', 'Kuş sayısı'], 40, 4, 120), pNum('radius', ['Radius', 'Yarıçap'], 5, 1, 20, 0.1), pSeed()], (b, p) => pigeons(b, num(p, 'count', 40), num(p, 'radius', 5))),
   def('kk_flock', ['Flock of birds', 'Kuş sürüsü'], 'urban', [pNum('count', ['Birds', 'Kuş sayısı'], 16, 2, 40), pNum('radius', ['Radius', 'Yarıçap'], 18, 6, 80), pNum('height', ['Height', 'Yükseklik'], 14, 2, 60), pNum('speed', ['Speed', 'Hız'], 8, 2, 14), pBool('gulls', ['Gulls', 'Martı'], false), pSeed()], (b, p) => flock(b, num(p, 'count', 16), num(p, 'radius', 18), num(p, 'height', 14), num(p, 'speed', 8), yes(p, 'gulls', false))),
+  def('kk_slab', ['Office block', 'Büro bloğu'], 'urban', [pNum('floors', ['Floors', 'Kat'], 11, 3, 30), pNum('bays', ['Bays', 'Aks'], 12, 3, 20), pNum('side_bays', ['Side bays', 'Yan aks'], 4, 2, 10), pSel('style', ['Style', 'Tarz'], 'ribbon', { ribbon: ['Ribbon windows', 'Bant pencere'], piers: ['Stone piers', 'Taş ayaklar'] }), pColor('color', ['Colour', 'Renk'], '#eeece6'), pSeed()], (b, p) => slab(b, num(p, 'floors', 11), num(p, 'bays', 12), num(p, 'side_bays', 4), str(p, 'style', 'ribbon') as SlabStyle, str(p, 'color', '#eeece6'), num(p, 'seed', 1))),
+  def('kk_kiosk', ['Kiosk', 'Büfe'], 'urban', [pSel('word', ['Trade', 'Satılan'], 'BÜFE', { 'BÜFE': ['Snacks', 'Büfe'], GAZETE: ['Papers', 'Gazete'] }), pColor('color', ['Colour', 'Renk'], '#2e6b57')], (b, p) => kiosk(b, str(p, 'word', 'BÜFE'), str(p, 'color', '#2e6b57'))),
+  def('kk_bikes', ['Bicycle rack', 'Bisiklet parkı'], 'urban', [pNum('count', ['Bicycles', 'Bisiklet'], 6, 1, 12)], (b, p) => bikes(b, num(p, 'count', 6))),
+  def('kk_canopy', ['Shaded seats', 'Gölgelik'], 'urban', [pNum('length', ['Length', 'Uzunluk'], 7.2, 3, 14, 0.1)], (b, p) => canopy(b, num(p, 'length', 7.2))),
+  def('kk_feed', ['Pigeon seed seller', 'Yemci'], 'urban', [], (b) => feed(b)),
   def('kk_far', ['Hills and far shore', 'Tepeler ve karşı kıyı'], 'urban', [pNum('part', ['Part', 'Parça'], 0, 0, 75)], (b, p) => far(b, num(p, 'part', 0))),
 ]);

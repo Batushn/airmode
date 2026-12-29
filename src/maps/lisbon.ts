@@ -8,7 +8,6 @@ import { along, ARCH, CARMO, CARMO_Y, CASTLE, CASTLE_Y, EW, facing, G, ground, K
 import './lisbon/prefabs';
 import './galata/prefabs';
 import './konak/prefabs';
-import './rooftops/prefabs';
 
 const fix = (id: string, prefab: string, pos: Vec3, yaw = 0, params?: PrefabParams): ObjectDef => ({ id, prefab, pos, rot: [0, yaw, 0], ...(params ? { params } : {}) });
 const put = (id: string, prefab: string, x: number, z: number, yaw = 0, params?: PrefabParams, up = 0): ObjectDef => fix(id, prefab, over(x, z, up), yaw, params);
@@ -26,13 +25,17 @@ const square: ObjectDef[] = [
   fix('t_w', 'lx_torreao', [-WX - 13, G, 140]), fix('t_e', 'lx_torreao', [WX + 13, G, 140]),
   fix('king', 'lx_king', [KING[0], G, KING[1]]),
   fix('cais', 'lx_cais', [0, G, QUAY]),
+  fix('praca', 'lx_praca', [0, 0, 0]), fix('stains', 'lx_stains', [0, 0, 0]),
+  ...Array.from({ length: 21 }, (_, i) => { const x = -400 + i * 40; return fix(`shore${i}`, 'lx_shore', [x, 0, 0], 0, { length: 40, kind: x === 0 ? 'crossing' : Math.abs(x) <= 120 ? 'square' : 'plain' }); }),
   ...Array.from({ length: 16 }, (_, i) => fix(`quay${i}`, 'lx_quay', [-450 + i * 60, G, QUAY])),
   // Lamps along the arcades and the promenade, benches by the river
   ...[-70, -40, 40, 70].flatMap((x, i) => [put(`ln${i}`, 'gl_lantern', x, NW + 6, 0, { height: 5.2, arms: 3 }), put(`ls${i}`, 'gl_lantern', x, 172, 0, { height: 5.2, arms: 2 })]),
   ...[-60, -30, 30, 60].flatMap((z, i) => [put(`lw${i}`, 'gl_lantern', -WX + 6, z + 60, 0, { height: 5.2, arms: 3 }), put(`le${i}`, 'gl_lantern', WX - 6, z + 60, 0, { height: 5.2, arms: 3 })]),
   ...[-120, -90, -60, 60, 90, 120].map((x, i) => put(`qb${i}`, 'bench', x, 174, 0, { kind: 'park' })),
   // Traffic on the shore road
-  fix('flow1', 'rt_traffic', [-400, G + 0.02, ROAD.z0 + 3.6], -90, { length: 800, count: 18, speed: 9, seed: 5, buses: 0.12 }), fix('flow2', 'rt_traffic', [400, G + 0.02, ROAD.z1 - 3.6], 90, { length: 800, count: 16, speed: 8, seed: 9, buses: 0.1 }),
+  // Driving on the right: westbound in the two lanes by the square, eastbound in the two by the river
+  fix('flow1', 'lx_traffic', [400, G + 0.02, ROAD.z0 + 1.75], 90, { length: 800, count: 9, speed: 8.5, seed: 5, buses: 0.1 }), fix('flow2', 'lx_traffic', [400, G + 0.02, ROAD.z0 + 5.25], 90, { length: 800, count: 8, speed: 10, seed: 6, buses: 0.06 }),
+  fix('flow3', 'lx_traffic', [-400, G + 0.02, ROAD.z1 - 5.25], -90, { length: 800, count: 8, speed: 10, seed: 7, buses: 0.06 }), fix('flow4', 'lx_traffic', [-400, G + 0.02, ROAD.z1 - 1.75], -90, { length: 800, count: 9, speed: 8.5, seed: 9, buses: 0.1 }),
 ];
 
 // People on the square, in Rua Augusta and along the river
@@ -59,7 +62,9 @@ const baixa: ObjectDef[] = [];
     k++;
   }
   // Houses at the foot of the west hill, backed against it
-  for (let i = 0; i < 9; i++) { const z = -444 + i * 48; baixa.push(fix(`f${i}`, 'lx_row', [-150, ground(-150, z) - 0.05, z], 90, { length: 44, depth: 9, floors: 5, ends: 'none', seed: 1 + (i % 8) })); }
+  // Against the scarp of Carmo the rows stand a storey taller and shoulder to shoulder, so that no bare rock shows over them; the two under the
+  // line from the lift bridge up to Carmo keep their height and the gap between them
+  for (let i = 0; i < 9; i++) { const z = -444 + i * 48, tall = [0, 3, 4, 5, 6].includes(i); baixa.push(fix(`f${i}`, 'lx_row', [-150, ground(-150, z) - 0.05, z], 90, { length: tall ? 48 : 44, depth: 9, floors: tall ? 6 : 5, ends: 'none', seed: 1 + (i % 8) })); }
 }
 
 // ───────── Hills: Chiado and Carmo to the west, Alfama to the east
@@ -136,6 +141,10 @@ const sights: ObjectDef[] = [
   // The block in the loop of the tram between Rua da Madalena and the Sé, where Santo António stands
   ...[-178, -191, -204, -217].map((z, i) => fix(`loop${i}`, 'lx_house', [135.5, ground(135.5, z) + 0.1, z], -90, { width: 12, depth: 7.5, floors: 3 + (i % 2), look: 2 + i * 3, seed: 1 + (i % 2) })),
   fix('far', 'lx_far', [0, 0, 0]), fix('calcada', 'lx_calcada', [0, 0, 0]),
+  // The bank north-west of the Sé, from the tram street up to the houses on the ridge: four terraces of gardens and a stair
+  fix('bank', 'lx_terraces', [124.5, ground(124.5, -150) - 0.3, -150], -90, { length: 28, width: 20, rise: 15, steps: 4, stair: true }),
+  fix('bank_low', 'lx_terraces', [126, ground(126, -168) - 0.3, -168], -90, { length: 7, width: 12, rise: 11.5, steps: 3, stair: false }),
+  ...[[-161, 1, 'bush_flower'], [-157, 1, 'bush_a'], [-142, 1, 'bush_dry'], [-139, 1, 'bush_flower'], [-160, 2, 'tree_olive'], [-141, 2, 'bush_a'], [-145, 2, 'bush_flower'], [-158, 3, 'bush_dry'], [-155, 3, 'tree_cypress'], [-138, 3, 'tree_olive'], [-162, 4, 'bush_a'], [-144, 4, 'tree_olive']].map(([z, t, kind], i) => { const x = 124.5 + (t as number) * 5 - 2.2; return fix(`garden${i}`, kind as string, [x, ground(124.5, -150) - 0.3 + (t as number) * 3.75 - 0.05, z as number], i * 47, kind === 'tree_olive' ? { height: 4 + (i % 3), variant: 1 + (i % 4) } : kind === 'tree_cypress' ? { height: 7, variant: 1 } : { variant: 1 + (i % 3) }); }),
   fix('ferry1', 'lx_ferry', [140, 0, 640], 0, { circle: 360, seed: 1 }), fix('ferry2', 'lx_ferry', [-240, 0, 600], 0, { circle: 380, seed: 4 }), fix('ferry3', 'lx_ferry', [330, 0, 214], 90, { seed: 2 }),
   fix('sail1', 'sailing_boat', [-140, 0, 300], 60, { length: 11, sails: 'up' }), fix('sail2', 'sailing_boat', [90, 0, 420], 130, { length: 13, sails: 'up', color: 'navy' }), fix('sail3', 'sailing_boat', [-330, 0, 470], 20, { length: 9, sails: 'up' }),
   fix('gulls1', 'kk_flock', [0, 0, 200], 0, { count: 14, radius: 40, height: 14, speed: 8, gulls: true, seed: 6 }), fix('gulls2', 'kk_flock', [KING[0], G, KING[1]], 0, { count: 10, radius: 28, height: 22, speed: 7, gulls: true, seed: 7 }), fix('gulls3', 'kk_flock', [CASTLE[0], CASTLE_Y, CASTLE[1]], 0, { count: 8, radius: 50, height: 30, speed: 8, gulls: true, seed: 8 }),
@@ -186,16 +195,20 @@ const map: MapDef = {
     sculpt: sculpt(), paint: paint(),
     layers: [
       { texture: 'cobblestone_floor_04', material: 'rock', grass: 0, albedo: '#9d978b' },
-      { texture: 'concrete_pavers', mask: 'paint0', noise: 0, material: 'concrete', grass: 0, albedo: '#cbc3b1' },
+      // Limestone of the square a little darker than new stone, worn and damp in places (the relaid patches are slabs of lx_praca)
+      { texture: 'concrete_pavers', mask: 'paint0', noise: 0, material: 'concrete', grass: 0, albedo: '#ada594' },
+      { texture: 'concrete_pavers', mask: 'paint2', noise: 0.3, material: 'concrete', grass: 0, albedo: '#958c7b', roughness: 0.85 },
       { texture: 'clean_asphalt', mask: 'paint1', noise: 0, material: 'asphalt', grass: 0 },
-      { texture: 'rock_wall_08', slope: [27, 37, 90, 91], noise: 0.3, scale: 4, albedo: '#857a69', material: 'rock' },
+      // Banks of the hills: scrub and dry grass on the rock, the steepest faces walled in old masonry
+      { texture: 'rock_wall_08', slope: [24, 32, 90, 91], noise: 0.35, scale: 4, albedo: '#857a69', material: 'rock', grass: 0.55, cover: 'heath' },
+      { texture: 'castle_brick_07', slope: [40, 48, 90, 91], noise: 0.15, scale: 3, albedo: '#a29884', material: 'rock' },
     ],
   },
   water: { y: 0, kind: 'sea', wave: 0.3, clarity: 2.2, color: '#24525f' },
   objects: [...square, ...people, ...baixa, ...hills.filter(keep), ...tramStreet, ...carmoHill, ...sights],
   scatter: [],
   spawns: [
-    { pos: [10, 0.05, 101], yaw: facing(-0.1, -1), snap: true },
+    { pos: [14, 0.05, 101], yaw: facing(-0.2, -1), snap: true },
     { pos: [0, G + 30.85, ARCH[1] - 9], yaw: facing(0, 1), snap: false },
     { pos: [-100, 0.05, -163.5], yaw: facing(1, 0), snap: true },
     { pos: [-200, 0.05, -338], yaw: facing(1, 0.1), snap: true },

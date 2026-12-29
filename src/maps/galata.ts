@@ -7,6 +7,7 @@ import { BRIDGE, facing, ground, layout, loc, type Lot, MOSQUE, onBridge, onLot,
 import { eave, ivySide } from './galata/houses';
 import { RUBBLE } from './galata/tower';
 import './galata/prefabs';
+import './konak/prefabs';
 import './rooftops/prefabs';
 
 const INK = '#1c1f24', AMBER = '#e08a2c';
@@ -23,13 +24,16 @@ const floorsOf = new Map<Lot, number>();
 /** Height of a roof edge. */
 const top = (l: Lot): number => ground(l.x, l.z) + 0.15 + eave(floorsOf.get(l)!);
 /** Is the side wall g (1 right, -1 left) of a plot covered by houses next to it? */
-const covered = (l: Lot, g: number): boolean => [0.12, 0.5, 0.88].every((t) => { const p = onLot(l, g * (l.w / 2 + 0.7), t * l.d); return lots.some((o) => { if (o === l) return false; const a = (o.yaw * Math.PI) / 180, x = p[0] - o.x, z = p[1] - o.z, u = x * Math.cos(a) - z * Math.sin(a), v = -(x * Math.sin(a) + z * Math.cos(a)); return Math.abs(u) < o.w / 2 && v > 0 && v < o.d; }); });
+const hidden = (l: Lot, g: number, t: number): boolean => { const p = onLot(l, g * (l.w / 2 + 0.7), t * l.d); return lots.some((o) => { if (o === l) return false; const a = (o.yaw * Math.PI) / 180, x = p[0] - o.x, z = p[1] - o.z, u = x * Math.cos(a) - z * Math.sin(a), v = -(x * Math.sin(a) + z * Math.cos(a)); return Math.abs(u) < o.w / 2 && v > 0 && v < o.d; }); };
+const covered = (l: Lot, g: number): boolean => [0.12, 0.5, 0.88].every((t) => hidden(l, g, t));
+/** Side walls the lanes see get windows and a corner shop (1 left, 2 right), and where nothing stands beside them at all a bay window (+4, +8). */
+const open = (l: Lot): number => [-1, 1].reduce((m, g, i) => m + (hidden(l, g, 0.12) ? 0 : (1 << i) + ([0.5, 0.88].some((t) => hidden(l, g, t)) ? 0 : 4 << i)), 0);
 const houses: ObjectDef[] = lots.map((l, i) => {
   const near = Math.hypot(l.x - TOWER[0], l.z - TOWER[1]) < 60, k = Math.floor(r() * 8), q = r(), v = Math.floor(r() * 3);
   const floors = l.fixed === 'start' ? 5 : l.fixed ? 5 : near ? 4 + Math.floor(q * 2) : 4 + Math.floor(q * 2.6), style = l.fixed === 'start' ? 'classic' : l.fixed || (l.street === 'bankalar' && k % 2) ? 'bank' : STYLES[k]!;
   floorsOf.set(l, floors);
   const roof = l.fixed === 'start' ? 'cafe' : l.fixed ? 'terrace' : r() < 0.62 ? 'tile' : 'terrace';
-  return fix(`h${i}`, 'gl_house', [l.x, ground(l.x, l.z) + 0.15, l.z], l.yaw, { width: round(l.w, 0.5), depth: l.d, floors, style, roof, paint: 1 + ((k * 3 + v * 2 + (roof === 'tile' ? 1 : 0)) % 8), clear: l.run, lit: 0.5, seed: 1 + v, ...(ivySide(1 + v, floors) && covered(l, ivySide(1 + v, floors)) ? { ivy: false } : {}) });
+  return fix(`h${i}`, 'gl_house', [l.x, ground(l.x, l.z) + 0.15, l.z], l.yaw, { width: round(l.w, 0.5), depth: l.d, floors, style, roof, paint: 1 + ((k * 3 + v * 2 + (roof === 'tile' ? 1 : 0)) % 8), clear: l.run, lit: 0.5, seed: 1 + v, look: i + 1, ...(near || l.fixed?.startsWith('bank') || Math.hypot(l.x - TOWER[0], l.z - TOWER[1] - 40) < 110 ? { open: open(l) } : {}), ...(ivySide(1 + v, floors) && covered(l, ivySide(1 + v, floors)) ? { ivy: false } : {}) });
 });
 const town: ObjectDef[] = rows.map((l, i) => { const a = onLot(l, -l.w / 2, 0), b = onLot(l, l.w / 2, 0); return fix(`r${i}`, 'gl_row', [l.x, Math.min(ground(l.x, l.z), (ground(...a) + ground(...b)) / 2) + 0.1, l.z], l.yaw, { length: round(l.w, 0.5), depth: l.d, seed: 1 + (i % 7) }); });
 
@@ -59,6 +63,24 @@ const landmark: ObjectDef[] = [
 /** Point on a street with its direction, by the distance from its beginning. */
 const along = (id: string, s: number): { p: XZ; yaw: number; half: number } => { const l = STREETS.find((q) => q.id === id)!; let k = 0; for (; k + 2 < l.pts.length; k++) { const d = Math.hypot(l.pts[k + 1]![0] - l.pts[k]![0], l.pts[k + 1]![1] - l.pts[k]![1]); if (s <= d) break; s -= d; } const a = l.pts[k]!, b = l.pts[k + 1]!, d = Math.hypot(b[0] - a[0], b[1] - a[1]); return { p: [a[0] + ((b[0] - a[0]) * s) / d, a[1] + ((b[1] - a[1]) * s) / d], yaw: facing(b[0] - a[0], b[1] - a[1]), half: l.half }; };
 const across = (id: string, lane: string, s: number, prefab: string, up: number, extra: PrefabParams = {}): ObjectDef => { const q = along(lane, s); return fix(id, prefab, over(q.p, up), q.yaw, { length: Math.round((q.half * 2 + 0.7) * 10) / 10, ...extra }); };
+/** Beside a lane, s metres along it and off metres from its middle (+ to the right going down). `inward`: fronts of props turn to the middle, people to the wall. */
+const by = (lane: string, s: number, off: number): { p: XZ; yaw: number; inward: number } => { const a = along(lane, s), c = along(lane, s + 0.6), dx = c.p[0] - a.p[0], dz = c.p[1] - a.p[1], L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L, g = Math.sign(off) || 1; return { p: [a.p[0] + rx * off, a.p[1] + rz * off], yaw: facing(dx, dz), inward: facing(rx * g, rz * g) }; };
+const at = (id: string, prefab: string, lane: string, s: number, off: number, params?: PrefabParams, turn = 0): ObjectDef => { const q = by(lane, s, off); return fix(id, prefab, over(q.p, 0), q.inward + turn, params); };
+const who = (id: string, lane: string, s: number, off: number, look: number, pose: 'stand' | 'walk' | 'phone', turn = 0): ObjectDef => { const q = by(lane, s, off); return fix(id, 'kk_person', over(q.p, 0), (pose === 'walk' ? q.yaw : q.inward) + turn, { look, pose }); };
+/** Life in the lanes, against the walls and clear of the line the race flies down Camekan (it keeps to the west side between 40 and 75 m and to the east beyond 100 m). */
+const life: ObjectDef[] = [
+  at('c_menu1', 'gl_menu', 'camekan', 33, -2.75, { seed: 1 }), fix('c_cafe1', 'gl_cafe', over(by('camekan', 37, -1.95).p, 0), by('camekan', 37, -1.95).yaw + 90, { tables: 2, parasol: false, seed: 2 }), who('c_p1', 'camekan', 43, -2.4, 3, 'stand', 20), who('c_p2', 'camekan', 43.6, -2.1, 8, 'stand', -150),
+  at('c_sc1', 'gl_scooter', 'camekan', 50, -2.6, { seed: 1 }, 90), at('c_stall1', 'gl_stall', 'camekan', 57, -2.75, { kind: 1 }), who('c_p3', 'camekan', 56.4, -1.6, 13, 'phone', 30), at('c_bin1', 'bin', 'camekan', 63, -2.9, { kind: 'street' }),
+  fix('c_cafe2', 'gl_cafe', over(by('camekan', 70, -1.95).p, 0), by('camekan', 70, -1.95).yaw + 90, { tables: 2, parasol: false, seed: 3 }), at('c_menu2', 'gl_menu', 'camekan', 66, -2.75, { seed: 2 }), at('c_sc2', 'gl_scooter', 'camekan', 76, -2.6, { seed: 4 }, 90),
+  at('c_sc3', 'gl_scooter', 'camekan', 81, 2.6, { seed: 2 }, -90), at('c_menu3', 'gl_menu', 'camekan', 84, 2.75, { seed: 3 }), who('c_p4', 'camekan', 87, 2.3, 6, 'stand', -30), who('c_p5', 'camekan', 87.7, 2.0, 11, 'stand', 160), who('c_p6', 'camekan', 91, 1.7, 4, 'walk'),
+  at('c_stall2', 'gl_stall', 'camekan', 95, 2.75, { kind: 0 }), who('c_p7', 'camekan', 95.5, 1.6, 15, 'phone', 200), who('c_p8', 'camekan', 98.6, 2.2, 2, 'stand', 40), at('c_bin2', 'bin', 'camekan', 102, 2.9, { kind: 'street' }),
+  at('c_menu4', 'gl_menu', 'camekan', 107, 2.75, { seed: 4 }), fix('c_cafe3', 'gl_cafe', over(by('camekan', 112, 1.95).p, 0), by('camekan', 112, 1.95).yaw - 90, { tables: 2, parasol: false, seed: 1 }), at('c_bin3', 'bin', 'camekan', 118, 2.9, { kind: 'street' }), at('c_sc4', 'gl_scooter', 'camekan', 122, 2.6, { seed: 5 }, -90),
+  // Around the tower: boards beside the cafés, a stall of glass beads, scooters and shoppers along the row to the north
+  put('q_menu1', 'gl_menu', 30.2, 12.6, 200, { seed: 3 }), put('q_menu2', 'gl_menu', 45.2, -7.6, 100, { seed: 1 }), put('q_menu3', 'gl_menu', 9.4, -30, 190, { seed: 4 }),
+  put('q_stall', 'gl_stall', 18.5, 16.5, 215, { kind: 2 }), put('q_seller', 'kk_person', 18.9, 17.6, 35, { look: 5, pose: 'stand' }), put('q_buyer', 'kk_person', 17.8, 15.3, 215, { look: 10, pose: 'phone' }),
+  put('q_sc1', 'gl_scooter', 2.2, -33.6, 84, { seed: 3 }), put('q_sc2', 'gl_scooter', 4.0, -33.8, 96, { seed: 6 }), put('q_bin1', 'bin', 36.6, 6.4, 0, { kind: 'street' }), put('q_bin2', 'bin', 13, -33.4, 0, { kind: 'street' }),
+  put('q_p1', 'kk_person', 10.4, -35.4, -4, { look: 1, pose: 'stand' }), put('q_p2', 'kk_person', 11.3, -35.0, 170, { look: 12, pose: 'stand' }), put('q_p3', 'kk_person', 22.4, -35.2, -6, { look: 7, pose: 'phone' }), put('q_p4', 'kk_person', -12, 13.4, 120, { look: 14, pose: 'walk' }), put('q_p5', 'kk_person', 26, 21, 200, { look: 9, pose: 'walk' }),
+];
 const lanes: ObjectDef[] = [
   ...[26, 40, 54, 68, 82, 96, 110].map((s, i) => across(`bulbs${i}`, 'camekan', s, 'gl_bulbs', 7.2 + (i % 2) * 0.5, { sag: 0.5 })),
   ...[33, 61, 89, 117].map((s, i) => across(`wash${i}`, 'camekan', s, 'gl_washing', 9.4 + (i % 2) * 1.1, { seed: i + 1 })),
@@ -125,7 +147,7 @@ const map: MapDef = {
     layers: [{ texture: 'cobblestone_floor_04', material: 'rock', grass: 0, albedo: '#6d675e' }, { texture: 'concrete_pavers', mask: 'paint0', noise: 0, material: 'concrete', grass: 0, albedo: '#837b6e' }, { texture: 'clean_asphalt', mask: 'paint1', noise: 0, material: 'asphalt', grass: 0 }],
   },
   water: { y: 0, kind: 'sea', wave: 0.16, clarity: 2.5, color: '#0b2c3a' },
-  objects: [...landmark, ...houses, ...town, ...lanes, ...lower, ...gates],
+  objects: [...landmark, ...houses, ...town, ...lanes, ...life, ...lower, ...gates],
   scatter: [],
   spawns: [
     { pos: [START[0], START[1] + 0.05, START[2]], yaw: START_YAW },

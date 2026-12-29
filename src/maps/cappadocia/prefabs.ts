@@ -10,6 +10,11 @@ import { fbm2, n2 } from '../red-canyon/bake/noise';
 import rockText from './data/rock.txt?raw';
 import places from './data/places.json';
 import { HOTEL } from './plan';
+import { BEDS, N as BED_N, S0, S1, STRATA_GLSL } from './strata';
+import { extend, swap } from '../../world/vegetation/foliage';
+import { toned } from '../../world/vegetation/cap';
+import { Rng } from '../../world/vegetation/rand';
+import { addBoulder, boulderShape, StoneMesh, type BoulderShape } from '../../world/vegetation/rockform';
 
 // ───────── tuff
 
@@ -37,10 +42,44 @@ function slimmer(g: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
 }
 /** Dry, soft, a little cracked. The colour in the vertices is at most one, so the brightness comes from here; `sand_01` leans to green, the blue takes that out. */
 const TUFF = [1.92, 2.3, 4.35] as const;
+let beds: THREE.DataTexture | undefined;
+/** The beds of strata.ts as a strip: colour factor in rgb (over 1.25), relief in a. Mipmaps keep thin beds from shimmering far away. */
+function bedStrip(): THREE.DataTexture {
+  if (beds) return beds;
+  const d = new Uint8Array((BED_N + 1) * 4);
+  for (let i = 0; i <= BED_N; i++) { for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.round(Math.min(1, BEDS.rgb[i * 3 + c]! / 1.25) * 255); d[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, BEDS.relief[i]! * 0.5 + 0.5)) * 255); }
+  beds = new THREE.DataTexture(d, BED_N + 1, 1, THREE.RGBAFormat);
+  beds.magFilter = THREE.LinearFilter; beds.minFilter = THREE.LinearMipmapLinearFilter; beds.generateMipmaps = true; beds.wrapS = beds.wrapT = THREE.ClampToEdgeWrapping; beds.needsUpdate = true;
+  return beds;
+}
+const layered = new WeakMap<THREE.Material, THREE.Material>();
+/** The stone with its beds: dusty pink, ochre and white ash bands and thin hard grey beds on every wall, and runnels where the rain comes down. */
 export function tuff(ctx: PrefabContext): THREE.Material {
   const m = ctx.material('sand_01', { scale: 5.5, vertexColors: true, variation: 0.4, normalScale: 0.7 }) as THREE.MeshStandardMaterial;
   m.color.setRGB(...TUFF);
-  return m;
+  const hit = layered.get(m); if (hit) return hit;
+  const c = m.clone();
+  // the world position and the noise come from the engine patch, which is applied after this hook
+  extend(c, 'cappa-beds', (sh) => {
+    sh.uniforms.cappaBeds = { value: bedStrip() };
+    sh.fragmentShader = swap(sh.fragmentShader, 'void main() {', `uniform sampler2D cappaBeds;\n${STRATA_GLSL}\nvoid main() {`);
+    sh.fragmentShader = swap(sh.fragmentShader, '#include <lights_physical_fragment>', /* glsl */ `
+      {
+        vec3 cbN = transformNormalByInverseViewMatrix(normal, viewMatrix);
+        float cbWall = 1.0 - smoothstep(0.5, 0.88, cbN.y), cbS = cappaStrata(vAmPos);
+        vec4 cbB = texture(cappaBeds, vec2((cbS - (${S0.toFixed(1)})) / ${(S1 - S0).toFixed(1)}, 0.5));
+        // The beds are clearer on some walls than on others; tops and rounded backs show them through a crust of dust
+        float cbK = mix(0.5, 1.0, cbWall) * (0.6 + 0.55 * texture(amNoise, vAmPos.xz / 97.0).r);
+        diffuseColor.rgb *= mix(vec3(1.0), cbB.rgb * 1.25, clamp(cbK, 0.0, 1.0));
+        // Runnels: thin darker streaks down the walls, most below the hard beds
+        float cbH = abs(cbN.x) > abs(cbN.z) ? vAmPos.z : vAmPos.x;
+        float cbR = texture(amNoise, vec2(cbH / 1.7, vAmPos.y / 29.0)).r * 0.6 + texture(amNoise, vec2(cbH / 0.53, vAmPos.y / 9.0)).g * 0.4;
+        diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.56, 0.8, cbR) * cbWall * smoothstep(0.2, 0.8, 1.0 - abs(cbN.y));
+      }
+      #include <lights_physical_fragment>`);
+  });
+  layered.set(m, c);
+  return c;
 }
 const rock: PrefabDef = {
   id: 'cappa_rock', name: { en: 'Tuff', tr: 'Tüf kayası' }, category: 'nature', tags: ['rock', 'cappadocia'], params: [num('tile', 'Tile', 'Parça', 0, 0, 999)],
@@ -51,6 +90,25 @@ const rock: PrefabDef = {
     const geo = t.levels.map((l, i) => geometry(skirt(l, TILE, SKIRTS[i + off]!, REACH[i + off]!), t.x, t.z));
     const parts: PrefabPart[] = geo.map((g, i) => ({ geometry: g, material, castShadow: true, caster: slimmer(g, SLIM[i + off]!), receiveShadow: true, range: [i ? far(i - 1) : 0, i === n - 1 ? 1e5 : far(i)] }));
     return { parts, colliders: [{ shape: 'mesh', geometry: geometry(t.levels[0]!, t.x, t.z), material: 'rock' }], bounds: geo[0]!.boundingBox!.clone() };
+  },
+};
+
+/** Blocks that broke from the walls and the caps: soft, squarish tuff, a big one with smaller ones against it. The same stone as the walls, not a grey boulder. */
+const blocks: PrefabDef = {
+  id: 'cappa_blocks', name: { en: 'Fallen tuff', tr: 'Düşmüş tüf' }, category: 'nature', tags: ['rock', 'cappadocia'],
+  params: [num('size', 'Size (m)', 'Boyut (m)', 1.8, 0.5, 5, 0.1), num('count', 'Count', 'Adet', 4, 1, 9), num('variant', 'Variant', 'Çeşit', 1, 1, 9)],
+  needs: () => ({ textures: ['sand_01'] }),
+  build(ctx, p) {
+    const size = Number(p.size ?? 1.8), count = Math.round(Number(p.count ?? 4)), rng = new Rng(Number(p.variant ?? 1) * 7919 + 3), shapes: BoulderShape[] = [], q = Math.sqrt(size);
+    for (let i = 0; i < count; i++) {
+      const s = size * 0.5 * (i ? lerp(0.7, 0.2, (i / count) ** 0.6) * rng.range(0.8, 1.2) : 1), a = rng.range(0, 6.283), r = i ? size * 0.5 * rng.range(0.9, 1.7) : 0, d: [number, number, number] = [s * rng.range(1, 1.45), s * rng.range(0.7, 1.05), s * rng.range(0.8, 1.15)];
+      shapes.push(boulderShape(rng, d, [Math.cos(a) * r, d[1] * rng.range(0.3, 0.55), Math.sin(a) * r], 1.35));
+    }
+    const material = toned(ctx.material('sand_01', { scale: 2.2, variation: 0.5 }) as THREE.MeshStandardMaterial, [1.16, 1.02, 1.36]), parts: PrefabPart[] = [], ranges: [number, number][] = [[0, 9 * q], [9 * q, 30 * q], [30 * q, size < 1 ? 160 : 400]];
+    let far = new StoneMesh();
+    ([[0.055, 6, 14], [0.13, 3, 7], [0.3, 1, 3]] as const).forEach(([step, lo, hi], lod) => { const m = new StoneMesh(); for (const s of shapes) addBoulder(m, s, Math.min(hi, Math.max(lo, Math.round((Math.max(...s.size) * 0.62) / (step * q))))); parts.push({ geometry: m.geometry(), material, castShadow: lod < 2, receiveShadow: true, range: ranges[lod]! }); far = m; });
+    const bounds = parts[0]!.geometry.boundingBox!.clone(); bounds.min.y = 0;
+    return { parts, colliders: [{ shape: 'mesh', geometry: far.collider(), material: 'rock' }], bounds };
   },
 };
 
@@ -84,7 +142,7 @@ function land(k: Kit, p: Params): void {
     return [x, -8 + (top + 8) * (mesa && t > 0.8 ? lerp(0.7, 1, smooth(0.8, 0.87, t)) : smooth(-0.15, 1.1, t) * (mesa ? 0.7 / smooth(-0.15, 1.1, 0.8) : 1 / smooth(-0.15, 1.1, 1))), deep * (1 - t) + out + 40 * n2(x / 170, s, 14)];
   };
   const rows = mesa ? 18 : 12, stops: [number, P3][] = mesa ? [[0, G], [0.18, mix(W, G, 0.5)], [0.35, mix(W, R, pink)], [0.62, mix(W, R, pink * 0.8)], [0.78, mix(W, R, 0.3)], [0.84, mix(G, W, 0.4)], [1, G]] : [[0, G], [0.2, mix(W, G, 0.4)], [0.45, mix(W, R, pink)], [0.8, mix(W, R, pink * 0.4)], [1, G]];
-  bands(rows, stops, (t0, t1, c) => plainTuff(k, mix(c, mix(W, R, 0.4), 0.18 * n2(t0 * 40, s, 17))).grid(nu, 1, (u, v) => at(u, lerp(t0, t1, v)), { solid: false, shade: (u, v) => { const x = (u - 0.5) * L, t = lerp(t0, t1, v); return 0.9 + 0.08 * fold(x, t, 74, 11) + 0.08 * fold(x, t, 27, 12); } }));
+  bands(rows, stops, (t0, t1, c) => plainTuff(k, mix(c, mix(W, R, 0.4), 0.18 * n2(t0 * 40, s, 17))).grid(nu, 1, (u, v) => at(u, lerp(t0, t1, v)), { solid: false, shade: (u, v) => { const x = (u - 0.5) * L, t = lerp(t0, t1, v), g = fold(x, t, 74, 11), f = fold(x, t, 27, 12); return 0.8 + 0.12 * g + 0.1 * f - 0.22 * smooth(-0.3, -0.85, Math.min(g, f)) * Math.sin(Math.PI * t); } }));
   // Dry grass on the back
   plainTuff(k, G).grid(nu, 3, (u, v) => { const q = at(u, 1); return [q[0], lerp(q[1], -10, smooth(0.3, 1, v)), q[2] - v * H * 3.4]; }, { solid: false });
 }
@@ -131,7 +189,7 @@ const GLASS = '#1a2126';
 /** Village house of cut tuff with arched windows and a flat roof, or with red tiles. Front to -z, foundations reach down the slope. */
 const house = prefab({
   id: 'cappa_house', en: 'Tuff house', tr: 'Tüf taşı ev', cat: 'structure', tags: ['cappadocia', 'village'], tex: (p) => ['red_sandstone_wall', 'sand_01', ...(p.s('roof') === 'tile' ? ['clay_roof_tiles_02' as const] : [])],
-  params: [num('width', 'Width (m)', 'Genişlik (m)', 9, 5, 16, 0.5), num('depth', 'Depth (m)', 'Derinlik (m)', 8, 5, 14, 0.5), num('floors', 'Floors', 'Kat', 2, 1, 3), select('roof', 'Roof', 'Çatı', 'flat', [['flat', 'Flat', 'Düz'], ['tile', 'Tiles', 'Kiremit']]), bool('lit', 'Lamps on', 'Işıklar açık', false), seed()],
+  params: [num('width', 'Width (m)', 'Genişlik (m)', 9, 5, 16, 0.5), num('depth', 'Depth (m)', 'Derinlik (m)', 8, 5, 14, 0.5), num('floors', 'Floors', 'Kat', 2, 1, 3), num('yard', 'Forecourt (m)', 'Avlu (m)', 0, 0, 8, 0.5), bool('walled', 'Courtyard wall', 'Avlu duvarı', false), select('roof', 'Roof', 'Çatı', 'flat', [['flat', 'Flat', 'Düz'], ['tile', 'Tiles', 'Kiremit']]), bool('lit', 'Lamps on', 'Işıklar açık', false), seed()],
   build(k, p) {
     const width = p.n('width'), depth = p.n('depth'), floors = Math.round(p.n('floors')), fh = 3.15, tone = 0.9 + 0.14 * k.rnd();
     k.solid = 'concrete';
@@ -170,8 +228,38 @@ const house = prefab({
     // Flat houses of more than one floor grow in steps: the last room stands back and leaves a terrace
     if (floors > 1 && p.s('roof') === 'flat') { const w = Math.round(width * 6.2) / 10, side = k.chance(0.5) ? 1 : -1; block(width, depth, floors - 1, -5, false); k.at(side * (width - w) / 2 - side * 0.36, (floors - 1) * fh + 0.2, 0.4, () => block(w, depth - 1.6, 1, 0, false)); }
     else block(width, depth, floors, -5, p.s('roof') === 'tile');
+    // Footing of rougher stone where the slope falls away from the house
+    ashlar(k, 0.74 * tone).box(0, -2.53, 0, width + 0.16, 4.98, depth + 0.16, { skip: '+y-y' });
+    yard(k, width, depth, p.n('yard'), p.b('walled'), tone);
   },
 });
+/** Dry walls that hold the lanes of the village where they cross the slope. Stands at the origin of the map, the pieces come from the bake. */
+const walls = prefab({
+  id: 'cappa_walls', en: 'Village terrace walls', tr: 'Köy set duvarları', cat: 'structure', tags: ['cappadocia', 'village'], tex: ['red_sandstone_wall'],
+  params: [],
+  build(k) {
+    k.solid = 'concrete';
+    for (const [x, z, yaw, len, top, bottom] of (places as { walls?: number[][] }).walls ?? []) k.at(x!, 0, z!, () => { ashlar(k, 0.7 + 0.12 * Math.abs(Math.sin(x! * 7.3))).box(0, (top! + bottom!) / 2, 0, len!, top! - bottom!, 0.55, { skip: '-y' }); ashlar(k, 0.95).box(0, top! + 0.06, 0, len! + 0.06, 0.12, 0.66, { bevel: 0.02 }); }, yaw!);
+  },
+});
+/** Forecourt in front of the door: paved, held by a retaining wall that runs down into the slope, closed by a low parapet or by a courtyard wall with an arched gate.
+ *  Steps run down along its front, so that the door never opens onto the bare hill. Local frame of the house, -z is the front. */
+function yard(k: Kit, W: number, D: number, Y: number, walled: boolean, tone: number): void {
+  if (Y <= 0) return;
+  const z0 = -D / 2, z1 = z0 - Y, w = W + 1.2, zc = (z0 + z1) / 2, low = -4.6, side = k.chance(0.5) ? 1 : -1, gx = side * (w / 2 - 1.5), H = walled ? 2.1 : 0.9;
+  k.tex('sand_01', { scale: 2 }, [0.84 * tone, 0.78 * tone, 0.68 * tone]).box(0, -0.07, zc, w - 0.5, 0.14, Y - 0.2, { skip: '-y' });
+  // Retaining walls go down with the slope, the courtyard wall or the parapet stand on them in one piece
+  const gap: [number, number][] = walled ? [[-w / 2, w / 2]] : [[-w / 2, gx - 0.7], [gx + 0.7, w / 2]];
+  ashlar(k, 0.8 * tone); k.at(0, 0, z1 + 0.25, () => { k.poly(rect(-w / 2, low, w / 2, walled ? H : 0), walled ? [archRect(gx - 0.7, 0, gx + 0.7, 1.9, 0.7, 8)] : [], 0.5); });
+  if (!walled) for (const [a, b] of gap) k.box((a + b) / 2, H / 2, z1 + 0.25, b - a, H, 0.5);
+  for (const s of [-1, 1]) k.box(s * (w / 2 - 0.25), (low + H) / 2, zc + 0.25, 0.5, H - low, Y - 0.5);
+  ashlar(k, 1.06 * tone); for (const s of [-1, 1]) k.box(s * (w / 2 - 0.25), H + 0.06, zc, 0.62, 0.12, Y, { bevel: 0.02 }); for (const [a, b] of gap) k.box((a + b) / 2, H + 0.06, z1 + 0.25, b - a, 0.12, 0.62, { bevel: 0.02 });
+  // Landing outside the gate, then a flight down along the wall towards the middle
+  ashlar(k, 0.88 * tone).box(gx, (low - 0.02) / 2, z1 - 0.6, 1.5, -0.02 - low, 1.2, { skip: '-y' });
+  for (let i = 0; i < 6; i++) { const top = -0.3 * (i + 1), x = gx - side * (0.96 + 0.42 * i); k.box(x, (low + top) / 2, z1 - 0.6, 0.44, top - low, 1.2, { skip: '-y' }); }
+  // Pots by the door
+  k.detail(60, () => { for (const u of [-1, 1]) k.at(u * 1.1 + (k.r(-0.3, 0.3)), 0, z0 - 0.45, () => { k.tex('sand_01', {}, [1, 0.55, 0.38]).lathe([[0, 0.04], [0.16, 0.04], [0.25, 0.32], [0.23, 0.52], [0.28, 0.56], [0, 0.56]], 10); }); });
+}
 
 // ───────── the cave hotel
 
@@ -196,12 +284,23 @@ const terrace = prefab({
     const lamp = custom(k.ctx, 'cappa lamp', () => new THREE.MeshStandardMaterial({ color: '#2a1c10', emissive: '#ffa24a', emissiveIntensity: 1.6, roughness: 0.6 })), bulb = custom(k.ctx, 'cappa bulb', () => new THREE.MeshStandardMaterial({ color: '#33220f', emissive: '#ffb562', emissiveIntensity: 9, roughness: 0.4 }));
     k.solid = 'concrete';
     // Paved floors, raised a little over the rock
-    ashlar(k, 0.95).box(0, 0.02, -D / 2 + 0.3, W - 0.8, 0.12, D - 0.6); ashlar(k, 0.95).box(-2.5, 5.24, 3.7, W - 14.4, 0.1, 8.2);
+    ashlar(k, 0.95).box(0, 0.02, -D / 2 + 0.3, W - 0.8, 0.12, D - 0.6); ashlar(k, 0.95).box(-2.5, 5.24, 4.45, W - 14.4, 0.1, 7.3);
     // Low walls with a pierced middle: real openings are left at the stairs
     const wall = (x0: number, x1: number, y: number, z: number): void => { ashlar(k, 1).box((x0 + x1) / 2, y + 0.38, z, x1 - x0, 0.76, 0.34, { bevel: 0.03 }); ashlar(k, 1.1).box((x0 + x1) / 2, y + 0.8, z, x1 - x0 + 0.1, 0.12, 0.46, { bevel: 0.03 }); };
-    wall(-W / 2 + 0.5, -2.2, 0.05, -D + 0.6); wall(2.2, W / 2 - 0.5, 0.05, -D + 0.6); wall(-12.6, 7.6, 5.28, -0.35);
-    // The rock under the terrace has two gaps: a wall with blind arches and buttresses closes them, as under every terrace of the old town
-    { const bays = 7, b = W / bays, holes: P2[][] = []; for (let i = 0; i < bays; i++) { const x = (i + 0.5) * b - W / 2; holes.push(archRect(x - b * 0.33, -9, x + b * 0.33, -1.2, b * 0.33, 10)); } k.at(0, 0, -D + 1.1, () => { ashlar(k, 0.98).poly(rect(-W / 2, -13, W / 2, 0), holes, 0.7); ashlar(k, 0.72).box(0, -6.5, 0.75, W, 13, 0.6); ashlar(k, 1.02); for (let i = 0; i <= bays; i++) k.box(i * b - W / 2, -7, -0.5, 1.1, 12.6, 0.7, { bevel: 0.05 }); }); }
+    wall(-W / 2 + 0.5, -2.2, 0.05, -D + 0.6); wall(2.2, W / 2 - 0.5, 0.05, -D + 0.6);
+    // Up on the second shelf a low parapet in pieces of different height, set back from the broken lip of the rock
+    for (const [x0, x1, z, h] of [[-12.6, -8.4, 0.7, 0.8], [-7.2, -2.2, 0.52, 0.95], [-0.2, 4.2, 0.62, 0.74], [5.2, 7.6, 0.8, 0.86]] as const) ashlar(k, 0.94).box((x0 + x1) / 2, 5.25 + h / 2, z, x1 - x0, h, 0.38, { bevel: 0.05 });
+    // The rock under the terrace has gaps: a wall closes them, in bays as wide as the rock allowed, with deep blind arches, small windows and stepped buttresses
+    { const bays = [4.2, 3, 5.6, 3.4, 4.8, 2.8, 5.4, 4.8], holes: P2[][] = [], spurs: number[] = []; let x = -W / 2;
+      bays.forEach((b, i) => { const m = x + b / 2; if (b > 3.5) { const hw = b * 0.31; holes.push(archRect(m - hw, -9.5 + (i % 3) * 0.8, m + hw, -1.4 - 0.45 * ((i * 7) % 3), hw, 10)); } else holes.push(archRect(m - 0.4, -4.6 - (i % 2), m + 0.4, -3.1 - (i % 2), 0.4, 6)); if (i === 2 || i === 4 || i === 6) spurs.push(x); x += b; });
+      k.at(0, 0, -D + 1.1, () => {
+        ashlar(k, 0.98).poly(rect(-W / 2, -13, W / 2, 0), holes, 0.7);
+        k.matte('#2a2119', 0.05).box(0, -6.5, 1.9, W, 13, 0.4, { skip: '+z' });
+        ashlar(k, 0.82).box(0, -11.9, -0.5, W + 0.5, 2.2, 0.6, { bevel: 0.06 });
+        ashlar(k, 1.06).box(0, -0.95, -0.42, W + 0.2, 0.2, 0.2, { bevel: 0.03 });
+        ashlar(k, 1.02); for (const sx of spurs) ([[1.5, 1.5, 4.4], [1.15, 1.05, 3.4], [0.8, 0.62, 2.6]] as const).reduce((y, [w, d, h]) => { k.box(sx, y + h / 2, -0.35 - d / 2, w, h, d, { bevel: 0.05 }); return y + h; }, -13);
+      });
+    }
     // Fronts of the rooms: wooden doors with small panes, warm light behind them
     const H = places.rooms, front = (u: number, v: number, y: number, w: number, h: number, i: number): void => { k.at(u, y, v + 0.9, () => {
       const outer = archRect(-w / 2 - 0.12, 0, w / 2 + 0.12, h + 0.1, w * 0.5, 12), dw = 1.1, wh = h * 0.56, holes: P2[][] = [archRect(-dw / 2 - (w > 3 ? 0.75 : 0), 0.02, dw / 2 - (w > 3 ? 0.75 : 0), 2.15, dw / 2, 7)]; if (w > 3) holes.push(rect(0.35, 0.9, w / 2 - 0.35, 0.9 + wh * 0.6));
@@ -282,5 +381,5 @@ const balloon = prefab({
   },
 });
 
-export const PREFABS: PrefabDef[] = [rock, far, dovecote, house, terrace, balloon];
+export const PREFABS: PrefabDef[] = [rock, blocks, far, dovecote, house, walls, terrace, balloon];
 registerPrefabs(PREFABS);

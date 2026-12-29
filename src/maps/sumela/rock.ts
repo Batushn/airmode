@@ -42,15 +42,18 @@ export const ROCK_TEX = ['rock_face_03', 'leafy_grass'];
 /** How far the rock steps back at `u` metres along the face: pillars between upright joints, blocks, splinters. 0 to about 9. */
 export function broken(u: number, y: number, k: number): number {
   const w = u + (fbm(y / 27 + k, u / 70) - 0.5) * 13, big = 1 - Math.abs(2 * noise(w / 37, y / 170 + k * 7) - 1), rib = 1 - Math.abs(2 * noise(w / 13.5, y / 74 + k * 3) - 1);
-  const yb = y + 5 * noise(u / 19, k), row = Math.floor(yb / 11.5), q = (w + hash(row, k) * 9) / 6.4, c = Math.floor(q), row2 = Math.floor((yb + c * 1.7) / 3.6), q2 = (w * 1.03 + hash(row2, k + 5) * 5) / 2.5, c2 = Math.floor(q2);
-  // Benches where a bed of softer rock weathers out
-  const bench = (yb / 31 + noise(u / 55, k + 9) * 1.5) % 1;
-  return big * 4.2 + rib * 4 + (hash(c * 13 + row * 101, k) - 0.5) * 1.3 + (q - c - 0.5) * (hash(c, row + 40) - 0.5) * 1.8 + (hash(c2 * 7 + row2 * 131, k + 3) - 0.5) * 0.6 + (q2 - c2 - 0.5) * (hash(c2, row2) - 0.5) * 0.7 + (noise(u * 0.8, y * 0.8 + k * 9) - 0.5) * 0.45 + 1.7 * smooth(0, 0.8, bench) * smooth(1, 0.94, bench);
+  // Rows of blocks of uneven height that wander up and down along the wall, so that no seam runs through as a band
+  const yb = y + 9 * noise(u / 19, k) + 6 * (fbm(u / 47 + k * 3, y / 90) - 0.5), tall = 8.5 + 6 * noise(u / 83 + 4, k + 1), row = Math.floor(yb / tall), q = (w + hash(row, k) * 9) / (5 + 3 * hash(row, k + 2)), c = Math.floor(q), row2 = Math.floor((yb + c * 1.7) / (2.8 + 1.6 * hash(c, row + 9))), q2 = (w * 1.03 + hash(row2, k + 5) * 5) / 2.5, c2 = Math.floor(q2);
+  // Benches where a bed of softer rock weathers out: they break off and start again, an overhang above some of them
+  const bench = (yb / 31 + noise(u / 55, k + 9) * 1.5) % 1, keep = smooth(0.38, 0.62, noise(u / 23 + 7, Math.floor(yb / 31) + k)), lip = smooth(0.55, 0.8, noise(u / 17 + 3, Math.floor(yb / 31) + k + 4));
+  return big * 4.2 + rib * 4 + (hash(c * 13 + row * 101, k) - 0.5) * 1.5 + (q - c - 0.5) * (hash(c, row + 40) - 0.5) * 2.2 + (hash(c2 * 7 + row2 * 131, k + 3) - 0.5) * 0.7 + (q2 - c2 - 0.5) * (hash(c2, row2) - 0.5) * 0.7 + (noise(u * 0.8, y * 0.8 + k * 9) - 0.5) * 0.45 + 1.7 * keep * smooth(0, 0.8, bench) * smooth(1, 0.94, bench) - 1.3 * lip * smooth(0.1, 0.02, bench) * smooth(0, 0.01, bench);
 }
 /** Patches of ochre and rose, pale lichen, black streaks where water comes down. */
 function tone(u: number, y: number, k: number, shade: number): RGB {
   const v = 0.6 + 0.26 * fbm(u / 17 + k, y / 23) + 0.12 * hash(Math.floor((u + 3 * noise(y / 9, k)) / 6.4), Math.floor(y / 11.5)), warm = smooth(0.46, 0.72, fbm(u / 34 + 5, y / 46 + k)), pale = smooth(0.62, 0.8, noise(u / 11, y / 15 + 8)) * 0.2;
-  const wet = Math.max(smooth(0.55, 0.8, noise(u / 5.5 + noise(y / 21, k) * 1.4, y / 120 + k * 3)) * (0.35 + 0.65 * noise(u / 40, 77 + k)), k === 1 ? 0.8 * smooth(11, 3, Math.abs(u - VEIL.z) + 4 * noise(y / 7, 5)) : 0),
+  const wet = Math.max(smooth(0.55, 0.8, noise(u / 5.5 + noise(y / 21, k) * 1.4, y / 120 + k * 3)) * (0.35 + 0.65 * noise(u / 40, 77 + k)), k === 1 ? 0.85 * smooth(19, 4, Math.abs(u - VEIL.z) + 6 * noise(y / 7, 5)) : k === 2 ? 0.8 * smooth(15, 3, Math.abs(u - FALL.z) + 5 * noise(y / 6, 6)) : 0,
+      // Damp channels: thin dark runs down from the benches and the rim
+      0.7 * smooth(0.9, 0.97, 1 - Math.abs(2 * noise(u / 2.6 + noise(y / 15, k + 2) * 0.8, y / 200 + k) - 1)) * smooth(0.35, 0.6, noise(u / 31, k + 11))),
     // Upright joints, black in the shade of their own edges, and the seams between the beds
     bow = u + (fbm(y / 27 + k, u / 70) - 0.5) * 13, joint = Math.max(smooth(0.9, 0.99, 1 - Math.abs(2 * noise(bow / 8.5, y / 61 + k * 5) - 1)), 0.8 * smooth(0.93, 1, 1 - Math.abs(2 * noise(bow / 19, y / 9 + k) - 1))), moss = smooth(0.62, 0.86, noise(u / 13 + 31, y / 19 + k)) * 0.75, g = (v + pale) * (1 - 0.66 * wet) * (1 - 0.6 * joint) * shade;
   return [g * (0.98 + 0.13 * warm - 0.24 * moss), g * (0.96 - 0.02 * moss), g * (0.98 - 0.15 * warm - 0.42 * moss)];
@@ -65,9 +68,11 @@ const main = (z: number, y: number): number => { const h = rim(z) - foot(z), liv
 /** The waterfall in the north drops free of the wall. */
 const behindVeil = (z: number, y: number): number => 7 * smooth(13, 5, Math.abs(z - VEIL.z)) * smooth(rim(VEIL.z) - 4, rim(VEIL.z) - 24, y);
 const high = (z: number, y: number): number => { const W = recess(z), h = y - ledge(z), r = roof(h); return Math.max(-3.2, W * r + main(z, y) * lerp(0.9, 0.42, smooth(0, 14, W * r)) * lerp(1, 0.55, smooth(12, 0, h) * smooth(0, 9, W))); };
+/** How far the rock reaches up over the foot of the walls: nothing in places, up to three metres in others, with a broken top. */
+const climb = (z: number): number => 2.8 * smooth(0.42, 0.78, noise(z / 5.5, 3.3)) + 1.1 * (noise(z / 1.9, 5.1) - 0.5) - 0.4;
 const lowFace = (z: number, y: number): number => {
-  const s = sOf(z), on = smooth(-1, 1, s) * smooth(90, 86, s), ft = lerp(ledge(z), footing(z), on), free = Math.min(main(z, y), 2.2) - 0.6;
-  // The substructure of the houses stands on noses of rock, and the bench of the stair ends straight
+  const s = sOf(z), on = smooth(-1, 1, s) * smooth(90, 86, s), ft = lerp(ledge(z), footing(z), on) + on * climb(z), free = Math.min(main(z, y), 2.2) - 0.6;
+  // The substructure of the houses stands on noses of rock that climb up over its foot in places, and the bench of the stair ends straight
   const stand = Math.min(free, -0.7 - 0.6 * noise(z / 3.1, y / 3)), at = lerp(free, stand, smooth(9, 1, ft - y)); return y > ft ? lerp(lerp(-0.2, 0.25, noise(z / 2, y / 2)), 1.9, on) : at;
 };
 const seat = (z: number): number => ledge(z) - 0.06;
@@ -94,7 +99,7 @@ function sheet(s: Strip, column: number, row: number, step: number, cx: number, 
     const z = s.from + dir * w * (column + i / nu), X = s.line(z), lo = s.lo(z), hi = s.hi(z);
     const put = (d: number, y: number, shade: number): void => { out.pos.push(X - s.out * (d + inset) - cx, y - cy, z - cz); out.col.push(...tone(z, y, s.seed, shade)); reach.push(d); };
     let d = 0; per = nv + 1;
-    for (let j = 0; j <= nv; j++) { const t = (row + j / nv) / s.tiles, y = lerp(lo, hi, t); d = s.depth(z, y); put(d, y, s.seed === 1 ? lerp(1, 0.72, smooth(9, 30, d)) : lerp(1, 0.7, smooth(4, 10, d))); }
+    for (let j = 0; j <= nv; j++) { const t = (row + j / nv) / s.tiles, y = lerp(lo, hi, t); d = s.depth(z, y); put(d, y, s.depth === lowFace ? lerp(1, 0.42, smooth(1.55, 1.85, d)) : s.seed === 1 ? lerp(1, 0.5, smooth(6, 26, d)) * lerp(1, 0.82, smooth(3, 12, d) * smooth(150, 175, y)) : lerp(1, 0.7, smooth(4, 10, d))); }
     if (last) for (const [q, y] of s.cap(z, d)) { put(q, y, 0.8); per++; }
   }
   const flip = (dir < 0) !== (s.out < 0);

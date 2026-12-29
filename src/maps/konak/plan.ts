@@ -15,6 +15,8 @@
 // - The coast road runs in a tunnel in front of the real square. Here it lies open. The two yellow and steel footbridges of Konak cross it 370 m north and
 //   300 m south; one of them was brought next to the square.
 // - The bazaar lanes are laid out as one circuit, shop fronts and houses are invented, no real names. Kadifekale stands at 700 m instead of 1400 m, lower to match.
+// - The office blocks around the square, their shops, the two kiosks, the shelter, the bicycle stand and the seed seller are invented, with generic trade words
+//   only. The paving is weathered by hand, not after the real stones.
 import { deflateSync } from 'fflate';
 
 export type XZ = [x: number, z: number];
@@ -41,6 +43,8 @@ type Rect = readonly [x0: number, z0: number, x1: number, z1: number];
 const PAVED: Rect[] = [[-52, -62, 256, 256], [-64, -256, 256, -58], [-116, -256, -84, 256]];
 /** Palms on the paving, each in a ring of stone. */
 export const PITS: XZ[] = [[-34, -22], [-34, 24], [-34, -40], [-34, 42], [22, -44], [6, -47], [-12, -47], [20, 51], [6, 49], [-12, 49], [72, -45], [56, 48]];
+/** Palms in the four lawns around the tower: two in each quarter. */
+export const BED_PALMS: XZ[] = ([[-1, -1], [-1, 1], [1, -1], [1, 1]] as const).flatMap(([a, c]): XZ[] => [[a * 7.4, c * 10.2], a > 0 && c < 0 ? [10.6, -6.4] : [a * 4.9, c * 12.2]]);
 /** Beds with flowers before the mansion. */
 export const PARTERRE: Rect[] = [[56, -16, 64, -2.6], [56, 12.6, 64, 26]];
 const LAWNS: Rect[] = [[-66, -52, -47, 56], [-66, 62, 28, 150], [-52, -150, 34, -66], [-68, -256, -56, -90], [-94.6, -256, -85.4, 256]];
@@ -60,7 +64,10 @@ export function paintBytes(): Uint8Array {
     const path = Math.min(Math.abs(z - 104 - 8 * Math.sin(x * 0.05)), Math.abs(x + 20 + 10 * Math.sin(z * 0.04)), Math.abs(z + 108 + 6 * Math.sin(x * 0.07)));
     if (lawn > 0 && x > -66) lawn = Math.min(lawn, path - 1.7, x < -47 && z < 57 && z > -53 ? Math.min(Math.abs(x + 55), Math.abs(Math.abs(z) - 30)) - 1.5 : 99); if (x > -66 && x < -46) paved = Math.max(paved, z < 57 && z > -53 ? 1.5 - Math.min(Math.abs(x + 55), Math.abs(Math.abs(z) - 30)) : -9);
     const r = Math.hypot(x, z); lawn = Math.max(lawn, Math.min(r - BEDS.r0, BEDS.r1 - r, Math.min(Math.abs(x), Math.abs(z)) - BEDS.gap)); for (const q of PARTERRE) lawn = Math.max(lawn, edge(q, x, z));
-    d[q] = 255 * clamp(Math.min(paved, -lawn, -street) + 0.5); d[q + 2] = 255 * clamp(Math.min(street, -lawn) + 0.5); d[q + 1] = 255 * clamp((noise(x * 0.16, z * 0.16) - 0.62) * 4) * clamp(lawn / 2) * 0.7;
+    // Trodden earth: patches in the lawns, and in the beds by the tower a ring of bare soil at every palm and a worn strip along the kerb where people step over
+    let earth = clamp((noise(x * 0.16, z * 0.16) - 0.62) * 4) * clamp(lawn / 2) * 0.7;
+    if (r < BEDS.r1 + 1 && r > BEDS.r0 - 1) { for (const [px, pz] of BED_PALMS) earth = Math.max(earth, clamp(1.9 - Math.hypot(x - px, z - pz)) * 0.95); if (lawn > 0) earth = Math.max(earth, clamp(1 - lawn) * clamp((noise(x * 0.4 + 7, z * 0.4) - 0.45) * 3) * 0.6); }
+    d[q] = 255 * clamp(Math.min(paved, -lawn, -street) + 0.5); d[q + 2] = 255 * clamp(Math.min(street, -lawn) + 0.5); d[q + 1] = 255 * earth;
   }
   return d;
 }

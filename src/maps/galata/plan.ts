@@ -16,6 +16,8 @@
 // - From the tower to the water it is 243 m here and about 410 m in reality, the bridge is 330 m long in place of 490 m, the old city stands 0.7 times as far away.
 // - Camekan runs a little straighter and all lanes are up to two metres wider, so that a drone fits between the bay windows. Houses are free inventions in the
 //   styles of the quarter; shop signs are plain words. The museum in the tower is closed: its windows are glazed, as in reality.
+// - Café tables, stalls, scooters and people on Camekan and the square are invented and kept off the course lines. Below the Kamondo stairs the lane is lowered
+//   gently to the three bottom steps.
 import type { Vec3 } from '../../core/types';
 
 export type XZ = [x: number, z: number];
@@ -93,8 +95,9 @@ function shape(x: number, z: number): number {
   const zl = z - TOWER[1], h0 = base(x, zl); if (h0 === deep) return deep;
   const s = street(x, z), open = inside(SQUARE, x, z) ? 0 : 1; let h = lerp(s.y, h0, s.d > 6 ? 1 : lerp(1, smooth(0.2, 6, s.d), open));
   if (Math.abs(x - STAIRS.x) < STAIRS.width / 2 + 0.6 && zl > STAIRS.top - 0.4 && zl < STAIRS.foot + 0.4) h = Math.min(h, table(FALL, zl) - 1.3);
-  // Room for the three steps below the stairs
-  if (Math.abs(x - STAIRS.x) < 6 && zl > STAIRS.foot - 0.2 && zl < STAIRS.foot + 5) h = Math.min(h, 10.12);
+  // Room for the three steps below the stairs, eased into the lane over two metres on every side instead of cut, so that the paving does not tilt at the corners
+  const cut = smooth(8.5, 5.6, Math.abs(x - STAIRS.x)) * smooth(STAIRS.foot - 1.2, STAIRS.foot - 0.2, zl) * smooth(STAIRS.foot + 7.5, STAIRS.foot + 5, zl);
+  if (cut > 0) h = Math.min(h, lerp(h, 10.12, cut));
   return h;
 }
 let grid: Float32Array | undefined, shut: Uint8Array | undefined;

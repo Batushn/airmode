@@ -4,14 +4,16 @@ import type { MaterialOpts, PrefabContext } from '../../core/types';
 import { lerp, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
 import { canvasTexture, custom } from '../../world/prefabs/race/print';
 
-export const WALL_TEX = ['rock_wall_10', 'white_plaster_02', 'clay_roof_tiles_02', 'weathered_planks', 'raw_plank_wall', 'cobblestone_floor_04'];
+export const WALL_TEX = ['rock_wall_10', 'rock_wall_08', 'white_plaster_02', 'clay_roof_tiles_02', 'weathered_planks', 'raw_plank_wall', 'cobblestone_floor_04'];
 /** A scan with its own gain: some are photographed far darker than the thing on the mountain is. */
 function lit(k: Kit, id: string, opts: MaterialOpts, gain: P3, shade: number | P3): Kit {
   (k.ctx.material(id, { triplanar: false, vertexColors: true, ...opts }) as THREE.MeshStandardMaterial).color.setRGB(...gain);
   return k.tex(id, opts, shade);
 }
 /** Rubble with much mortar. */
-export const rubble = (k: Kit, s: number | P3 = 0.82): Kit => lit(k, 'rock_wall_10', { scale: 2.1, variation: 0.55, normalScale: 0.9 }, [1.48, 2.7, 5.2], s);
+export const rubble = (k: Kit, s: number | P3 = 0.82): Kit => lit(k, 'rock_wall_10', { scale: 2.1, variation: 0.55, normalScale: 0.9 }, [1.56, 2.62, 4.6], s);
+/** Coursed walling of large dressed stones: substructures, the aqueduct, the stair, where the builders carried the load. */
+export const coursed = (k: Kit, s: number | P3 = 0.82): Kit => lit(k, 'rock_wall_08', { scale: 3.1, variation: 0.55, normalScale: 1.1 }, [2.2, 2.17, 2.12], s);
 /** Old lime plaster. */
 export const plaster = (k: Kit, s: number | P3 = 0.86): Kit => lit(k, 'white_plaster_02', { scale: 2.8, variation: 0.6 }, [1.72, 1.7, 1.72], s);
 export const white = (k: Kit, s: number | P3 = 0.9): Kit => lit(k, 'white_plaster_02', { scale: 2.2, variation: 0.35 }, [2.0, 2.06, 2.22], s);
@@ -19,7 +21,8 @@ export const white = (k: Kit, s: number | P3 = 0.9): Kit => lit(k, 'white_plaste
 export const hewn = (k: Kit, s = 0.9): Kit => lit(k, 'white_plaster_02', { scale: 1.1, variation: 0.6, normalScale: 1.3 }, [1.5, 1.42, 1.24], s);
 export const wood = (k: Kit, s = 1): Kit => k.tex('weathered_planks', { variation: 0.4 }, [s, 0.72 * s, 0.52 * s]);
 export const plank = (k: Kit, s = 0.7): Kit => k.tex('raw_plank_wall', { variation: 0.4 }, [0.62 * s, 0.57 * s, 0.5 * s]);
-export const tiles = (k: Kit, s = 1): Kit => k.tex('clay_roof_tiles_02', { variation: 0.5 }, [0.5 * s, 0.52 * s, 0.55 * s]);
+/** Round tiles, the orange of the scan taken down a sixth; `age` greys them with lichen and soot. */
+export const tiles = (k: Kit, s = 1, age = 0): Kit => k.tex('clay_roof_tiles_02', { variation: 0.5 }, [lerp(0.472, 0.43, age) * s, lerp(0.531, 0.49, age) * s, lerp(0.61, 0.6, age) * s]);
 export const setts = (k: Kit, s = 0.8): Kit => k.tex('cobblestone_floor_04', { variation: 0.5, scale: 1.9 }, [s, 0.93 * s, 0.86 * s]);
 
 /** Outline of an opening with a round head, counter clockwise from the lower left corner. */
@@ -31,16 +34,23 @@ export function voussoirs(k: Kit, cx: number, spring: number, r: number, z: numb
   k.hit(null, () => { for (let i = 0; i < n; i++) { const a = lerp(a0, a1, (i + 0.04) / n), b = lerp(a0, a1, (i + 0.96) / n), o = r + wide * k.r(0.9, 1.12); hewn(k, k.r(0.74, 0.98)).at(cx, spring, z, () => k.poly([[r * Math.cos(a), r * Math.sin(a)], [o * Math.cos(a), o * Math.sin(a)], [o * Math.cos(b), o * Math.sin(b)], [r * Math.cos(b), r * Math.sin(b)]], [], deep, { bevel: 0.018 })); } });
 }
 
+const DARK = ['#17130f', '#0e0c0b', '#231b14', '#1b1713', '#2c2219', '#121516'];
 export interface Win { x: number; y: number; w: number; h: number; arch?: boolean; kind?: 'frame' | 'plain' | 'slit' | 'door' }
 export const hole = (o: Win): P2[] => (o.arch ? arched(o.x, o.y, o.w, o.h, 8) : square(o.x, o.y, o.w, o.h));
 /** What stands in the opening of a wall whose outer face is z = 0: stone surround, casement, panes, the dark room. */
 export function fill(k: Kit, o: Win): void {
   const { x, y, w, h } = o, kind = o.kind ?? 'frame', b = 0.13, top = y + h;
   k.hit(null, () => {
-    k.matte('#17130f').quad([x - w / 2, y, -0.46], [x + w / 2, y, -0.46], [x + w / 2, top, -0.46], [x - w / 2, top, -0.46]);
+    // Rooms behind are not all equally dark: some have a curtain, a lit wall, a deep corridor
+    k.matte(DARK[Math.floor(k.r(0, DARK.length - 0.001))]!).quad([x - w / 2, y, -0.46], [x + w / 2, y, -0.46], [x + w / 2, top, -0.46], [x - w / 2, top, -0.46]);
     if (kind === 'slit') return;
+    // Chestnut shutters, most of them folded back against the wall, a few shut
+    if (kind === 'frame' && !o.arch && k.chance(0.5)) k.detail(150, () => { const shut = k.chance(0.22), t = k.r(0.5, 0.8); for (const s of [-1, 1]) { const cx = shut ? x + (s * w) / 4 : x + s * (w * 0.75 + 0.32); wood(k, t).box(cx, y + h / 2, shut ? -0.17 : 0.035, w / 2 - 0.01, h + 0.04, 0.05, { bevel: 0.01 }); if (!shut) for (const q of [0.2, 0.8]) k.steel('#2a2522', 0.5).box(cx - s * w * 0.18, y + h * q, 0.065, w * 0.3, 0.035, 0.012); } });
+    // Surrounds weathered to the wall around them, each window its own, and a dirty streak below many sills
+    const tone = k.r(0.5, 0.78);
+    if (kind === 'frame' && k.chance(0.45)) { const d = k.r(0.7, 1.4); k.decal('streak0', x + k.r(-0.08, 0.08), y - 0.22 - d / 2, w * k.r(0.7, 1), d, { z: 0.012, alpha: k.r(0.28, 0.5) }); }
     if (kind !== 'plain') k.detail(260, () => {
-      const lay = (cx: number, cy: number, sx: number, sy: number): void => { hewn(k, k.r(0.68, 0.9)).box(cx, cy, -0.09, sx, sy, 0.3, { bevel: 0.015, skip: '-z' }); };
+      const lay = (cx: number, cy: number, sx: number, sy: number): void => { hewn(k, tone * k.r(0.88, 1.1)).box(cx, cy, -0.09, sx, sy, 0.3, { bevel: 0.015, skip: '-z' }); };
       if (o.arch) voussoirs(k, x, top - w / 2, w / 2, -0.09, 0.3, 0.2); else lay(x, top + b, w + 4 * b, 2 * b);
       if (kind === 'frame') lay(x, y - b * 0.8, w + 4.6 * b, 1.6 * b);
       for (const s of [-1, 1]) { const n = Math.max(2, Math.round((h - (o.arch ? w / 2 : 0)) / 0.5)), H = h - (o.arch ? w / 2 : 0); for (let i = 0; i < n; i++) lay(x + s * (w / 2 + b * (i % 2 ? 1 : 1.35)), y + ((i + 0.5) * H) / n, 2 * b * (i % 2 ? 1 : 1.35), H / n - 0.012); }
@@ -66,13 +76,15 @@ export function slope(k: Kit, a: P3, b: P3, c: P3, d: P3, near = 60): void {
   const V = (p: P3): THREE.Vector3 => new THREE.Vector3(...p), A = V(a), u = V(b).sub(A), L = u.length(); u.divideScalar(L);
   const up = V(d).sub(A); up.addScaledVector(u, -up.dot(u)); const H = up.length(); up.divideScalar(H);
   const n = new THREE.Vector3().crossVectors(u, up), l = V(d).sub(A).dot(u), r = V(c).sub(A).dot(u), P = (x: number, y: number, z = 0): P3 => { const p = A.clone().addScaledVector(u, x).addScaledVector(up, y).addScaledVector(n, z); return [p.x, p.y, p.z]; };
-  tiles(k, 0.92).quad(a, b, c, d, { uv: [[0, 0], [L, 0], [r, H], [l, H]] });
+  // Some slopes have weathered: under the trees, below the rock, where the snow lies long
+  const age = k.chance(0.4) ? k.r(0.35, 0.9) : k.r(0, 0.15);
+  tiles(k, 0.92 * (1 - 0.12 * age), age).quad(a, b, c, d, { uv: [[0, 0], [L, 0], [r, H], [l, H]] });
   k.hit(null, () => k.detail(near, () => {
     const m = Math.round(L / 0.27);
     for (let i = 0; i < m; i++) {
       // Cover tiles end at the hips
       const x = ((i + 0.5) * L) / m, end = Math.min(H, l > 0.01 && x < l ? (x / l) * H : H, r < L - 0.01 && x > r ? ((L - x) / (L - r)) * H : H); if (end < 0.3) continue;
-      tiles(k, k.r(0.72, 1.02)).along(P(x, -0.06, 0.01), P(x, end, 0.01), (len) => k.cyl([0, 0, 0], [0, len, 0], 0.092, 0.082, 5, { a0: 0.15, a1: Math.PI - 0.15 }), [n.x, n.y, n.z]);
+      tiles(k, k.r(0.72, 1.02) * (1 - 0.12 * age), age * k.r(0.6, 1.2)).along(P(x, -0.06, 0.01), P(x, end, 0.01), (len) => k.cyl([0, 0, 0], [0, len, 0], 0.092, 0.082, 5, { a0: 0.15, a1: Math.PI - 0.15 }), [n.x, n.y, n.z]);
     }
   }, true));
 }

@@ -41,13 +41,16 @@ const fall: PrefabDef = prefab({
   params: [num('height', 'Height (m)', 'Yükseklik (m)', 40, 6, 160, 0.5), num('width', 'Width (m)', 'Genişlik (m)', 5, 1, 14, 0.5), num('throw', 'Reach (m)', 'Atış (m)', 3, 0.5, 9, 0.1), bool('spray', 'Spray', 'Su tozu', true), seed(2)],
   build(k, p) {
     const H = p.n('height'), W = p.n('width'), R = p.n('throw'), m = falling(k.ctx), T = Math.sqrt((2 * H) / 9.8), rows = Math.max(8, Math.round(H / 3)); k.shadow = false; k.hit(null, () => {
-      for (const [i, [dx, w, dz]] of ([[0, 1, 0], [-0.24, 0.62, 0.34], [0.27, 0.5, -0.3], [0.04, 0.74, 0.7]] as const).entries()) {
+      // A main sheet and strands that the lip splits off: some thin, some wide, at different distances from the rock
+      for (const [i, [dx, w, dz]] of ([[0, 1, 0], [-0.24, 0.62, 0.34], [0.27, 0.5, -0.3], [0.04, 0.74, 0.7], [-0.52, 0.26, 0.12], [0.55, 0.22, 0.45], [-0.36, 0.18, 0.9]] as const).entries()) {
         // Free fall: the sheet widens and leaves the wall
         const at = (u: number, t: number): P3 => { const q = t / T; return [dx * W + (u - 0.5) * W * w * (0.65 + 1.15 * q) + Math.sin(q * 5 + i) * 0.12 * W * q, -4.9 * t * t, 0.35 + R * q + dz * (0.25 + q) + 0.5 * Math.sin(u * 4 + i * 2) * q]; };
         k.use(m).grid(6, rows, (u, v) => at(u, v * T), { uv: (u, v) => [i + u, v * T], back: false });
       }
     });
-    if (p.b('spray')) k.hit(null, () => { const f = mist(k.ctx, 0.5), s = Math.min(9, 2 + H * 0.12); for (let i = 0; i < 5; i++) k.at(k.r(-0.3, 0.3) * W, -H + s * 0.45, R + k.r(-1, 2.5), () => k.use(f).quad([-s, -s * 0.6, 0], [s, -s * 0.6, 0], [s, s * 0.8, 0], [-s, s * 0.8, 0], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }), i * 36); });
+    // Spray where it lands, rising and drifting off the rock, and a thinner haze along the lower half of the drop
+    if (p.b('spray')) k.hit(null, () => { const f = mist(k.ctx, 0.55), g = mist(k.ctx, 0.22), s = Math.min(14, 3 + H * 0.16); for (let i = 0; i < 8; i++) { const q = s * k.r(0.7, 1.15); k.at(k.r(-0.4, 0.4) * W, -H + q * 0.4, R + k.r(-1, 4), () => k.use(f).quad([-q, -q * 0.6, 0], [q, -q * 0.6, 0], [q, q * 0.85, 0], [-q, q * 0.85, 0], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }), i * 23); }
+      for (let i = 0; i < 3; i++) k.at(0, -H * (0.55 + 0.15 * i), R + 1.5 + i, () => k.use(g).quad([-W * 1.2, -H * 0.18, 0], [W * 1.2, -H * 0.18, 0], [W * 1.2, H * 0.18, 0], [-W * 1.2, H * 0.18, 0], { uv: [[0, 0], [1, 0], [1, 1], [0, 1]] }), i * 60); });
     k.opening(0, -H + 6, R * 0.35, W * 2, 9, 90);
   },
 });
@@ -91,6 +94,20 @@ const birds: PrefabDef = prefab({
 });
 
 /** Four trees in a row along the slope, for woods that nobody flies through closely. Local x follows the contour line. */
+const masses = new Map<string, THREE.BufferGeometry>();
+/** Lumpy low dome over the four trees of a grove: three rings, about thirty triangles. */
+function canopy(kind: string, s: number): THREE.BufferGeometry {
+  const key = `${kind} ${s}`, hit = masses.get(key); if (hit) return hit;
+  const top = kind === 'spruce' ? 12 : 10.5, rings: [number, number, number][] = [[13.5, 6.4, -1.5], [11.5, 5.4, top * 0.55], [6.5, 2.8, top * 0.82]], n = 8, pos: number[] = [], idx: number[] = [];
+  rings.forEach(([a, b, y], j) => { for (let i = 0; i < n; i++) { const t = (i / n) * Math.PI * 2, w = 1 + 0.16 * Math.sin(i * 2.7 + s * 1.3 + j), lift = j ? 1.4 * Math.sin(i * 1.9 + s + j * 2) : 0; pos.push(Math.cos(t) * a * w, y + lift, Math.sin(t) * b * w); } });
+  pos.push(0, top * 0.9, 0);
+  for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n; idx.push(a, c, b, b, c, d); }
+  for (let i = 0; i < n; i++) idx.push(2 * n + i, 3 * n, 2 * n + ((i + 1) % n));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  masses.set(key, g); return g;
+}
+const crowns = (ctx: PrefabContext, kind: string): THREE.Material => custom(ctx, `sumela crowns ${kind}`, () => new THREE.MeshStandardMaterial({ color: kind === 'spruce' ? '#2b3d24' : kind === 'beech' ? '#3f5229' : '#344828', roughness: 1, metalness: 0 }));
+
 const grove: PrefabDef = {
   id: 'sumela_grove', name: { en: 'Mountain wood', tr: 'Dağ ormanı' }, category: 'tree', tags: ['forest', 'sumela'],
   params: [select('kind', 'Trees', 'Ağaçlar', 'spruce', [['spruce', 'Spruce', 'Ladin'], ['mixed', 'Mixed', 'Karışık'], ['beech', 'Beech', 'Kayın']]), num('seed', 'Variation', 'Varyasyon', 1, 1, 6)],
@@ -104,6 +121,8 @@ const grove: PrefabDef = {
       for (const q of t.parts) parts.push(q.geometry.hasAttribute('aCard') ? { ...q, geometry: q.geometry.clone().translate(m.elements[12]!, m.elements[13]!, m.elements[14]!) } : { ...q, matrix: m.clone().multiply(q.matrix ?? new THREE.Matrix4()) });
       const b = t.bounds.clone().applyMatrix4(m); bounds.union(b); colliders.push({ shape: 'cylinder', pos: [m.elements[12]!, h * 0.42, m.elements[14]!], r: 0.24, h: h * 0.85, material: 'wood' });
     }
+    // Seen from across the valley the crowns run together: a dark mass under them, so the wood reads as canopy and not as single strokes
+    parts.push({ geometry: canopy(kind, s), material: crowns(ctx, kind), castShadow: false, receiveShadow: true, range: [120, 1e5] });
     return { parts, colliders, bounds };
   },
 };

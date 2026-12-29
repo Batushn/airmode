@@ -19,7 +19,9 @@ function tower(b: Build, p: PrefabParams): void {
   const S = 8.5, H = num(p, 'height', 19.5), seed = num(p, 'seed', 1), wall = b.tex('rock_wall_08', { tint: '#f4e2d8', scale: 1.2 }), quoin = sand(b), roof = b.tuv('clay_roof_tiles_02', { tint: '#c88c78' }), snow = snowOf(b), dark = b.pal('#1a1714', 0.8);
   b.wear = (x, y) => { const m = 0.5 + 0.5 * Math.sin(x * 2.1 + y * 0.9 + seed); return [Math.min(1, 0.6 * Math.exp(-Math.max(0, y) / 2.5) + 0.3 * m), 0.2 * m]; };
   b.box(wall, [S, H, S], [0, H / 2, 0], { skip: 'y' });
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) for (let y = 0; y < H - 0.4; y += 0.9) { const l = (Math.floor(y / 0.9) % 2 ? 0.9 : 0.55); b.box(quoin, [0.5 + (x * z > 0 ? l : 0), 0.42, 0.5 + (x * z > 0 ? 0 : l)], [x * (S / 2 - 0.2), y + 0.21, z * (S / 2 - 0.2)], { bevel: 0.03 }); }
+  // Quoins: bevelled close by, plain blocks from 60 m (they are stacked, so their tops and bottoms are hidden)
+  const quoins = (fine: boolean): void => { for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) for (let y = 0; y < H - 0.4; y += 0.9) { const l = (Math.floor(y / 0.9) % 2 ? 0.9 : 0.55); b.box(quoin, [0.5 + (x * z > 0 ? l : 0), 0.42, 0.5 + (x * z > 0 ? 0 : l)], [x * (S / 2 - 0.2), y + 0.21, z * (S / 2 - 0.2)], fine ? { bevel: 0.03 } : { skip: 'yY' }); } };
+  b.lod(0, 60, () => quoins(true)); b.ghost(() => b.lod(60, 1e9, () => quoins(false)));
   for (let f = 0; f < 4; f++) for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + (f % 2) * 0.3, y = 4 + f * 3.8, wide = f === 3 || (f === 2 && i % 2 === seed % 2); b.at([Math.sin((i / 4) * TAU) * (S / 2 + 0.01), 0, Math.cos((i / 4) * TAU) * (S / 2 + 0.01)], () => { b.plane(dark, wide ? 0.9 : 0.22, wide ? 1.3 : 1.4, [Math.sin(a) * 0.8, y, 0]); if (wide) b.box(quoin, [1.2, 0.2, 0.15], [Math.sin(a) * 0.8, y + 0.75, 0.05]); }, [0, (i / 4) * 360, 0]); }
   b.box(quoin, [S + 0.4, 0.4, S + 0.4], [0, H - 0.2, 0], { bevel: 0.05 });
   const R = 8.5, o = S / 2 + 0.45;
@@ -54,7 +56,7 @@ function barrage(b: Build): void {
   for (const g of [-1, 1]) {
     const holes = xs.map((x) => [[x - aw / 2, -1.5], [x + aw / 2, -1.5], ...segment(aw / 2, 1.4, ah - 1.4, 8).map(([u, v]): P2 => [x + u, v])].reverse() as P2[]);
     b.extrude(st, [[-L / 2, -2.6], [L / 2, -2.6], [L / 2, H], [-L / 2, H]], 0.9, [0, 0, g * (D / 2 - 0.45)], { holes: holes.map((h) => h.map(([x, y]): P2 => [x, Math.max(-2.5, y)])) });
-    b.at([0, 0, g * D / 2], () => { for (let i = 0; i < n; i++) { const x = xs[i]!; glass.add(1.3, 1.7, [x, 6.4, 0.02], 0, { panes: [2, 3], frame: '#e5ddd0', lit: i % 3 === 1, glow: 0.4 }); b.box(st2, [1.9, 0.22, 0.25], [x, 5.4, 0.1], { bevel: 0.03 }); b.box(st2, [aw + 0.6, 0.45, 0.4], [x, ah + 0.05, 0.15], { bevel: 0.05 }); } b.box(st2, [L, 0.45, 0.5], [0, H - 0.2, 0.2], { bevel: 0.06 }); b.box(st2, [L, 0.3, 0.35], [0, 4.6, 0.15]); }, [0, g > 0 ? 0 : 180, 0]);
+    b.at([0, 0, g * D / 2], () => { for (let i = 0; i < n; i++) { const x = xs[i]!; glass.add(1.3, 1.7, [x, 6.4, 0.02], 0, { panes: [2, 3], frame: '#e5ddd0', lit: i % 3 === 1, glow: 0.4 }); b.lod(0, 120, () => { b.box(st2, [1.9, 0.22, 0.25], [x, 5.4, 0.1], { bevel: 0.03 }); b.box(st2, [aw + 0.6, 0.45, 0.4], [x, ah + 0.05, 0.15], { bevel: 0.05 }); }); b.ghost(() => b.lod(120, 1e9, () => { b.box(st2, [1.9, 0.22, 0.25], [x, 5.4, 0.1], { skip: 'z' }); b.box(st2, [aw + 0.6, 0.45, 0.4], [x, ah + 0.05, 0.15], { skip: 'z' }); })); } b.box(st2, [L, 0.45, 0.5], [0, H - 0.2, 0.2], { bevel: 0.06 }); b.box(st2, [L, 0.3, 0.35], [0, 4.6, 0.15]); }, [0, g > 0 ? 0 : 180, 0]);
   }
   for (const x of xs) { const seg = segment(aw / 2, 1.4, ah - 1.4, 10); for (let k = 0; k < seg.length - 1; k++) { const [x0, y0] = seg[k]!, [x1, y1] = seg[k + 1]!; b.quad(st2, [x + x1, y1, -D / 2 + 0.9], [x + x0, y0, -D / 2 + 0.9], [x + x0, y0, D / 2 - 0.9], [x + x1, y1, D / 2 - 0.9]); } for (const g of [-1, 1]) b.box(st2, [0.05, 3.4, D - 1.8], [x + g * (aw / 2), -0.3, 0]); b.opening([x, ah / 2 - 0.1, 0], [aw - 0.6, ah - 0.6], [0, 0, 0]); }
   // The gallery floor and the roof terrace with its railing and a little snow
@@ -103,11 +105,23 @@ function rohan(b: Build): void {
 function treeLights(b: Build, p: PrefabParams): void {
   const H = num(p, 'height', 28), k = bulb(b, 14), gold = b.pal('#f3d27a', 0.3, 0.8, { color: '#ffd27a', k: 6 }), red = b.pal('#a81c1c', 0.4, 0.2);
   b.shadow(false, () => {
-    for (let c = 0; c < 3; c++) for (let i = 0; i < 260; i++) { const t = i / 260, y = 2 + t * (H - 4), r = (1 - t) * H * 0.22 + 0.3, a = t * TAU * 7 + (c * TAU) / 3; b.lod(0, 260, () => b.box(k, [0.14, 0.14, 0.14], [Math.sin(a) * r, y, Math.cos(a) * r])); }
-    for (let i = 0; i < 60; i++) { const t = (i * 0.618) % 1, y = 3 + t * (H - 6), r = (1 - t) * H * 0.2, a = i * 2.4; b.sphere(i % 3 ? red : gold, 0.22, [Math.sin(a) * r, y, Math.cos(a) * r], { seg: 6 }); }
+    // Past 70 m every other bulb, a little larger: the chains read the same, at half the cost
+    for (let c = 0; c < 3; c++) for (let i = 0; i < 260; i++) { const t = i / 260, y = 2 + t * (H - 4), r = (1 - t) * H * 0.22 + 0.3, a = t * TAU * 7 + (c * TAU) / 3; b.lod(0, 70, () => b.box(k, [0.14, 0.14, 0.14], [Math.sin(a) * r, y, Math.cos(a) * r])); if (i % 2) b.lod(70, 260, () => b.box(k, [0.18, 0.18, 0.18], [Math.sin(a) * r, y, Math.cos(a) * r])); }
+    for (let i = 0; i < 60; i++) { const t = (i * 0.618) % 1, y = 3 + t * (H - 6), r = (1 - t) * H * 0.2, a = i * 2.4; b.lod(0, 70, () => b.sphere(i % 3 ? red : gold, 0.22, [Math.sin(a) * r, y, Math.cos(a) * r], { seg: 6 })); b.lod(70, 1e9, () => b.sphere(i % 3 ? red : gold, 0.22, [Math.sin(a) * r, y, Math.cos(a) * r], { seg: 4 })); }
   });
   b.at([0, H + 0.6, 0], () => { for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; b.box(gold, [0.25, 1.4, 0.15], [Math.sin(a) * 0.6, Math.cos(a) * 0.6, 0], { rot: [0, 0, (-a * 180) / Math.PI] }); } b.sphere(gold, 0.35, [0, 0, 0], { seg: 8 }); });
-  const wood = b.timber('#7a5838'); for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.box(wood, [2.4, 1.0, 0.12], [Math.sin(a) * 7.2, 0.5, Math.cos(a) * 7.2], { rot: [0, (a * 180) / Math.PI + 90, 0], c: 'wood' }); }
+  // A low fence round the foot of the tree: posts, two rails and pickets between them, and the presents piled inside it under the branches
+  const wood = b.timber('#6f4e32'), R = 7.2, N = 32, step = TAU / N;
+  for (const y of [0.4, 0.92]) b.tube(wood, Array.from({ length: 64 }, (_, i): P3 => { const a = (i / 64) * TAU; return [Math.sin(a) * R, y, Math.cos(a) * R]; }), 0.045, { seg: 4, closed: true });
+  for (let i = 0; i < N; i++) { const a = i * step, deg = (a * 180) / Math.PI; b.box(wood, [0.13, 1.08, 0.13], [Math.sin(a) * R, 0.54, Math.cos(a) * R], { rot: [0, deg, 0] }); b.box(wood, [0.19, 0.05, 0.19], [Math.sin(a) * R, 1.1, Math.cos(a) * R], { rot: [0, deg, 0], bevel: 0.015 }); }
+  b.lod(0, 90, () => { for (let i = 0; i < N; i++) for (let j = 1; j < 4; j++) { const a = (i + j / 4) * step; b.box(wood, [0.075, 0.78, 0.025], [Math.sin(a) * R, 0.58, Math.cos(a) * R], { rot: [0, (a * 180) / Math.PI + 90, 0], skip: 'yY' }); } });
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; b.cbox('wood', [2.9, 1.1, 0.14], [Math.sin(a) * R, 0.55, Math.cos(a) * R], [0, (a * 180) / Math.PI + 90, 0]); }
+  const WRAP = ['#9c1f24', '#1f4a7a', '#e8e0cc', '#2f5a34', '#b8862c', '#7a1830'], RIB = ['#e2c06a', '#e8e4da', '#b51f26'];
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.18 + 0.4, r = 4.5 + ((i * 37) % 10) / 8, w = 0.55 + ((i * 53) % 7) / 10, h = 0.4 + ((i * 29) % 6) / 9, d = w * (0.75 + ((i * 17) % 5) / 10), x = Math.sin(a) * r, z = Math.cos(a) * r, rot: P3 = [0, (a * 180) / Math.PI + i * 23, 0];
+    const paper = b.pal(WRAP[i % WRAP.length]!, 0.55), rib = b.pal(RIB[i % RIB.length]!, 0.35, RIB[i % RIB.length] === '#e2c06a' ? 0.7 : 0);
+    b.at([x, 0, z], () => { b.box(paper, [w, h, d], [0, h / 2, 0], { bevel: 0.02 }); b.box(rib, [w + 0.02, h + 0.02, 0.09], [0, h / 2 + 0.005, 0], { skip: 'y' }); b.box(rib, [0.09, h + 0.02, d + 0.02], [0, h / 2 + 0.005, 0], { skip: 'y' }); b.box(rib, [w + 0.02, 0.015, 0.09], [0, h + 0.012, 0]); b.box(rib, [0.09, 0.015, d + 0.02], [0, h + 0.012, 0]); for (const g of [-1, 1]) b.box(rib, [0.2, 0.09, 0.05], [g * 0.09, h + 0.06, 0], { rot: [0, 0, g * 30] }); }, rot);
+  }
   b.light({ type: 'point', pos: [0, H * 0.4, 0], color: '#ffbb66', intensity: 40, range: 40, bake: true, realtime: true });
   b.ccyl('foliage', H * 0.2, H * 0.8, [0, H * 0.45, 0]);
 }
@@ -117,8 +131,10 @@ function garland(b: Build, p: PrefabParams): void {
   const L = num(p, 'length', 11), sag = num(p, 'sag', 0.6), stars = num(p, 'stars', 3), w = b.pal('#15171a', 0.7), k = bulb(b, 12), at = (t: number): P3 => [(t - 0.5) * L, -sag * 4 * t * (1 - t), 0], n = Math.round(L / 0.35);
   b.shadow(false, () => {
     b.tube(w, Array.from({ length: 13 }, (_, i) => at(i / 12)), 0.012, { seg: 4 });
-    for (let i = 1; i < n; i++) { const q = at(i / n); b.lod(0, 50, () => b.sphere(k, 0.045, [q[0], q[1] - 0.06, 0], { seg: 5 })); b.lod(50, 300, () => b.box(k, [0.1, 0.1, 0.1], [q[0], q[1] - 0.06, 0])); }
-    for (let s = 0; s < stars; s++) { const t = (s + 0.5) / stars, q = at(t), R = 0.55, cy = q[1] - 1.0; b.tube(w, [q, [q[0], cy + R, 0]], 0.01, { seg: 3 }); const pts: P3[] = Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * TAU, r = i % 2 ? R * 0.45 : R; return [q[0] + Math.sin(a) * r, cy + Math.cos(a) * r, 0]; }); b.tube(k, pts, 0.035, { seg: 4 }); b.lod(0, 60, () => { for (const pt of pts) b.sphere(k, 0.05, pt, { seg: 4 }); }); }
+    for (let i = 1; i < n; i++) { const q = at(i / n); b.lod(0, 16, () => b.sphere(k, 0.045, [q[0], q[1] - 0.06, 0], { seg: 4 })); if (i % 2) b.lod(16, 45, () => b.box(k, [0.11, 0.11, 0.11], [q[0], q[1] - 0.06, 0])); }
+    // Far off the bulbs run together into a glowing thread
+    b.lod(45, 300, () => b.tube(k, Array.from({ length: 13 }, (_, i): P3 => { const q = at(i / 12); return [q[0], q[1] - 0.06, 0]; }), 0.035, { seg: 3 }));
+    for (let s = 0; s < stars; s++) { const t = (s + 0.5) / stars, q = at(t), R = 0.55, cy = q[1] - 1.0; b.tube(w, [q, [q[0], cy + R, 0]], 0.01, { seg: 3 }); const pts: P3[] = Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * TAU, r = i % 2 ? R * 0.45 : R; return [q[0] + Math.sin(a) * r, cy + Math.cos(a) * r, 0]; }); b.tube(k, pts, 0.035, { seg: 4 }); b.lod(0, 20, () => { for (const pt of pts) b.sphere(k, 0.05, pt, { seg: 4 }); }); }
   });
   for (let i = 0; i < 4; i++) b.cbar('metal', at(i / 4), at((i + 1) / 4), 0.02);
   b.light({ type: 'point', pos: [0, -sag - 0.6, 0], color: '#ffb45e', intensity: 4, range: 12, bake: true });
@@ -137,15 +153,15 @@ function boat(b: Build, p: PrefabParams): void {
 
 /** Lock of Petite France: two chamber walls along x with the gates open against them. Origin in the middle of the chamber at the water. */
 function lock(b: Build, p: PrefabParams): void {
-  const L = num(p, 'length', 30), W = num(p, 'width', 14), st = b.tex('rock_wall_08', { tint: '#ecd8cc', scale: 1.2 }), wood = b.timber('#4a3a2e'), iron = b.pal('#202326', 0.5, 0.5), snow = snowOf(b), F = W / 2 - QUAY.face, T = QUAY.depth;
+  const L = num(p, 'length', 30), W = num(p, 'width', 14), top = num(p, 'top', QUAY.top), st = b.tex('rock_wall_08', { tint: '#ecd8cc', scale: 1.2 }), wood = b.timber('#4a3a2e'), iron = b.pal('#202326', 0.5, 0.5), snow = snowOf(b), F = W / 2 - QUAY.face, T = QUAY.depth, gh = Math.min(3.6, top + 0.5);
   for (const g of [-1, 1]) {
     // Chamber walls of dressed stone straight down into the water, the gates folded flat against them
     b.wear = (x, y) => [Math.min(1, 0.8 * Math.exp(-Math.max(0, y - 0.1) / 0.35) + 0.12 * (0.5 + 0.5 * Math.sin(x * 1.7 + y * 2.3))), 0.12];
-    b.box(st, [L, QUAY.top + 3, T], [0, (QUAY.top - 3) / 2, g * (F + T / 2)], { skip: g > 0 ? 'Zy' : 'zy' }); b.wear = undefined;
-    b.box(st, [L, 0.25, 0.6], [0, QUAY.top + 0.05, g * (F + 0.2)], { bevel: 0.05 }); b.box(snow, [L - 0.2, 0.03, 0.4], [0, QUAY.top + 0.19, g * (F + 0.3)]);
-    for (const e of [-1, 1]) { b.box(wood, [W / 2 - 1.2, 3.6, 0.35], [e * (L / 2 - 0.4) - e * (W / 4), 1.1, g * (F - 0.2)], {}); b.box(wood, [0.2, 1.1, 2.2], [e * (L / 2 - 0.4) - e * (W / 2 - 1.2), 3.75, g * (F + 1.1)], { rot: [0, g * e * 30, 0] }); b.cyl(iron, 0.35, 0.7, [e * (L / 2 - 1.5), 3.5, g * (F + 1.4)], { seg: 8 }); }
-    for (let i = 0; i <= Math.round(L / 2); i++) b.box(iron, [0.05, 1.0, 0.05], [-L / 2 + i * 2, QUAY.top + 0.5, g * (W / 2 + 0.2)]); b.box(iron, [L, 0.06, 0.06], [0, QUAY.top + 1.0, g * (W / 2 + 0.2)]);
-    b.cbox('rock', [L, QUAY.top + 3, T], [0, (QUAY.top - 3) / 2, g * (F + T / 2)]); for (const e of [-1, 1]) b.cbox('wood', [W / 2 - 1.2, 3.6, 0.4], [e * (L / 2 - 0.4) - e * (W / 4), 1.1, g * (F - 0.2)]); b.cbox('metal', [L, 1, 0.1], [0, QUAY.top + 0.5, g * (W / 2 + 0.2)]);
+    b.box(st, [L, top + 3, T], [0, (top - 3) / 2, g * (F + T / 2)], { skip: g > 0 ? 'Zy' : 'zy' }); b.wear = undefined;
+    b.box(st, [L, 0.25, 0.6], [0, top + 0.05, g * (F + 0.2)], { bevel: 0.05 }); b.box(snow, [L - 0.2, 0.03, 0.4], [0, top + 0.19, g * (F + 0.3)]);
+    for (const e of [-1, 1]) { b.box(wood, [W / 2 - 1.2, gh, 0.35], [e * (L / 2 - 0.4) - e * (W / 4), gh / 2 - 0.7, g * (F - 0.2)], {}); b.box(wood, [0.24, 0.24, 4.6], [e * (L / 2 - 0.4) - e * (W / 2 - 1.2) + e * 0.9, top + 0.95, g * (F + 1.9)], { rot: [0, g * e * 30, 0], bevel: 0.03 }); b.box(wood, [0.2, 0.95, 0.2], [e * (L / 2 - 0.4) - e * (W / 2 - 1.2), top + 0.47, g * (F + 0.5)]); b.cyl(iron, 0.35, 0.7, [e * (L / 2 - 1.5), top + 0.4, g * (F + 1.4)], { seg: 8 }); }
+    for (let i = 0; i <= Math.round(L / 2); i++) b.box(iron, [0.05, 1.0, 0.05], [-L / 2 + i * 2, top + 0.5, g * (W / 2 + 0.2)]); b.box(iron, [L, 0.06, 0.06], [0, top + 1.0, g * (W / 2 + 0.2)]);
+    b.cbox('rock', [L, top + 3, T], [0, (top - 3) / 2, g * (F + T / 2)]); for (const e of [-1, 1]) b.cbox('wood', [W / 2 - 1.2, gh, 0.4], [e * (L / 2 - 0.4) - e * (W / 4), gh / 2 - 0.7, g * (F - 0.2)]); b.cbox('metal', [L, 1, 0.1], [0, top + 0.5, g * (W / 2 + 0.2)]);
   }
 }
 
@@ -153,22 +169,22 @@ function lock(b: Build, p: PrefabParams): void {
  *  foot at the water surface, the wall reaches DEPTH back into the bank and hides the slope of the ground. */
 export const QUAY = { depth: 2.1, top: 3.12, face: 1.9 } as const;
 function quay(b: Build, p: PrefabParams): void {
-  const L = num(p, 'length', 20), T = QUAY.depth, top = QUAY.top, st = b.tex('rock_wall_08', { tint: ['#f0dcd0', '#e8d4cc', '#f4e2d6'][num(p, 'seed', 1) % 3]!, scale: 1.2 }), cap = sand(b, '#ecd6ca'), snow = snowOf(b), iron = b.pal('#23262a', 0.5, 0.5);
+  const L = num(p, 'length', 20), T = QUAY.depth, top = num(p, 'top', QUAY.top), st = b.tex('rock_wall_08', { tint: ['#f0dcd0', '#e8d4cc', '#f4e2d6'][num(p, 'seed', 1) % 3]!, scale: 1.2 }), cap = sand(b, '#ecd6ca'), snow = snowOf(b), iron = b.pal('#23262a', 0.5, 0.5);
   b.wear = (x, y) => { const m = 0.5 + 0.5 * Math.sin(x * 1.7 + y * 2.3); return [Math.min(1, 0.8 * Math.exp(-Math.max(0, y - 0.1) / 0.35) + 0.12 * m), 0.12]; };
   b.box(st, [L, top + 3.0, T], [0, (top - 3.0) / 2, -T / 2], { skip: 'zy' });
   b.wear = undefined;
-  b.box(cap, [L, 0.22, 0.5], [0, top + 0.03, -0.17], { bevel: 0.04 }); b.box(snow, [L - 0.2, 0.03, 0.3], [0, top + 0.155, -0.25]);
+  b.lod(0, 60, () => b.box(cap, [L, 0.22, 0.5], [0, top + 0.03, -0.17], { bevel: 0.04 })); b.ghost(() => b.lod(60, 1e9, () => b.box(cap, [L, 0.22, 0.5], [0, top + 0.03, -0.17], { skip: 'zy' }))); b.box(snow, [L - 0.2, 0.03, 0.3], [0, top + 0.155, -0.25]);
   // Mooring rings and a ladder now and then
-  b.lod(0, 60, () => { for (let x = -L / 2 + 4; x < L / 2 - 2; x += 9) { b.tube(iron, Array.from({ length: 9 }, (_, i): P3 => [x + Math.cos((i / 8) * TAU) * 0.14, 1.9 + Math.sin((i / 8) * TAU) * 0.14, 0.04]), 0.02, { seg: 3, closed: true }); } if (L > 14) for (let i = 0; i < 9; i++) b.box(iron, [0.5, 0.04, 0.04], [L / 2 - 3, 0.2 + i * 0.32, 0.18]); });
+  b.shadow(false, () => b.lod(0, 60, () => { for (let x = -L / 2 + 4; x < L / 2 - 2; x += 9) { b.tube(iron, Array.from({ length: 9 }, (_, i): P3 => [x + Math.cos((i / 8) * TAU) * 0.14, top - 1.2 + Math.sin((i / 8) * TAU) * 0.14, 0.04]), 0.02, { seg: 3, closed: true }); } if (L > 14) for (let i = 0; 0.2 + i * 0.32 < top - 0.1; i++) b.box(iron, [0.5, 0.04, 0.04], [L / 2 - 3, 0.2 + i * 0.32, 0.18]); }));
   b.cbox('rock', [L, top + 3.0, T], [0, (top - 3.0) / 2, -T / 2]);
 }
 
 /** Swing bridge of Petite France: a steel deck on a pivot at one bank. Along z across the channel. */
 function swing(b: Build, p: PrefabParams): void {
-  const L = num(p, 'length', 18), W = 3.2, y = 3.3, steel = b.pal('#3f4c58', 0.45, 0.6), plank = b.timber('#8a7058'), snow = snowOf(b);
+  const L = num(p, 'length', 18), W = 3.2, y = num(p, 'deck', 3.3), steel = b.pal('#3f4c58', 0.45, 0.6), plank = b.timber('#8a7058'), snow = snowOf(b);
   b.box(steel, [W, 0.5, L], [0, y - 0.3, 0], { bevel: 0.04 }); b.box(plank, [W - 0.2, 0.08, L], [0, y, 0]); b.box(snow, [W - 0.4, 0.03, L - 1], [0, y + 0.06, 0]);
   for (const g of [-1, 1]) { b.box(steel, [0.08, 0.08, L], [g * (W / 2 - 0.05), y + 1.1, 0]); for (let i = 0; i <= L; i += 1) b.box(steel, [0.05, 1.1, 0.05], [g * (W / 2 - 0.05), y + 0.55, -L / 2 + i]); for (let i = 0; i < L; i += 2) b.box(steel, [0.06, 1.4, 0.06], [g * (W / 2 - 0.05), y + 0.55, -L / 2 + i + 1], { rot: [45, 0, 0] }); }
-  b.cyl(steel, 1.0, 2.6, [0, 1.6, L / 2 - 1.2], { seg: 12 });
+  b.cyl(steel, 1.0, y - 0.7, [0, (y - 0.7) / 2, L / 2 - 1.2], { seg: 12 });
   b.cbox('metal', [W, 0.6, L], [0, y - 0.25, 0]); for (const g of [-1, 1]) b.cbox('metal', [0.1, 1.2, L], [g * (W / 2 - 0.05), y + 0.6, 0]);
 }
 
@@ -180,9 +196,9 @@ export const TOWN_PREFABS = [
   def('sx_treelights', ['Lights of a Christmas tree', 'Noel ağacı ışıkları'], 'light', [pNum('height', ['Height', 'Yükseklik'], 28, 6, 32, 0.5)], treeLights, ['strasbourg', 'christmas']),
   def('sx_garland', ['Garland with stars', 'Yıldızlı ışık zinciri'], 'light', [pNum('length', ['Length', 'Uzunluk'], 11, 3, 30, 0.1), pNum('sag', ['Sag', 'Sarkma'], 0.6, 0, 3, 0.1), pNum('stars', ['Stars', 'Yıldız'], 3, 0, 8)], garland, ['strasbourg', 'christmas']),
   def('sx_boat', ['Tour boat', 'Gezi teknesi'], 'vehicle', [pNum('length', ['Length', 'Uzunluk'], 24, 10, 30, 0.5), pSeed()], boat, ['strasbourg']),
-  def('sx_lock', ['Canal lock', 'Kanal havuzu'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 30, 10, 50, 0.5), pNum('width', ['Width', 'Genişlik'], 14, 6, 20, 0.5)], lock, ['strasbourg']),
-  def('sx_swing', ['Swing bridge', 'Döner köprü'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 18, 8, 30, 0.5)], swing, ['strasbourg']),
-  def('sx_quay', ['Quay wall', 'Rıhtım duvarı'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 20, 2, 40, 0.5), pSeed()], quay, ['strasbourg']),
+  def('sx_lock', ['Canal lock', 'Kanal havuzu'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 30, 10, 50, 0.5), pNum('width', ['Width', 'Genişlik'], 14, 6, 20, 0.5), pNum('top', ['Top over the water', 'Su üstü yükseklik'], 3.12, 1, 4, 0.01)], lock, ['strasbourg']),
+  def('sx_swing', ['Swing bridge', 'Döner köprü'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 18, 8, 30, 0.5), pNum('deck', ['Deck over the water', 'Su üstü güverte'], 3.3, 1.5, 4, 0.01)], swing, ['strasbourg']),
+  def('sx_quay', ['Quay wall', 'Rıhtım duvarı'], 'structure', [pNum('length', ['Length', 'Uzunluk'], 20, 2, 40, 0.5), pNum('top', ['Top over the water', 'Su üstü yükseklik'], 3.12, 1, 4, 0.01), pSeed()], quay, ['strasbourg']),
 ];
 
 /** Hut of the Christmas market: planks, a counter with warm light, a fir garland and snow on the roof. Front at +Z. */

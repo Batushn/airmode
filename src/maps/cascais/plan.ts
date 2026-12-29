@@ -10,7 +10,7 @@
 //   with a railing, a watch room with one window a side, a second gallery, the red lantern with its dome and vane. The fort of the 1640s around it: whitewashed
 //   battery walls on the rocks, the old quarters with a pyramid roof, palms.
 // - Palácio dos Condes de Castro Guimarães (Torre de São Sebastião, 1900, Francisco Vilaça): ochre house of two to four floors with grey stone dressings, a square
-//   ashlar tower whose foot stands on the rocks of the cove, machicolations, an octagonal turret with a spire of green and white tiles, a stair arch down to the sand
+//   ashlar tower whose foot stands on the rocks of the cove, machicolations, an octagonal turret with a spire of green and white tiles
 //   (https://en.wikipedia.org/wiki/Pal%C3%A1cio_dos_Condes_de_Castro_Guimar%C3%A3es and photographs on Wikimedia Commons).
 // - Boca do Inferno: a sea cave in limestone whose roof fell in; the sea runs into the chasm and throws spray (https://pt.wikipedia.org/wiki/Boca_do_Inferno_(Cascais)).
 //   The chasm reaches about 24 m back from the cliff line, a bridge of the cave roof spans its mouth, terraces with railings look down from both sides.
@@ -22,13 +22,21 @@
 // - Boca do Inferno lies 330 m west of the lighthouse (820 m in reality), the beach of Ribeira 410 m north (700 m), the cove is 170 m long, a little straighter
 //   than the real one. The marina is smaller, its breakwater simpler. The citadel is drawn as one bastioned trace, the buildings inside are summarised.
 // - The stone road bridge crosses the cove just seaward of the beach, with an arch a drone fits through. Houses and villas are free inventions in the manner of
-//   the town: white walls, stone dressings, terracotta roofs, some fronts with tiles. No shop or hotel names.
+//   the town: lime-washed walls a little off white or in faded ochre, pink and grey, stone or painted dressings, shutters and blinds, terracotta roofs with
+//   eave tiles and chimneys, some fronts with tiles. The street plan is invented (cascais/lots.ts): short terraces along the streets, walled yards behind
+//   them, back lanes and alleys between, villas in walled gardens in the west. No shop or hotel names.
+// - The fort's walls, the lighthouse's stone and the palace tower are weathered by hand (damp and weed at the foot, runs of dirt, salt), the courtyard of
+//   the fort is furnished with invented things: two old guns, benches, lanterns, raised beds, a cabinet and an aerial mast. The keeper's quarters have a
+//   roof of tiles (the real one is lead grey), the courtyard has a band of worn flags along the walls and two flagged walks. The palace's stair arch to
+//   the sand is left out; the gravel walks of its park and the trees and shrubs on its lawn are placed by eye.
 // - The tiles of the lighthouse are drawn as smooth glazed white and blue, without the joints (a tile texture only gave stripes at a distance).
 // - Beyond the square: the low limestone coast runs on to the west, the built-up Estoril shore across the bay (the town of the horizon, whitewashed), the
 //   Serra de Sintra in the north at a third of its distance and a little more than half its height, so that it stands at its real angle. The coast
 //   beyond the map is one straight line: it bends to the south-west where the real one turns north at Cabo Raso.
-// - The marina's breakwater carries a parapet and concrete cubes on the side of the sea, the quay under the citadel is a wall with bollards and ladders;
-//   the citadel holds a paved parade ground between wings that summarise the barracks, the pousada and the palace.
+// - The marina's breakwater carries a parapet and an armour of limestone blocks on the side of the sea, a lighter apron of rubble on the side of the basin;
+//   the quay under the citadel is a wall with bollards and ladders; the citadel holds a paved parade ground between wings that summarise the barracks, the
+//   pousada and the palace. The boats of the marina are invented (cascais/boats.ts): sloops, motor cruisers, launches and inflatables moored stern to.
+// - The open coast has wave-cut shelves of limestone at the foot of the cliffs and fallen blocks, in the manner of the real coast but not measured.
 import { deflateSync } from 'fflate';
 import type { TerrainOp, Vec3 } from '../../core/types';
 
@@ -154,6 +162,11 @@ function shape(x: number, z: number): number {
     y += step * 0.8 * smooth(0.04, 0.2, t) * (1 - smooth(0.6, 0.95, t));
     if (harbour > 0.5 && inCove > 50) y = Math.max(y, Math.min(P, QUAY_Y + Math.max(0, edge - 14) * 0.16));
   }
+  // Wave-cut shelves at the foot of the open cliffs: tables of the limestone just above the still water, broken up, the swell washing over them
+  if (harbour < 0.2 && inCove > 8 && edge > -12 && edge < 3 && Math.abs(x - BOCA.x) > 28) {
+    const m = smooth(0.42, 0.56, noise(x / 16, z / 16, 41)) * smooth(-12, -6.5, edge) * smooth(3, 0.4, edge), sy = 0.1 + 0.6 * noise(x / 5, z / 5, 42) + 0.025 * Math.min(0, edge) - 0.35 * smooth(0.55, 0.7, noise(x / 2.5, z / 2.5, 43));
+    if (m > 0) y = lerp(y, Math.max(y, sy), m);
+  }
   // Beaches: sand from the water up to a low wall at the back
   if (beach > 0) { const s = lerp(-1.6, BEACHES[0]!.back, smooth(0, 0.85, beach)); y = lerp(y, Math.min(y, s), smooth(0, 0.3, beach)); }
   { const b = BEACHES[1]!, q = Math.hypot((x - b.x) / b.a, (z - b.z) / b.b); if (q < 1.1) y = lerp(lerp(1.6, -0.8, smooth(-8, 14, z - b.z)) + 0.15 * noise(x / 4, z / 4, 33), y, smooth(0.75, 1.1, q)); }
@@ -213,17 +226,4 @@ export function sculpt(): string {
   const h = heights(), cm = new Int16Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = Math.hypot((i / (N - 1) - 0.5) * SIZE, (j / (N - 1) - 0.5) * SIZE); if (r < OUTER) cm[j * N + i] = Math.round((1 - smooth(INNER, OUTER, r)) * h[j * N + i]! * 100); }
   return pack(new Uint8Array(cm.buffer));
-}
-/** paint0 sand, paint1 the white pavement of roads and squares, paint2 lawns of the parks. */
-export function paint(): string {
-  const n = 512, d = new Uint8Array(n * n * 4);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1) - 0.5) * SIZE, z = (j / (n - 1) - 0.5) * SIZE, q = (j * n + i) * 4, y = ground(x, z);
-    const sand = BEACHES.some((b) => { const a = b.yaw * DEG, u = (x - b.x) * Math.cos(a) - (z - b.z) * Math.sin(a), v = (x - b.x) * Math.sin(a) + (z - b.z) * Math.cos(a); return Math.hypot(u / (b.a + 4), v / (b.b + 3)) < 1; }) && y < 3.6;
-    let road = 0; for (const r of ROADS) road = Math.max(road, smooth(r.w / 2 + 0.8, r.w / 2 - 0.4, near(r.pts, x, z)[0]));
-    const square = Math.max(smooth(30, 24, Math.hypot(x - HALL[0] - 10, z - HALL[1])), smooth(26, 22, Math.hypot(x - LH[0], z - LH[1] + 2)) * (y > 5 ? 1 : 0), smooth(27, 24, Math.abs(x - BOCA.x)) * smooth(10.5, 12.5, Math.abs(x - BOCA.x)) * smooth(-15, -12, z - BOCA.z) * smooth(7, 4, z - BOCA.z), polyDist(CITADEL, x, z) < -6 && Math.abs(x - 205) < 62 && Math.abs(z + 90) < 36 ? 1 : 0, ((m) => m[0] < 4.6 || (m[2] < 0 && m[0] < 15 && m[1] < MOLE.length - 1.02))(near(MOLE, x, z)) ? 1 : 0, x > 112 && z < 2 && z > -34 && y < 4 ? 1 : 0);
-    const lawn = (Math.hypot(x - 84, z - 12) < 34 || (polyDist(CITADEL, x, z) < -8 && !(Math.abs(x - 205) < 62 && Math.abs(z + 90) < 36))) && y > 3 ? 1 : 0;
-    d[q] = sand ? 255 : 0; d[q + 1] = 255 * Math.max(road, square) * (sand ? 0 : 1); d[q + 2] = 255 * lawn * (1 - Math.max(road, square));
-  }
-  return pack(d);
 }

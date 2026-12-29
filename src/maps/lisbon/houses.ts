@@ -7,17 +7,114 @@ import { def, pBool, pNum, pSeed, pSel } from '../../world/prefabs/urban/lib/def
 import { railing, wall, windowUnit, type Hole, type WinStyle } from '../../world/prefabs/urban/lib/facade';
 import { laundry } from '../galata/houses';
 import { Windows } from '../../world/prefabs/urban/lib/glass';
+import { awning, cafeTable, NEAR, pots, shopfront, tradeOf } from './shops';
 
 /** Plaster of the Baixa: pale yellow, rose, sky grey, ochre, cream, sage, lime white, salmon. The square is one yellow. */
 export const PAINT = ['#ead08c', '#e2b2a0', '#bccbd0', '#dcaa62', '#ece0c4', '#bcc6a2', '#e4ded2', '#e8a98a'];
-export const YELLOW = '#e9bd55';
+/** The yellow of the square, a little less loud than fresh paint, and each stretch painted in another year. */
+export const YELLOW = '#dcb560';
+const WING_PAINT = ['#dcb560', '#d8b05c', '#dfba66', '#d6ad5a', '#e0bc6a', '#d3a957', '#dab45f', '#d5ac5c', '#ddb763'];
 /** Azulejo fronts: blue and white, green, ochre. */
 const TILES = ['#8fb0cf', '#93b79c', '#d7c08e'];
 const STONE = '#e7dfcc';
 type Lod = 0 | 1 | 2;
-const LODS: [Lod, number, number][] = [[0, 0, 34], [1, 34, 75], [2, 75, 1e5]];
+const LODS: [Lod, number, number][] = [[0, 0, 30], [1, 30, 75], [2, 75, 1e5]];
 
-interface Look { wall: Surf; stone: Surf; iron: Surf; frame: string; frameSurf: Surf; glassTint: string }
+interface Look { tiled: boolean; wall: Surf; stone: Surf; iron: Surf; frame: string; frameSurf: Surf; glassTint: string }
+
+/**
+ * Arcade of the square: round arches with a moulded archivolt on limestone piers, behind them a gallery under groin vaults with transverse arches,
+ * hanging lanterns, and at the back cafés, shops and the panelled doors of the ministries.
+ */
+function arcadeFloor(b: Build, lod: Lod, w: number, cols: number, pitch: number, gh: number, stone: Surf, W: Windows, seed: number, shops: boolean): void {
+  const pier = 1.4, span = pitch - pier, rise = span / 2, depth = 5.2, s = gh - rise, hw = pitch / 2 - 0.3, hd = (depth - 1) / 2, zc = -1 - hd, R = Math.min(1.55, gh - s - 0.05);
+  const bx = (i: number): number => -w / 2 + pitch * (i + 0.5);
+  const h1 = (dx: number): number => s + R * Math.sqrt(Math.max(0, 1 - (dx / hw) ** 2)), h2 = (z: number): number => s + R * Math.sqrt(Math.max(0, 1 - ((z - zc) / hd) ** 2));
+  if (lod === 2) {
+    // Seen across the square: the piers in the sun, round arched openings into the shaded gallery, its vault lit by the paving, shops glowing at the back
+    b.quad(stone, [-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, gh, 0], [-w / 2, gh, 0], { tone: 0.95 });
+    const shade = b.pal('#3f382e', 0.9), vault = b.pal('#6a5e4c', 0.9);
+    for (let c = 0; c < cols; c++) {
+      const cx = bx(c), hs = span / 2, top = Array.from({ length: 5 }, (_, k): P3 => { const a = Math.PI - (k / 4) * Math.PI; return [cx + Math.cos(a) * hs, s + Math.sin(a) * rise * 0.92, 0.03]; });
+      b.quad(shade, [cx - hs, 0, 0.03], [cx + hs, 0, 0.03], [cx + hs, s, 0.03], [cx - hs, s, 0.03]);
+      b.quad(vault, top[0]!, top[4]!, top[3]!, top[1]!); b.mesh(vault, [...top[1]!, ...top[3]!, ...top[2]!], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2], [0, 0, 1, 0, 0.5, 1]);
+      // The shop at the back of the gallery: a lit window with its room, two triangles like the flat stand-in it replaces
+      const t = tradeOf(seed, c, shops);
+      if (t !== 'office' && t !== 'shutter') W.add(2.3, 2.7, [cx, 0.4 + 1.35, 0.035], 0, { kind: 'shop', panes: [2, 1], frame: '#2c2925', lit: true, glow: 0.45, tint: '#d6c5ab', f0: 0.08, seed: (seed * 13 + c) % 97 / 97, room: { size: [3.2, 3.4, 2.6], at: [1.6, 1.75] } });
+    }
+    return;
+  }
+  // Piers with a plinth and an impost
+  for (let c = 0; c <= cols; c++) { const x = -w / 2 + pitch * c, wd = c === 0 || c === cols ? pier / 2 + 0.3 : pier, cx = c === 0 ? x + wd / 2 : c === cols ? x - wd / 2 : x; b.box(stone, [wd, s, 1.0], [cx, s / 2, -0.5], { skip: 'y', bevel: lod === 0 ? 0.03 : 0 }); b.box(stone, [wd + 0.14, 0.5, 1.14], [cx, 0.25, -0.5], { skip: 'y' }); b.box(stone, [wd + 0.12, 0.22, 1.12], [cx, s - 0.11, -0.5], { skip: 'y' }); }
+  const plaster = b.tex('white_plaster_02', { tint: '#e3d8c0', roughness: 0.95 }), seg = lod === 0 ? 8 : 4, n = lod === 0 ? 6 : 3;
+  // Wall over the piers between the arches, on the square and inside
+  for (let c = 0; c <= cols; c++) { const pl = -w / 2 + pitch * c, x0 = Math.max(-w / 2, pl - pier / 2), x1 = Math.min(w / 2, pl + pier / 2); b.quad(stone, [x0, s, 0], [x1, s, 0], [x1, gh, 0], [x0, gh, 0]); }
+  for (let c = 0; c < cols; c++) {
+    const cx = bx(c), pts = Array.from({ length: seg + 1 }, (_, k): [number, number] => { const a = Math.PI - (k / seg) * Math.PI; return [cx + Math.cos(a) * span / 2, s + Math.sin(a) * rise * 0.92]; });
+    for (let k = 0; k < seg; k++) {
+      const [ax, ay] = pts[k]!, [cx2, cy] = pts[k + 1]!;
+      // Spandrel on the square, the soffit of the arch, the wall over it inside the gallery up to the vault
+      b.quad(stone, [ax, ay, 0], [cx2, cy, 0], [cx2, gh, 0], [ax, gh, 0]);
+      // (inside the gallery nothing needs to cast a shadow: the building over it does)
+      b.shadow(false, () => { b.quad(stone, [ax, ay, 0], [ax, ay, -1], [cx2, cy, -1], [cx2, cy, 0], { tone: 0.8 }); b.quad(plaster, [cx2, cy, -1], [ax, ay, -1], [ax, h1(ax - cx), -1], [cx2, h1(cx2 - cx), -1], { tone: 0.66 }); });
+    }
+    // The haunches inside, between the arch and the transverse arches
+    b.shadow(false, () => { for (const e of [-1, 1]) { const xa = cx + e * span / 2, xb = cx + e * hw, xm = (xa + xb) / 2; for (const [p, q] of [[xa, xm], [xm, xb]] as const) { const [l, r] = e < 0 ? [q, p] : [p, q]; b.quad(plaster, [r, s, -1], [l, s, -1], [l, h1(l - cx), -1], [r, h1(r - cx), -1], { tone: 0.66 }); } } });
+    // Archivolt: a moulded band round the arch, a keystone
+    b.shadow(false, () => {
+      const band = 0.26, out = lod === 0 ? 0.07 : 0.02;
+      for (let k = 0; k < seg; k++) {
+        const a0 = Math.PI - (k / seg) * Math.PI, a1 = Math.PI - ((k + 1) / seg) * Math.PI, p = (a: number, d: number, z: number): P3 => [cx + Math.cos(a) * (span / 2 + d), s + Math.sin(a) * (rise * 0.92 + d), z];
+        b.quad(stone, p(a0, 0, out), p(a1, 0, out), p(a1, band, out), p(a0, band, out), { tone: 1.04 });
+        if (lod === 0) { b.quad(stone, p(a0, band, out), p(a1, band, out), p(a1, band, 0), p(a0, band, 0), { tone: 0.9 }); b.quad(stone, p(a1, 0, out), p(a0, 0, out), p(a0, 0, 0), p(a1, 0, 0), { tone: 0.75 }); }
+      }
+      if (lod === 0) b.box(stone, [0.5, 0.7, 0.16], [cx, s + rise * 0.92 + 0.22, 0.08], { skip: 'z' });
+    });
+    // Groin vault of the bay: two barrels crossing, lighter towards the arch where the sun on the paving reaches in
+    b.shadow(false, () => b.grid(plaster, n, n, (u, v) => { const x = cx - hw * Math.cos(Math.PI * u), z = zc - hd * Math.cos(Math.PI * v); return [x, Math.max(h1(x - cx), h2(z)), z]; }, { tone: (_u, v) => 0.46 + 0.3 * v ** 1.6 }));
+    // Hanging lantern from the crown
+    if (lod === 0) b.shadow(false, () => {
+      const y = s + R, glass = b.pal('#f4e2b8', 0.3, 0, { color: '#ffd9a0', k: 1.2 }), iron = b.pal('#1f2122', 0.5, 0.6);
+      if (lod === 0) { b.box(iron, [0.02, 0.62, 0.02], [cx, y - 0.31, zc], { skip: 'yY' }); b.box(iron, [0.34, 0.06, 0.34], [cx, y - 0.65, zc]); b.cyl(iron, [0.2, 0.04], 0.16, [cx, y - 0.6, zc], { seg: 4 }); }
+      b.box(glass, [0.26, 0.4, 0.26], [cx, y - 0.88, zc], {}); if (lod === 0) b.box(iron, [0.3, 0.04, 0.3], [cx, y - 1.1, zc]);
+    });
+  }
+  // Transverse arches over the pier lines, standing a hand below the vault
+  for (let c = 0; c <= cols; c++) {
+    const pl = -w / 2 + pitch * c, x0 = Math.max(-w / 2, pl - 0.3), x1 = Math.min(w / 2, pl + 0.3), drop = lod === 0 ? 0.12 : 0;
+    const zs = (v: number): number => zc - hd * Math.cos(Math.PI * v);
+    b.shadow(false, () => {
+      b.grid(plaster, 1, n, (u, v) => { const z = zs(v); return [x0 + (x1 - x0) * u, h2(z) - drop, z]; }, { tone: (_u, v) => 0.5 + 0.28 * v ** 1.6 });
+      if (drop) { if (x0 > -w / 2) b.grid(plaster, 1, n, (u, v) => { const z = zs(v); return [x0, h2(z) - drop * u, z]; }, { tone: () => 0.5 }); if (x1 < w / 2) b.grid(plaster, 1, n, (u, v) => { const z = zs(v); return [x1, h2(z) - drop * (1 - u), z]; }, { tone: () => 0.5 }); }
+    });
+  }
+  b.box(stone, [w, 0.26, 0.24], [0, gh + 0.13, 0.12], { skip: 'z' });
+  // Back wall: the shops and offices, pilasters under the transverse arches, wall lamps, the lunettes over them
+  const back = b.tex('white_plaster_02', { tint: '#d9caa8' }), trades = Array.from({ length: cols }, (_, c) => tradeOf(seed, c, shops));
+  const holes = trades.map((t, c): Hole => (t === 'office' ? { x: bx(c), y: 0.25, w: 1.7, h: 3.7 } : t === 'shutter' ? { x: bx(c), y: 0.2, w: 2.5, h: 3.3 } : { x: bx(c), y: 0.2, w: 2.7, h: 3.6 }));
+  b.shadow(false, () => b.at([0, 0, -depth], () => {
+    wall(b, back, w, s, holes, { depth: lod === 0 ? 0.24 : 0 });
+    for (let c = 0; c < cols; c++) {
+      const cx = bx(c), xs = Array.from({ length: n + 1 }, (_, k) => cx - hw * Math.cos(Math.PI * (k / n)));
+      for (let k = 0; k < n; k++) b.quad(back, [xs[k]!, s, 0], [xs[k + 1]!, s, 0], [xs[k + 1]!, h1(xs[k + 1]! - cx), 0], [xs[k]!, h1(xs[k]! - cx), 0], { tone: 0.62 });
+      shopfront(b, holes[c]!, { lod: lod === 0 ? 0 : 2, depth: lod === 0 ? 0.24 : -0.02, seed, i: c, trade: trades[c]!, W, stone, glow: 0.6 });
+      // Limestone surround of the opening
+      if (lod === 0) { const q = holes[c]!, t = 0.2; b.box(stone, [q.w + 2 * t, t, 0.08], [q.x, q.y + q.h + t / 2, 0.04], { skip: 'z' }); for (const e of [-1, 1]) b.box(stone, [t, q.h, 0.08], [q.x + e * (q.w / 2 + t / 2), q.y + q.h / 2, 0.04], { skip: 'zyY' }); }
+    }
+    if (lod === 0) for (let c = 1; c < cols; c++) {
+      const pl = -w / 2 + pitch * c;
+      b.box(stone, [0.6, s - 0.22, 0.1], [pl, (s - 0.22) / 2, 0.05], { skip: 'zy' }); b.box(stone, [0.74, 0.22, 0.2], [pl, s - 0.11, 0.1], { skip: 'z' }); b.box(stone, [0.7, 0.4, 0.14], [pl, 0.2, 0.07], { skip: 'zy' });
+      if (c % 2) { const iron = b.pal('#1f2122', 0.5, 0.6); b.box(iron, [0.04, 0.04, 0.32], [pl, 3.2, 0.26]); b.box(b.pal('#f4e2b8', 0.3, 0, { color: '#ffd9a0', k: 1.0 }), [0.2, 0.3, 0.2], [pl, 3.05, 0.44]); b.box(iron, [0.24, 0.04, 0.24], [pl, 3.22, 0.44]); }
+    }
+  }));
+  b.box(b.tex('concrete_pavers', { tint: '#d8cfbb', roughness: 0.7 }), [w, 0.1, depth], [0, 0.05, -depth / 2], { skip: 'y' });
+  // Café tables in the gallery in front of the cafés and restaurants
+  if (lod === 0) b.lod(0, NEAR, () => b.ghost(() => { for (let c = 0; c < cols; c++) if (trades[c] === 'cafe' || trades[c] === 'restaurant') for (const dx of [-1.1, 1.1]) cafeTable(b, bx(c) + dx, -2.6 - (c % 2) * 0.5, seed * 97 + c * 3 + (dx > 0 ? 1 : 0)); }));
+  if (lod === 0) {
+    for (let c = 0; c <= cols; c++) { const x = Math.min(w / 2 - 0.4, Math.max(-w / 2 + 0.4, -w / 2 + pitch * c)); b.cbox('concrete', [c === 0 || c === cols ? 0.8 : pier, s, 1.0], [x, s / 2, -0.5]); }
+    b.cbox('concrete', [w, rise, 1.0], [0, gh - rise / 2, -0.5]); b.cbox('concrete', [w, gh, 0.4], [0, gh / 2, -depth - 0.2]);
+  }
+}
 
 /** One front of w metres: ground floor, n storeys, cornice. Painted per house of `bays` windows. */
 function front(b: Build, lod: Lod, w: number, o: { n: number; gh: number; fh: number; pitch: number; arcade: boolean; looks: Look[]; houseBays: number[]; shops: boolean; W: Windows; seed: number }): void {
@@ -26,7 +123,7 @@ function front(b: Build, lod: Lod, w: number, o: { n: number; gh: number; fh: nu
   // Which house every bay belongs to
   const owner: number[] = []; { let h = 0, k = 0; for (let i = 0; i < cols; i++) { owner.push(h); if (++k >= (o.houseBays[h % o.houseBays.length] ?? 5)) { h++; k = 0; } } }
   const look = (i: number): Look => looks[owner[i]! % looks.length]!;
-  const stone = looks[0]!.stone, iron = looks[0]!.iron;
+  const stone = looks[0]!.stone, iron = looks[0]!.iron, reveal = b.pal('#3a3128', 0.9);
   // Upper wall, one piece per house so that every house has its own colour
   const ww = arcade ? 1.25 : 1.12, wh = arcade ? 2.35 : 2.05;
   for (let i = 0; i < cols;) {
@@ -47,6 +144,8 @@ function front(b: Build, lod: Lod, w: number, o: { n: number; gh: number; fh: nu
     // Without holes in the wall the glass lies on it, far away on a limestone surround of two triangles
     // From the fourth floor up the frame is drawn on the glass deep in the hole: its relief is not seen from the street, its triangles were a fifth of the row
     if (lod === 0 && f < 3) windowUnit(b, W, q, st, 0, habit); else if (lod === 0) W.add(q.w, q.h, [q.x, q.y + q.h / 2, -st.depth + 0.03], 0, { frame: L.frame, panes: st.panes, tint: L.glassTint, ...habit }); else W.add(q.w, q.h, [q.x, q.y + q.h / 2, lod === 2 ? 0.05 : 0.025], 0, { frame: L.frame, panes: st.panes, tint: L.glassTint, ...habit });
+    // Further away the reveal is a shadow painted into the glass: the lintel's along the top, a jamb's down one side
+    if (lod === 1 || (lod === 2 && arcade)) b.shadow(false, () => { const zz = lod === 2 ? 0.055 : 0.03, y1 = q.y + q.h; b.quad(reveal, [q.x - q.w / 2, y1 - 0.2, zz], [q.x + q.w / 2, y1 - 0.2, zz], [q.x + q.w / 2, y1, zz], [q.x - q.w / 2, y1, zz]); b.quad(reveal, [q.x + q.w / 2 - 0.12, q.y, zz], [q.x + q.w / 2, q.y, zz], [q.x + q.w / 2, y1 - 0.2, zz], [q.x + q.w / 2 - 0.12, y1 - 0.2, zz]); });
     if (lod === 2) { b.shadow(false, () => b.quad(stone, [q.x - q.w / 2 - 0.2, q.y - 0.08, 0.025], [q.x + q.w / 2 + 0.2, q.y - 0.08, 0.025], [q.x + q.w / 2 + 0.2, q.y + q.h + 0.2, 0.025], [q.x - q.w / 2 - 0.2, q.y + q.h + 0.2, 0.025])); continue; }
     // Limestone surround with a straight hood over the first floor
     const t = 0.17, z = 0.05;
@@ -64,58 +163,31 @@ function front(b: Build, lod: Lod, w: number, o: { n: number; gh: number; fh: nu
       const by = q.y - (door ? 0.15 : 0.8) + (door ? 0 : 0.62), d = arcade ? 0.9 : 0.62, x0 = q.x - q.w / 2 - 0.32, x1 = q.x + q.w / 2 + 0.32;
       b.box(stone, [x1 - x0 + 0.1, 0.14, d], [q.x, by - 0.07, d / 2], { skip: 'z', c: lod === 0 ? 'concrete' : undefined });
       // Near: flat top rail, bottom rail and a bar every 0.2 m (the shared railing with its bevelled rail and posts was two thirds of a row's triangles)
-      if (lod === 0) b.shadow(false, () => { const L = x1 - x0, m = Math.round(L / 0.2); b.box(iron, [L, 0.026, 0.042], [q.x, by + 1.0, d - 0.04], { skip: 'xX' }); b.box(iron, [L, 0.02, 0.02], [q.x, by + 0.09, d - 0.04], { skip: 'xX' }); for (let i = 1; i < m; i++) b.box(iron, [0.014, 0.9, 0.014], [x0 + (L * i) / m, by + 0.54, d - 0.04], { skip: 'yY' }); });
-      else { b.box(iron, [x1 - x0, 0.05, 0.05], [q.x, by + 1.0, d - 0.04], { skip: 'xX' }); const m = Math.round((x1 - x0) / 0.3); for (let i = 0; i <= m; i++) { const x = x0 + ((x1 - x0) * i) / m; b.quad(iron, [x - 0.02, by, d - 0.04], [x + 0.02, by, d - 0.04], [x + 0.02, by + 1.0, d - 0.04], [x - 0.02, by + 1.0, d - 0.04]); } }
+      const simple = (): void => { b.box(iron, [x1 - x0, 0.05, 0.05], [q.x, by + 1.0, d - 0.04], { skip: 'xX' }); const m = Math.round((x1 - x0) / 0.3); for (let i = 0; i <= m; i++) { const x = x0 + ((x1 - x0) * i) / m; b.quad(iron, [x - 0.02, by, d - 0.04], [x + 0.02, by, d - 0.04], [x + 0.02, by + 1.0, d - 0.04], [x - 0.02, by + 1.0, d - 0.04]); } };
+      if (lod === 0) { b.lod(0, NEAR, () => b.shadow(false, () => { const L = x1 - x0, m = Math.round(L / 0.2); b.box(iron, [L, 0.026, 0.042], [q.x, by + 1.0, d - 0.04], { skip: 'xX' }); b.box(iron, [L, 0.02, 0.02], [q.x, by + 0.09, d - 0.04], { skip: 'xX' }); for (let i = 1; i < m; i++) b.box(iron, [0.014, 0.9, 0.014], [x0 + (L * i) / m, by + 0.54, d - 0.04], { skip: 'yY' }); })); b.lod(NEAR, LODS[0]![2], simple); } else simple();
       if (lod === 0) for (const e of [x0, x1]) b.box(iron, [0.03, 1.0, 0.03], [e, by + 0.5, d / 2], {});
+      // Pots of geraniums and herbs on some balconies of the Baixa
+      if (lod === 0 && !arcade && (c * 5 + f * 3 + o.seed) % 7 < 2) b.lod(0, NEAR, () => b.ghost(() => pots(b, x0, x1, by, d, o.seed * 31 + c * 7 + f)));
     }
   }
   // Ground floor
-  if (arcade) {
-    // Round arches on limestone piers, a vaulted gallery behind
-    const pier = 1.4, rise = (pitch - pier) / 2, span = pitch - pier, depth = 5.2;
-    if (lod < 2) {
-      for (let c = 0; c <= cols; c++) { const x = -w / 2 + pitch * c, wd = c === 0 || c === cols ? pier / 2 + 0.3 : pier, cx = c === 0 ? x + wd / 2 : c === cols ? x - wd / 2 : x; b.box(stone, [wd, gh - rise, 1.0], [cx, (gh - rise) / 2, -0.5], { skip: 'y', bevel: lod === 0 ? 0.03 : 0 }); b.box(stone, [wd + 0.14, 0.5, 1.14], [cx, 0.25, -0.5], { skip: 'y' }); b.box(stone, [wd + 0.12, 0.22, 1.12], [cx, gh - rise - 0.11, -0.5], { skip: 'y' }); }
-      // Spandrels and the arch rings
-      const seg = lod === 0 ? 10 : 5;
-      for (let c = 0; c < cols; c++) {
-        const cx = bx(c), y0 = gh - rise, pts = Array.from({ length: seg + 1 }, (_, k): [number, number] => { const a = Math.PI - (k / seg) * Math.PI; return [cx + Math.cos(a) * span / 2, y0 + Math.sin(a) * rise * 0.92]; });
-        for (let k = 0; k < seg; k++) {
-          const [ax, ay] = pts[k]!, [cx2, cy] = pts[k + 1]!;
-          b.quad(stone, [ax, ay, 0], [cx2, cy, 0], [cx2, gh, 0], [ax, gh, 0]);
-          b.quad(stone, [cx2, cy, -1], [ax, ay, -1], [ax, gh, -1], [cx2, gh, -1]);
-          b.quad(stone, [ax, ay, 0], [ax, ay, -1], [cx2, cy, -1], [cx2, cy, 0], { tone: 0.8 });
-          // Vault of the gallery
-          b.quad(stone, [ax, ay, -1], [ax, ay, -depth], [cx2, cy, -depth], [cx2, cy, -1], { tone: 0.62 });
-        }
-        if (lod === 0) b.box(stone, [0.9, 0.9, 0.14], [cx, y0 + rise * 0.92 + 0.2, 0.06], { skip: 'z' });
-      }
-      b.box(stone, [w, 0.26, 0.24], [0, gh + 0.13, 0.12], { skip: 'z' });
-      // Back wall of the gallery with doors and shop windows
-      const back = b.tex('white_plaster_02', { tint: '#d8c9a8' });
-      b.at([0, 0, -depth], () => wall(b, back, w, gh - rise, Array.from({ length: cols }, (_, c): Hole => ({ x: bx(c), y: 0.3, w: span * 0.62, h: 3.3 })), { depth: 0.2 }));
-      for (let c = 0; c < cols; c++) W.add(span * 0.62, 3.3, [bx(c), 1.95, -depth - 0.12], 0, { kind: c % 3 ? 'shop' : 'home', panes: [3, 3], frame: '#3a3d38', seed: r() });
-      b.box(b.tex('marble_tiles', { tint: '#cfc6b4', roughness: 0.6 }), [w, 0.1, depth], [0, 0.05, -depth / 2], { skip: 'y' });
-      for (let c = 0; c <= cols; c++) { const x = Math.min(w / 2 - 0.4, Math.max(-w / 2 + 0.4, -w / 2 + pitch * c)); b.cbox('concrete', [c === 0 || c === cols ? 0.8 : pier, gh - rise, 1.0], [x, (gh - rise) / 2, -0.5]); }
-      b.cbox('concrete', [w, rise, 1.0], [0, gh - rise / 2, -0.5]); b.cbox('concrete', [w, gh, 0.4], [0, gh / 2, -depth - 0.2]);
-    } else {
-      // Seen across the square: the piers in the sun, round arched openings into the shaded gallery
-      b.quad(stone, [-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, gh, 0], [-w / 2, gh, 0], { tone: 0.95 });
-      const shade = b.pal('#4a4236', 0.9);
-      for (let c = 0; c < cols; c++) {
-        const cx = bx(c), y0 = gh - rise, hw = span / 2, top = Array.from({ length: 5 }, (_, k): P3 => { const a = Math.PI - (k / 4) * Math.PI; return [cx + Math.cos(a) * hw, y0 + Math.sin(a) * rise * 0.92, 0.03]; });
-        b.quad(shade, [cx - hw, 0, 0.03], [cx + hw, 0, 0.03], [cx + hw, y0, 0.03], [cx - hw, y0, 0.03]);
-        b.quad(shade, top[0]!, top[4]!, top[3]!, top[1]!); b.mesh(shade, [...top[1]!, ...top[3]!, ...top[2]!], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 2], [0, 0, 1, 0, 0.5, 1]);
-      }
-    }
-  } else {
-    // Shops in stone frames, doors to the stairs between them
+  if (arcade) arcadeFloor(b, lod, w, cols, pitch, gh, stone, W, o.seed, o.shops);
+  else {
+    // Shops in stone frames, doors to the stairs between them. A shop often takes two bays; the trade is written on a board under the lintel.
     const holes: Hole[] = [], sw = Math.min(2.1, pitch - 0.75), sh = gh - 1.0;
     for (let c = 0; c < cols; c++) holes.push({ x: bx(c), y: 0.18, w: sw, h: sh });
-    const base = looks[0]!.wall;
+    const base = looks[0]!.tiled ? stone : looks[0]!.wall;
     wall(b, lod === 2 ? stone : base, w, gh, lod === 0 ? holes : [], { depth: lod === 0 ? 0.3 : 0 });
     for (let c = 0; c < cols; c++) {
       const q = holes[c]!, shop = o.shops && (c + o.seed) % 4 !== 0;
-      W.add(q.w, q.h, [q.x, q.y + q.h / 2, lod === 0 ? -0.26 : 0.01], 0, { kind: shop ? 'shop' : 'home', panes: shop ? [2, 2] : [2, 3], frame: shop ? '#2d3330' : '#5a3a22', seed: r(), tint: shop ? '#ffffff' : '#6a5a48' });
+      if (!o.shops) { W.add(q.w, q.h, [q.x, q.y + q.h / 2, lod === 0 ? -0.26 : 0.01], 0, { kind: 'home', panes: [2, 3], frame: '#5a3a22', seed: r(), tint: '#6a5a48' }); }
+      else {
+        const trade = shop ? tradeOf(o.seed, Math.floor((c + o.seed) / 2) + 40, true) : 'office';
+        shopfront(b, q, { lod: lod === 0 ? 0 : 2, depth: lod === 0 ? 0.28 : -0.02, seed: o.seed * 7 + 1, i: Math.floor((c + o.seed) / 2), trade, W, stone });
+        const eat = trade === 'cafe' || trade === 'restaurant' || trade === 'bakery';
+        if (shop && trade !== 'shutter' && ((c * 7 + o.seed * 3) % 10 < (eat ? 7 : 3))) awning(b, q, lod, o.seed * 13 + Math.floor((c + o.seed) / 2), 1.05);
+        if (lod === 0 && eat && (c + o.seed) % 2 === 0) b.lod(0, NEAR, () => b.ghost(() => cafeTable(b, q.x, 0.9, o.seed * 11 + c)));
+      }
       if (lod === 2) continue;
       b.shadow(false, () => { const t = 0.22; b.box(stone, [q.w + 2 * t, t, 0.12], [q.x, q.y + q.h + t / 2, 0.06], { skip: 'z' }); for (const e of [-1, 1]) b.box(stone, [t, q.h + 0.18, 0.12], [q.x + e * (q.w / 2 + t / 2), (q.h + 0.18) / 2, 0.06], { skip: 'zyY' }); });
     }
@@ -127,13 +199,43 @@ function front(b: Build, lod: Lod, w: number, o: { n: number; gh: number; fh: nu
 }
 
 /** Tiled mansard with dormers over the rectangle, eaves at y. */
-function roof(b: Build, lod: Lod, L: number, D: number, y: number, hip: number, tiles: Surf, dormers: number, look: Look): void {
+function roof(b: Build, lod: Lod, L: number, D: number, y: number, hip: number, tiles: Surf, dormers: number, look: Look, cuts: number[], seed: number): void {
   const i = 0.6, a: P3 = [-L / 2 + i, y + 0.5, 0], c: P3 = [L / 2 - i, y + 0.5, 0], d: P3 = [L / 2 - i, y + 0.5, -D], e: P3 = [-L / 2 + i, y + 0.5, -D];
   const r0 = y + 0.5 + hip, inZ = Math.min(D / 2 - 0.5, hip * 1.2), inX = Math.min(L / 2 - 0.5, hip * 1.2);
   const ta: P3 = [-L / 2 + i + inX, r0, -inZ], tc: P3 = [L / 2 - i - inX, r0, -inZ], td: P3 = [L / 2 - i - inX, r0, -D + inZ], te: P3 = [-L / 2 + i + inX, r0, -D + inZ];
-  b.quad(tiles, a, c, tc, ta); b.quad(tiles, c, d, td, tc); b.quad(tiles, d, e, te, td); b.quad(tiles, e, a, ta, te);
-  // The top is tiled as well: from a drone the Baixa is a sea of tiles, not of grey slabs
-  b.quad(tiles, ta, tc, td, te, { tone: 0.86 });
+  // Every house re-tiled in its own year: the long slopes and the top in strips of a slightly different tone
+  const xs = cuts.filter((x) => x > ta[0] + 0.4 && x < tc[0] - 0.4), tone = (k: number): number => 0.84 + 0.28 * (((Math.sin((k + 1) * 12.9898 + seed * 78.233) * 43758.5453) % 1 + 1) % 1);
+  const bot = [a[0], ...xs, c[0]], top = [ta[0], ...xs, tc[0]];
+  for (let k = 0; k + 1 < bot.length; k++) {
+    const t = tone(k), y0 = a[1];
+    b.quad(tiles, [bot[k]!, y0, 0], [bot[k + 1]!, y0, 0], [top[k + 1]!, r0, -inZ], [top[k]!, r0, -inZ], { tone: t });
+    b.quad(tiles, [bot[k + 1]!, y0, -D], [bot[k]!, y0, -D], [top[k]!, r0, -D + inZ], [top[k + 1]!, r0, -D + inZ], { tone: t * 0.97 });
+    // The top is tiled as well: from a drone the Baixa is a sea of tiles, not of grey slabs
+    b.quad(tiles, [top[k]!, r0, -inZ], [top[k + 1]!, r0, -inZ], [top[k + 1]!, r0, -D + inZ], [top[k]!, r0, -D + inZ], { tone: t * 0.86 });
+  }
+  b.quad(tiles, c, d, td, tc); b.quad(tiles, e, a, ta, te);
+  // Chimney stacks on the party walls, skylights in the back slope
+  const stone = look.stone;
+  for (const [k, x] of xs.entries()) {
+    const z = -inZ - 0.7 - (k % 2) * (D - 2 * inZ - 1.6) * 0.5, h = 1.2 + ((k * 7 + seed) % 3) * 0.25;
+    b.box(stone, [0.55, h, 1.5], [x, r0 + h / 2, z], { skip: 'y' });
+    if (lod < 2) b.box(tiles, [0.75, 0.1, 1.7], [x, r0 + h + 0.05, z]); if (lod === 0) b.box(b.pal('#2b2622', 0.9), [0.3, 0.25, 0.3], [x, r0 + h + 0.22, z + 0.4]);
+  }
+  if (lod < 2) {
+    const glass = b.pal('#28323a', 0.12, 0.3), n = [0, inZ, -hip].map((v) => v / Math.hypot(inZ, hip)) as P3;
+    for (let k = 0; k + 1 < top.length; k++) if ((k + seed) % 3 !== 1) {
+      const x = (top[k]! + top[k + 1]!) / 2 + ((k * 13 + seed) % 5 - 2) * 0.4, p = (f: number, dx: number): P3 => [x + dx, y + 0.5 + hip * f + n[1] * 0.04, -D + inZ * f + n[2] * 0.04];
+      b.quad(glass, p(0.35, 0.42), p(0.35, -0.42), p(0.62, -0.42), p(0.62, 0.42));
+    }
+    // The long roofs of the arcades have no dormers: a pair of roof lights to the square in most houses
+    if (dormers <= 0) {
+      const f = [0, inZ, hip].map((v) => v / Math.hypot(inZ, hip)) as P3;
+      for (let k = 0; k + 1 < top.length; k++) for (const [j, t] of [0.3, 0.7].entries()) if ((k * 5 + j + seed) % 4 !== 0) {
+        const x = top[k]! + (top[k + 1]! - top[k]!) * t, p = (s: number, dx: number): P3 => [x + dx, y + 0.5 + hip * s + f[1] * 0.04, -inZ * s + f[2] * 0.04];
+        b.quad(glass, p(0.3, -0.45), p(0.3, 0.45), p(0.52, 0.45), p(0.52, -0.45));
+      }
+    }
+  }
   if (lod === 2 || dormers <= 0) return;
   // Dormers: little gabled windows in the slope
   const n = Math.floor((L - 4) / dormers), slope = hip / inZ;
@@ -148,7 +250,7 @@ function roof(b: Build, lod: Lod, L: number, D: number, y: number, hip: number, 
 function lookOf(b: Build, paint: string, tiles: boolean, seed: number): Look {
   const frames = ['#efece4', '#3e2b20', '#2f4a3e', '#efece4', '#6b2f2a'], f = frames[seed % frames.length]!;
   return {
-    wall: tiles ? b.tex('square_tiled_wall', { tint: TILES[seed % TILES.length]!, roughness: 0.35, scale: 1.6 }) : b.tex(seed % 3 ? 'white_plaster_02' : 'beige_wall_001', { tint: paint }),
+    tiled: tiles, wall: tiles ? b.tex('square_tiled_wall', { tint: TILES[seed % TILES.length]!, roughness: 0.35, scale: 1.6 }) : b.tex(seed % 3 ? 'white_plaster_02' : 'beige_wall_001', { tint: paint }),
     stone: b.tex('white_plaster_02', { tint: STONE, roughness: 0.9 }), iron: b.pal('#1d2022', 0.55, 0.4), frame: f, frameSurf: b.pal(f, 0.5), glassTint: '#ffffff',
   };
 }
@@ -156,10 +258,14 @@ function lookOf(b: Build, paint: string, tiles: boolean, seed: number): Look {
 function row(b: Build, p: PrefabParams): void {
   const L = num(p, 'length', 50), D = num(p, 'depth', 16), n = num(p, 'floors', 4), arcade = flag(p, 'arcade', false), seed = num(p, 'seed', 1), ends = str(p, 'ends', 'both'), backs = flag(p, 'back', false), shops = flag(p, 'shops', true);
   const gh = arcade ? 6.8 : 4.6, fh = arcade ? 4.1 : 3.45, H = gh + n * fh, pitch = arcade ? 4.6 : 2.95, r = b.rng;
-  const looks: Look[] = arcade ? [lookOf(b, YELLOW, false, 0)] : Array.from({ length: 6 }, (_, i) => { const k = (seed * 3 + i * 5) % 8; return lookOf(b, PAINT[k]!, (seed + i) % 5 === 2, seed + i); });
+  const looks: Look[] = arcade ? [lookOf(b, WING_PAINT[seed % WING_PAINT.length]!, false, 0)] : Array.from({ length: 6 }, (_, i) => { const k = (seed * 3 + i * 5) % 8; return lookOf(b, PAINT[k]!, (seed + i) % 5 === 2, seed + i); });
   const houseBays = arcade ? [99] : Array.from({ length: 8 }, () => 4 + Math.floor(r() * 4));
-  b.wear = (x, y, z) => { const m = 0.5 + 0.5 * Math.sin(x * 1.3 + z * 0.9 + seed) * Math.sin(x * 0.41 - z * 0.67 + y * 0.25 + seed * 2); return [Math.min(1, 0.5 * Math.exp(-Math.max(0, y) / 0.8) + 0.4 * Math.exp(-Math.max(0, H - y) / 1.2) * m + 0.18 * m), 0.12 * m]; };
-  const tiles = b.tuv('clay_roof_tiles_02', { tint: arcade ? '#e7926a' : ['#e8a07a', '#dc9a7c', '#e6ab88'][seed % 3]! });
+  // Party walls between the houses, where the roofs change and the chimneys stand; along the square a stack every few bays
+  const cuts: number[] = []; if (arcade) { for (let x = -L / 2 + 8; x < L / 2 - 5; x += 13.8) cuts.push(x); } else { const cols = Math.max(1, Math.round(L / pitch)), pw = L / cols; let k = 0, h = 0; for (let c = 0; c < cols; c++) if (++k >= (houseBays[h % houseBays.length] ?? 5)) { if (c + 1 < cols) cuts.push(-L / 2 + pw * (c + 1)); h++; k = 0; } }
+  // Each stretch of the square weathered since its own last coat
+  const age = arcade ? [0.85, 1.2, 1.0, 1.35, 0.9, 1.15, 1.3, 0.8, 1.05][seed % 9]! : 1;
+  b.wear = (x, y, z) => { const m = 0.5 + 0.5 * Math.sin(x * 1.3 + z * 0.9 + seed) * Math.sin(x * 0.41 - z * 0.67 + y * 0.25 + seed * 2); return [Math.min(1, age * (0.5 * Math.exp(-Math.max(0, y) / 0.8) + 0.4 * Math.exp(-Math.max(0, H - y) / 1.2) * m + 0.18 * m)), 0.12 * m * age]; };
+  const tiles = b.tuv('clay_roof_tiles_02', { tint: arcade ? ['#e0906c', '#d98a68', '#e39a74'][seed % 3]! : ['#e8a07a', '#dc9a7c', '#e6ab88', '#d48c6c', '#e2a482'][seed % 5]! });
   for (const [lod, near, far] of LODS) b.lod(near, far, () => {
     const W = new Windows(b), common = { n, gh, fh, pitch, arcade, looks, houseBays, shops, W, seed };
     front(b, lod, L, common);
@@ -172,7 +278,7 @@ function row(b: Build, p: PrefabParams): void {
     // Parapet with balusters on the square
     if (arcade && lod === 0) { const st = looks[0]!.stone; b.box(st, [L, 0.2, 0.5], [0, H + 1.55, 0.05], {}); const k = Math.floor(L / 0.36); for (let i = 0; i < k; i++) b.box(st, [0.13, 0.95, 0.13], [-L / 2 + (i + 0.5) * (L / k), H + 1.0, 0.05], { skip: 'yY' }); }
     else if (arcade) b.box(looks[0]!.stone, [L, 1.15, 0.3], [0, H + 1.08, 0.05], { skip: 'y' });
-    roof(b, lod, L, D, H + 0.4, arcade ? 4.2 : 4.6, tiles, arcade ? 0 : 5.9, looks[0]!);
+    roof(b, lod, L, D, H + 0.4, arcade ? 4.2 : 4.6, tiles, arcade ? 0 : 5.9, looks[0]!, cuts, seed);
     W.flush();
   });
   // Ground floor shops of the Baixa sit flush, the arcade has its own colliders
@@ -217,7 +323,7 @@ function hillHouse(b: Build, p: PrefabParams): void {
   const face = tiled ? b.tex('square_tiled_wall', { tint: HILL_TILES[(look + seed) % HILL_TILES.length]!, roughness: 0.35, scale: 1.4 }) : b.tex(look % 3 ? 'white_plaster_02' : 'beige_wall_001', { tint: paint });
   const side = b.tex('white_plaster_02', { tint: tiled ? '#e4dccb' : paint }), stone = b.tex('white_plaster_02', { tint: '#ece4d2', roughness: 0.9 }), socle = b.tex('rock_wall_08', { tint: '#d3c9b4' });
   const frame = ['#2f4a3e', '#efece4', '#5a3a22', '#2c3f5a', '#7a2a24'][(look + seed * 2) % 5]!, wood = b.pal(frame, 0.5), iron = b.pal('#1d2022', 0.55, 0.4), door = b.pal(['#4a2a1c', '#23392f', '#2c3548', '#5b221d'][(look + seed) % 4]!, 0.5);
-  const tiles = b.tuv('clay_roof_tiles_02', { tint: ['#e8a07a', '#dc9474', '#e6ab88', '#d08a6a'][(look + seed) % 4]! });
+  const tiles = b.tuv('clay_roof_tiles_02', { tint: ['#e8a07a', '#dc9474', '#e6ab88', '#d08a6a', '#c98262', '#e2b090', '#b8775a'][(look * 3 + seed) % 7]! });
   b.wear = (x, y, z) => { const m = 0.5 + 0.5 * Math.sin(x * 1.5 + z * 1.1 + seed) * Math.sin(x * 0.47 - z * 0.6 + y * 0.3 + look); return [Math.min(1, 0.55 * Math.exp(-Math.max(0, y) / 0.8) + 0.45 * Math.exp(-Math.max(0, H - y) / 1.0) * m + 0.2 * m), 0.12 * m]; };
   const cols = Math.max(2, Math.round(W / 2.7)), pitch = W / cols, ww = 1.0, wh = 1.75, dc = seed % cols;
   const wx = (c: number): number => -W / 2 + pitch * (c + 0.5), wy = (f: number): number => HG + (f - 1) * HF + 0.7;
@@ -280,7 +386,10 @@ function hillHouse(b: Build, p: PrefabParams): void {
       else { b.quad(tiles, c, d, t1, t0); b.quad(tiles, e, a, t0, t1); b.mesh(tiles, [...a, ...c, ...t0], [0, 0.51, 0.86, 0, 0.51, 0.86, 0, 0.51, 0.86], [0, 1, 2], [0, 0, W, 0, W / 2, rise]); b.mesh(tiles, [...d, ...e, ...t1], [0, 0.51, -0.86, 0, 0.51, -0.86, 0, 0.51, -0.86], [0, 1, 2], [0, 0, W, 0, W / 2, rise]); }
       if (lod < 2) b.quad(b.pal('#6d5a4a', 0.9), e, d, c, a, { tone: 0.6 });
       // Chimneys, Alfama has many
-      if (lod < 2) for (let i = 0; i < 1 + (seed % 2); i++) { const x = (i ? -1 : 1) * W * 0.22, z = -D * (0.35 + 0.2 * i); b.box(side, [0.7, rise + 1.3, 0.6], [x, roofY + (rise + 1.3) / 2, z], { skip: 'y' }); if (lod < 2) b.box(tiles, [0.95, 0.12, 0.85], [x, roofY + rise + 1.36, z]); }
+      if (lod < 2) for (let i = 0; i < 1 + (seed % 2); i++) { const x = (i ? -1 : 1) * W * 0.22, z = -D * (0.35 + 0.2 * i); b.box(side, [0.7, rise + 1.3, 0.6], [x, roofY + (rise + 1.3) / 2, z], { skip: 'y' }); b.box(tiles, [0.95, 0.12, 0.85], [x, roofY + rise + 1.36, z]); }
+      else if (lod === 2 && seed % 2) b.box(side, [0.7, rise + 1.3, 0.6], [W * 0.22, roofY + (rise + 1.3) / 2, -D * 0.35], { skip: 'yY' });
+      // A skylight in the slope now and then
+      if (lod < 2 && (seed + look) % 3 === 0) { const f = 0.45, p: P3 = along ? [W * 0.12, roofY + rise * f + 0.03, o - k * f] : [W / 2 + o - k * f, roofY + rise * f + 0.03, -D * 0.4]; const sl = rise / k; b.at(p, () => b.quad(b.pal('#28323a', 0.12, 0.3), [-0.4, -0.35 * sl + 0.03, 0.35], [0.4, -0.35 * sl + 0.03, 0.35], [0.4, 0.35 * sl + 0.03, -0.35], [-0.4, 0.35 * sl + 0.03, -0.35]), along ? [0, 0, 0] : [0, 90, 0]); }
     }
     G.flush();
   };
@@ -295,7 +404,7 @@ export const HOUSE_PREFABS = [
     pNum('look', ['Paint or tiles', 'Boya ya da çini'], 1, 1, 20), pSel('roof', ['Roof', 'Çatı'], 'tile', { tile: ['Tiles', 'Kiremit'], terrace: ['Terrace', 'Teras'] }), pSeed(),
   ], hillHouse, ['lisbon', 'old town']),
   def('lx_row', ['Pombaline houses', 'Pombal tarzı evler'], 'urban', [
-    pNum('length', ['Length', 'Uzunluk'], 50, 8, 90, 0.5), pNum('depth', ['Depth', 'Derinlik'], 16, 8, 30, 0.5), pNum('floors', ['Storeys above the shops', 'Dükkân üstü kat'], 4, 2, 5),
+    pNum('length', ['Length', 'Uzunluk'], 50, 8, 90, 0.5), pNum('depth', ['Depth', 'Derinlik'], 16, 8, 30, 0.5), pNum('floors', ['Storeys above the shops', 'Dükkân üstü kat'], 4, 2, 6),
     pBool('arcade', ['Arcade', 'Revaklı'], false), pSel('ends', ['Fronts at the ends', 'Uçlarda cephe'], 'both', { both: ['Both', 'İkisi'], left: ['Left', 'Sol'], right: ['Right', 'Sağ'], none: ['None', 'Yok'] }),
     pBool('back', ['Front at the back', 'Arkada cephe'], false), pBool('shops', ['Shops', 'Dükkânlar'], true), pSeed(),
   ], row, ['lisbon', 'city']),

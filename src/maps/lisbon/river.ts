@@ -116,21 +116,38 @@ function farShore(b: Build): void {
 
 // ───────── Calçada
 
-/** Black basalt and white limestone setts in waves, one tile of 5.6 m that repeats seamlessly. */
-function calcadaTile(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number): void {
+/**
+ * Black basalt and white limestone setts in waves, one tile of 5.6 m that repeats seamlessly. The limestone has gone ivory and the basalt grey
+ * under the feet; three variants: plain, a patch relaid in cement, a few setts lost and a stain.
+ */
+const calcadaTile = (variant: number) => (g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number): void => {
   let a = 91; const r = (): number => { a = (a * 16807) % 2147483647; return a / 2147483647; };
   const cell = 5, wave = (x: number, y: number): boolean => { const t = (y + Math.sin((x / w) * Math.PI * 4) * h * 0.09) / (h / 4); return t - Math.floor(t) < 0.4; };
-  g.fillStyle = '#5d5a54'; g.fillRect(0, 0, w, h);
+  // Dirt that repeats with the tile: darker in broad soft bands
+  const dirt = (x: number, y: number): number => 0.92 + 0.08 * Math.sin((x / w) * Math.PI * 2 + 1.3) * Math.sin((y / h) * Math.PI * 4 + 0.4);
+  g.fillStyle = '#625e56'; g.fillRect(0, 0, w, h);
   for (let y = 0; y < h; y += cell) for (let x = 0, o = (y / cell) % 2 ? cell / 2 : 0; x < w + cell; x += cell) {
-    const px = x - o + (r() - 0.5), py = y + (r() - 0.5) * 0.6, black = wave(px + cell / 2, py + cell / 2), v = r();
-    g.fillStyle = black ? `rgb(${62 + v * 24},${61 + v * 22},${60 + v * 22})` : `rgb(${214 + v * 26},${208 + v * 26},${194 + v * 24})`;
+    const px = x - o + (r() - 0.5), py = y + (r() - 0.5) * 0.6, black = wave(px + cell / 2, py + cell / 2), v = r(), d = dirt(px, py);
+    g.fillStyle = black ? `rgb(${(94 + v * 22) * d},${(91 + v * 20) * d},${(86 + v * 20) * d})` : `rgb(${(190 + v * 24) * d},${(182 + v * 24) * d},${(165 + v * 22) * d})`;
     g.fillRect(((px % w) + w) % w, py, cell - 1, cell - 1);
   }
-}
+  let q = 17 + variant * 131; const rv = (): number => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+  if (variant === 1) {
+    // Relaid in a hurry: a patch of cement with setts pressed in at random, its edge ragged
+    const cx = w * (0.3 + rv() * 0.4), cy = h * (0.3 + rv() * 0.4), rx = w * 0.13, ry = h * 0.09;
+    g.fillStyle = '#8b867b'; g.beginPath(); for (let i = 0; i < 14; i++) { const t = (i / 14) * Math.PI * 2, k = 0.8 + rv() * 0.35; g.lineTo(cx + Math.cos(t) * rx * k, cy + Math.sin(t) * ry * k); } g.closePath(); g.fill();
+    for (let i = 0; i < 70; i++) { const x = cx + (rv() - 0.5) * rx * 1.5, y = cy + (rv() - 0.5) * ry * 1.5, v = rv(); g.fillStyle = v < 0.3 ? `rgb(${86 + v * 30},${84 + v * 30},${80 + v * 30})` : `rgb(${188 + v * 30},${182 + v * 30},${168 + v * 28})`; g.save(); g.translate(x, y); g.rotate(rv()); g.fillRect(-2, -2, cell - 1, cell - 1); g.restore(); }
+  } else if (variant === 2) {
+    // Setts lost: dark holes with sand in them, and an old stain
+    for (let i = 0; i < 9; i++) { const x = w * (0.15 + rv() * 0.7), y = h * (0.15 + rv() * 0.7); g.fillStyle = '#4a4339'; g.fillRect(x, y, cell * (1 + Math.floor(rv() * 2)), cell); }
+    const sx = w * (0.25 + rv() * 0.5), sy = h * (0.25 + rv() * 0.5), grd = g.createRadialGradient(sx, sy, 2, sx, sy, w * 0.16);
+    grd.addColorStop(0, 'rgba(40,34,26,0.32)'); grd.addColorStop(1, 'rgba(40,34,26,0)'); g.fillStyle = grd; g.fillRect(sx - w * 0.16, sy - w * 0.16, w * 0.32, w * 0.32);
+  }
+};
 /** Rua Augusta in black and white waves, a band of the same round the platform of the king. Laid on the ground of the plan. */
 function calcada(b: Build): void {
-  const s = b.art('lx-calcada', 512, 512, calcadaTile as never), T = 5.6, lift = 0.035;
-  const tile = (x0: number, z0: number, x1: number, z1: number): void => b.quad(s, [x0, ground(x0, z1) + lift, z1], [x1, ground(x1, z1) + lift, z1], [x1, ground(x1, z0) + lift, z0], [x0, ground(x0, z0) + lift, z0]);
+  const S = [0, 1, 2].map((i) => b.art(`lx-calcada-${i}`, 512, 512, calcadaTile(i) as never)), T = 5.6, lift = 0.035;
+  const tile = (x0: number, z0: number, x1: number, z1: number): void => { const h = Math.abs(Math.round(x0 * 7.3 + z0 * 3.1)) % 7, s = S[h === 3 ? 1 : h === 5 ? 2 : 0]!; b.quad(s, [x0, ground(x0, z1) + lift, z1], [x1, ground(x1, z1) + lift, z1], [x1, ground(x1, z0) + lift, z0], [x0, ground(x0, z0) + lift, z0]); };
   b.shadow(false, () => {
     // Across the streets with traffic the paving is broken off
     const road = (z: number): boolean => EW.some((e) => (e.id === 'comercio' || e.id === 'conceicao') && Math.abs(z - e.z) < e.half - 1.2);

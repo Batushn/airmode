@@ -94,7 +94,7 @@ export function woods(lines: readonly (readonly Vec3[])[]): ObjectDef[] {
     add(`e${i}`, i % 3 ? 'rock_cluster' : 'rock_mossy', x, ground(x, z) - 0.2, z, rnd(i, 83) * 360, i % 3 ? { variant: 1 + (i % 3), kind: 'granite', size: 0.9, count: 7, cap: 'none' } : { variant: 1 + (i % 6), cap: 'moss' }, 1.1 + 1.1 * rnd(i, 84));
   }
   // What holds on in the great wall
-  for (let i = 0, c = 0; i < 2600 && c < 215; i++) {
+  for (let i = 0, c = 0; i < 3600 && c < 285; i++) {
     const z = lerp(-225, 205, rnd(i, 41)), y = lerp(foot(z) + 6, rim(z) - 5, rnd(i, 42)); if (z > LEDGE_NORTH - 3 && z < LEDGE_SOUTH + 3 && y > 128 && y < 214 || Math.abs(z + 150) < 9) continue;
     const p = onCliff(z, y), up = onCliff(z, y + 1.4), ledgeHere = p[0] - up[0]; if (ledgeHere < 0.55) continue;
     const q = rnd(i, 43), bush = c % 3; add(`c${c++}`, bush === 0 ? 'bush_a' : bush === 1 ? 'plant_shrub_a' : 'sapling_spruce', p[0] - 0.35, y + 0.35, z, q * 360, bush === 2 ? { variant: 1 + (i % 3), height: 2.4 } : { variant: 1 + (i % 2) }, bush === 0 ? 0.6 + 0.5 * q : 1 + q);

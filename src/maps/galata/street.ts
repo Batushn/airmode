@@ -100,19 +100,26 @@ function mescit(b: Build, p: PrefabParams): void {
 /** The Kamondo stairs. Origin in the middle of the foot, they climb along -Z: two flights around the planter, a landing, two flights around an oval, the head. */
 export const FLIGHT = { run: 14.2, rise: 6.93, steps: 40 } as const;
 function kamondo(b: Build): void {
-  const { run, rise, steps } = FLIGHT, tr = b.tex('concrete_wall_001', { tint: '#d2cabb', scale: 1.6 }), dark = b.tex('concrete_wall_001', { tint: '#a89f90', scale: 1.6 }), soil = b.pal('#2a3520', 0.95), ease = (a: number, c: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (c - a))); return t * t * (3 - 2 * t); };
+  const { run, rise, steps } = FLIGHT, tr = b.tex('concrete_wall_001', { tint: '#d2cabb', scale: 1.6 }), dark = b.tex('concrete_wall_001', { tint: '#a89f90', scale: 1.6 }), soil = b.pal('#2a3520', 0.95), hand = b.tex('concrete_wall_001', { tint: '#6f675b', scale: 1.6, roughness: 0.45 }), weed = [b.pal('#3f5a26', 0.8), b.pal('#56702f', 0.75), b.pal('#2e4420', 0.85)], ease = (a: number, c: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (c - a))); return t * t * (3 - 2 * t); };
   const half = (t: number): number => 1.18 - 0.2 * ease(0, 0.4, t), mid = (t: number): number => (t < 0.48 ? half(t) + 1.12 * ease(0.44, 0.02, t) : half(t) + 1.4 * Math.max(0, Math.sin(Math.PI * Math.min(1, (t - 0.48) / 0.52))) ** 1.35), Y = (t: number): number => rise * (t < 0.44 ? (t / 0.44) * 0.46 : t < 0.52 ? 0.46 : 0.46 + ((t - 0.52) / 0.48) * 0.54), zz = (t: number): number => -run * t;
   b.wear = (x, y, z) => [0.25 + 0.35 * (0.5 + 0.5 * Math.sin(x * 2.1 + z * 1.7)), 0.35 + 0.2 * Math.sin(y * 3)];
   for (const g of [-1, 1]) {
     let last = 0; for (let i = 0; i < steps; i++) {
       const t0 = i / steps, t1 = (i + 1) / steps, flat = t0 >= 0.44 && t1 <= 0.525, y = Y(Math.min(1, t1)), a = (t: number, s: number): number => g * (mid(t) + s * half(t)), P = (x: number, h: number, t: number): P3 => [x, h, zz(t)], l0 = a(t0, -g), r0 = a(t0, g), l1 = a(t1, -g), r1 = a(t1, g), nose = 0.03;
       if (!flat || y !== last) { b.quad(tr, P(l0, last - 0.02, t0), P(r0, last - 0.02, t0), P(r0, y, t0), P(l0, y, t0), { tone: 0.72 }); }
-      const f = zz(t0) + nose; b.quad(tr, [l0, y, f], [r0, y, f], P(r1, y, t1), P(l1, y, t1), { tones: [1.1, 1.1, 0.9, 0.9] }); b.quad(tr, [l0, y - 0.045, f], [r0, y - 0.045, f], [r0, y, f], [l0, y, f], { tone: 1.05 }); last = y;
+      // Treads: polished pale where people walk, dirt along the walls, a damp line at the back joint; now and then a newer stone
+      const f = zz(t0) + nose, k = 0.92 + 0.12 * Math.sin(i * 12.9 + g * 4.1) * Math.sin(i * 3.7), fresh = (i * 7 + (g > 0 ? 3 : 0)) % 13 === 0 ? 1.1 : 1, W = [0, 0.16, 0.5, 0.84, 1], T = [0.8, 0.94, 1.14, 0.94, 0.8];
+      for (let j = 0; j < 4; j++) { const xa = (l: number, r: number, w: number): number => l + (r - l) * w, a0 = xa(l0, r0, W[j]!), a1 = xa(l0, r0, W[j + 1]!), c0 = xa(l1, r1, W[j]!), c1 = xa(l1, r1, W[j + 1]!), q0 = T[j]! * k * fresh, q1 = T[j + 1]! * k * fresh; b.quad(tr, [a0, y, f], [a1, y, f], [c1, y, zz(t1)], [c0, y, zz(t1)], { tones: [1.1 * q0, 1.1 * q1, 0.74 * q1, 0.74 * q0] }); }
+      b.quad(tr, [l0, y - 0.045, f], [r0, y - 0.045, f], [r0, y, f], [l0, y, f], { tone: 1.05 * k }); last = y;
+      // Grass and a weed in the corner of a step against the wall
+      if ((i * 11 + g * 5) % 7 === 0 && !flat) for (let m = 0; m < 5; m++) { const e = (i * 3 + m) % 2 ? l0 : r0, x = e + Math.sign(r0 - l0) * (e === l0 ? 1 : -1) * (0.05 + 0.05 * m), sz = 0.05 + 0.025 * (m % 3); b.box(weed[m % 3]!, [sz, 0.008, sz * 2.2], [x, y + 0.04 + 0.02 * m, zz(t1) + 0.06], { rot: [50 - m * 20, m * 70 + i * 13, 20], skip: 'xXzZ' }); }
     }
     // Parapets: sweeping walls with a round coping, outside all the way, inside around the planter and the oval
     const wallAlong = (off: (t: number) => number, t0: number, t1: number, n: number): void => {
       const pts = Array.from({ length: n + 1 }, (_, i): P3 => { const t = t0 + ((t1 - t0) * i) / n; return [g * off(t), Y(t), zz(t)]; });
       b.sweep(dark, [[-0.16, -1.6], [0.16, -1.6], [0.16, 0.78], [-0.16, 0.78]], pts, {}); b.sweep(tr, [[-0.23, 0.76], [0.23, 0.76], [0.25, 0.86], [0.2, 0.99], [0.08, 1.05], [-0.08, 1.05], [-0.2, 0.99], [-0.25, 0.86]], pts, { smooth: true, caps: true });
+      // The top of the coping, dark and smooth from a century of hands
+      b.sweep(hand, [[-0.11, 1.032], [0.11, 1.032], [0.085, 1.054], [-0.085, 1.054]], pts, {});
       for (let i = 0; i < n; i += 2) { const p = pts[i]!, q = pts[Math.min(n, i + 2)]!, L = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), h = Math.hypot(q[0] - p[0], q[2] - p[2]); b.cbox('concrete', [0.44, 1.7, L], [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.2, (p[2] + q[2]) / 2], [(Math.atan2(q[1] - p[1], h) * 180) / Math.PI * (q[2] < p[2] ? 1 : -1), (Math.atan2(-(q[0] - p[0]), -(q[2] - p[2])) * 180) / Math.PI, 0]); }
     };
     wallAlong((t) => mid(t) + half(t) + 0.17, 0, 1, 34); wallAlong((t) => Math.max(0.17, mid(t) - half(t) - 0.17), 0, 0.36, 12); wallAlong((t) => Math.max(0.17, mid(t) - half(t) - 0.17), 0.55, 0.955, 16);

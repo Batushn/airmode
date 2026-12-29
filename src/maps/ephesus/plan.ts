@@ -13,6 +13,8 @@
 // Simplified or moved: the harbour street ends after 270 m at a reed bed that lies 250 m closer than the real harbour. State Agora, Odeon, Temple of Domitian, the big baths in the north
 // and the Church of Mary are left out or stand for themselves as a few vaults. Heights of the streets are rounded, hills are lower and closer. How far the
 // upper tier of the theatre is worn down towards its ends, and which of its rows are left, is estimated from photographs.
+// Invented: the broken outlines of the walls and which blocks fell from them, the patches of seats robbed for their stone, which paving slabs are lifted or sunk,
+// where stains, dust and weeds lie, and the plan on the information board, which only shows the main places roughly.
 import { deflateSync } from 'fflate';
 import type { TerrainOp, Vec3 } from '../../core/types';
 

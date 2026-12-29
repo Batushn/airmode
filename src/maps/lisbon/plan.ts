@@ -40,6 +40,17 @@
 //   Carmo hill with its foundations down the wall, left open only where the course climbs from the lift; houses close the largo to the
 //   west and the yard south of the church. The spiral stair from the upper landing to the top deck is drawn as on the real lift.
 // - At the edges of the map the ground climbs to the hills around (Graça, Estrela, the Avenida) so that no valley ends in a wall.
+// - The square is laid in pale limestone setts with a grid of darker basalt bands, borders, drains, worn routes and relaid patches, all
+//   invented in their detail, as are the flat roof lights in the long roofs of the wings and the weathering of their fronts.
+//   The gallery shops carry only generic Portuguese trade words (Café, Pastelaria, Farmácia...), and the canvas
+//   awnings, café tables and flower pots of the Baixa are placed freely.
+// - The statue is a simplified bronze: the horse, the king, the plumes and the snakes under the hooves are lofted shapes, and the groups
+//   at the sides of the pedestal (Triumph leading a horse on the east, Fame with an elephant on the west) are reduced to a few figures.
+//   The relief on the south face is an invented composition of the same subject; the patina and its streaks down the stone are drawn.
+// - The cars on the shore road are generic shapes (no makes), driven on the right in two lanes each way, with yellow buses and taxis.
+// - Below Carmo the rows of the slope are taller (six storeys) and closer together so that the wall of the hill hardly shows. North of
+//   the Sé the bank under the walls is invented terraced gardens of lime-washed walls with a stair; the steepest slopes are rubble
+//   masonry with heath.
 import type { Vec3 } from '../../core/types';
 
 export type XZ = [x: number, z: number];

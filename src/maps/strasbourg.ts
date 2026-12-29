@@ -2,9 +2,10 @@
 // with its low bridges, Petite France, the Ponts Couverts and the Barrage Vauban. The drawing with its sources is in strasbourg/plan.ts.
 import { L } from '../core/i18n';
 import type { CourseDef, GateDef, MapDef, ObjectDef, PrefabParams, Vec3 } from '../core/types';
-import { OCTAGON } from './strasbourg/cathedral';
+import { CHURCH_CUTS, FRONT_CUTS, OCTAGON, SPIRE_CUTS } from './strasbourg/cathedral';
 import { paint, sculpt } from './strasbourg/ground';
-import { BARRAGE, BASIN, BRIDGES, facing, FX, G, ground, KAMMERZELL, layout, LOCK, onPlot, over, RES, ROHAN, seeded, SIZE, SWING, TOWERS, TREE, WATER, WATERFRONT, wet, type XZ } from './strasbourg/plan';
+import { pieceCount } from './strasbourg/pieces';
+import { BARRAGE, base, BASIN, BRIDGES, facing, FX, G, ground, KAMMERZELL, layout, LOCK, onLot, onPlot, over, RES, ROHAN, seeded, SIZE, SWING, TOWERS, TREE, WATER, WATERFRONT, wet, type XZ } from './strasbourg/plan';
 import './strasbourg/prefabs';
 import './galata/prefabs';
 import './konak/prefabs';
@@ -17,23 +18,57 @@ const ill = (x: number): number => { const p = WATER.find((w) => w.id === 'ill')
 
 // ───────── houses
 
-const { lots, rows } = layout(), r = seeded(1439);
+const { lots, rows, backs, yards } = layout(), r = seeded(1439);
 const SHOPS = new Set(['merciere', 'grandrue', 'arcades', 'hallebardes', 'parvis-w', 'parvis-w2', 'parvis-s', 'gutenberg', 'kleber', 'north', 'maroquin']);
+const WARES = new Set(['merciere', 'grandrue', 'parvis-w', 'parvis-w2', 'parvis-s', 'gutenberg', 'maroquin', 'bain']);
+// Families of houses by quarter, as they stand: the tanners' houses with close studs in Petite France, townhouses of the 18th century between the timber
+// houses of the centre, now and then an oriel or a stepped gable of stone. Two neighbours never share family and colour.
+type Fam = 'timber' | 'studs' | 'plaster' | 'oriel' | 'stepped';
+// Place Kléber is lined by the Aubette and stone fronts of the 18th and 19th centuries, Place Gutenberg and the Grandes Arcades mostly so.
+const FAMS: Record<'pf' | 'main' | 'town' | 'kleber' | 'gutenberg', [Fam, number][]> = {
+  kleber: [['plaster', 1]], gutenberg: [['plaster', 0.55], ['stepped', 0.15], ['oriel', 0.1], ['timber', 0.2]],
+  pf: [['studs', 0.45], ['timber', 0.38], ['plaster', 0.1], ['oriel', 0.07]],
+  main: [['timber', 0.36], ['plaster', 0.26], ['oriel', 0.16], ['stepped', 0.1], ['studs', 0.12]],
+  town: [['timber', 0.38], ['plaster', 0.32], ['oriel', 0.1], ['stepped', 0.07], ['studs', 0.13]],
+};
+const ROOFS: Record<Fam, [string, number][]> = { timber: [['gable', 0.4], ['eaves', 0.42], ['hip', 0.18]], oriel: [['gable', 0.45], ['eaves', 0.35], ['hip', 0.2]], studs: [['gable', 0.8], ['hip', 0.2]], plaster: [['eaves', 0.45], ['mansard', 0.4], ['hip', 0.15]], stepped: [['gable', 1]] };
+const draw = <T,>(t: [T, number][], u: number): T => { let a = 0; for (const [v, w] of t) { a += w; if (u < a) return v; } return t[t.length - 1]![0]; };
+const LIGHT = [5, 7, 8, 6, 2, 11, 1, 9];
+let prev: { street: string; fam: Fam; paint: number } | null = null;
 const houses: ObjectDef[] = lots.map((l, i) => {
-  const pf = l.water || ['bain', 'pf-s', 'c1', 'c2', 'c3'].includes(l.street), main = ['merciere', 'parvis-w', 'parvis-w2', 'parvis-s', 'parvis-n'].includes(l.street), k = Math.floor(r() * 10), q = r();
-  const floors = main ? 4 + Math.round(q) : pf ? 3 + Math.round(q) : 3 + Math.floor(q * 2.4);
-  return fix(`h${i}`, 'sx_house', [l.x, G, l.z], l.yaw, {
-    width: round(l.w, 0.5), depth: l.d, floors, paint: 1 + k, roof: (pf ? q < 0.7 : q < 0.42) ? 'gable' : 'eaves', shop: !l.water && (SHOPS.has(l.street) ? i % 5 !== 3 : i % 4 === 0), stone: k % 3 !== 0,
-    loft: pf && l.water && q > 0.45, water: l.water, xmas: !l.water && (SHOPS.has(l.street) || pf), lit: 0.35, snow: k % 2 ? 0.8 : 0.5, seed: 1 + (i % 3),
+  const pf = l.water || ['bain', 'pf-s', 'c1', 'c2', 'c3'].includes(l.street), main = ['merciere', 'parvis-w', 'parvis-w2', 'parvis-s', 'parvis-n'].includes(l.street), q = r();
+  const formal = l.street === 'kleber' || l.street === 'kleber-n';
+  let fam = draw(FAMS[pf ? 'pf' : main ? 'main' : formal ? 'kleber' : l.street === 'gutenberg' || l.street === 'arcades' ? 'gutenberg' : 'town'], r()), paint = 1 + Math.floor(r() * 12);
+  if (l.water && fam === 'stepped') fam = 'timber';
+  if (!formal && prev && prev.street === l.street && prev.fam === fam) fam = fam === 'timber' ? (pf ? 'studs' : 'plaster') : 'timber';
+  if (fam === 'plaster') paint = LIGHT[Math.floor(r() * LIGHT.length)]!;
+  if (prev && prev.street === l.street && prev.paint === paint) paint = 1 + (paint % 12);
+  prev = { street: l.street, fam, paint };
+  const roof = l.w < 6 && fam !== 'plaster' ? 'gable' : draw(ROOFS[fam], r());
+  const floors = Math.min(6, (main ? 4 + Math.round(q) : pf ? 3 + Math.round(q) : 3 + Math.floor(q * 2.4)) + (fam === 'studs' && q > 0.6 ? 1 : 0) - (fam === 'plaster' && q > 0.7 ? 1 : 0));
+  const shop = !l.water && (SHOPS.has(l.street) ? i % 5 !== 3 : i % 4 === 0);
+  const y = base(l), side = [-1, 1].map((g) => [0.3, 0.7].every((v) => { const [x, z] = onLot(l, g * (l.w / 2 + 1.2), v * l.d); return !lots.some((o) => o !== l && onPlot(o, x, z, 0.3)) && !rows.some((o) => onPlot(o, x, z, 0.3)) && !backs.some((o) => onPlot(o, x, z, 0.3)); }));
+  const open = side[0] && side[1] ? 'both' : side[0] ? 'left' : side[1] ? 'right' : 'none';
+  return fix(`h${i}`, 'sx_house', [l.x, y, l.z], l.yaw, {
+    width: round(l.w, 0.5), depth: l.d, floors, paint, roof, style: fam, ...(l.street === 'arcades' ? { jetty: 0.1 } : {}), shop, stone: fam === 'plaster' ? r() < 0.5 : r() < 0.66,
+    loft: pf && l.water && fam !== 'plaster' && q > 0.45, water: l.water, ...(l.water ? { foot: y } : {}), xmas: !l.water && (SHOPS.has(l.street) || pf || r() < 0.3), open, display: shop && WARES.has(l.street) && r() < 0.55,
+    lit: 0.2 + 0.35 * r(), snow: r() < 0.5 ? 0.8 : 0.5, seed: 1 + ((i * 37 + 11) % 997),
   });
 });
-const town: ObjectDef[] = rows.map((l, i) => fix(`r${i}`, 'sx_row', [l.x, G, l.z], l.yaw, { length: round(l.w, 0.5), depth: l.d, seed: 1 + (i % 6) }));
+// Far rows and yard buildings come in a limited set of seeds and sizes, so that many share one built prototype (the engine counts its geometries in 16 bits)
+const town: ObjectDef[] = rows.map((l, i) => fix(`r${i}`, 'sx_row', [l.x, base(l), l.z], l.yaw, { length: round(l.w, 0.5), depth: l.d, seed: 1 + ((i * 5) % 12) }));
+// Wings, back houses and sheds in the yards; bare trees in some of the yards that are left
+const yard: ObjectDef[] = [
+  ...backs.map((l, i) => fix(`b${i}`, 'sx_back', [l.x, base(l), l.z], l.yaw, { width: round(Math.min(20, Math.max(3, l.w)), 1), depth: round(Math.min(20, Math.max(3, l.d)), 1), floors: Math.min(4, Math.max(1, l.floors)), kind: l.kind, seed: 1 + ((i * 3) % 8) })),
+  ...yards.filter((_, i) => i % 2 === 0).slice(0, 70).map(([x, z], i) => put(`yt${i}`, 'tree_linden', x, z, i * 41, { height: 7 + (i % 4), season: 'winter', variant: 1 + (i % 3) })),
+];
 
 // ───────── the cathedral and its squares
 
 const [ox, oy, oz] = OCTAGON;
 const landmark: ObjectDef[] = [
-  fix('front', 'sx_front', [FX, G, 0]), fix('spire', 'sx_spire', [FX + ox, G + oy, oz]), fix('church', 'sx_church', [FX, G, 0]),
+  ...Array.from({ length: pieceCount(FRONT_CUTS) }, (_, i) => fix(`front${i}`, 'sx_front', [FX, G, 0], 0, { piece: i })), ...Array.from({ length: pieceCount(SPIRE_CUTS) }, (_, i) => fix(`spire${i}`, 'sx_spire', [FX + ox, G + oy, oz], 0, { piece: i })),
+  ...Array.from({ length: pieceCount(CHURCH_CUTS) }, (_, i) => fix(`church${i}`, 'sx_church', [FX, G, 0], 0, { piece: i })),
   fix('kammerzell', 'sx_house', [KAMMERZELL.x, G, KAMMERZELL.z], 0, { width: KAMMERZELL.w, depth: KAMMERZELL.d, floors: 4, paint: 6, roof: 'eaves', style: 'kammerzell', shop: true, stone: true, lit: 0.6, seed: 2 }),
   fix('musee1', 'sx_house', [118.5, G, 46], 90, { width: 10, depth: 13, floors: 3, paint: 6, roof: 'gable', style: 'stone', shop: false, lit: 0.3, seed: 1 }), fix('musee2', 'sx_house', [118.5, G, 56], 90, { width: 9.5, depth: 13, floors: 3, paint: 6, roof: 'gable', style: 'stone', shop: false, lit: 0.3, seed: 3 }),
   fix('rohan', 'sx_rohan', [(ROHAN.x0 + ROHAN.x1) / 2, G, ROHAN.z1]),
@@ -65,7 +100,7 @@ const water: ObjectDef[] = [
   ...TOWERS.map(([x, z], i) => fix(`pct${i}`, 'sx_pctower', [x, G, z], i * 7, { height: [21, 19.5, 20.5][i]!, seed: i + 1 })),
   ...([[-250, 116, 'c1'], [-250, 148, 'c2'], [-250, 180, 'c3']] as const).map(([x, z, c], i) => fix(`pcb${i}`, 'sx_bridge', [x, 0, z], 90, { length: c === 'c2' ? 16 : 15, width: 6, arches: 1, headroom: 3.2 })),
   fix('barrage', 'sx_barrage', [BARRAGE.x, 0, (BARRAGE.z0 + BARRAGE.z1) / 2], 90),
-  fix('lock', 'sx_lock', [(LOCK.x0 + LOCK.x1) / 2, 0, LOCK.z], 0, { length: LOCK.x1 - LOCK.x0, width: LOCK.half * 2 }), fix('swing', 'sx_swing', [SWING[0], 0, SWING[1]], 0, { length: 17 }),
+  fix('lock', 'sx_lock', [(LOCK.x0 + LOCK.x1) / 2, 0, LOCK.z], 0, { length: LOCK.x1 - LOCK.x0, width: LOCK.half * 2, top: round(ground((LOCK.x0 + LOCK.x1) / 2, LOCK.z + LOCK.half + 1) + 0.12, 0.01) }), swung(),
   fix('boat1', 'sx_boat', [162, 0, ill(162) - 12], 0, { length: 24, seed: 1 }), fix('boat2', 'sx_boat', [-40, 0, ill(-40) + 10], 180, { length: 22, seed: 2 }), fix('boat3', 'sx_boat', [-286, 0, 196], 90, { length: 24, seed: 1 }),
   // Bare lindens along the quays
   ...Array.from({ length: 34 }, (_, i) => { const x = -96 + i * 14.5; return { x, z: x < 214 ? 119.5 : ill(x) - 24 }; }).filter(({ x }) => BRIDGES.every((b) => Math.abs(x - b) > 9) && (x < ROHAN.x0 - 4 || x > ROHAN.x1 + 4) && Math.abs(x - 226) > 5 /* room for the quay start */).map(({ x, z }, i) => put(`qt${i}`, 'tree_linden', x, z, i * 47, { height: 11 + (i % 3), season: 'winter', variant: 1 + (i % 3) })),
@@ -77,6 +112,15 @@ const water: ObjectDef[] = [
 // ───────── quay walls: wherever the edge of the ground meets the water and no house stands in it, a vertical wall of stone
 
 const waterLots = lots.filter((l) => l.water);
+/** The swing bridge of Petite France, turned along a quay where no house stands: on its pivot, the deck lying on the coping. */
+function swung(): ObjectDef {
+  const L = 17, o = L / 2 - 1.2, c2 = WATER.find((w) => w.id === 'c2')!;
+  for (const zq of [SWING[1] + c2.half, SWING[1] - c2.half]) for (const s of [1, -1]) {
+    const cx = SWING[0] + s * o, ok = Array.from({ length: L + 1 }, (_, i) => cx - L / 2 + i).every((x) => [-1.6, 0, 1.6].every((dz) => !lots.some((l) => onPlot(l, x, zq + dz, 0.3)) && wet(x, zq + dz) > -WATERFRONT + 0.2));
+    if (ok) return fix('swing', 'sx_swing', [cx, 0, zq], -90 * s, { length: L, deck: round(ground(SWING[0], zq + Math.sign(zq - SWING[1]) * 1.5) + 0.3, 0.01) });
+  }
+  return fix('swing', 'sx_swing', [SWING[0], 0, SWING[1]], 0, { length: L });
+}
 const quays: ObjectDef[] = (() => {
   const out: ObjectDef[] = [], edges: { pts: XZ[]; half: number }[] = [...WATER, { pts: [[BASIN.x0, BASIN.z0], [BASIN.x1, BASIN.z0], [BASIN.x1, BASIN.z1], [BASIN.x0, BASIN.z1]], half: 0 }];
   const skip = (x: number, z: number): boolean => BRIDGES.some((b) => Math.abs(x - b) < 6.5 && Math.abs(z - ill(b)) < 30) || (Math.abs(x + 250) < 3.6 && z > 100 && z < 200) || (Math.abs(x - BARRAGE.x) < 7.5 && z > BARRAGE.z0 - 4 && z < BARRAGE.z1 + 4)
@@ -86,9 +130,11 @@ const quays: ObjectDef[] = (() => {
     // A step belongs to the wall when the ground begins right there: half a metre further out is dry land, half a metre in is this water
     const ok = (t: number): boolean => { const x = a[0] + ux * t + nx * e.half, z = a[1] + uz * t + nz * e.half, w = wet(x + nx * 0.5, z + nz * 0.5); return Math.abs(w - 0.5) < 0.12 && wet(x - nx * 0.5, z - nz * 0.5) < 0 && !skip(x + nx * 0.3, z + nz * 0.3) && !skip(x - nx * WATERFRONT, z - nz * WATERFRONT); };
     let run = -1;
+    // The bank behind the wall; where it slopes down into Petite France the wall comes in shorter pieces that follow it
+    const bank = (t: number): number => ground(a[0] + ux * t + nx * (e.half + 0.6), a[1] + uz * t + nz * (e.half + 0.6));
     const close = (t0: number, t1: number): void => {
-      const n = Math.ceil((t1 - t0) / 24), l = (t1 - t0) / n;
-      for (let k = 0; k < n; k++) { const m = t0 + l * (k + 0.5), off = e.half - WATERFRONT; out.push(fix(`qy${out.length}`, 'sx_quay', [a[0] + ux * m + nx * off, 0, a[1] + uz * m + nz * off], facing(nx, nz), { length: round(Math.min(40, l + 0.6), 0.5), seed: 1 + (out.length % 3) })); }
+      const hs = Array.from({ length: 9 }, (_, k) => bank(t0 + ((t1 - t0) * k) / 8)), n = Math.ceil((t1 - t0) / (Math.max(...hs) - Math.min(...hs) > 0.3 ? 8 : 24)), l = (t1 - t0) / n;
+      for (let k = 0; k < n; k++) { const m = t0 + l * (k + 0.5), off = e.half - WATERFRONT; out.push(fix(`qy${out.length}`, 'sx_quay', [a[0] + ux * m + nx * off, 0, a[1] + uz * m + nz * off], facing(nx, nz), { length: round(Math.min(40, l + 0.6), 0.5), top: round(Math.max(...[-0.5, 0, 0.5].map((f) => bank(m + f * l))) + 0.12, 0.01), seed: 1 + (out.length % 3) })); }
     };
     for (let t = 0; t <= len + 0.01; t += 1) { if (ok(t)) { if (run < 0) run = t; } else if (run >= 0) { if (t - 1 - run >= 1.5) close(run - 0.3, t - 1 + 0.3); run = -1; } }
     if (run >= 0 && len - run >= 1.5) close(run - 0.3, len + 0.3);
@@ -106,7 +152,13 @@ const willows: ObjectDef[] = WATER.filter((w) => ['c1', 'c2', 'c3'].includes(w.i
 
 const COATS = Array.from({ length: 32 }, (_, k) => k).filter((k) => { const h = Math.sin(k * 91.7 + 47.3) * 9871.3; return !(k % 6 === 5) && h - Math.floor(h) >= 0.4; });
 const rp = seeded(1647);
-const crowd = (id: string, n: number, x0: number, x1: number, z0: number, z1: number, avoid: (x: number, z: number) => boolean = () => false): ObjectDef[] => Array.from({ length: n }, (_, i) => { const x = x0 + rp() * (x1 - x0), z = z0 + rp() * (z1 - z0), q = rp(); return avoid(x, z) || wet(x, z) < 0.6 || lots.some((l) => onPlot(l, x, z, 0.4)) ? null : put(`${id}${i}`, 'kk_person', x, z, rp() * 360, { look: COATS[Math.floor(rp() * COATS.length)]!, pose: q < 0.55 ? 'walk' : q < 0.85 ? 'stand' : 'phone' }); }).filter((o): o is ObjectDef => !!o);
+const crowd = (id: string, n: number, x0: number, x1: number, z0: number, z1: number, avoid: (x: number, z: number) => boolean = () => false): ObjectDef[] => Array.from({ length: n }, (_, i) => { const x = x0 + rp() * (x1 - x0), z = z0 + rp() * (z1 - z0), q = rp(); return avoid(x, z) || wet(x, z) < 0.6 || lots.some((l) => onPlot(l, x, z, 0.4)) ? null : put(`${id}${i}`, 'sx_person', x, z, rp() * 360, { look: COATS[Math.floor(rp() * COATS.length)]!, pose: q < 0.55 ? 'walk' : q < 0.85 ? 'stand' : 'phone' }); }).filter((o): o is ObjectDef => !!o);
+/** People stopped together: two to four in a ring, turned to each other, at the huts, the shop windows and the corners. */
+const groups = (id: string, n: number, x0: number, x1: number, z0: number, z1: number, avoid: (x: number, z: number) => boolean = () => false): ObjectDef[] => Array.from({ length: n }, (_, i) => {
+  const cx = x0 + rp() * (x1 - x0), cz = z0 + rp() * (z1 - z0), k = 2 + Math.floor(rp() * 3), r = 0.55 + 0.1 * k, a0 = rp() * Math.PI * 2;
+  if (avoid(cx, cz) || wet(cx, cz) < 1.5 || lots.some((l) => onPlot(l, cx, cz, r + 0.6))) return [];
+  return Array.from({ length: k }, (_, j): ObjectDef => { const a = a0 + (j / k) * Math.PI * 2 + (rp() - 0.5) * 0.5, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, q = rp(); return put(`${id}${i}_${j}`, 'sx_person', x, z, (a * 180) / Math.PI + (rp() - 0.5) * 30, { look: COATS[Math.floor(rp() * COATS.length)]!, pose: q < 0.75 ? 'stand' : 'phone' }); });
+}).flat();
 const market: ObjectDef[] = [
   // Two more rows of huts make lanes of eight metres along both sides of the square; the middle stays open in front of the portals
   ...Array.from({ length: 7 }, (_, i) => fix(`hut_ni${i}`, 'sx_chalet', [60 + i * 4.6, G, -24], 180, { seed: 3 + (i % 3) })), ...Array.from({ length: 6 }, (_, i) => fix(`hut_si${i}`, 'sx_chalet', [62 + i * 4.6, G, 25], 0, { seed: 1 + (i % 3) })),
@@ -114,10 +166,16 @@ const market: ObjectDef[] = [
   ...crowd('pm', 12, -18, 54, -4.6, 4.6, (_x, z) => Math.abs(z) < 2.2), ...crowd('pg', 24, -64, -22, -26, 22, (x, z) => Math.hypot(x + 43, z + 2) < 3 || Math.abs(z) < 3),
   ...crowd('pk', 26, -124, -48, -170, -114, (x, z) => Math.hypot(x - TREE[0], z - TREE[1]) < 9), ...crowd('pq', 16, -100, 120, 119.5, 127),
   ...crowd('pf', 18, -240, -110, 102, 107), ...crowd('pr', 12, 104, 200, 30, 50, (x, z) => x < 120 && z > 40),
+  ...groups('gn', 4, 60, 92, -30, -26), ...groups('gs', 4, 60, 90, 27, 31), ...groups('gm', 5, -16, 52, -4.8, 4.8, (_x, z) => Math.abs(z) < 2.6),
+  ...groups('gg', 4, -62, -24, -24, 20, (x, z) => Math.hypot(x + 43, z + 2) < 4 || Math.abs(z + 3) < 4), ...groups('gk', 5, -120, -52, -166, -118, (x, z) => Math.hypot(x - TREE[0], z - TREE[1]) < 11 || Math.hypot(x + 60, z + 126) < 9),
+  ...groups('gb', 3, -236, -120, 102, 107), ...groups('gq', 3, -90, 110, 120, 126),
+  // shoppers along the Grandes Arcades, under the stars of the street
+  ...crowd('pa', 16, -44.6, -35.4, -108, -32), ...groups('ga', 3, -44, -36, -104, -36),
   // Café tables under the heaters in front of the old houses, lamp posts, bicycles at the corners
-  put('cafe1', 'gl_cafe', 47, -4.1, 0, { tables: 3, parasol: false, seed: 1 }), put('cafe3', 'gl_cafe', -58, 19, 180, { tables: 5, parasol: false, seed: 3 }),
-  put('cafe4', 'gl_cafe', 66, -36.5, 0, { tables: 4, parasol: false, seed: 1 }), put('cafe5', 'gl_cafe', -200, 106.2, 180, { tables: 4, parasol: false, seed: 2 }),
-  put('bikes1', 'bike_rack', 40, 125.5, 0, { hoops: 4, bikes: 0.8, seed: 1 }), put('bikes3', 'bike_rack', -190, 105.5, 180, { hoops: 3, bikes: 0.8, seed: 4 }),
+  put('cafe1', 'sx_cafe', 47, -4.1, 0, { tables: 3, parasol: false, seed: 1 }), put('cafe3', 'sx_cafe', -58, 19, 180, { tables: 5, parasol: false, seed: 3 }),
+  put('cafe4', 'sx_cafe', 66, -36.5, 0, { tables: 4, parasol: false, seed: 1 }), put('cafe5', 'sx_cafe', -200, 106.2, 180, { tables: 4, parasol: false, seed: 2 }),
+  put('cafe6', 'sx_cafe', -30, 21.2, 180, { tables: 4, parasol: false, seed: 4 }), put('cafe7', 'sx_cafe', -92, -115.6, 180, { tables: 5, parasol: false, seed: 5 }), put('cafe8', 'sx_cafe', -150, 102.8, 0, { tables: 3, parasol: false, seed: 6 }),
+  put('bikes1', 'sx_bikes', 40, 125.5, 0, { hoops: 4, bikes: 0.8, seed: 1 }), put('bikes3', 'sx_bikes', -190, 105.5, 180, { hoops: 3, bikes: 0.8, seed: 4 }),
   ...([[-16, -4.4], [16, 4.4], [40, -4.4], [-30, 14], [-56, -14], [-160, 105.5], [-214, 105.5], [-120, 188]] as const).map(([x, z], i) => put(`ln${i}`, 'gl_lantern', x, z, 0, { height: 4.2, arms: 1 })),
 ];
 
@@ -149,7 +207,7 @@ const map: MapDef = {
     // Sun low in the south-west (243 degrees in the turned map), 7 degrees high: the west front glows, the lanes lie in blue shade
     // Clear and still: the snow fell in the night, the haze of a cold afternoon lies over the plain and lets the Vosges and the Black Forest show as shapes
     sky: 'golden_hour', sky_rotation: -106, exposure: -0.15, sun_intensity: 1.45, ambient_intensity: 0.72, fog: { density: 0.0006, height_falloff: 0.006, color: '#b3b0c2' }, grade: { temperature: -0.03, tint: 0.02, saturation: 1.1, contrast: 1.12 }, bloom: 1.25,
-    wetness: 0.3, wind: { x: 1.4, z: 0.6, turbulence: 0.25, gust: 0.3 }, temperature_c: 1, ambience: ['city', 'river', 'wind'],
+    wetness: 0.42, wind: { x: 1.4, z: 0.6, turbulence: 0.25, gust: 0.3 }, temperature_c: 1, ambience: ['city', 'river', 'wind'],
   },
   terrain: {
     size: SIZE, resolution: RES, horizon: 'city', old_town: true, skyline: false, country: 'snow',
@@ -157,10 +215,12 @@ const map: MapDef = {
     layers: [
       { texture: 'cobblestone_floor_04', material: 'rock', grass: 0, albedo: '#5e5650' }, { texture: 'concrete_pavers', mask: 'paint0', noise: 0, material: 'concrete', grass: 0, albedo: '#8a7e76' },
       { texture: 'cobblestone_floor_04', mask: 'paint1', noise: 0, material: 'rock', grass: 0, albedo: '#544c48', scale: 1.2 }, { texture: 'red_sandstone_wall', slope: [38, 50, 90, 91], material: 'rock', grass: 0, albedo: '#7c5e56' },
+      // Snow trodden flat in the yards, grey slush along the house fronts
+      { texture: 'snow_02', mask: 'paint2', noise: 0.45, material: 'snow', grass: 0, albedo: '#c9ccd2', scale: 3 },
     ],
   },
   water: { y: 0, kind: 'river', wave: 0.06, clarity: 1.4, color: '#22352f', flow: [0.25, 0] },
-  objects: [...landmark, ...houses, ...town, ...lights, ...water, ...quays, ...willows, ...market, ...Array.from({ length: 12 }, (_, i) => fix(`far${i}`, 'sx_far', [0, 0, 0], 0, { part: i })), ...gates],
+  objects: [...landmark, ...houses, ...town, ...yard, ...lights, ...water, ...quays, ...willows, ...market, ...Array.from({ length: 12 }, (_, i) => fix(`far${i}`, 'sx_far', [0, 0, 0], 0, { part: i })), ...gates],
   scatter: [],
   spawns: [
     { pos: START, yaw: E0 },
@@ -175,8 +235,8 @@ const map: MapDef = {
     { name: L('Stair turrets', 'Döner merdiven kuleleri'), pos: [FX + ox - 18, G + 88, oz - 14], yaw: facing(1, 0.8), pitch: 4 },
     { name: L('Rue Mercière', 'Rue Mercière'), pos: [10, G + 5, 0], yaw: E0, pitch: 18 },
     { name: L('Maison Kammerzell', 'Kammerzell Evi'), pos: [76, G + 6, -20], yaw: facing(-0.6, -1), pitch: 6 },
-    { name: L('Petite France', 'Petite France'), pos: [-150, 2.4, 148], yaw: W0, pitch: 2 },
-    { name: L('Ponts Couverts', 'Ponts Couverts'), pos: [-226, 6, 196], yaw: facing(-1, -1.3), pitch: 6 },
+    { name: L('Petite France', 'Petite France'), pos: [-143, 3.4, 148], yaw: W0, pitch: -2 },
+    { name: L('Ponts Couverts', 'Ponts Couverts'), pos: [-226, 6, 190], yaw: facing(-1, -1.3), pitch: 6 },
     { name: L('Barrage Vauban', 'Vauban Barajı'), pos: [-272, 5, 210], yaw: facing(-1, -1.6), pitch: 4 },
   ],
   bounds: { radius: 392, ceiling: 190 },

@@ -11,7 +11,9 @@
 // - Necropolis: about 1200 tombs over 2 km, sarcophagi, house tombs, tumuli (same source).
 // Moved or simplified: the distances on the plateau shrink to between a third and a half (gate 900 m north of the pools in reality, theatre 600 m east), directions stay. The length and the direction
 // of the street between the two gates are real. The bowl of the slope is smaller than the real one and has more full basins than the rationed water allows today. Temple of Apollo, Plutonium, agora,
-// cathedral and the martyrium of Philip are walls and fallen blocks only. The arrangement of the single basins is invented.
+// cathedral and the martyrium of Philip are walls and fallen blocks only. The arrangement of the single basins is invented, so are the cascades where the deposit runs down over several steps
+// (FALLS), which pools are merged, half drained or dry, and the broken outlines of the walls. The villages of the plain and the lanes between their houses are invented; the village at the
+// foot keeps its place by the lake, its houses are placed by eye.
 import { deflateSync } from 'fflate';
 import type { TerrainOp, Vec3 } from '../../core/types';
 
@@ -68,51 +70,113 @@ const AT = DROPS.map((_, k) => (k < TOPS.length ? 0.008 + (0.235 * k) / TOPS.len
 
 const COLS = 1501;
 /** Basin: from one cusp of the rim to the next. */
-export interface Basin { p0: number; p1: number; full: boolean; lift: number; bulge: number; hue: number; hollow: boolean; dry: number }
-/** Distance from the edge of the plateau downhill: foot of the step above (a) and rim (e) of every band, level of the water, all per column. */
-interface Steps { a: Float32Array[]; e: Float32Array[]; y: Float32Array[]; basins: Basin[][]; of: Uint16Array[] }
+export interface Basin {
+  p0: number; p1: number; full: boolean; lift: number; bulge: number; hue: number; hollow: boolean; dry: number;
+  /** Width of the dry crest between the water and the drop, metres. */ rim: number;
+  /** The water stands this share of the depth lower: the basin is drying out. */ low: number;
+  /** No dam towards the neighbour before (L) or after (R): one sheet of water. */ joinL: boolean; joinR: boolean;
+  /** Where the water spills over the rim, as shares of the length. */ spill: number[];
+}
+/** Distance from the edge of the plateau downhill: foot of the step above (a) and rim (e) of every band, level of the water, all per column.
+ * reach: how far the face below the rim runs out towards the next rim, fall: share of a flowstone cascade. */
+interface Steps { a: Float32Array[]; e: Float32Array[]; y: Float32Array[]; basins: Basin[][]; of: Uint16Array[]; reach: Float32Array[]; fall: Float32Array[] }
 export const colPhi = (c: number): number => PHI0 + ((PHI1 - PHI0) * c) / (COLS - 1);
 /** Share of water that comes down here: full in the middle, dying out towards both ends and in some tongues. */
 export const flow = (phi: number, k: number): number => clamp(0.62 + 0.75 * noise(phi * 5.5 + 2, k * 0.11, 4) + 0.2 * noise(phi * 17, k * 0.3, 5)) * smooth(PHI0 + 0.02, PHI0 + 0.36, phi) * smooth(PHI1 - 0.02, PHI1 - 0.4, phi);
 
-/** Outline of the face below a rim: how far it stands out at the share f of its height, metres. u runs along the rim. */
-export function face(u: number, k: number, h: number, f: number, hollow: number): number {
-  const w = 1.25 + 0.9 * dice(k, 3), q = u / w + 0.7 * noise(u * 0.45, k * 5.1, 6), i = Math.floor(q), s = (q - i) * 2 - 1, amp = Math.min(0.5, 0.05 + 0.105 * h) * (0.45 + 0.8 * dice(i, k, 1));
+/** Tongues of flowstone that run down over several steps, where the water came for centuries: angle (degrees), half width at the top (m), first and last band, how far the tongue swells out (m).
+ * Inside them the steps are only narrow ledges, the faces between them reach down to the next rim. */
+const FALLS: [deg: number, hw: number, k0: number, k1: number, out: number][] = [
+  [-17, 7, 10, 27, 2.5], [-4, 16, 13, 33, 5], [9, 5, 8, 21, 1.8], [21, 11, 15, 31, 3.5], [31, 8, 7, 22, 2.4], [46, 20, 12, 34, 6], [59, 9, 7, 25, 2.5],
+  [73, 13, 19, 33, 4], [86, 5.5, 8, 20, 2], [99, 17, 12, 30, 5.5], [113, 8, 16, 34, 3], [126, 12, 9, 28, 3.5], [137, 6, 18, 31, 2.2],
+];
+/** Share of a cascade at the angle phi in band k, and how far it pushes the rim out. */
+export function cascade(phi: number, k: number): [c: number, out: number] {
+  let c = 0, out = 0; const r = 236 - 160 * AT[Math.min(BANDS - 1, Math.max(0, k))]!;
+  for (const [deg, hw, k0, k1, o] of FALLS) {
+    if (k < k0 - 1 || k > k1 + 1) continue;
+    const t = clamp((k - k0) / (k1 - k0)), wob = (3 + hw * 0.5) * noise(k * 0.23 + deg, 0.5, 13), x = Math.abs((phi - deg * DEG) * r + wob) / (hw * (1 + 0.8 * t)) + 0.3 * noise(phi * 31, k * 0.6 + deg, 14);
+    const q = smooth(1.1, 0.5, x) * smooth(k0 - 0.8, k0 + 0.6, k) * smooth(k1 + 0.8, k1 - 0.6, k);
+    c = Math.max(c, q); out = Math.max(out, q * o * Math.sin(Math.PI * Math.min(1, 0.15 + t)));
+  }
+  // Below the middle of the slope most of the stone is old flowstone with terraces only here and there
+  const low = smooth(0.5, 0.74, AT[Math.min(BANDS - 1, Math.max(0, k))]!) * smooth(-0.25, 0.35, noise(phi * 4.4 + 1.3, k * 0.085, 18)) * smooth(PHI0 + 0.05, PHI0 + 0.2, phi) * smooth(PHI1 - 0.05, PHI1 - 0.2, phi);
+  return [Math.max(c, low), out];
+}
+/** Slow swell of the whole slope: the lines of the steps rise and fall along it instead of running level around the bowl, and not all in step, so that some draw together and part again. Zero at the edge and at the shore. */
+const swell = (phi: number, k: number): number => (2.1 * noise(phi * 2.2 + 0.7, 3.3, 15) + 0.45 * DROPS[k]! * noise(phi * 5.3 + 1.9, k * 0.42, 21)) * smooth(0.24, 0.5, AT[k]!) * smooth(0.9, 0.7, AT[k]!);
+
+/** Age of the crust: 0 where water reached it lately, 1 where it has been dry for a long time and turned grey and cream. Broad fields across many steps. */
+export const age = (phi: number, k: number): number => clamp(smooth(-0.2, 0.5, noise(phi * 3.1 + 5, k * 0.075, 68) + 0.25 * noise(phi * 9, k * 0.2, 69)) * 0.85 + 0.45 * (1 - flow(phi, k)) - 0.15);
+/** Ribs that run straight down a cascade, metres out of its face; u = phi * 170 like the folds. */
+export const rib = (u: number): number => 0.95 * (1 - Math.abs(noise(u / 2.6, 0.5, 70))) ** 2 + 0.35 * (1 - Math.abs(noise(u / 0.8, 1.5, 71))) ** 3 - 0.35;
+/** How much of the steps a cascade levels out. */
+export const SLANT = 0.9;
+/** The ledges of a cascade come and go along it: up to SLANT they are levelled, at 1 they are gone. */
+export const slantAt = (u: number, k: number): number => SLANT + (1 - SLANT) * smooth(-0.15, 0.35, noise(u / 5, k * 1.3, 73));
+/** Straight run of the stone between two rims (e0, y0) and (e1, y1) at the distance d. */
+export const ramp = (e0: number, y0: number, e1: number, y1: number, d: number): number => lerp(y0, y1, clamp((d - e0) / Math.max(0.3, e1 - e0)));
+/** Outline of the face below a rim: how far it stands out at the share f of its height, metres. u runs along the rim. In a cascade the face runs out by `reach` more, with deep flutes. */
+export function face(u: number, k: number, h: number, f: number, hollow: number, reach = 0): number {
+  // The folds line up from step to step: one curtain runs down over several of them, stronger here and weaker there
+  const w = 1.7, q = u / w + 0.7 * noise(u * 0.45, 5.1, 6), i = Math.floor(q), s = (q - i) * 2 - 1, amp = Math.min(0.5, 0.05 + 0.105 * h) * (0.3 + 1.1 * smooth(-0.6, 0.7, noise(i * 0.61, k * 0.27, 1)));
   const drape = Math.sqrt(Math.max(0, 1 - s * s)) * amp * smooth(0.02, 0.42, f), flare = (0.1 + 0.24 * h) * f ** 1.7 * (0.75 + 0.5 * noise(u * 0.16, k * 3.7, 7));
-  return 0.05 + drape + flare + 0.07 * Math.exp(-((f - 0.07) ** 2) / 0.004) - hollow * Math.min(1.5, 0.42 * h) * smooth(0.1, 0.22, f) * smooth(0.96, 0.66, f);
+  // Flowstone: steep under the lip, spreading at the foot, ribbed by the threads of water that built it
+  const run = reach > 0 ? reach * f ** 1.9 + Math.min(0.55, 0.16 * reach) * smooth(0.05, 0.5, f) * (0.5 - Math.abs(noise(u / 0.8 + 3 * f, k * 2.9, 12))) : 0;
+  return 0.05 + drape + flare + run + (0.07 / (1 + 2 * reach)) * Math.exp(-((f - 0.07) ** 2) / 0.004) - hollow * Math.min(1.5, 0.42 * h) * smooth(0.1, 0.22, f) * smooth(0.96, 0.66, f);
 }
 function steps(): Steps {
-  const s: Steps = { a: [], e: [], y: [], basins: [], of: [] }, R = Float32Array.from({ length: COLS }, (_, c) => rimR(colPhi(c))), W = Float32Array.from({ length: COLS }, (_, c) => R[c]! - footR(colPhi(c)));
-  let above = new Float32Array(COLS).fill(-13);
+  const s: Steps = { a: [], e: [], y: [], basins: [], of: [], reach: [], fall: [] }, R = Float32Array.from({ length: COLS }, (_, c) => rimR(colPhi(c))), W = Float32Array.from({ length: COLS }, (_, c) => R[c]! - footR(colPhi(c)));
+  const raw: Float32Array[] = [], falls: Float32Array[] = [];
   for (let k = 0; k < BANDS; k++) {
     const r = 236 - 160 * AT[k]!, wide = k < TOPS.length || k >= TOPS.length + MIDS.length, list: Basin[] = [], gap = ((AT[k + 1] ?? 1.01) - AT[k]!) * 160;
     for (let p = PHI0 - 0.03 * dice(k, 1), i = 0; p < PHI1; i++) {
-      const len = wide ? 9 + 15 * dice(i, k, 2) ** 1.5 : 4.5 + 10 * dice(i, k, 2) ** 1.4, p1 = p + len / r, m = (p + p1) / 2, wet = Math.max(flow(m, k), k < TOPS.length ? 0.86 * smooth(48 * DEG, 62 * DEG, m) * smooth(128 * DEG, 112 * DEG, m) : 0);
-      list.push({ p0: p, p1, full: dice(i, k, 3) < wet * (wide ? 1.25 : 0.95) + 0.06, lift: (dice(i, k, 4) - 0.5) * Math.min(0.5, 0.36 * DROPS[k]!), bulge: Math.min(0.34 * len, 0.62 * gap + 0.7) * (0.6 + 0.5 * dice(i, k, 5)), hue: dice(i, k, 6), hollow: DROPS[k]! > 2.3 && dice(i, k, 7) < 0.2, dry: 1 - wet });
+      // Most basins are of a middling size, some are small pools at the side of the big ones
+      const q = dice(i, k, 2), len = q < 0.2 ? 2.2 + 2.8 * dice(i, k, 8) : wide ? 8 + 19 * ((q - 0.2) / 0.8) ** 1.7 : 4.2 + 12 * ((q - 0.2) / 0.8) ** 1.5, p1 = p + len / r, m = (p + p1) / 2;
+      // Up on the edge the water is led in the middle of the slope, but it leaves dry fields there too
+      const top = k < TOPS.length ? 0.86 * smooth(48 * DEG, 62 * DEG, m) * smooth(128 * DEG, 112 * DEG, m) * (1 - 0.85 * smooth(0.04, 0.34, noise(m * 8.5, k * 0.3, 17))) : 0, wet = Math.max(flow(m, k), top);
+      const full = dice(i, k, 3) < wet * (wide ? 1.25 : 0.95) + 0.06, rim = wide ? 0.14 + 2.3 * dice(i, k, 9) ** 1.7 : 0.1 + 0.9 * dice(i, k, 9) ** 1.8;
+      list.push({ p0: p, p1, full, lift: (dice(i, k, 4) - 0.5) * Math.min(0.5, 0.36 * DROPS[k]!) + swell(m, k), bulge: Math.min(0.34 * len, 0.62 * gap + 0.7) * (0.6 + 0.5 * dice(i, k, 5)), hue: dice(i, k, 6), hollow: DROPS[k]! > 2.3 && dice(i, k, 7) < 0.2, dry: 1 - wet,
+        rim, low: full && dice(i, k, 10) < (wide ? 0.3 : 0.16) ? 0.4 + 0.45 * dice(i, k, 11) : 0, joinL: false, joinR: false, spill: Array.from({ length: 1 + Math.floor(dice(i, k, 12) * (len > 8 ? 3 : 2)) }, (_, j) => 0.12 + 0.76 * dice(i, k, 13 + j)) });
       p = p1;
     }
-    const e = new Float32Array(COLS), a = new Float32Array(COLS), y = new Float32Array(COLS), of = new Uint16Array(COLS);
+    // Neighbours that grew into one: a single sheet of water at one level
+    for (let i = 0; i + 1 < list.length; i++) { const b = list[i]!, n = list[i + 1]!; if (b.full && n.full && !n.low && dice(i, k, 19) < (wide ? 0.42 : 0.3)) { b.joinR = n.joinL = true; n.lift = b.lift; n.low = b.low; } }
+    const e = new Float32Array(COLS), y = new Float32Array(COLS), of = new Uint16Array(COLS), fall = new Float32Array(COLS), over = s.y[k - 1];
     for (let c = 0, i = 0; c < COLS; c++) {
       const phi = colPhi(c), u = phi * r; while (i < list.length - 1 && list[i]!.p1 < phi) i++;
-      const b = list[i]!, s0 = clamp((phi - b.p0) / (b.p1 - b.p0)), round = Math.sin(Math.PI * s0), arch = 0.62 * round + 0.38 * round * round, mid = smooth(0.02, 0.2, AT[k]!) * smooth(1.02, 0.85, AT[k]!);
-      e[c] = AT[k]! * W[c]! + mid * (9 * noise(phi * 4.6, k * 0.13, 8) + 3 * noise(phi * 11, k * 0.31, 9)) + Math.min(3, 0.42 * gap) * noise(u / 11, k * 7.3, 10) + b.bulge * arch - 0.62 * lerp(b.bulge, ((s0 < 0.5 ? list[i - 1] : list[i + 1]) ?? b).bulge, 0.5 * Math.abs(2 * s0 - 1) ** 2) + 0.22 * noise(u / 1.3, k * 3.1, 11);
-      a[c] = above[c]!; e[c] = Math.max(e[c]!, a[c]! + 0.3); of[c] = i;
+      const b = list[i]!, s0 = clamp((phi - b.p0) / (b.p1 - b.p0)), round = Math.sin(Math.PI * s0), arch = 0.62 * round + 0.38 * round * round, mid = smooth(0.02, 0.2, AT[k]!) * smooth(1.02, 0.85, AT[k]!), [cas, out] = cascade(phi, k);
+      // A joined neighbour shares the curve of the rim, no cusp between them
+      const other = (s0 < 0.5 ? (b.joinL ? null : list[i - 1]) : b.joinR ? null : list[i + 1]) ?? b;
+      e[c] = AT[k]! * W[c]! + mid * (9 * noise(phi * 4.6, k * 0.13, 8) + 3 * noise(phi * 11, k * 0.31, 9)) + Math.min(3, 0.42 * gap) * noise(u / 11, k * 7.3, 10) + b.bulge * arch * (1 - 0.6 * cas) - 0.62 * (1 - 0.6 * cas) * lerp(b.bulge, other.bulge, 0.5 * Math.abs(2 * s0 - 1) ** 2) + 0.22 * noise(u / 1.3, k * 3.1, 11) + out + cas * (1.6 * noise(u / 3.4, k * 2.1, 19) + 0.6 * noise(u / 1.1, k * 3.3, 20));
+      of[c] = i; fall[c] = cas;
       // Neighbouring basins lie a little higher or lower, the level changes on the dam between them
-      const next = list[i + 1] ?? b, prev = list[i - 1] ?? b, half = 0.35 / r, up = phi > b.p1 - half ? lerp(0, 0.5, (phi - b.p1 + half) / half) : 0, dn = phi < b.p0 + half ? lerp(0, 0.5, (b.p0 + half - phi) / half) : 0;
+      const next = b.joinR ? b : list[i + 1] ?? b, prev = b.joinL ? b : list[i - 1] ?? b, half = 0.35 / r, up = phi > b.p1 - half ? lerp(0, 0.5, (phi - b.p1 + half) / half) : 0, dn = phi < b.p0 + half ? lerp(0, 0.5, (b.p0 + half - phi) / half) : 0;
       y[c] = LEVEL[k]! + lerp(lerp(b.lift, next.lift, up), prev.lift, dn);
+      if (over) y[c] = Math.min(y[c]!, over[c]! - 0.35);
     }
-    s.a.push(a); s.e.push(e); s.y.push(y); s.basins.push(list); s.of.push(of);
-    const foot = new Float32Array(COLS); for (let c = 0; c < COLS; c++) foot[c] = e[c]! + face(colPhi(c) * 170, k, DROPS[k]!, 1, 0); above = foot;
+    raw.push(e); falls.push(fall); s.y.push(y); s.basins.push(list); s.of.push(of);
+  }
+  // The rims follow each other down the slope; in a cascade the face below a rim runs out to a narrow ledge in front of the next one
+  let above = new Float32Array(COLS).fill(-13);
+  for (let k = 0; k < BANDS; k++) {
+    const e = raw[k]!, a = new Float32Array(COLS), reach = new Float32Array(COLS), foot = new Float32Array(COLS), nx = raw[k + 1];
+    for (let c = 0; c < COLS; c++) {
+      a[c] = above[c]!; e[c] = Math.max(e[c]!, a[c]! + 0.3);
+      const phi = colPhi(c), plain = face(phi * 170, k, DROPS[k]!, 1, 0), ledge = 0.3 + 0.55 * smooth(-0.1, 0.55, noise(phi * 46, k * 1.7, 16));
+      reach[c] = nx ? falls[k]! [c]! * Math.max(0, nx[c]! - e[c]! - plain - ledge) : 0; foot[c] = e[c]! + face(phi * 170, k, DROPS[k]!, 1, 0, reach[c]!);
+    }
+    s.a.push(a); s.e.push(e); s.reach.push(reach); s.fall.push(falls[k]!); above = foot;
   }
   return s;
 }
 export const STEPS = steps();
 const sample = (t: Float32Array, c: number): number => { const i = Math.min(COLS - 2, Math.max(0, Math.floor(c))), f = clamp(c - i); return t[i]! + (t[i + 1]! - t[i]!) * f; };
 export const colOf = (phi: number): number => ((phi - PHI0) / (PHI1 - PHI0)) * (COLS - 1);
-/** Band k at the angle phi: foot of the step above, rim, level, level of the next band. */
-export function band(k: number, phi: number): { a: number; e: number; y: number; next: number; basin: Basin; s: number } {
-  const c = colOf(phi), b = STEPS.basins[k]![STEPS.of[k]![Math.min(COLS - 1, Math.max(0, Math.round(c)))]!]!;
-  return { a: sample(STEPS.a[k]!, c), e: sample(STEPS.e[k]!, c), y: sample(STEPS.y[k]!, c), next: k + 1 < BANDS ? sample(STEPS.y[k + 1]!, c) : -1.6, basin: b, s: clamp((phi - b.p0) / (b.p1 - b.p0)) };
+/** Band k at the angle phi: foot of the step above, rim, level, level of the next band, reach of the face and share of a cascade. */
+export function band(k: number, phi: number): { a: number; e: number; y: number; next: number; basin: Basin; s: number; reach: number; fall: number; i: number } {
+  const c = colOf(phi), i = STEPS.of[k]![Math.min(COLS - 1, Math.max(0, Math.round(c)))]!, b = STEPS.basins[k]![i]!;
+  return { a: sample(STEPS.a[k]!, c), e: sample(STEPS.e[k]!, c), y: sample(STEPS.y[k]!, c), next: k + 1 < BANDS ? sample(STEPS.y[k + 1]!, c) : -1.6, basin: b, s: clamp((phi - b.p0) / (b.p1 - b.p0)), reach: sample(STEPS.reach[k]!, c), fall: sample(STEPS.fall[k]!, c), i };
 }
 /** The slope sinks into the soil at both ends. */
 export const fade = (phi: number): number => 4.4 * (1 - smooth(PHI0 + 0.004, PHI0 + 0.1, phi)) + 4.4 * (1 - smooth(PHI1 - 0.004, PHI1 - 0.1, phi));
@@ -122,9 +186,11 @@ export const onSlope = (phi: number, d: number): XZ => { const r = rimR(phi) - d
 function stone(phi: number, d: number): number {
   const c = colOf(phi); if (d < sample(STEPS.a[0]!, c)) return TOP;
   let lo = 0, hi = BANDS - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (sample(STEPS.a[m]!, c) <= d) lo = m; else hi = m - 1; }
-  const e = sample(STEPS.e[lo]!, c), y = sample(STEPS.y[lo]!, c); if (d <= e) return y;
-  const a1 = lo + 1 < BANDS ? sample(STEPS.a[lo + 1]!, c) : e + 1.2, y1 = lo + 1 < BANDS ? sample(STEPS.y[lo + 1]!, c) : -1.6;
-  return lerp(y, y1, clamp((d - e) / Math.max(0.05, a1 - e)));
+  const e = sample(STEPS.e[lo]!, c), y = sample(STEPS.y[lo]!, c);
+  // In a cascade the stone runs down from rim to rim, the steps are no more than ledges in it
+  if (d <= e) { const q = lo ? SLANT * sample(STEPS.fall[lo - 1]!, c) : 0; return q ? y + q * ramp(sample(STEPS.e[lo - 1]!, c), sample(STEPS.y[lo - 1]!, c), e, y, d) - q * y : y; }
+  const a1 = lo + 1 < BANDS ? sample(STEPS.a[lo + 1]!, c) : e + 1.2, y1 = lo + 1 < BANDS ? sample(STEPS.y[lo + 1]!, c) : -1.6, q = SLANT * sample(STEPS.fall[lo]!, c), step = lerp(y, y1, clamp((d - e) / Math.max(0.05, a1 - e)));
+  return q && lo + 1 < BANDS ? lerp(step, ramp(e, y, sample(STEPS.e[lo + 1]!, c), y1, d), q) : step;
 }
 /** Slope without steps, the mean of the stone. */
 const bare = (d: number, w: number): number => { const t = d / w; if (t <= 0) return TOP; let i = 0; while (i < BANDS - 1 && AT[i + 1]! < t) i++; const t1 = AT[i + 1] ?? 1, y1 = LEVEL[i + 1] ?? 1; return lerp(LEVEL[i]!, y1, clamp((t - AT[i]!) / (t1 - AT[i]!))); };

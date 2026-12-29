@@ -19,12 +19,15 @@ const LIGHT = /* glsl */ `
     float row = floor(h / 0.46), u = atan(p.x, p.z) * 8.2 / 0.98 + mod(row, 2.0) * 0.5, tone = fract(sin(row * 71.3 + floor(u) * 13.7) * 4375.5);
     vec2 q = abs(fract(vec2(u, h / 0.46)) - 0.5) * vec2(0.98, 0.46), e = vec2(0.49, 0.23) - q; float fw = fwidth(h) + 1e-4, joint = 1.0 - smoothstep(0.006, 0.02 + fw, min(e.x, e.y)) * 1.0;
     c *= (0.8 + 0.34 * tone) * (1.0 - 0.45 * joint * clamp(0.03 / fw, 0.0, 1.0));
+    // Rain runs off the gallery: dark streaks down the piers of the arcade
+    float ang = atan(p.x, p.z); c *= 1.0 - 0.4 * smoothstep(35.4, 38.6, h) * step(h, 38.9) * (0.45 + 0.55 * sin(ang * 53.0 + sin(ang * 9.0) * 2.0) * sin(ang * 23.0 + 1.3));
   }
   if (h < 32.62 && r > 7.9) {
     vec3 o = vec3(p.x, 0.0, p.z) / r, L = normalize(o * 0.42 + vec3(0.0, -1.0, 0.0));
     float a = atan(p.x, p.z) * 12.0 / 6.2831853, s = cos(fract(a) * 6.2831853) * 0.5 + 0.5, rise = smoothstep(0.0, 3.5, h);
-    // Cones of the spots: narrow at the foot, one wash of light from the sixth metre on
-    float wash = mix(mix(0.25, 1.9, s * s), 1.0, smoothstep(1.0, 11.0, h)) * rise, relief = max(dot(n, L), 0.0) * 0.8 + 0.6 * pow(max(dot(n, L), 0.0), 3.0) + 0.55 * max(dot(n, o) - 0.35, 0.0);
+    // Cones of the spots: narrow at the foot and still apart higher up, darker stone between them; no two lamps quite alike
+    float kb = 0.6 + 0.6 * fract(sin(mod(floor(a + 0.5), 12.0) * 12.9898 + 4.1) * 43758.5453);
+    float wash = mix(mix(0.2, 1.9 * kb, s * s), mix(0.42, 1.35 * kb, pow(s, 1.6)), smoothstep(1.0, 13.0, h)) * rise, relief = max(dot(n, L), 0.0) * 0.8 + 0.6 * pow(max(dot(n, L), 0.0), 3.0) + 0.55 * max(dot(n, o) - 0.35, 0.0);
     float up = h > 31.0 ? 1.5 : 0.0;
     return c * (1.9 * wash * relief * mix(1.0, 0.62, smoothstep(4.0, 30.0, h)) + up * max(-n.y, 0.0) * 0.6) * mix(vec3(1.0), vec3(1.0, 0.92, 0.82), smoothstep(16.0, 0.0, h));
   }
@@ -34,12 +37,15 @@ const LIGHT = /* glsl */ `
     float deep = smoothstep(8.35, 7.7, r);
     return c * vec3(1.0, 0.94, 0.86) * (i * 3.4 * deep + deep * 0.5 + 0.055 + 0.16 * smoothstep(33.6, 32.6, h));
   }
-  if (h < 40.2) return c * (0.75 * max(-n.y + 0.4, 0.0) + 0.1);
+  // The gallery slab: weathered edge, its blocks not all alike
+  if (h < 40.2) return c * (0.62 * max(-n.y + 0.4, 0.0) + 0.08) * (0.62 + 0.38 * fract(sin(floor(atan(p.x, p.z) * 40.0 / 6.2831853) * 17.3) * 913.7));
   if (h < 44.6 && r < 7.6) return c * (floodRing(p, n, 8.35, 41.3, 14.0, 1.5) * 1.5 + 0.12);
   if (h > 62.4) return c * 0.3 * smoothstep(70.0, 63.0, h);
   if (h < 44.15) return c * 0.5;
-  float s2 = cos(atan(p.x, p.z) * 7.0) * 0.5 + 0.5, k = h - 44.2;
-  return vec3(1.0, 0.72, 0.42) * (0.15 + (0.4 + 1.7 * s2 * exp(-k * 0.16)) * 1.5 * exp(-k / 9.0)) * (0.5 + 0.5 * max(dot(n, normalize(vec3(p.x, -2.0, p.z))), 0.0));
+  // The cone: lead panels of different age, streaked by rain, lit softer at the eaves than a ring of bulbs would
+  float ang = atan(p.x, p.z), s2 = cos(ang * 7.0) * 0.5 + 0.5, k = h - 44.2, pid = mod(floor(ang * 32.0 / 6.2831853), 32.0);
+  float age = (0.7 + 0.42 * fract(sin(pid * 91.7 + 3.0) * 4375.85)) * (0.8 + 0.2 * sin(ang * 257.0 + sin(ang * 41.0 + h * 0.3) * 2.5)) * mix(0.78, 1.0, smoothstep(44.2, 47.0, h));
+  return vec3(1.0, 0.72, 0.42) * (0.12 + (0.3 + 1.15 * s2 * exp(-k * 0.16)) * 1.25 * exp(-k / 8.0)) * age * (0.5 + 0.5 * max(dot(n, normalize(vec3(p.x, -2.0, p.z))), 0.0));
 `;
 
 /** Opening in the round wall: angle, sill, size. The head is a pointed or round arch. */
@@ -121,7 +127,7 @@ function stones(b: Build, p: PrefabParams): void {
 
 function tower(b: Build, _p: PrefabParams): void {
   const lit = (s: Surf): Surf => flooded(b, s, 'galata', LIGHT);
-  const stone = lit(b.tex('rock_wall_08', { tint: '#f6eddc', scale: 2.4, variation: 0.6 })), ashlar = lit(b.tex('concrete_wall_001', { tint: '#dfd0b2', scale: 1.7 })), brick = lit(b.tex('concrete_wall_001', { tint: '#e2bd92', scale: 1.2 })), lead = lit(b.tuv('concrete_wall_008', { tint: '#d6dff0', roughness: 0.75, scale: 2.4 }));
+  const stone = lit(b.tex('rock_wall_08', { tint: '#f6eddc', scale: 2.4, variation: 0.6 })), ashlar = lit(b.tex('concrete_wall_001', { tint: '#dfd0b2', scale: 1.7 })), brick = lit(b.tex('concrete_wall_001', { tint: '#e2bd92', scale: 1.2 })), lead = lit(b.tuv('concrete_wall_008', { tint: '#c4ccd8', roughness: 0.75, scale: 2.4 }));
   const iron = b.pal('#17191b', 0.5, 0.5), gold = lit(b.pal('#b98a3c', 0.35, 0.9)), bulb = b.pal('#ffd9a0', 0.4, 0, { color: '#ffca82', k: 14 }), oak = b.tuv('weathered_planks', { tint: '#6b4a30' });
   const fr = '#2f3336', bay = TAU / BAYS, { big, small, slit, four, door, holes } = OPENINGS;
   const build = (lod: Lod): void => {
@@ -191,8 +197,9 @@ function tower(b: Build, _p: PrefabParams): void {
         const a0 = a + (bay * (k + (k ? 0 : 0.045))) / n, a1 = a + (bay * (k + 1 - (k === n - 1 ? 0.045 : 0))) / n, p = polar(T.rail, a0, 0), q = polar(T.rail, a1, 0), bar = (y: number, t: number): void => b.tube(iron, [[p[0], T.gallery + y, p[2]], [q[0], T.gallery + y, q[2]]], t, { seg: 5, caps: false }); bar(1.1, 0.032); bar(0.12, 0.018); if (lod === 0) { bar(0.86, 0.014); for (let j = 0; j < 6; j++) { const t = (j + 0.5) / 6, x = p[0] + (q[0] - p[0]) * t, z = p[2] + (q[2] - p[2]) * t; b.box(iron, [0.018, 0.98, 0.018], [x, T.gallery + 0.6, z], { skip: 'yY' }); if (j % 2) b.tube(iron, Array.from({ length: 8 }, (_, m): P3 => { const w = (m / 8) * TAU, c = Math.cos(a0), s = -Math.sin(a0); return [x + c * Math.cos(w) * 0.07, T.gallery + 0.62 + Math.sin(w) * 0.16, z + s * Math.cos(w) * 0.07]; }), 0.009, { seg: 4, closed: true }); } } else if (lod === 1) { for (const t of [0.25, 0.75]) b.box(iron, [0.03, 1, 0.03], [p[0] + (q[0] - p[0]) * t, T.gallery + 0.6, p[2] + (q[2] - p[2]) * t], { skip: 'yY' }); }
       }
     }
-    // Band of light under the eaves
-    b.lathe(bulb, [[7.655, 43.99], [7.7, 44.03], [7.655, 44.08]], [0, 0, 0], { seg: lod === 2 ? 28 : 56 });
+    // Bulbs under the eaves, one by one, a few dark; far away a faint line
+    if (lod === 2) b.lathe(b.pal('#ffd9a0', 0.4, 0, { color: '#ffca82', k: 4 }), [[7.655, 43.99], [7.7, 44.03], [7.655, 44.08]], [0, 0, 0], { seg: 28 });
+    else for (let i = 0; i < 112; i++) if ((i * 37) % 23 !== 5) b.at(polar(7.69, (i / 112) * TAU, 44.03), () => b.sphere(bulb, 0.045, [0, 0, 0], { seg: lod ? 4 : 6 }));
     // Door above a double flight of marble steps
     b.at([0, 0, 0], () => {
       const m = lit(b.tex('concrete_wall_008', { tint: '#e8dcd0' })); if (lod < 2) { b.box(oak, [1.5, 2.9, 0.08], [0, 3.72, R - 0.5]); b.box(m, [1.95, 0.24, 0.5], [0, 5.32, R + 0.12], { bevel: 0.03 }); }

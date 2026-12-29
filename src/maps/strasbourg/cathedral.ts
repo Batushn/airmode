@@ -4,6 +4,7 @@
 import type { PrefabParams } from '../../core/types';
 import type { Build, P2, P3, Surf } from '../../world/prefabs/urban/lib/build';
 import { def } from '../../world/prefabs/urban/lib/def';
+import { castLods, pieces } from './pieces';
 
 const TAU = Math.PI * 2;
 /** West massif: 51.5 m wide, platform at 66 m. Façade frame: X across (north negative), Y up, Z out of the wall towards the west. */
@@ -12,10 +13,17 @@ export const FRONT = { half: 25.75, wall: -2, depth: 18, platform: 66 } as const
 export const OCTAGON: P3 = [9.2, 66, -16.9];
 export const SPIRE = { flat: 5.8, height: 34, top: 76 } as const;
 
-function stone(b: Build, k = 1): Surf { return b.tex('red_sandstone_wall', { tint: k === 1 ? '#f2b2b4' : k === 2 ? '#dc9ea2' : '#e8bcb6', scale: 1.6 }); }
-function weather(b: Build, top: number): void {
-  // Rain streaks run down from every ledge, soot sits low, the stone is paler where the sun bleaches it
-  b.grime = (x, y, z, nx, ny) => { const s = 0.5 + 0.5 * Math.sin(x * 2.3 + z * 1.7) * Math.sin(x * 0.61 - z * 0.83 + y * 0.05); return (0.7 + 0.34 * s) * (1 - 0.25 * Math.exp(-y / 3)) * (ny > 0.6 ? 1.08 : 1) * (y > top - 8 ? 1.04 : 1); };
+/** Vosges sandstone, pink-red but greyed by weather and soot. Four tints of the same stone: walls, members, mouldings and the darker repairs. */
+const TINTS = ['#ccbccc', '#b8a6b4', '#d2c4cc', '#c0aeb6'];
+function stone(b: Build, k = 1): Surf { return b.tex('red_sandstone_wall', { tint: TINTS[(k - 1) % TINTS.length]!, scale: 1.6 }); }
+/** How much a face turns into the depth of the work: the back of the rods, the jambs, the inside of the openwork. 0 out in the light, 1 deep inside. */
+type Inward = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number;
+function weather(b: Build, top: number, inward: Inward = () => 0): void {
+  // Rain streaks run down from every ledge, soot sits low and in the depths, the stone is paler where the sun bleaches it; block by block the colour changes
+  b.grime = (x, y, z, nx, ny, nz) => {
+    const s = 0.5 + 0.5 * Math.sin(x * 2.3 + z * 1.7) * Math.sin(x * 0.61 - z * 0.83 + y * 0.05), h = Math.sin(Math.floor(y / 0.62) * 12.9898 + Math.floor((x + z) / 1.1) * 78.233) * 43758.5453;
+    return (0.68 + 0.34 * s) * (0.9 + 0.18 * (h - Math.floor(h))) * (1 - 0.28 * Math.exp(-y / 3)) * (ny > 0.6 ? 1.06 : ny < -0.4 ? 0.62 : 1) * (1 - 0.4 * Math.min(1, inward(x, y, z, nx, ny, nz))) * (y > top - 8 ? 1.03 : 1);
+  };
   b.wear = (x, y, z) => { const m = 0.5 + 0.5 * Math.sin(x * 1.3 + z * 0.9 + y * 0.21) * Math.sin(x * 0.4 - y * 0.33); return [Math.min(1, 0.4 * Math.exp(-y / 2) + 0.45 * m), 0.25 * m]; };
 }
 /** Two-centred pointed arch: from the left foot up the jamb, over the apex, down to the right foot. */
@@ -29,8 +37,8 @@ export function arch(hw: number, spring: number, rise: number, n = 7, feet = tru
 const at3 = (pts: P2[], z: number, dx = 0, dy = 0): P3[] => pts.map(([x, y]) => [x + dx, y + dy, z]);
 /** Standing figure on a corbel with a canopy, about life size. */
 function figure(b: Build, s: Surf, x: number, y: number, z: number, k = 1): void {
-  b.lathe(s, [[0, 0], [0.24 * k, 0], [0.27 * k, 0.25 * k], [0.21 * k, 0.9 * k], [0.19 * k, 1.35 * k], [0.13 * k, 1.5 * k], [0, 1.52 * k]], [x, y, z], { seg: 7 });
-  b.sphere(s, 0.12 * k, [x, y + 1.64 * k, z + 0.02], { seg: 6 });
+  b.lathe(s, [[0, 0], [0.24 * k, 0], [0.27 * k, 0.25 * k], [0.21 * k, 0.9 * k], [0.19 * k, 1.35 * k], [0.13 * k, 1.5 * k], [0, 1.52 * k]], [x, y, z], { seg: 6 });
+  b.sphere(s, 0.12 * k, [x, y + 1.64 * k, z + 0.02], { seg: 5 });
   b.box(s, [0.6 * k, 0.16, 0.5 * k], [x, y - 0.08, z], { bevel: 0.03 });
   b.box(s, [0.62 * k, 0.3 * k, 0.48 * k], [x, y + 2.0 * k, z], { bevel: 0.03 }); b.cyl(s, [0.32 * k, 0.02], 0.55 * k, [x, y + 2.42 * k, z], { seg: 4, rot: [0, 45, 0], caps: 1 });
 }
@@ -49,7 +57,7 @@ function gable(b: Build, s: Surf, x: number, y: number, z: number, hw: number, h
   b.tube(s, Array.from({ length: 17 }, (_, i): P3 => [x + Math.cos((i / 16) * TAU) * r, y + cy + Math.sin((i / 16) * TAU) * r, z]), 0.09, { seg: 5, closed: true });
   if (fine) for (let j = 0; j < 3; j++) { const a = (j / 3) * TAU + Math.PI / 2; b.tube(s, Array.from({ length: 9 }, (_, i): P3 => { const q = a - Math.PI / 2 + (i / 8) * Math.PI; return [x + Math.cos(a) * r * 0.45 + Math.cos(q) * r * 0.42, y + cy + Math.sin(a) * r * 0.45 + Math.sin(q) * r * 0.42, z]; }), 0.05, { seg: 4 }); }
   for (const g of [-1, 1]) b.tube(s, [[x + g * r * 0.7, y + 0.2, z], [x + g * r * 0.7, y + cy - r * 0.7, z]], 0.07, { seg: 4 });
-  if (fine) { const n = Math.max(3, Math.round(Math.hypot(hw, h) / 1.1)); for (const g of [-1, 1]) for (let i = 1; i < n; i++) { const f = i / n; b.box(s, [0.32, 0.22, 0.3], [x + g * hw * (1 - f) + g * 0.12, y + h * f + 0.2, z], { rot: [0, 0, g * -25], bevel: 0.05 }); } }
+  if (fine) { const n = Math.max(3, Math.round(Math.hypot(hw, h) / 1.1)); for (const g of [-1, 1]) for (let i = 1; i < n; i++) { const f = i / n; b.box(s, [0.32, 0.22, 0.3], [x + g * hw * (1 - f) + g * 0.12, y + h * f + 0.2, z], { rot: [0, 0, g * -25], skip: 'z' }); } }
   b.box(s, [0.22, 1.5, 0.22], [x, y + h + 0.7, z]); b.box(s, [0.9, 0.2, 0.22], [x, y + h + 0.95, z]); if (fine) b.sphere(s, 0.2, [x, y + h + 1.5, z], { seg: 5 });
 }
 
@@ -65,7 +73,7 @@ const ROSE = { y: 34.6, r: 7 } as const;
 
 function front(b: Build): void {
   const s = stone(b), s2 = stone(b, 2), dark = b.pal('#1c1d24', 0.25, 0.2), door = b.pal('#3a2b20', 0.6), Wz = FRONT.wall, H = FRONT.platform;
-  weather(b, H);
+  weather(b, H, (_x, _y, _z, nx, _ny, nz) => Math.max(0, nx) + 0.35 * Math.max(0, -nz));
   b.at([0, 0, 0], () => {
     const build = (lod: 0 | 1 | 2): void => {
       const fine = lod === 0, mid = lod < 2;
@@ -130,8 +138,9 @@ function front(b: Build): void {
       // Rods standing free in front of the wall, tied at the top of each storey by small pointed arches and in the middle by a slim transom with trefoils
       const rods = (x0: number, x1: number, y0: number, y1: number, z: number): void => {
         const n = Math.max(2, Math.round((x1 - x0) / 0.62)), d = (x1 - x0) / n;
-        for (let i = 0; i <= n; i++) b.cyl(s, fine ? 0.1 : 0.12, y1 - y0, [x0 + i * d, (y0 + y1) / 2, z], { seg: fine ? 5 : 4, caps: 0 });
-        if (mid) for (let i = 0; i < n; i++) b.tube(s, at3(arch(d / 2, 0, d * 0.9, 3, false), z, x0 + i * d + d / 2, y1 - d * 0.9 - 0.15), 0.05, { seg: 4 });
+        for (let i = 0; i <= n; i++) b.cyl(s, fine ? 0.13 : 0.14, y1 - y0, [x0 + i * d, (y0 + y1) / 2, z], { seg: fine ? 6 : 4, caps: 0 });
+        // capitals and little arches are too fine to throw a shadow worth its cost
+        if (mid) b.shadow(false, () => { for (let i = 0; i <= n; i++) b.cyl(s2, 0.2, 0.24, [x0 + i * d, y1 - d * 0.9 - 0.2, z], { seg: fine ? 5 : 4 }); for (let i = 0; i < n; i++) b.tube(s, at3(arch(d / 2, 0, d * 0.9, 3, false), z, x0 + i * d + d / 2, y1 - d * 0.9 - 0.15), 0.05, { seg: 3 }); });
         if (mid && y1 - y0 > 12) { const ym = y0 + (y1 - y0) * 0.55; b.box(s, [x1 - x0, 0.18, 0.26], [(x0 + x1) / 2, ym, z], {}); if (fine) for (let i = 0; i < n; i++) b.tube(s, at3(arch(d / 2, 0, d * 0.7, 3, false), z, x0 + i * d + d / 2, ym - d * 0.7 - 0.08), 0.04, { seg: 3 }); }
         b.box(s2, [x1 - x0 + 0.3, 0.35, ROD + 0.5], [(x0 + x1) / 2, y1 + 0.17, z - ROD / 2 + 0.25], { bevel: 0.05 }); b.box(s2, [x1 - x0 + 0.3, 0.3, ROD + 0.4], [(x0 + x1) / 2, y0 - 0.15, z - ROD / 2 + 0.2], { bevel: 0.05 });
       };
@@ -144,17 +153,17 @@ function front(b: Build): void {
       // Galleries that tie the storeys: deep ledges with an open balustrade, each throws a band of shade across the front
       for (const [y, d] of [[26.8, ROD + 0.9], [42.3, ROD + 0.6], [46.3, ROD + 0.5], [63.8, 1.0]] as const) {
         b.box(s2, [FRONT.half * 2 + 0.4, 0.55, d], [0, y, Wz + d / 2 - 0.1], { bevel: 0.1, skip: 'Z' }); b.box(s, [FRONT.half * 2 + 0.2, 0.25, d - 0.3], [0, y - 0.38, Wz + d / 2 - 0.25], { skip: 'z' });
-        if (y < 60 && mid) { const front = Wz + d - 0.3, n = Math.round((FRONT.half * 2) / 0.42); b.box(s2, [FRONT.half * 2, 0.16, 0.3], [0, y + 1.05, front], { bevel: 0.03 }); if (fine) b.shadow(false, () => { for (let i = 0; i <= n; i++) b.box(s, [0.1, 0.8, 0.12], [-FRONT.half + (i * FRONT.half * 2) / n, y + 0.6, front], { skip: 'z' }); }); }
+        if (y < 60 && mid) { const front = Wz + d - 0.3, n = Math.round((FRONT.half * 2) / 0.55); b.box(s2, [FRONT.half * 2, 0.16, 0.3], [0, y + 1.05, front], { bevel: 0.03 }); if (fine) b.shadow(false, () => { for (let i = 0; i <= n; i++) b.box(s, [0.1, 0.8, 0.12], [-FRONT.half + (i * FRONT.half * 2) / n, y + 0.6, front], { skip: 'z' }); }); }
       }
       // Platform with its openwork balustrade, the keepers' house on the south tower
       const top = H, ring: [P3, P3][] = [[[-FRONT.half, top, Wz + 0.6], [FRONT.half, top, Wz + 0.6]], [[FRONT.half, top, Wz + 0.6], [FRONT.half, top, -FRONT.depth + Wz + 2]], [[-FRONT.half, top, Wz + 0.6], [-FRONT.half, top, -FRONT.depth + Wz + 2]], [[-FRONT.half, top, -FRONT.depth], [FRONT.half, top, -FRONT.depth]]];
       for (const [a, c] of ring) {
-        const len = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.round(len / (fine ? 0.5 : 1.5)), dx = (c[0] - a[0]) / len, dz = (c[2] - a[2]) / len, yaw = (Math.atan2(dx, dz) * 180) / Math.PI;
+        const len = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.round(len / (fine ? 0.7 : 1.5)), dx = (c[0] - a[0]) / len, dz = (c[2] - a[2]) / len, yaw = (Math.atan2(dx, dz) * 180) / Math.PI;
         b.box(s2, [0.5, 0.22, len], [(a[0] + c[0]) / 2, top + 1.15, (a[2] + c[2]) / 2], { rot: [0, yaw, 0], bevel: 0.05 }); b.box(s, [0.6, 0.3, len], [(a[0] + c[0]) / 2, top + 0.15, (a[2] + c[2]) / 2], { rot: [0, yaw, 0] });
         if (mid) for (let i = 0; i <= n; i++) b.box(s, [0.12, 0.95, 0.12], [a[0] + dx * (len * i) / n, top + 0.75, a[2] + dz * (len * i) / n]);
       }
     };
-    b.lod(0, 50, () => build(0)); b.ghost(() => { b.lod(50, 520, () => build(1)); b.lod(520, 1e9, () => build(2)); });
+    b.lod(0, 35, () => build(0)); b.ghost(() => { b.lod(35, 520, () => build(1)); b.lod(520, 1e9, () => build(2)); });
     // Body of the massif: sides, back, top
     b.box(s, [FRONT.half * 2, FRONT.platform, FRONT.depth + Wz], [0, FRONT.platform / 2, Wz - (FRONT.depth + Wz) / 2], { skip: 'Z' });
     for (const g of [-1, 1]) for (const y of [29, 47.5]) b.plane(b.pal('#1c1d24', 0.25, 0.2), 2.3, 12, [g * (FRONT.half + 0.02), y + 6, -9], [0, g * 90, 0]);
@@ -186,8 +195,8 @@ function front(b: Build): void {
 // ───────── octagon, stair turrets and openwork spire
 
 function spire(b: Build): void {
-  const s = stone(b), s2 = stone(b, 2), A = SPIRE.flat, H = SPIRE.height, side = 2 * A * Math.tan(Math.PI / 8), lw = 2.9, L0 = 2.6, L1 = 28.6;
-  weather(b, 80);
+  const s = stone(b), s2 = stone(b, 2), s3 = stone(b, 4), A = SPIRE.flat, H = SPIRE.height, side = 2 * A * Math.tan(Math.PI / 8), lw = 2.9, L0 = 2.6, L1 = 28.6;
+  weather(b, 80, (x, _y, z, nx, _ny, nz) => { const r = Math.hypot(x, z) || 1; return 0.9 * Math.max(0, -(nx * x + nz * z) / r); });
   const faces = Array.from({ length: 8 }, (_, i) => (i / 8) * TAU);
   const build = (lod: 0 | 1 | 2): void => {
     const fine = lod === 0, mid = lod < 2;
@@ -208,19 +217,28 @@ function spire(b: Build): void {
     // Stair turrets: open cages around a spiral stair, tied to the octagon by small bridges
     for (let t = 0; t < 4; t++) {
       const a = (t / 4) * TAU + Math.PI / 4, cx = Math.sin(a) * 8.6, cz = Math.cos(a) * 8.6, R = 1.5, top = H - 2.6;
-      for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU; b.cyl(s, 0.13, top, [cx + Math.sin(q) * R, top / 2, cz + Math.cos(q) * R], { seg: 5, caps: 0 }); }
-      for (let y = 3.2; y < top; y += 3.2) { b.tube(s, Array.from({ length: 7 }, (_, i): P3 => [cx + Math.sin((i / 6) * TAU) * R, y, cz + Math.cos((i / 6) * TAU) * R]), 0.11, { seg: 4, closed: true }); if (mid) for (let i = 0; i < 6; i++) { const q0 = (i / 6) * TAU, q1 = ((i + 1) / 6) * TAU; b.tube(s, Array.from({ length: 5 }, (_, k): P3 => { const q = q0 + ((q1 - q0) * k) / 4; return [cx + Math.sin(q) * R, y - 0.15 - Math.sin((k / 4) * Math.PI) * 0.7, cz + Math.cos(q) * R]; }), 0.05, { seg: 3 }); } }
-      if (mid) { b.cyl(s2, 0.32, top, [cx, top / 2, cz], { seg: 6, caps: 0 }); const steps = fine ? 90 : 30; for (let k = 0; k < steps; k++) { const q = k * 0.55, y = (k / steps) * top; b.box(s2, [0.25, 0.14, R - 0.35], [cx + Math.sin(q) * (R / 2 + 0.05), y, cz + Math.cos(q) * (R / 2 + 0.05)], { rot: [0, (q * 180) / Math.PI, 0] }); } }
+      for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU; b.cyl(s, 0.2, top, [cx + Math.sin(q) * R, top / 2, cz + Math.cos(q) * R], { seg: fine ? 8 : 6, caps: 0 }); }
+      // Every stage closes with a flat band of stone between the shafts, and under it a pointed arch springs from shaft to shaft
+      for (let y = 3.2; y < top; y += 3.2) for (let i = 0; i < 6; i++) {
+        const q0 = (i / 6) * TAU, q1 = ((i + 1) / 6) * TAU, qm = (q0 + q1) / 2, rm = R * Math.cos(Math.PI / 6), c0: P3 = [cx + Math.sin(q0) * R, 0, cz + Math.cos(q0) * R], c1: P3 = [cx + Math.sin(q1) * R, 0, cz + Math.cos(q1) * R];
+        b.box(s3, [R + 0.12, 0.34, 0.36], [cx + Math.sin(qm) * rm, y, cz + Math.cos(qm) * rm], { rot: [0, (qm * 180) / Math.PI, 0] });
+        if (mid) b.shadow(false, () => {
+          b.cyl(s2, [0.3, 0.22], 0.26, [c0[0], y + 0.3, c0[2]], { seg: fine ? 5 : 4 });
+          b.tube(s, Array.from({ length: 6 }, (_, k): P3 => { const t = k / 5; return [c0[0] + (c1[0] - c0[0]) * t, y - 1.45 + 1.1 * Math.pow(Math.sin(t * Math.PI), 0.55), c0[2] + (c1[2] - c0[2]) * t]; }), 0.08, { seg: 3 });
+        });
+      }
+      if (mid) { b.cyl(s2, 0.32, top, [cx, top / 2, cz], { seg: 6, caps: 0 }); const steps = fine ? 60 : 30; b.shadow(false, () => { for (let k = 0; k < steps; k++) { const q = k * 0.55, y = (k / steps) * top; b.box(s2, [0.25, 0.14, R - 0.35], [cx + Math.sin(q) * (R / 2 + 0.05), y, cz + Math.cos(q) * (R / 2 + 0.05)], { rot: [0, (q * 180) / Math.PI, 0] }); } }); }
       b.cyl(s, [R + 0.25, 0.06], 7.2, [cx, top + 3.6, cz], { seg: 6, caps: 1 }); b.tube(s, Array.from({ length: 7 }, (_, i): P3 => [cx + Math.sin((i / 6) * TAU) * (R + 0.2), top + 0.1, cz + Math.cos((i / 6) * TAU) * (R + 0.2)]), 0.16, { seg: 4, closed: true });
       if (fine) b.sphere(s, 0.18, [cx, top + 7.3, cz], { seg: 5 });
       for (const y of [8.6, 17.2, 25.8]) b.box(s, [0.8, 0.5, 8.6 - R - A + 0.6], [Math.sin(a) * (A + (8.6 - R - A) / 2), y, Math.cos(a) * (A + (8.6 - R - A) / 2)], { rot: [0, (a * 180) / Math.PI, 0] });
     }
     // Spire: eight ribs, eight stages of little turrets that step in, open tracery on every face
     const r0 = A / Math.cos(Math.PI / 8) - 0.4, y0 = H, y1 = H + 32, rAt = (y: number): number => r0 * (1 - ((y - y0) / (y1 - y0)) * 0.86);
-    for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + Math.PI / 8; b.tube(s, [[Math.sin(q) * r0, y0, Math.cos(q) * r0], [Math.sin(q) * rAt(y1), y1, Math.cos(q) * rAt(y1)]], 0.26, { seg: 5 }); }
+    // Each rib a mass of stone with a roll moulding on its edge
+    for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + Math.PI / 8, o = 0.36; b.tube(s, [[Math.sin(q) * r0, y0, Math.cos(q) * r0], [Math.sin(q) * rAt(y1), y1, Math.cos(q) * rAt(y1)]], 0.4, { seg: 6 }); b.shadow(false, () => b.tube(s3, [[Math.sin(q) * (r0 + o), y0, Math.cos(q) * (r0 + o)], [Math.sin(q) * (rAt(y1) + o * 0.5), y1, Math.cos(q) * (rAt(y1) + o * 0.5)]], 0.15, { seg: 5 })); }
     for (let k = 0; k < 8; k++) {
       const ya = y0 + k * 4, yb = ya + 4, ra = rAt(ya), rb = rAt(yb), sc = 1 - k * 0.09;
-      b.tube(s2, Array.from({ length: 9 }, (_, i): P3 => { const q = (i / 8) * TAU + Math.PI / 8; return [Math.sin(q) * ra, ya, Math.cos(q) * ra]; }), 0.2, { seg: 4, closed: true });
+      b.tube(s2, Array.from({ length: 9 }, (_, i): P3 => { const q = (i / 8) * TAU + Math.PI / 8; return [Math.sin(q) * ra, ya, Math.cos(q) * ra]; }), 0.26, { seg: 5, closed: true }); b.shadow(false, () => b.tube(s3, Array.from({ length: 9 }, (_, i): P3 => { const q = (i / 8) * TAU + Math.PI / 8; return [Math.sin(q) * (ra + 0.12), ya + 0.3, Math.cos(q) * (ra + 0.12)]; }), 0.1, { seg: 4, closed: true }));
       for (let i = 0; i < 8; i++) {
         const q = (i / 8) * TAU + Math.PI / 8, x = Math.sin(q) * ra, z = Math.cos(q) * ra;
         b.cyl(s, 0.36 * sc, 2.4 * sc, [x, ya + 1.2 * sc, z], { seg: 6, caps: 0 }); b.cyl(s, [0.42 * sc, 0.03], 1.7 * sc, [x, ya + 2.4 * sc + 0.85 * sc, z], { seg: 6, caps: 1 });
@@ -312,7 +330,7 @@ function church(b: Build): void {
     for (let i = 0; i < 5; i++) { const q = ((i + 0.5) / 5) * Math.PI; b.at([103 + Math.sin(q) * 9.05, 0, Math.cos(q) * 9.05], () => b.extrude(dark, [...arch(1.1, 18, 1.1, 6, false), [1.1, 12], [-1.1, 12]], 0.04, [0, 0, 0]), [0, (q * 180) / Math.PI, 0]); }
     for (const g of [-1, 1]) { b.box(s, [16, 15, 9], [100 + 6, 7.5, g * 14], {}); b.quad(cu, ...((g > 0 ? [[98, 19, 9.5], [98, 14.8, 18.8], [114, 14.8, 18.8], [114, 19, 9.5]] : [[114, 19, -9.5], [114, 14.8, -18.8], [98, 14.8, -18.8], [98, 19, -9.5]]) as [P3, P3, P3, P3])); }
   };
-  b.lod(0, 90, () => build(0)); b.ghost(() => { b.lod(90, 700, () => build(1)); b.lod(700, 1e9, () => build(2)); });
+  b.lod(0, 45, () => build(0)); b.ghost(() => { b.lod(45, 700, () => build(1)); b.lod(700, 1e9, () => build(2)); });
   b.wear = undefined; b.grime = undefined;
   b.cbox('rock', [x1 - x0, EAV, NV * 2], [(x0 + x1) / 2, EAV / 2, 0]); b.cbox('rock', [x1 - x0, AE + 4, AI * 2 + 2], [(x0 + x1) / 2, (AE + 4) / 2, 0]);
   b.cmesh('rock', (q) => { const w = q.pal('#fff'); q.quad(w, [x0, ridge, 0], [x0, EAV, NV + 0.8], [x1, EAV, NV + 0.8], [x1, ridge, 0]); q.quad(w, [x1, ridge, 0], [x1, EAV, -NV - 0.8], [x0, EAV, -NV - 0.8], [x0, ridge, 0]); });
@@ -320,8 +338,15 @@ function church(b: Build): void {
   b.cbox('rock', [19, 41, 54], [90.5, 20.5, 0]); b.ccyl('rock', 8.4, 48, [90.5, 24, 0]); b.ccyl('rock', 4, 10, [90.5, 53, 0]); b.cbox('rock', [12, 35, 19], [106, 17.5, 0]); for (const g of [-1, 1]) b.cbox('rock', [16, 19, 9], [106, 9.5, g * 14]);
 }
 
+/** Cuts in the frame of the cathedral (x along the axis, z south). */
+export const FRONT_CUTS = { y: [27.5], z: [-8.6, 8.6] }, CHURCH_CUTS = { x: [50, 82], z: [0] }, SPIRE_CUTS = { y: [18, 36, 56] };
+/** Each level of the stone throws the shadow of the next coarser one: the rods, figures and crockets are thinner than a texel of the cascades. */
+const STONE_SHADOW = { front: { starts: [0, 35, 520], coarser: [0, 1] }, spire: { starts: [0, 55, 600], coarser: [0, 1] }, church: { starts: [0, 45, 700], coarser: [0, 1] } };
 export const CATHEDRAL_PREFABS = [
-  def('sx_front', ['Cathedral west front', 'Katedral batı cephesi'], 'structure', [], (b: Build, _p: PrefabParams) => front(b), ['landmark', 'strasbourg']),
-  def('sx_spire', ['Cathedral octagon and spire', 'Katedral sekizgeni ve sivri kulesi'], 'structure', [], (b: Build) => spire(b), ['landmark', 'strasbourg']),
-  def('sx_church', ['Cathedral nave and choir', 'Katedral nefi ve koro'], 'structure', [], (b: Build) => church(b), ['landmark', 'strasbourg']),
+  // Cut in six (north tower, middle, south tower; below and above the gallery over the portals), the octagon and spire in four storeys and the church
+  // in six (west and east nave, transept and choir; north and south): each piece is culled on its own, so a drone at the portals draws neither the
+  // belfry storey behind it nor the apse.
+  pieces(castLods(def('sx_front', ['Cathedral west front', 'Katedral batı cephesi'], 'structure', [], (b: Build, _p: PrefabParams) => front(b), ['landmark', 'strasbourg']), STONE_SHADOW.front), FRONT_CUTS),
+  pieces(castLods(def('sx_spire', ['Cathedral octagon and spire', 'Katedral sekizgeni ve sivri kulesi'], 'structure', [], (b: Build) => spire(b), ['landmark', 'strasbourg']), STONE_SHADOW.spire), SPIRE_CUTS),
+  pieces(castLods(def('sx_church', ['Cathedral nave and choir', 'Katedral nefi ve koro'], 'structure', [], (b: Build) => church(b), ['landmark', 'strasbourg']), STONE_SHADOW.church), CHURCH_CUTS),
 ];

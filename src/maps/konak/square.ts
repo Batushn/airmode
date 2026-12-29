@@ -18,7 +18,7 @@ export function bed(q: number, g = 0): P2[] {
 const pitRing = (x: number, z: number, r: number, n = 20): P2[] => Array.from({ length: n }, (_, i): P2 => [x + Math.cos((i / n) * Math.PI * 2) * r, -z + Math.sin((i / n) * Math.PI * 2) * r]);
 
 export function square(b: Build): void {
-  const pavers = masonry(b, 'pavers', '#c0b4a3'), slabs = masonry(b, 'slabs', '#b7ab98'), kerb = masonry(b, 'marble', '#cfc8ba'), iron = b.pal('#1b2422', 0.5, 0.6), earth = b.pal('#5a4733', 0.98);
+  const pavers = masonry(b, 'plaza', '#c0b4a3'), slabs = masonry(b, 'slabs', '#b7ab98'), kerb = masonry(b, 'kerb', '#cfc8ba'), iron = b.pal('#1b2422', 0.5, 0.6), earth = b.pal('#5a4733', 0.98);
   const { x0, x1, z0, z1, top } = SQUARE, H = 0.4, y = top - H / 2, up: P3 = [-90, 0, 0];
   // Everything that is paved in one height; lanes, alley and promenade in larger slabs
   const plates = (g: Build, a: Surf, c: Surf, holes: P2[][]): void => {
@@ -35,7 +35,8 @@ export function square(b: Build): void {
     b.extrude(kerb, bed(q, -0.16), 0.5, [0, -0.05, 0], { rot: up, caps: 2, holes: [bed(q, 0.02)] });
     const line = bed(q, 0.35).map(([x, v]): P3 => [x, 0, -v]); line.push(line[0]!);
     for (const [lo, hi] of [[0, 45], [45, 160]] as const) b.lod(lo, hi, () => { for (const h of [0.2, 0.52]) b.tube(iron, line.map(([x, , z]): P3 => [x, h, z]), 0.014, { seg: lo ? 3 : 6 }); });
-    b.lod(0, 45, () => { for (let i = 0; i + 1 < line.length; i++) { const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.max(1, Math.round(L / 0.2)); for (let k = 0; k < n; k++) { const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[2] + (c[2] - a[2]) * t; b.box(iron, [0.014, k ? 0.34 : 0.62, 0.014], [x, k ? 0.36 : 0.31, z], { skip: 'yY' }); } } });
+    // Bars of 14 mm are thinner than a texel of the shadow map: only the rails throw shadow
+    b.lod(0, 45, () => b.shadow(false, () => { for (let i = 0; i + 1 < line.length; i++) { const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.max(1, Math.round(L / 0.2)); for (let k = 0; k < n; k++) { const t = k / n, x = a[0] + (c[0] - a[0]) * t, z = a[2] + (c[2] - a[2]) * t; b.box(iron, [0.014, k ? 0.34 : 0.62, 0.014], [x, k ? 0.36 : 0.31, z], { skip: 'yY' }); } } }));
   }
   for (const r of PARTERRE) b.extrude(kerb, rect([r[0] - 0.16, r[1] - 0.16, r[2] + 0.16, r[3] + 0.16]), 0.5, [0, -0.05, 0], { rot: up, caps: 2, holes: [rect(r)], bevel: 0.02 });
   // Kerbs around the palms and along the water are a hand high: their shadow is not worth a pass over all of them

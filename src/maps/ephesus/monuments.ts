@@ -2,6 +2,7 @@
 // Front along local +Z, floor at 0, metres. Dimensions: see plan.ts.
 import { prefab, seed } from '../../world/prefabs/industrial/define';
 import { archRect, lerp, rect, type Kit, type P2, type P3 } from '../../world/prefabs/industrial/kit';
+import { keep, ragged, weather } from './ruin';
 import { brick, broken, column, entablature, GREY, loft, marble, NEW, pedestal, rubble, solidBox, statue, TEX, voussoirs, WARM, type Mode, type Rect } from './stone';
 
 /** Door or window frame of three fasciae with a cornice on top; the opening is x0..x1, y0..y1. */
@@ -41,7 +42,8 @@ const library = prefab({
   build(k) {
     const F = 1.9, U = F + 8.2, L = [1.85, 4.25, 7.3, 9.7]; k.solid = 'concrete';
     // Nine steps
-    for (let i = 0; i < 9; i++) { const y0 = i ? (i * F) / 9 : -0.7, y1 = ((i + 1) * F) / 9, z1 = 5.6 - i * 0.33; marble(k, 'plain', 0.86 + 0.03 * (i % 3)).box(0, (y0 + y1) / 2, (z1 - 1) / 2, 21.6, y1 - y0, z1 + 1, { bevel: 0.018, align: true, skip: '-y-z' }); }
+    // Nine steps of blocks: old marble gone warm, grey ones, and the white ones of the rebuilding
+    for (let i = 0; i < 9; i++) { const y0 = i ? (i * F) / 9 : -0.7, y1 = ((i + 1) * F) / 9, z1 = 5.6 - i * 0.33; for (let x = -10.8; x < 10.79;) { const l = Math.min(10.8 - x, k.r(1.3, 2.9)), f = 0.84 + 0.04 * (i % 3) + k.r(-0.03, 0.03), c = k.chance(0.2) ? NEW : k.chance(0.55) ? WARM : ([0.86, 0.86, 0.84] as P3); marble(k, 'plain', [c[0] * f, c[1] * f, c[2] * f]).box(x + l / 2, (y0 + y1) / 2, (z1 - 1) / 2, l - 0.01, y1 - y0, z1 + 1, { bevel: 0.018, align: true, skip: '-y-z' }); x += l; } }
     for (const s of [-1, 1]) { pedestal(k, s * 11.62, -0.5, 4.5, 1.35, 3.0, 2.1, 0.88, 'letters'); marble(k, 'ashlar', 0.84).box(s * 11.55, 1, 1.3, 1.4, 3.6, 4.1, { bevel: 0.03, align: true }); }
     // Front wall with doors, windows and niches
     const doors: [x: number, w: number, h: number][] = [[-5.78, 1.72, 3.55], [0, 2.2, 4.6], [5.78, 1.72, 3.55]], holes: P2[][] = [];
@@ -53,10 +55,13 @@ const library = prefab({
     }
     for (const x of [-8.5, -3.05, 3.05, 8.5]) {
       holes.push(rect(x - 0.52, F + 1.4, x + 0.52, F + 3.75)); frame(k, x - 0.52, F + 1.4, x + 0.52, F + 3.75, 0.2, 0, false, true);
-      k.hit(null, () => { marble(k, 'plain', 0.7).box(x, F + 2.55, -0.86, 1.1, 2.5, 0.2); marble(k, 'carved', 0.88); loft(k, [x - 0.78, 0, x + 0.78, 0.07], F + 4.15, [[0, 0], [0, 0.72]], { sides: '+z', top: true, v: (q) => q / 0.72 }); marble(k, 'plain', 0.88); loft(k, [x - 0.8, 0, x + 0.8, 0.08], F + 4.87, [[0, 0], [0.1, 0.08], [0.1, 0.16]], { sides: '+z+x-x', bottom: true }); });
+      // The niche goes deep into the wall: dark back, sides and soffit in its own shade, so the statue stands out against it
+      k.hit(null, () => { marble(k, 'plain', 0.34).box(x, F + 2.55, -0.9, 1.1, 2.5, 0.2); marble(k, 'plain', 0.5); for (const e of [-1, 1]) k.box(x + e * 0.51, F + 2.57, -0.45, 0.02, 2.34, 0.86); marble(k, 'plain', 0.4).box(x, F + 3.73, -0.45, 1.04, 0.02, 0.86); marble(k, 'plain', 0.62).box(x, F + 1.41, -0.45, 1.04, 0.02, 0.86); marble(k, 'carved', 0.88); loft(k, [x - 0.78, 0, x + 0.78, 0.07], F + 4.15, [[0, 0], [0, 0.72]], { sides: '+z', top: true, v: (q) => q / 0.72 }); marble(k, 'plain', 0.88); loft(k, [x - 0.8, 0, x + 0.8, 0.08], F + 4.87, [[0, 0], [0.1, 0.08], [0.1, 0.16]], { sides: '+z+x-x', bottom: true }); });
       statue(k, x, F + 1.45, -0.34, 1.98, x * 2, { seed: Math.round(x * 3) + 40, head: x !== 3.05 });
     }
     marble(k, 'ashlar', [0.97, 0.93, 0.85]).poly(broken(k, -10.25, 10.25, F, () => U + 5.95, 1.6, 0.14), holes, 1.0, { z: -0.5, align: true });
+    // Rain ran down the wall from under both cornices, between the openings
+    k.detail(80, () => { for (const [a, b] of [[-10.25, -9.02], [-7.98, -6.64], [-4.92, -3.57], [-2.53, -1.1], [1.1, 2.53], [3.57, 4.92], [6.64, 7.98], [9.02, 10.25]] as const) for (const [top, len] of [[F + 6.93, 2.3], [U + 5.12, 2.1]] as const) for (let i = 0; i < Math.max(1, Math.round((b - a) / 0.45)); i++) if (k.chance(0.75)) { const sw = k.r(0.22, 0.5), x = k.r(a + sw / 2, b - sw / 2), sh = k.r(0.9, len); k.decal(k.chance(0.5) ? 'streak0' : 'streak1', x, top - sh / 2, sw, sh, { z: 0.012, alpha: k.r(0.6, 0.95), tint: '#7d6c56' }); } });
     // Lower order: four pairs of composite columns, one entablature that steps forward over each pair
     const y1 = F + 6.95, tint: P3[] = [WARM, [0.93, 0.89, 0.84], [0.9, 0.9, 0.92], [0.96, 0.86, 0.78]];
     entablature(k, [-10.2, -0.1, 10.2, 0.16], y1, 1.25, { sides: '+z+x-x', far: 45 });
@@ -79,11 +84,12 @@ const library = prefab({
     marble(k, 'paving', 0.82).box(0, F - 0.15, -6.6, 19.6, 0.3, 11.4, { align: true, skip: '-y' });
     const niches = (from: number, to: number, y: number): P2[][] => { const o: P2[][] = [], n = Math.floor((to - from) / 2.05); for (let i = 0; i < n; i++) { const x = lerp(from, to, (i + 0.5) / n); o.push(rect(x - 0.55, y, x + 0.55, y + (y > F + 2 ? 1.85 : 2.35))); } return o; };
     for (const s of [-1, 1]) k.at(s * 9.1, 0, -6.6, () => {
-      const top = broken(k, -5.7, 5.7, F - 2.6, (x) => H(x + s * 3) + (s > 0 ? 0.2 : 0.8), 0.9, 0.35); rubble(k, 0.82).poly(top, [], 0.85, { z: -0.42, align: true }); brick(k, 0.86).poly(top.map(([x, y]): P2 => [x, Math.max(F, y - 0.25)]), [...niches(-5.2, 5.2, F + 0.95), ...niches(-5.2, 5.2, F + 3.75)], 0.6, { z: 0.31, align: true });
+      const top = ragged(k, -5.7, 5.7, F - 2.6, (x) => H(x + s * 3) + (s > 0 ? 0.2 : 0.8), 0.9, 0.35, () => F + 6); rubble(k, 0.82).poly(top, [], 0.85, { z: -0.42, align: true }); brick(k, 0.86).poly(top.map(([x, y]): P2 => [x, Math.max(F, y - 0.25)]), [...niches(-5.2, 5.2, F + 0.95), ...niches(-5.2, 5.2, F + 3.75)], 0.6, { z: 0.31, align: true });
     }, s > 0 ? -90 : 90);
     // Its middle has fallen, so that a craft gets out over it
     const fall = (x: number): number => 2.9 * Math.exp(-((x / 3.4) ** 4));
-    rubble(k, 0.8).poly([...broken(k, -9.8, 9.8, F - 2.6, (x) => H(x) + 0.7 - fall(x), 0.9, 0.35)], [], 0.7, { z: -13.6, align: true }); brick(k, 0.84).poly(broken(k, -9.6, 9.6, F, (x) => H(x) + 0.4 - fall(x), 0.9, 0.3), [archRect(-2.1, F + 0.9, 2.1, F + 2.5, 1.7, 12), ...[-7.4, -4.6, 4.6, 7.4].flatMap((x) => [rect(x - 0.55, F + 0.95, x + 0.55, F + 3.3), rect(x - 0.55, F + 3.75, x + 0.55, F + 5.6)])], 0.9, { z: -12.75, align: true });
+    const over = keep([[-8.6, -3.4, F + 6], [3.4, 8.6, F + 6], [-2.8, 2.8, F + 4.5]]);
+    rubble(k, 0.8).poly([...ragged(k, -9.8, 9.8, F - 2.6, (x) => H(x) + 0.7 - fall(x), 0.9, 0.35, over)], [], 0.7, { z: -13.6, align: true }); brick(k, 0.84).poly(ragged(k, -9.6, 9.6, F, (x) => H(x) + 0.4 - fall(x), 0.9, 0.3, over), [archRect(-2.1, F + 0.9, 2.1, F + 2.5, 1.7, 12), ...[-7.4, -4.6, 4.6, 7.4].flatMap((x) => [rect(x - 0.55, F + 0.95, x + 0.55, F + 3.3), rect(x - 0.55, F + 3.75, x + 0.55, F + 5.6)])], 0.9, { z: -12.75, align: true });
     marble(k, 'ashlar', 0.8).box(0, F + 0.45, -12.0, 19, 0.9, 0.5, { bevel: 0.03, align: true }); k.hit(null, () => rubble(k, 0.6).box(0, F + 2.4, -13.24, 4.6, 3.9, 0.06));
     for (const [x, w, h] of doors) k.opening(x, F + 0.15 + h / 2, 0.6, w - 0.1, h - 0.3); k.opening(0, U + 1.45, 0.3, 1.85, 2.4);
   },
@@ -98,7 +104,8 @@ const gate = prefab({
     marble(k, 'paving', 0.84).box(0, -0.4, 0.2, 17.2, 0.84, 7.2, { align: true, skip: '-y' });
     const part = (x0: number, x1: number, z0: number, z1: number, a: number, b: number, spring: number): void => {
       const r = (b - a) / 2, c = (a + b) / 2;
-      marble(k, 'ashlar', 0.9).poly(passage(x0, x1, H, a, b, spring), [], z1 - z0, { z: (z0 + z1) / 2, align: true });
+      // Grey-blue marble, darker than the library beside it
+      marble(k, 'ashlar', [0.76, 0.78, 0.8]).poly(passage(x0, x1, H, a, b, spring), [], z1 - z0, { z: (z0 + z1) / 2, align: true });
       k.hit(null, () => {
         voussoirs(k, c, spring, r - 0.02, r + 0.56, z1 - 0.3, z1 + 0.08, 11, 0, Math.PI, grey); voussoirs(k, c, spring, r - 0.02, r + 0.5, z0 - 0.06, z0 + 0.3, 11, 0, Math.PI, grey); marble(k, 'plain', 0.94); voussoirs(k, c, spring, r + 0.56, r + 0.68, z1 - 0.1, z1 + 0.14, 11);
         marble(k, 'plain', 0.88); for (const x of [a, b]) loft(k, [x - (x === a ? 0.62 : 0.02), z0 + 0.02, x + (x === a ? 0.02 : 0.62), z1 - 0.02], spring - 0.34, [[0, 0], [0.05, 0.1], [0.04, 0.16], [0.13, 0.26], [0.13, 0.34]]);
@@ -131,7 +138,7 @@ const hadrian = prefab({
       const p: Rect = [s * 3.5 - 0.36, 0.99, s * 3.5 + 0.36, 1.71]; marble(k, 'plain', 0.95); loft(k, p, F, [[0.12, 0], [0.12, 0.2], [0.02, 0.36], [0, 0.4], [0, h - 0.68], [0.04, h - 0.62], [0.02, h - 0.55], [0.06, h - 0.3], [0.2, h - 0.12], [0.22, h - 0.1], [0.22, h]]); solidBox(k, p, F, F + h, 0.05);
       const r: Rect = s > 0 ? [1.12, 1.03, 3.84, 1.67] : [-3.84, 1.03, -1.12, 1.67]; entablature(k, r, y, E, { shade: 0.96, far: 36 });
       const q: Rect = s > 0 ? [3.2, -2.6, 3.82, 1.02] : [-3.82, -2.6, -3.2, 1.02]; entablature(k, q, y + 0.004, E * 0.86, { shade: 0.93, sides: '+x-x-z', far: 36 });
-      k.at(s * 3.52, 0, -3.1, () => rubble(k, 0.86).poly(broken(k, -3.9, 3.6, F - 0.8, (x) => (x > 0 ? y : y - 0.7 + 0.25 * x), 0.7, 0.2), [], 0.62, { align: true }), -90 * s);
+      k.at(s * 3.52, 0, -3.1, () => rubble(k, 0.86).poly(ragged(k, -3.9, 3.6, F - 0.8, (x) => (x > 0 ? y : y - 0.7 + 0.25 * x), 0.7, 0.2), [], 0.62, { align: true }), -90 * s);
       pedestal(k, s * 1.42, 0, 2.75, 0.72, 1.75, 0.72, 0.94, 'letters'); pedestal(k, s * 3.5, 0, 2.75, 0.72, 1.75, 0.72, 0.9, 'letters');
       marble(k, 'plain', 0.93); k.chunk(s * 3.5, y + E + 0.24, 1.3, 1.1, 0.55, 0.9, 0.18);
     }
@@ -142,7 +149,7 @@ const hadrian = prefab({
     // Wall of the cella with the tall door, the lunette with the maiden among tendrils above it
     marble(k, 'ashlar', 0.93).poly([[-3.2, F - 0.5], [3.2, F - 0.5], [3.2, y], [1.9, y], [1.7, y + 0.2], [-1.7, y + 0.2], [-1.9, y], [-3.2, y]], [rect(-1, F + 0.08, 1, F + 3.55)], 0.55, { z: -1.6, align: true }); k.at(0, 0, -1.32, () => frame(k, -1, F + 0.08, 1, F + 3.55, 0.36));
     marble(k, 'carved', 0.95).poly(archRect(-1.55, y + 0.02, 1.55, y + 0.05, 1.35, 12), [], 0.34, { z: -1.5 }); voussoirs(k, 0, y + 0.04 + 1.35 - 1.565, 1.565, 1.78, -1.78, -1.24, 7, 0.14, Math.PI - 0.14, () => 0.9, [2]);
-    rubble(k, 0.84).poly(broken(k, -3.8, 3.8, F - 0.8, (x) => 2.7 + 0.5 * Math.sin(x * 1.3), 0.7, 0.25), [], 0.6, { z: -7.2, align: true });
+    rubble(k, 0.84).poly(ragged(k, -3.8, 3.8, F - 0.8, (x) => 2.7 + 0.5 * Math.sin(x * 1.3), 0.7, 0.25), [], 0.6, { z: -7.2, align: true });
     k.opening(0, F + 2.35, 1.35, 2.1, 4.4); k.opening(0, F + 1.8, -1.6, 1.8, 3.2);
   },
 });
@@ -152,7 +159,7 @@ const fountain = prefab({
   build(k) {
     k.solid = 'concrete'; const slab = (x0: number, z0: number, x1: number, z1: number, h: number): void => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 2)); for (let i = 0; i < n; i++) { const a = (i + 0.5) / n; k.at(lerp(x0, x1, a), 0, lerp(z0, z1, a), () => marble(k, 'plain', k.r(0.76, 0.9)).box(0, h / 2 - 0.2, 0, l / n - 0.03, h + 0.4 + k.r(-0.05, 0.03), 0.3, { bevel: 0.03, align: true }), (Math.atan2(-(z1 - z0), x1 - x0) * 180) / Math.PI); } };
     slab(-6.4, 3.6, 6.4, 3.6, 0.95); slab(-6.4, 3.5, -6.4, -1.4, 0.95); slab(6.4, 3.5, 6.4, -1.4, 0.95); slab(-5.4, 1.2, 5.4, 1.2, 1.3); marble(k, 'paving', 0.6).box(0, 0.02, 1.2, 12.6, 0.2, 4.8, { align: true });
-    rubble(k, 0.84).poly(broken(k, -7.6, 7.6, -0.8, (x) => 2.7 + 0.5 * Math.sin(x), 0.8, 0.4), [], 0.8, { z: -2.7, align: true }); marble(k, 'ashlar', 0.84).box(0, 0.75, -0.9, 13, 1.5, 0.5, { align: true, bevel: 0.02 }); brick(k, 0.82).box(0, 0.7, -1.8, 13, 1.4, 1.3, { align: true });
+    rubble(k, 0.84).poly(ragged(k, -7.6, 7.6, -0.8, (x) => 2.7 + 0.5 * Math.sin(x), 0.8, 0.4), [], 0.8, { z: -2.7, align: true }); marble(k, 'ashlar', 0.84).box(0, 0.75, -0.9, 13, 1.5, 0.5, { align: true, bevel: 0.02 }); brick(k, 0.82).box(0, 0.7, -1.8, 13, 1.4, 1.3, { align: true });
     const y = 1.5, h = 3.05, E = 0.72, order = (xs: number[], z: number): void => { for (const x of xs) column(k, x, y, z, h, 0.42, { pedestal: 1.2, cap: 0.5, base: false, shade: k.r(0.78, 0.92), far: 26 }); };
     order([-6, -3.9, -1.75, 1.75, 3.9, 5.2, 6.4], -1.05); order([-1.75, 1.75, 6.4], -2.2);
     for (const r of [[-6.25, -1.3, -3.65, -0.8], [-2.05, -2.45, -1.45, -0.8], [1.45, -2.45, 4.15, -0.8], [4.95, -1.3, 6.65, -0.8], [6.15, -2.5, 6.66, -1.31]] as Rect[]) entablature(k, r, y + h, E, { shade: 0.88 });
@@ -168,7 +175,7 @@ const hercules = prefab({
     k.solid = 'concrete';
     for (const s of [-1, 1]) {
       marble(k, 'plain', 0.8).box(s * 1.95, -0.32, 0, 1.2, 0.6, 1.2, { bevel: 0.03 }); pedestal(k, s * 1.95, -0.2, 0, 0.95, 0.75, 0.95, 0.86); const r: Rect = [s * 1.95 - 0.36, -0.36, s * 1.95 + 0.36, 0.36]; marble(k, 'plain', [0.9, 0.86, 0.78]); loft(k, r, 0.55, [[0, 0], [0, 2.9], [0.05, 2.96], [0.1, 3.1], [0.1, 3.2]]); solidBox(k, r, 0.5, 3.75, 0.03); k.hit(null, () => statue(k, s * 1.95, 0.78, 0.33, 2.3, 0, { seed: 5 + s, shade: 0.86 }));
-      k.at(s * 4.3, 0, 0, () => rubble(k, 0.86).poly(broken(k, -1.75, 1.75, -0.9, (x) => 2 - 0.35 * x * s, 0.6, 0.35), [], 0.8, { align: true })); pedestal(k, s * 3.2, -0.2, 1.3, 0.8, 1.7, 0.8, 0.84, 'letters');
+      k.at(s * 4.3, 0, 0, () => rubble(k, 0.86).poly(ragged(k, -1.75, 1.75, -0.9, (x) => 2 - 0.35 * x * s, 0.6, 0.35), [], 0.8, { align: true })); pedestal(k, s * 3.2, -0.2, 1.3, 0.8, 1.7, 0.8, 0.84, 'letters');
     }
     k.opening(0, 1.9, 0, 2.9, 3.3);
   },

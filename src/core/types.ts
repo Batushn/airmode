@@ -1,11 +1,18 @@
 // Shared contracts between the modules. Changing a type here affects every owner: add optional fields, do not rename.
 import type * as THREE from 'three';
 import type { ParamKey, SurfaceMaterial } from '../sim/gen';
+import type { Lang } from './i18n';
 
 export type Vec3 = [number, number, number];
 /** x, y, z, w */
 export type Quat = [number, number, number, number];
-export interface L10n { en: string; tr: string }
+export interface L10n {
+  en: string; tr: string;
+  /** For the other languages: a catalog key with {names}, filled from `v`, when the English is put together from parts (see X in core/i18n). */
+  k?: string; v?: Record<string, L10n | string | number>;
+  /** First letter in upper case, for a part that starts a sentence. */
+  up?: boolean;
+}
 
 // ───────────────────────────── Drones
 
@@ -590,7 +597,7 @@ export interface ControlSettings {
 export interface InterfaceSettings { scale: number; motion: 'auto' | 'full' | 'reduced'; /** Race clock, lap, delta */ hud: boolean; /** Loading tips and lesson advice */ tips: boolean; /** Anonymous usage statistics, see game/stats.ts */ stats: boolean }
 export interface Settings {
   version: 1;
-  language: 'en' | 'tr';
+  language: Lang;
   graphics: GraphicsSettings;
   feed: FeedSettings;
   audio: AudioSettings;

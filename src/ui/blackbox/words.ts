@@ -1,13 +1,13 @@
 // Numbers and names the way they are written on screen.
 import type { Change } from '../../core/analysis/advice';
-import { L, lang, t } from '../../core/i18n';
+import { L, lang, percentText, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import type { ParamKey } from '../../sim/gen';
 import { decimal } from '../kit/units';
 import { number } from './plot';
 
 /** 12 % in English, %12 in Turkish. */
-export const percent = (v: number, digits = 0): string => (lang.value === 'tr' ? `%${number(v, digits)}` : `${number(v, digits)}%`);
+export const percent = (v: number, digits = 0): string => percentText(number(v, digits));
 export const DPS = L('deg/s', 'derece/sn');
 /** Number with its unit behind it, percent where the language wants it. */
 export const withUnit = (v: number | null | undefined, unit: string, digits: number): string => (v === null || v === undefined || !Number.isFinite(v) ? '–' : unit === '%' ? percent(v, digits) : `${number(v, digits)} ${unit === 'deg/s' ? t(DPS) : unit}`);

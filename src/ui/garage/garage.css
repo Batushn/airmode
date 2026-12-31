@@ -40,7 +40,7 @@
   .g-ruler { grid-column: 1 / -1; position: relative; height: .75rem; margin: 0 .125rem; background: linear-gradient(var(--g3), var(--g3)) 0 100% / 100% 1px no-repeat; }
   .g-ruler i { position: absolute; bottom: 0; width: 1px; height: .4375rem; background: var(--g4); }
   .g-ruler b { position: absolute; bottom: -.0625rem; left: var(--x); width: .25rem; height: .8125rem; margin-left: -.125rem; border-radius: 1px; background: var(--yellow); transition: left var(--t) var(--ease); }
-  .g-actions { display: grid; grid-template-columns: 1.25fr 1.15fr 1fr; gap: .5rem; padding: .875rem 1.375rem .5rem; }
+  .g-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding: .875rem 1.375rem .5rem; } .g-actions .k-btn { flex: 1 1 auto; }
   .am .g-actions .k-btn { padding-inline: .75rem; }
   .g-tools { display: flex; align-items: center; padding: 0 .875rem .75rem; }
   .g-tools > span { margin-left: auto; padding-right: .5rem; font-size: var(--fs-s); color: var(--text-muted); text-align: right; line-height: 1.2; }

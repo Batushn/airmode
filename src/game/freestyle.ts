@@ -1,5 +1,6 @@
 // Freestyle run: two minutes, combos of tricks, points for difficulty, cleanness and courage. A crash loses the combo that is not banked yet and a part
 // of the score. Three tasks come from the map; on the map of the day they are the same for everybody.
+import { X } from '../core/i18n';
 import { bus } from '../core/events';
 import { progress, setProgress } from '../core/store';
 import type { InputFrame, L10n } from '../core/types';
@@ -15,10 +16,10 @@ const RUN = 120;
 
 function trickName(e: TrickEvent): L10n {
   const i = TRICKS[e.id];
-  if (e.count > 1) return { en: `${e.count}× ${i.name.en}`, tr: `${e.count}× ${i.name.tr}` };
+  if (e.count > 1) return X('{n}× {trick}', { n: e.count, trick: i.name }, `${e.count}× ${i.name.en}`, `${e.count}× ${i.name.tr}`);
   if (!i.unit || e.value < 1) return i.name;
   const v = Math.round(e.value);
-  return { en: `${i.name.en} ${v} ${i.unit.en}`, tr: `${i.name.tr} ${v} ${i.unit.tr}` };
+  return X('{trick} {v} {unit}', { trick: i.name, v, unit: i.unit }, `${i.name.en} ${v} ${i.unit.en}`, `${i.name.tr} ${v} ${i.unit.tr}`);
 }
 
 class Freestyle implements SessionExtension {

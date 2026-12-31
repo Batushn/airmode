@@ -46,7 +46,7 @@ Betaflight kontrol döngüsünün bir uyarlamasıyla uçar. Yani rate, PID ve fi
 - **Çevrimiçi**: bir oda aç, linki gönder ya da herkese açık listede göster; 8 pilota kadar yarışın veya serbest uçun, kendi haritanda da olur.
   Hesap ve oyun sunucusu yok, tarayıcılar birbirine doğrudan bağlanır.
 - **Harita tasarımcısı**: arazi, nesneler, parkurlar, ışık ve hava. Haritanı bağlantı ya da dosya olarak paylaş.
-- **Yarış, freestyle, hayaletler, tekrarlar**, OSD düzenleyici, Türkçe ve İngilizce arayüz.
+- **Yarış, freestyle, hayaletler, tekrarlar**, OSD düzenleyici, 12 dilde arayüz: Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, İtalyanca, Lehçe, Portekizce, Rusça, Japonca, Korece ve Çince.
 
 ![29 harita](docs/img/maps.jpg)
 

@@ -1,7 +1,7 @@
 // What to train today: a plan of a few lessons, and the stick exercise for a radio or a gamepad on the bench.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { app } from '../../core/app';
-import { L, lang, t } from '../../core/i18n';
+import { decimalComma, L, lang, t } from '../../core/i18n';
 import { progress, settings } from '../../core/store';
 import type { L10n, Sticks } from '../../core/types';
 import { loadSkills, skillLevels } from '../../game/coach';
@@ -65,7 +65,7 @@ function StickExercise() {
     // A stick that is still held must not press the next button
     return () => { cancelAnimationFrame(frame); window.removeEventListener('keydown', stop); setTimeout(() => { navEnabled.value = true; }, 700); };
   }, [state, pad?.key]);
-  const running = state === 'run', num = (v: number) => (lang.value === 'tr' ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
+  const running = state === 'run', num = (v: number) => (decimalComma() ? v.toFixed(2).replace('.', ',') : v.toFixed(2));
   return (
     <section class="train-card drill" aria-label={t(L('Stick exercise', 'Stick egzersizi'))}>
       <h2 class="t-wide">{t(L('Stick exercise', 'Stick egzersizi'))}</h2>

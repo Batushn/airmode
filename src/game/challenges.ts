@@ -1,5 +1,5 @@
 // Tasks for a freestyle run: made from the named spots of a map, and three that everybody gets on the same day. No rendering, no storage.
-import { L } from '../core/i18n';
+import { capitalized, L, X } from '../core/i18n';
 import type { L10n, MapDef, Vec3 } from '../core/types';
 import { dayKey, hash, randomFrom } from './daily';
 import { TRICKS, type TrickEvent, type TrickId } from './tricks';
@@ -47,10 +47,9 @@ const ACTION: Partial<Record<TrickId, L10n>> = {
 /** Names of people keep their capital inside a sentence. The Turkish lower case of the I in Immelmann is a dotless one. */
 function action(id: TrickId, v = 0): L10n {
   const a = ACTION[id], n = TRICKS[id].name;
-  if (!a) return { en: `${/^[aeiou]/i.test(n.en) ? 'an' : 'a'} ${n.en.toLowerCase().replace('rubik', 'Rubik').replace('split-s', 'split-S').replace('immelmann', 'Immelmann')}`, tr: `${n.tr.toLocaleLowerCase('tr').replace('ımmelmann', 'Immelmann').replace('rubik', 'Rubik').replace('split-s', 'split-S')} yap` };
-  return { en: a.en.replace('{v}', String(v)), tr: a.tr.replace('{v}', String(v).replace('.', ',')) };
+  if (!a) return X('do a {trick}', { trick: n }, `${/^[aeiou]/i.test(n.en) ? 'an' : 'a'} ${n.en.toLowerCase().replace('rubik', 'Rubik').replace('split-s', 'split-S').replace('immelmann', 'Immelmann')}`, `${n.tr.toLocaleLowerCase('tr').replace('ımmelmann', 'Immelmann').replace('rubik', 'Rubik').replace('split-s', 'split-S')} yap`);
+  return { en: a.en.replace('{v}', String(v)), tr: a.tr.replace('{v}', String(v).replace('.', ',')), k: a.en, v: { v } };
 }
-const capital = (s: string, l: 'en' | 'tr'): string => s.slice(0, 1).toLocaleUpperCase(l) + s.slice(1);
 
 type Source = Pick<MapDef, 'id' | 'scale' | 'difficulty' | 'spots' | 'bounds'>;
 const whoop = (m: Pick<MapDef, 'scale'>): boolean => m.scale === 'whoop';
@@ -64,7 +63,7 @@ function atSpot(m: Source, i: number, r: () => number): Challenge {
   if (trick === 'dive' && s.pos[1] < 14 && m.bounds.ceiling < 40) trick = 'split_s';
   const min = trick === 'dive' ? Math.max(15, Math.min(60, Math.round((s.pos[1] * 0.7) / 5) * 5)) : trick === 'wall_ride' ? 10 : trick === 'knife_edge' ? 1 : undefined;
   const a = action(trick, min), info = TRICKS[trick];
-  return { id: `spot-${i}`, kind: 'spot', trick, min, need: 1, at: s.pos, r: small ? 4 : m.bounds.radius > 300 ? 45 : 28, reward: Math.round((info.points * 2.5) / 50) * 50, lesson: info.lesson, text: { en: `${s.name.en}: ${a.en}`, tr: `${s.name.tr}: ${a.tr}` } };
+  return { id: `spot-${i}`, kind: 'spot', trick, min, need: 1, at: s.pos, r: small ? 4 : m.bounds.radius > 300 ? 45 : 28, reward: Math.round((info.points * 2.5) / 50) * 50, lesson: info.lesson, text: X('{place}: {task}', { place: s.name, task: a }, `${s.name.en}: ${a.en}`, `${s.name.tr}: ${a.tr}`) };
 }
 const general = (m: Source): Challenge[] => {
   const k = whoop(m) ? 0.4 : 1, low = whoop(m) ? 0.5 : 2, score = (n: number): number => Math.round((n * k * (0.85 + 0.1 * m.difficulty)) / 500) * 500;
@@ -102,7 +101,7 @@ export function dailyTasks(m: Source, day = dayKey()): Challenge[] {
   const r = randomFrom(hash(`daily ${day} ${m.id}`)), out: Challenge[] = [], small = whoop(m), pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)];
   if (m.spots?.length) { const c = atSpot(m, Math.floor(r() * m.spots.length), r); out.push({ ...c, id: `daily-${c.id}` }); }
   const used = out[0]?.trick, t = pick((small ? INDOOR : [...ANY, 'matty_flip', 'rubiks_cube', 'inverted', 'stall_turn'] as TrickId[]).filter((x) => x !== used)), twice = TRICKS[t].points < 300, min = t === 'inverted' ? 1.5 : undefined, a = action(t, min), n = twice ? 2 : 1;
-  out.push({ id: `daily-${t}`, kind: 'trick', trick: t, min, need: n, reward: TRICKS[t].points * 2 * n, lesson: TRICKS[t].lesson, text: twice ? { en: `Twice: ${a.en}`, tr: `İki kez: ${a.tr}` } : { en: capital(a.en, 'en'), tr: capital(a.tr, 'tr') } });
+  out.push({ id: `daily-${t}`, kind: 'trick', trick: t, min, need: n, reward: TRICKS[t].points * 2 * n, lesson: TRICKS[t].lesson, text: twice ? X('Twice: {task}', { task: a }, `Twice: ${a.en}`, `İki kez: ${a.tr}`) : capitalized(a) });
   const c = pick(general(m).filter((x) => ['combo', 'variety', 'clean', 'tour'].includes(x.kind)));
   out.push({ ...c, id: `daily-${c.id}` });
   while (out.length < 3) out.push({ ...general(m)[out.length], id: `daily-extra-${out.length}` });

@@ -2,7 +2,7 @@
 // draw() may be called every frame. It builds a list of drawing commands at most 30 times per second and touches the canvas only when the
 // list differs from the last one, so a hovering quad costs nothing.
 import { bus } from '../core/events';
-import { lang, L, t } from '../core/i18n';
+import { lang, L, tOsd } from '../core/i18n';
 import type { L10n, OsdElement, OsdSettings, Sticks } from '../core/types';
 import { S, STATE_COUNT } from '../sim/gen';
 import { Font, GLYPH, type FontName } from './font';
@@ -231,10 +231,10 @@ function warnings(p: Painter, st: Float32Array, ex: OsdExtra, m: Memory, time: n
   const armed = st[S.armed] > 0.5, since = time - m.since;
   let text: string | null = null, tint = 0, blink = false;
   const block = Math.round(st[S.arm_block]);
-  if (preview) text = t(WARN.low); else if (ex.linkQuality <= 0) { text = t(WARN.rxLoss); tint = 2; blink = true; } else if (st[S.turtle] > 0.5) { text = t(WARN.turtle); tint = 1; blink = true; } else if (armed && since < 1.2) text = t(WARN.armed);
-  else if (!armed && ex.armBlock) { text = upper(ex.armBlock); tint = 1; blink = true; } else if (!armed && WARN.block[block]) { text = t(WARN.block[block]!); tint = 1; blink = true; } else if (!armed && since < 2 && m.since > 0) text = t(WARN.disarmed);
-  else if (armed && level === 2) { text = t(WARN.land); tint = 2; blink = true; } else if (armed && level === 1) { text = t(WARN.low); tint = 1; blink = true; } else if (armed && Math.max(st[S.mtemp0], st[S.mtemp1], st[S.mtemp2], st[S.mtemp3]) > 140) { text = t(WARN.over); tint = 2; blink = true; } else if (ex.signal <= 0) { text = t(WARN.noVideo); tint = 2; } else if (ex.launch) text = `${t(WARN.launch)} ${Math.round((ex.sticks?.throttle ?? st[S.fc_throttle]) * 100)}`;
-  else if (armed && since < 6 && Math.min(st[S.phealth0], st[S.phealth1], st[S.phealth2], st[S.phealth3]) < 0.7) { text = t(WARN.prop); tint = 1; }
+  if (preview) text = tOsd(WARN.low); else if (ex.linkQuality <= 0) { text = tOsd(WARN.rxLoss); tint = 2; blink = true; } else if (st[S.turtle] > 0.5) { text = tOsd(WARN.turtle); tint = 1; blink = true; } else if (armed && since < 1.2) text = tOsd(WARN.armed);
+  else if (!armed && ex.armBlock) { text = upper(ex.armBlock); tint = 1; blink = true; } else if (!armed && WARN.block[block]) { text = tOsd(WARN.block[block]!); tint = 1; blink = true; } else if (!armed && since < 2 && m.since > 0) text = tOsd(WARN.disarmed);
+  else if (armed && level === 2) { text = tOsd(WARN.land); tint = 2; blink = true; } else if (armed && level === 1) { text = tOsd(WARN.low); tint = 1; blink = true; } else if (armed && Math.max(st[S.mtemp0], st[S.mtemp1], st[S.mtemp2], st[S.mtemp3]) > 140) { text = tOsd(WARN.over); tint = 2; blink = true; } else if (ex.signal <= 0) { text = tOsd(WARN.noVideo); tint = 2; } else if (ex.launch) text = `${tOsd(WARN.launch)} ${Math.round((ex.sticks?.throttle ?? st[S.fc_throttle]) * 100)}`;
+  else if (armed && since < 6 && Math.min(st[S.phealth0], st[S.phealth1], st[S.phealth2], st[S.phealth3]) < 0.7) { text = tOsd(WARN.prop); tint = 1; }
   // A new warning starts in its visible phase, otherwise a short one could be missed.
   if (text !== m.warned) { m.warned = text ?? ''; m.warnedAt = time; }
   const line = (s: string, row: number, c: number): void => { const chars = [...s]; p.moveTo(Math.round(cx - (chars.length * p.grid.cw) / 2), y); p.text(s, 0, row, c); };

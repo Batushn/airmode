@@ -1,6 +1,6 @@
 // Everything about a build that is not a part from the shelf: where the battery sits, where the camera looks, how the props turn, colours, and the physical numbers for experts.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { L, lang, t } from '../../../core/i18n';
+import { decimalComma, L, lang, t } from '../../../core/i18n';
 import type { DroneAppearance, DroneConfig, L10n } from '../../../core/types';
 import { computeLayout, DEFAULT_APPEARANCE, hasPart, part, toSimParams, type Layout, type MotorSpec } from '../../../drone';
 import { PARAM_DEFS, P, type ParamDef, type ParamKey } from '../../../sim/gen';
@@ -166,7 +166,7 @@ const TR: Partial<Record<ParamKey, string>> = {
 const EN: Partial<Record<ParamKey, string>> = { 'veh.mass': 'Ready to fly weight with battery', 'veh.i_pitch': 'Pitch inertia', 'veh.i_yaw': 'Yaw inertia', 'veh.i_roll': 'Roll inertia' };
 const unitOf = (u: string) => (u === 'enum' ? undefined : u === 'deg' ? '°' : u === 'us' ? 'µs' : u === 'C' ? '°C' : u.replace(/\bm2\b/g, 'm²').replace(/ohm/, 'Ω').replace(/ m²/, '·m²'));
 const describe = (d: ParamDef): string => {
-  if (lang.value !== 'tr') return EN[d.key as ParamKey] ?? d.desc;
+  if (lang.value !== 'tr') { const en = EN[d.key as ParamKey] ?? d.desc; return t({ en, tr: en }); }
   const m = /^veh\.m(\d)_([xyz])$/.exec(d.key);
   if (m) return `Motor ${+m[1] + 1} (${['arka sağ', 'ön sağ', 'arka sol', 'ön sol'][+m[1]]}) ${m[2].toUpperCase()}${m[2] === 'y' ? ', ağırlık merkezinin üstünde' : m[2] === 'z' ? ', artı geride' : ', artı sağda'}`;
   return TR[d.key as ParamKey] ?? d.desc;
@@ -199,4 +199,4 @@ export function ExpertSetup({ drone }: { drone: DroneConfig }) {
     </div>
   );
 }
-const small = (v: number) => { const a = Math.abs(v); return a === 0 ? '0' : a < 0.001 ? v.toExponential(2) : String(Number(v.toPrecision(a >= 1000 ? 6 : 4))).replace('.', lang.value === 'tr' ? ',' : '.'); };
+const small = (v: number) => { const a = Math.abs(v); return a === 0 ? '0' : a < 0.001 ? v.toExponential(2) : String(Number(v.toPrecision(a >= 1000 ? 6 : 4))).replace('.', decimalComma() ? ',' : '.'); };

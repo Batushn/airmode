@@ -1,4 +1,4 @@
-import { L, lang, t } from '../../core/i18n';
+import { L, percentText, t, uiLocale } from '../../core/i18n';
 import { units } from '../../core/store';
 import type { L10n, MapDef } from '../../core/types';
 import { decimal } from '../kit/units';
@@ -13,23 +13,23 @@ export function time(s: number | undefined | null, digits = 3): string {
 /** Signed difference with a real minus. */
 export const delta = (s: number, digits = 3) => `${s < 0 ? '−' : '+'}${Math.abs(s).toFixed(digits)}`;
 /** Grouped integer: 12 480 */
-export const int = (n: number) => Math.round(n).toLocaleString(lang.value === 'tr' ? 'tr-TR' : 'en-GB');
+export const int = (n: number) => Math.round(n).toLocaleString(uiLocale());
 /** 12% in English, %12 in Turkish */
-export const percent = (n: number | string) => (lang.value === 'tr' ? `%${n}` : `${n}%`);
+export const percent = (n: number | string) => percentText(n);
 export const pct = (v: number) => percent(Math.round(v * 100));
 export const parsePct = (s: string) => parseFloat(s.replace('%', '').replace(',', '.')) / 100;
 export function date(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '–';
   const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
-  const hm = d.toLocaleTimeString(lang.value === 'tr' ? 'tr-TR' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  const hm = d.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit' });
   if (days === 0) return t(L('Today {t}', 'Bugün {t}'), { t: hm });
   if (days === 1) return t(L('Yesterday {t}', 'Dün {t}'), { t: hm });
-  return d.toLocaleDateString(lang.value === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  return d.toLocaleDateString(uiLocale(), { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 }
 export const speed = (kmh: number) => (units.value === 'imperial' ? `${Math.round(kmh / 1.609)} mph` : `${Math.round(kmh)} km/h`);
 /** Lessons are written in km/h. With an imperial OSD every speed in the text becomes mph. */
-export const inUnits = (x: L10n): L10n => (units.value === 'imperial' ? { en: mph(x.en), tr: mph(x.tr) } : x);
+export const inUnits = (x: L10n): L10n => (units.value === 'imperial' ? { ...x, en: mph(x.en), tr: mph(x.tr) } : x);
 export const mph = (s: string): string => (units.value === 'imperial' ? s.replace(/(\d+)(?:(\D{1,5})(\d+))? km\/h/g, (_, a: string, to: string | undefined, b: string | undefined) => `${Math.round(+a / 1.609)}${b ? `${to}${Math.round(+b / 1.609)}` : ''} mph`) : s);
 export const size = (m: number) => (units.value === 'imperial' ? `${Math.round(m * 3.281 / 10) * 10} ft` : m >= 1000 ? `${decimal((m / 1000).toFixed(1))} km` : `${Math.round(m)} m`);
 /** Short distances in flight, where 3 280 ft would say nothing. */

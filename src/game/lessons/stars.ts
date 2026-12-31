@@ -1,6 +1,6 @@
 // Star criteria in words, generated from the numbers so that text and check can never disagree.
 import type { L10n } from '../../core/types';
-import { L, lang, type Lang } from '../../core/i18n';
+import { decimalComma, L, lang, percentText, X, type Lang } from '../../core/i18n';
 import type { Criterion, LessonDef, MetricId } from './types';
 
 /** `k` turns the measured value into the unit. Pilots read their speed in km/h on the OSD, so the lessons say it like that too. */
@@ -31,13 +31,14 @@ export const METRICS: Record<MetricId, MetricInfo> = {
 };
 export function formatMetric(m: MetricId, v: number, l: Lang = lang.peek()): string {
   const s = (v * (METRICS[m].k ?? 1)).toFixed(METRICS[m].digits), u = METRICS[m].unit;
-  if (l !== 'tr') return s + u;
-  return u === '%' ? `%${s.replace('.', ',')}` : s.replace('.', ',') + (u === ' s' ? ' sn' : u);
+  if (l === 'en') return s + u;
+  const d = decimalComma(l) ? s.replace('.', ',') : s;
+  return u === '%' ? percentText(d, l) : d + (u === ' s' && l === 'tr' ? ' sn' : u);
 }
 
 export function criterionText(c: Criterion): L10n {
   const i = METRICS[c.m];
-  if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : L(`At most ${c.max} restart${c.max === 1 ? '' : 's'}`, `En fazla ${c.max} yeniden başlama`);
+  if (c.m === 'resets') return (c.max ?? 0) === 0 ? L('First try, no restarts', 'İlk denemede, yeniden başlamadan') : (c.max === 1 ? L('At most 1 restart', 'En fazla 1 yeniden başlama') : X('At most {n} restarts', { n: c.max ?? 0 }, `At most ${c.max} restarts`, `En fazla ${c.max} yeniden başlama`));
   if (c.m === 'assist') return L('Without wider limits', 'Sınırlar genişletilmeden');
   const x = c.max ?? c.min ?? 0, v = formatMetric(c.m, x, 'en'), w = formatMetric(c.m, x, 'tr');
   return c.max !== undefined ? L(`${i.name.en} ${v} or less`, `${i.name.tr} en fazla ${w}`) : L(`${i.name.en} ${v} or more`, `${i.name.tr} en az ${w}`);

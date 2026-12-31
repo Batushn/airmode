@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { AXES, type Channel } from '../../core/analysis/log';
 import type { AxisReport, Report } from '../../core/analysis/report';
 import { toDb, type Spectrum, type ThrottleMap } from '../../core/analysis/spectrum';
-import { L, t } from '../../core/i18n';
+import { L, lang, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import { SegmentedControl } from '../kit';
 import { job } from './jobs';
@@ -208,7 +208,7 @@ function FrequencyPlot({ x, other, map, hz, d }: { x: AxisReport; other: AxisRep
       g.beginPath(); g.moveTo(p, t0); g.lineTo(p, mid); g.moveTo(p, n0); g.lineTo(p, b0); g.stroke();
       if (py > n0 && py < b0) { g.beginPath(); g.moveTo(l, crisp(py)); g.lineTo(r, crisp(py)); g.stroke(); }
     }
-  }, [x, other, map, top, size, hover, d, t(L('en', 'tr'))]);
+  }, [x, other, map, top, size, hover, d, lang.value]);
 
   const tip = ((): { rows: [string, string, string?][]; left: number; top: number } | null => {
     if (!hover) return null;

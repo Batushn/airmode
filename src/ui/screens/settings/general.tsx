@@ -1,7 +1,7 @@
-import { L, t } from '../../../core/i18n';
+import { L, LANGS, t } from '../../../core/i18n';
 import { setSetting, settings } from '../../../core/store';
 import type { InterfaceSettings } from '../../../core/types';
-import { SegmentedControl, Slider, TextField, Toggle } from '../../kit';
+import { SegmentedControl, Select, Slider, TextField, Toggle } from '../../kit';
 import { parsePct, pct } from '../../lib/format';
 import { Group, Page } from './index';
 
@@ -11,7 +11,7 @@ export function General() {
     <Page>
       <Group title={t(L('Pilot', 'Pilot'))}>
         <TextField label={t(L('Pilot name', 'Pilot adı'))} value={s.pilot_name} maxLength={18} icon="user" onChange={(v) => setSetting('pilot_name', v)} hint={t(L('Shown in the OSD and on the maps you build.', 'OSD’de ve yaptığın haritalarda görünür.'))} />
-        <SegmentedControl label={t(L('Language', 'Dil'))} value={s.language} onChange={(v) => setSetting('language', v)} options={[{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }]} />
+        <Select label={t(L('Language', 'Dil'))} value={s.language} onChange={(v) => setSetting('language', v)} options={LANGS.map((l) => ({ value: l.id, label: l.name }))} />
         <SegmentedControl label={t(L('Units', 'Birimler'))} value={s.osd.units} onChange={(v) => setSetting('osd', { units: v })} options={[{ value: 'metric', label: t(L('Metric', 'Metrik')), hint: 'km/h, m, g' }, { value: 'imperial', label: t(L('Imperial', 'İngiliz')), hint: 'mph, ft, oz' }]} />
       </Group>
       <Group title={t(L('Interface', 'Arayüz'))}>

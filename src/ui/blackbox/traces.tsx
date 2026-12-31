@@ -1,6 +1,6 @@
 import { useMemo } from 'preact/hooks';
 import { AXES, duration, type Channel, type MarkerKind } from '../../core/analysis/log';
-import { L, t } from '../../core/i18n';
+import { L, lang, t } from '../../core/i18n';
 import type { L10n } from '../../core/types';
 import { Button, IconButton } from '../kit';
 import { COLOR, number, type Samples } from './plot';
@@ -46,7 +46,7 @@ export function Traces({ a, b, match }: { a: Entry; b: Entry | null; match: Matc
     if (isOn('battery') && ch.vbat) out.push({ id: 'battery', title: t(L('Voltage', 'Voltaj')), unit: 'V', scale: 'auto', digits: 2, weight: 0.7, traces: s('vbat', 'v', t(L('Pack', 'Batarya')), COLOR.target) });
     if (isOn('current') && ch.ibat) out.push({ id: 'current', title: t(L('Current', 'Akım')), unit: 'A', scale: 'zero', digits: 0, weight: 0.7, traces: s('ibat', 'a', t(L('Pack', 'Batarya')), COLOR.target) });
     return out.filter((p) => p.traces.length);
-  }, [a, b, match, ax, chosen, t(L('en', 'tr'))]);
+  }, [a, b, match, ax, chosen, lang.value]);
   const markers = useMemo<StackMarker[]>(() => a.markers.map((m) => ({ x: m.t, kind: m.kind, label: m.label ?? KIND[m.kind] })), [a]);
   const whole: [number, number] = [0, duration(a.log)];
   const zoom = (k: number): void => { const [x, y] = view.value; const c = cursor.value ?? (x + y) / 2; view.value = clampView([c - (c - x) * k, c + (y - c) * k], whole, 0.02); };

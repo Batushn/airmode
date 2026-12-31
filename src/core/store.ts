@@ -3,7 +3,7 @@ import { effect, signal, computed } from '@preact/signals';
 import { bus } from './events';
 import { db } from './db';
 import { defaultSettings } from './defaults';
-import { lang } from './i18n';
+import { detectLanguage, isLang, lang, loadLanguage } from './i18n';
 import type { BestTime, DroneConfig, GameMode, MapDef, Settings } from './types';
 
 export type Screen = 'home' | 'maps' | 'race' | 'online' | 'train' | 'garage' | 'tune' | 'designer' | 'replays' | 'blackbox' | 'settings' | 'credits' | 'game';
@@ -50,6 +50,7 @@ export async function loadStore(): Promise<boolean> {
   ]).catch(() => [undefined, [], [], [], undefined] as const);
   if (s) {
     const v = merge(defaultSettings(s.graphics?.quality), s), own = s.controls?.keyboard;
+    if (!isLang(v.language)) v.language = detectLanguage();
     // A key that was given away must not come back from the default map; only commands the saved map does not know get their key.
     const known = new Set(Object.values(own ?? {}));
     const fresh = Object.entries(defaultSettings().controls.keyboard).filter(([k, cmd]) => !known.has(cmd) && !(own && k in own));
@@ -72,6 +73,8 @@ export async function loadStore(): Promise<boolean> {
     timer = setTimeout(() => { keep(db.set('kv', 'settings', v)); }, 250);
     bus.emit('settings', v);
   });
+  // The first screen in the chosen language, not English for a moment.
+  await loadLanguage(settings.value.language);
   booted.value = true;
   return !!s;
 }

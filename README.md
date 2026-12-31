@@ -48,7 +48,7 @@ quad, plug in your radio over USB, and work on the thing you crashed last weeken
 - **Online**: open a room, send the link or let everybody see it in the list, and race or fly freely with up to 8 pilots, on your own maps too. No
   account and no game server: the browsers connect to each other.
 - **Map designer**: terrain, objects, courses, light and weather. Share a map as a link or a file.
-- **Race, freestyle, ghosts, replays**, OSD layout editor, English and Turkish.
+- **Race, freestyle, ghosts, replays**, OSD layout editor, in 12 languages: English, German, Spanish, French, Italian, Polish, Portuguese, Turkish, Russian, Japanese, Korean and Chinese.
 
 ![The 29 maps](docs/img/maps.jpg)
 

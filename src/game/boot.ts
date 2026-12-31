@@ -12,7 +12,7 @@
 import { installApp } from '../core/app';
 import { GRAPHICS_PRESETS, presetFor, safeGraphics } from '../core/defaults';
 import { device } from '../core/device';
-import { L } from '../core/i18n';
+import { isLang, L, X, type Lang } from '../core/i18n';
 import { go, loadStore, paused, route, settings, userMaps, saveMap, type Screen } from '../core/store';
 import type { DroneConfig, GameMode, L10n, MapDef, QualityLevel, SessionRequest } from '../core/types';
 import '../core/analysis/markers';
@@ -94,7 +94,7 @@ export async function boot(o: BootOptions = {}): Promise<App | null> {
         ? { en: `Graphics are one step lower now: ${name.en}.`, tr: `Grafik bir kademe düşürüldü, artık ${name.tr}.` }
         : { en: `The browser closed the game while a map was loading, most likely for lack of memory. Graphics are one step lower now: ${name.en}.`, tr: `Harita yüklenirken tarayıcı oyunu kapattı, büyük ihtimalle bellek yetmedi. Grafik bir kademe düşürüldü, artık ${name.tr}.` };
     }
-    if (query.get('lang')) settings.value = { ...settings.value, language: query.get('lang') === 'tr' ? 'tr' : 'en' };
+    if (query.get('lang')) settings.value = { ...settings.value, language: isLang(query.get('lang')) ? query.get('lang') as Lang : 'en' };
     input.applySettings(settings.value.controls);
     engine.applySettings(settings.value.graphics);
     audio.applySettings(settings.value.audio);
@@ -217,7 +217,7 @@ async function follow(app: App, query: URLSearchParams, told: L10n | null, lost:
   await app.engine.materials.settled();
   await frames(app, 4);
 }
-const join = (a: L10n, b: L10n | null): L10n => (b ? { en: `${a.en} ${b.en}`, tr: `${a.tr} ${b.tr}` } : a);
+const join = (a: L10n, b: L10n | null): L10n => (b ? X('{a} {b}', { a, b }, `${a.en} ${b.en}`, `${a.tr} ${b.tr}`) : a);
 
 /** Waits until this many new pictures were drawn. */
 export async function frames(app: App, n: number): Promise<void> {

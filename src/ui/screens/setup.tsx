@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { app } from '../../core/app';
 import { presetFor } from '../../core/defaults';
-import { L, t } from '../../core/i18n';
+import { L, LANGS, t } from '../../core/i18n';
 import { go, setSetting, settings } from '../../core/store';
 import { Button, Icon, SegmentedControl, Tag, TextField, type IconName } from '../kit';
 import { guessGpu } from '../lib/gpu';
@@ -41,7 +41,7 @@ function Language() {
   const v = settings.value.language;
   return <>
     <h2 class="t-title">{t(L('Your language', 'Dil'))}</h2>
-    <div class="setup-langs" role="radiogroup" aria-label={t(L('Language', 'Dil'))}>{([['en', 'English'], ['tr', 'Türkçe']] as const).map(([id, name]) => <button key={id} type="button" role="radio" aria-checked={v === id} class="t-wide" lang={id} onClick={() => setSetting('language', id)}>{name}</button>)}</div>
+    <div class="setup-langs" role="radiogroup" aria-label={t(L('Language', 'Dil'))}>{LANGS.map(({ id, name }) => <button key={id} type="button" role="radio" aria-checked={v === id} class="t-wide" lang={id} onClick={() => setSetting('language', id)}>{name}</button>)}</div>
     <SegmentedControl label={t(L('Units', 'Birimler'))} value={settings.value.osd.units} onChange={(u) => setSetting('osd', { units: u })} options={[{ value: 'metric', label: 'km/h, m, g' }, { value: 'imperial', label: 'mph, ft, oz' }]} />
     {invited.value && <TextField label={t(L('Your name, the others see it', 'Adın, diğerleri bunu görür'))} icon="user" value={settings.value.pilot_name} maxLength={18} onChange={setName} />}
   </>;

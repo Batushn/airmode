@@ -11,6 +11,8 @@ training first, deep drone building and Betaflight-grade tuning, 29 maps, a map 
 - Motors in Betaflight order: 0 rear right, 1 front right, 2 rear left, 3 front left.
 - Flat parameter/state/input blocks come from `schema/params.mjs` -> `npm run gen`. Never hard-code an index.
 - All user-visible text is bilingual `L10n {en, tr}`. Turkish is written like a Turkish FPV pilot would say it, with proper ç ğ ı İ ö ş ü.
+- The other ten languages are catalogs in `src/locales/<lang>.json`, keyed by the English text and loaded only when chosen (`src/core/i18n.ts`). English put together at run time is found by patterns (`Prop {0} broken`); where that cannot work, build the text with `X(key, values, en, tr)`. After changing texts run `node tools/i18n.mjs keys` and `node tools/i18n.mjs check`; `todo` and `merge` hand the missing keys to a translator and take them back. A missing key shows English.
+- The OSD speaks English (and Turkish): its pixel letters have no other alphabets, and real goggles do the same.
 - Brands and part names are invented, specs are realistic. No real trademarks (protocol names such as ELRS-like "ELR 250 Hz" are fine, Betaflight may be named as the origin of the control loop).
 - Assets are CC0 only and are listed in the manifest credits.
 - Comments explain why, not what. No dead code, no TODOs left behind.

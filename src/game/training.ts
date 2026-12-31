@@ -1,6 +1,6 @@
 // A lesson as part of a session: feeds the lesson runner, shows its marks and its ghost, and turns its state into the panel of the interface.
 import { Quaternion, Vector3 } from 'three';
-import { L, lang } from '../core/i18n';
+import { decimalComma, L, lang, percentText, X } from '../core/i18n';
 import { go, progress, settings } from '../core/store';
 import type { GameplaySettings, InputFrame, L10n, ResolvedGate, Sticks, Vec3 } from '../core/types';
 import { I } from '../sim/gen';
@@ -27,9 +27,9 @@ const resolved = (g: GateSpec): ResolvedGate => gateAt(g.at, -g.heading, [g.size
 function gaugeText(g: Gauge): string {
   // Like on the OSD
   if (g.id === 'speed') return speed(g.value * 3.6);
-  const n = Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? String(Math.round(g.value)) : g.value.toFixed(1), tr = lang.peek() === 'tr';
-  if (g.unit === '%') return tr ? `%${n}` : `${n}%`;
-  return (tr ? n.replace('.', ',') : n) + (g.unit === '°' ? '°' : ` ${tr && g.unit === 's' ? 'sn' : g.unit}`);
+  const n = Math.abs(g.value) >= 10 || g.unit === '°' || g.unit === '%' ? String(Math.round(g.value)) : g.value.toFixed(1), l = lang.peek(), tr = l === 'tr';
+  if (g.unit === '%') return percentText(n, l);
+  return (decimalComma(l) ? n.replace('.', ',') : n) + (g.unit === '°' ? '°' : ` ${tr && g.unit === 's' ? 'sn' : g.unit}`);
 }
 
 /** A demonstration under way: first from outside, short ones a second time through the goggles. */
@@ -98,7 +98,7 @@ export class Training implements SessionExtension {
       text: show.guest.camera === 'fpv' ? L('Once more through the goggles. Watch the sticks and the horizon together.', 'Bir kez daha, gözlükten. Stick’leri ve ufku birlikte izle.') : L('This is how the step is flown. Watch which stick moves, and when.', 'Adım böyle uçulur. Hangi stick’in ne zaman oynadığını izle.'),
     };
     const said = h.message && h.message === runner.goal.note ? this.withKey(h.message) : h.message;
-    const tip = h.level === 'fail' && said ? (h.tip ? { en: `${said.en}. ${h.tip.en}`, tr: `${said.tr}. ${h.tip.tr}` } : said) : said && h.phase !== 'praise' ? said : h.tip;
+    const tip = h.level === 'fail' && said ? (h.tip ? X('{a}. {b}', { a: said, b: h.tip }, `${said.en}. ${h.tip.en}`, `${said.tr}. ${h.tip.tr}`) : said) : said && h.phase !== 'praise' ? said : h.tip;
     return {
       id: h.id, title: h.title, step: h.step, steps: h.steps, stepTitle: h.stepTitle, text: inUnits(h.text), focus: h.focus, goals: reading ? [] : goals, progress: h.progress, anim: h.sticks,
       waiting: h.confirm, angle: runner.mode === 1, tip: tip && inUnits(tip), last: h.last && inUnits(h.last), attempt: h.attempt, eased: h.assist > 0, timeLeft: h.timeLeft, ...(QUICK.includes(runner.step?.goal.type) ? { slow: this.s.pace < 1, slowmo: this.slowmo } : {}),

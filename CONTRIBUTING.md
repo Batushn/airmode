@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports, maps, drone presets, translations and code are welcome. English or Turkish, both are fine.
+Bug reports, maps, drone presets, translations and code are welcome. English or Turkish, both are fine. Translations live in `src/locales/<lang>.json`, keyed by the English text; a native speaker fixing a wording there is very welcome.
 
 **Something flies wrong?** Attach a blackbox log (Results or Pause > Blackbox > Export) and the drone code from the workshop. Say what a real quad does
 in the same situation. A link to a measurement beats an opinion.

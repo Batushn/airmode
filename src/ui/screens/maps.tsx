@@ -103,7 +103,7 @@ function Detail({ map, course, setCourse, spots }: { map: MapInfo; course: strin
   const freestyle = progress.value[`freestyle/${map.id}`]?.score;
   return (
     <section class="maps-detail" aria-label={t(map.name)}>
-      <h2 class="t-wide maps-name">{t(map.name)}</h2>
+      <h2 class="t-wide maps-name" style={{ '--word': Math.max(8, ...t(map.name).split(/\s+/).map((w) => w.length)) }}>{t(map.name)}</h2>
       <p class="maps-facts"><Tag color={`--cat-${map.category}`}>{t(CATEGORY[map.category])}</Tag><span>{t(SCALE[map.scale])}</span>{map.size_m && <span>{size(map.size_m)}</span>}<span class="maps-diff"><Difficulty value={map.difficulty} label={`${t(L('Difficulty', 'Zorluk'))}: ${t(DIFFICULTY[map.difficulty - 1]!)}`} />{t(DIFFICULTY[map.difficulty - 1]!)}</span></p>
       <p class="maps-blurb">{t(map.blurb)}</p>
       <div class="maps-courses" role="radiogroup" aria-label={t(L('What to fly', 'Ne uçacaksın'))}>
